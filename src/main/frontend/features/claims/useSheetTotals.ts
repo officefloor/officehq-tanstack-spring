@@ -4,7 +4,7 @@ import type { Rate } from '../rates/useRates';
 import { useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
-import type { Late } from './figure';
+import type { FloorOn, Late } from './figure';
 import { claimDue } from './figure';
 import { dueTotalOf } from './dueTotal';
 import type { Claim } from './useClaims';
@@ -32,7 +32,7 @@ export function useStatusCounts(sheetId: string): Record<Status, number> {
  * figure adds nothing).
  */
 export function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                          floor: bigint, charges: Late): { count: number; total: bigint } {
+                          floor: FloorOn, charges: Late): { count: number; total: bigint } {
   const late = claims.filter((c) => c.personId === person.id && counts(c, person) && overdue(c, today));
   return {
     count: late.length,

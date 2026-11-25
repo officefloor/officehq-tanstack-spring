@@ -92,7 +92,6 @@ public class RollupService {
     private Snapshot take(String sheetId) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        BigDecimal floor = sheet == null ? BigDecimal.ZERO : sheet.getFloor();
         List<Claim> all = claims.findBySheetIdOrderByListedDescIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = money(BigDecimal.ZERO);
@@ -110,7 +109,7 @@ public class RollupService {
                 claimed = claimed.add(c.getAmount());
             }
             BigDecimal[] overdue = {money(BigDecimal.ZERO)};
-            BigDecimal due = dueTotalOf(sheetId, person, counting, today, floor, sheet, overdue);
+            BigDecimal due = dueTotalOf(sheetId, person, counting, today, sheet, overdue);
             if (sheet != null) {
                 due = sheet.capped(due);
             }
@@ -127,12 +126,12 @@ public class RollupService {
 
     /**
      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
-     * live at the rate in force on the claim's date, at least the floor unless a correction; none adds nothing), each
+     * live at the rate in force on the claim's date, at least the floor in force on its date unless a correction; none adds nothing), each
      * with its late charge on top while OPEN or PENDING and overdue; a PENDING claim is never held to its statement figure. None (n/a) when the grade in force today
      * has no rate today and no counting claim has a figure. Not yet held to the sheet's cap.
      */
     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
-                                  BigDecimal floor, Sheet sheet, BigDecimal[] overdue) {
+                                  Sheet sheet, BigDecimal[] overdue) {
         boolean rateToday = today != null && rates.inForce(sheetId, person.gradeOn(today), today).isPresent();
         boolean anyFixed = counting.stream().anyMatch(c -> c.getSettledDue() != null
                 || (c.isBound() && c.getStatedDue() != null));
@@ -150,7 +149,7 @@ public class RollupService {
                         .map(pct -> {
                             BigDecimal d = Rounding.due(c.getAmount(), pct,
                                     Rounding.modeFor(sheet, Rounding.dateOf(c, claims)));
-                            return c.isCorrection() ? d : d.max(floor);
+                            return c.isCorrection() ? d : d.max(sheet == null ? BigDecimal.ZERO : sheet.floorOn(c.getDate()));
                         })
                         .orElse(null);
             }

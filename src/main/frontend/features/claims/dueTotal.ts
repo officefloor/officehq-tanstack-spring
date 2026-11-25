@@ -2,7 +2,7 @@ import type { Person } from '../people/usePeople';
 import { gradeOn } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
 import { rateOn } from '../rates/useRates';
-import type { Late } from './figure';
+import type { FloorOn, Late } from './figure';
 import { claimDue } from './figure';
 import type { Claim } from './useClaims';
 import { counts, fixedFigure } from './useClaims';
@@ -12,14 +12,14 @@ import { counts, fixedFigure } from './useClaims';
  * held to the sheet's cap (`charges.cap`) when one is set. Undefined ("n/a") is not capped.
  */
 export function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                           floor: bigint, charges: Late): bigint | undefined {
+                           floor: FloorOn, charges: Late): bigint | undefined {
   const sum = sumOfFigures(person, claims, rates, today, floor, charges);
   return sum === undefined || charges.cap === undefined || sum <= charges.cap ? sum : charges.cap;
 }
 
 /** How far a person's figures' sum is above the sheet's cap, in hundredths; 0 when not above it, no cap, or n/a. */
 export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                         floor: bigint, charges: Late): bigint {
+                         floor: FloorOn, charges: Late): bigint {
   const sum = sumOfFigures(person, claims, rates, today, floor, charges);
   return sum === undefined || charges.cap === undefined || sum <= charges.cap ? 0n : sum - charges.cap;
 }
@@ -31,7 +31,7 @@ export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefi
  * today and no counting claim has a figure.
  */
 function sumOfFigures(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                      floor: bigint, charges: Late): bigint | undefined {
+                      floor: FloorOn, charges: Late): bigint | undefined {
   const counting = claims.filter((c) => c.personId === person.id && counts(c, person));
   const dues = counting.map((c) => claimDue(c, person, rates, floor, charges));
   if (rateOn(rates, gradeOn(person, today), today) === undefined && !counting.some((c) => fixedFigure(c) !== null)

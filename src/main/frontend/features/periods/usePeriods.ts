@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { claimDue } from '../claims/figure';
-import type { Late } from '../claims/figure';
+import type { FloorOn, Late } from '../claims/figure';
 import type { Claim } from '../claims/useClaims';
 import { counts } from '../claims/useClaims';
 import type { Person } from '../people/usePeople';
@@ -37,7 +37,7 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
  * of their claims that count whose date falls in it.
  */
 export function personPeriodDue(period: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
-                                floor: bigint, late: Late): bigint {
+                                floor: FloorOn, late: Late): bigint {
   if (period.closed) {
     const fixed = period.personTotals?.[String(person.id)];
     return fixed === undefined ? 0n : hundredths(fixed);
@@ -49,6 +49,6 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
 
 /** A period's due-total, as shown: the sum of everyone's due-total for it. */
 export function periodDueTotal(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
-                               floor: bigint, late: Late): string {
+                               floor: FloorOn, late: Late): string {
   return showHundredths(people.reduce((sum, p) => sum + personPeriodDue(period, p, claims, rates, floor, late), 0n));
 }

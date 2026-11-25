@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson } from '../../api/http';
 import { dueOf, hundredths, liveDueOf, showHundredths } from '../rates/useRates';
-import type { Late } from './figure';
+import type { FloorOn, Late } from './figure';
 import { halfOf, lateCharge } from './figure';
 import type { Claim } from './useClaims';
 import { claimsKey, isBound, isCorrection } from './useClaims';
@@ -11,10 +11,10 @@ import { usePeople } from '../people/usePeople';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
- * to, else its live due at the rate in force on its date, at least the sheet's floor; with the late
+ * to, else its live due at the rate in force on its date, at least the floor in force on that date; with the late
  * charge on top while it is OPEN and overdue. A correction has neither floor nor late charge.
  */
-function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: Late): string {
+function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
   let figure: bigint;
   if (isBound(claim)) {
@@ -24,7 +24,7 @@ function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: La
     if (pct === undefined) return 'n/a';
     figure = isCorrection(claim)
       ? dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late))
-      : liveDueOf(hundredths(claim.amount), hundredths(pct), floor, halfOf(claim.roundsOn, late));
+      : liveDueOf(hundredths(claim.amount), hundredths(pct), floor(claim.date), halfOf(claim.roundsOn, late));
   }
   return showHundredths(figure + lateCharge(claim, figure, late));
 }
@@ -46,8 +46,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   user: string;
   claim: Claim;
   pct: string | undefined;
-  /** The sheet's floor, in hundredths. */
-  floor: bigint;
+  /** The floor in force on a date, in hundredths. */
+  floor: FloorOn;
   /** What the claim's late charge depends on. */
   late: Late;
   /** The name of the period whose dates contain the claim's date; empty when none does. */

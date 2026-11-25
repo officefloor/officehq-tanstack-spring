@@ -10,10 +10,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.officefloor.hq.app.sheet.SettingValue;
 import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,13 +41,16 @@ public class SettingController {
     static final String TERMS_A = "terms-A";
     static final String TERMS_B = "terms-B";
     static final String TERMS_C = "terms-C";
+    /** The keys whose values are dated (recorded from a from-date). */
+    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP);
 
     /**
      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
      * the clerk limit alone); the others are left as they are. The clerk limit is 0.00 or more
      * with at most two decimals, or null for no limit; the floor is 0.00 or more with at most two
      * decimals, and required when saved; the terms are a whole number of days, 0 or more, and
-     * required when saved. Anything else is refused (400).
+     * required when saved. {@code from} gives a dated key's from-date (absent: the sheet's today);
+     * the policy date and period numbering from are not dated. Anything else is refused (400).
      */
     public record SettingsForm(
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal clerkLimit,
@@ -59,6 +64,7 @@ public class SettingController {
             @Min(0) @Max(36500) Integer termsC,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal cap,
             Set<@NotBlank String> keys,
+            Map<String, LocalDate> from,
             @NotBlank @Size(max = 100) String user) {
 
         Set<String> saved() {
@@ -69,6 +75,22 @@ public class SettingController {
         public boolean isKnownKeys() {
             return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE, PERIOD_NUMBERING_FROM,
                     TERMS_A, TERMS_B, TERMS_C, CAP).containsAll(saved());
+        }
+
+        /** The from-date given for each dated key (none: the sheet's today). */
+        Map<String, LocalDate> froms() {
+            Map<String, LocalDate> out = new LinkedHashMap<>();
+            if (from != null) {
+                from.forEach((k, d) -> {
+                    if (d != null) out.put(k, d);
+                });
+            }
+            return out;
+        }
+
+        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent and cap take a from-date")
+        public boolean isDatedFroms() {
+            return DATED.containsAll(froms().keySet());
         }
 
         @AssertTrue(message = "a saved late percent needs a value")
@@ -90,10 +112,14 @@ public class SettingController {
     /**
      * The settings; {@code clerkLimit} is null when there is no limit, {@code policyDate} null when
      * none is set (the sheet's today is the policy date); {@code gradeTerms} each grade's own terms
-     * (null: the grade uses the sheet's terms); {@code cap} null when there is no cap.
+     * (null: the grade uses the sheet's terms); {@code cap} null when there is no cap. Each figure is
+     * the value in force on the sheet's today; {@code dated} lists every recorded value of each dated
+     * key, by from-date (before the first, the floor is 1.00, the late percent 0.00, the terms 14, the
+     * others none).
      */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
-                               LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap) {
+                               LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+                               Map<String, List<DatedValue>> dated) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -103,7 +129,16 @@ public class SettingController {
                     sheet.getPolicyDate(),
                     sheet.getPeriodNumberingFrom(),
                     gradeTermsOf(sheet),
-                    sheet.getCap() == null ? null : sheet.getCap().toPlainString());
+                    sheet.getCap() == null ? null : sheet.getCap().toPlainString(),
+                    datedOf(sheet));
+        }
+
+        private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
+            Map<String, List<DatedValue>> out = new LinkedHashMap<>();
+            for (SettingValue v : sheet.getSettingValues()) {
+                out.computeIfAbsent(v.getKey(), k -> new ArrayList<>()).add(new DatedValue(v.getFrom(), v.getValue()));
+            }
+            return out;
         }
 
         private static Map<String, Integer> gradeTermsOf(Sheet sheet) {
@@ -114,6 +149,9 @@ public class SettingController {
             return out;
         }
     }
+
+    /** A dated setting's value (null: none) recorded from a date. */
+    public record DatedValue(LocalDate from, String value) {}
 
     private final SettingService service;
 
@@ -134,7 +172,7 @@ public class SettingController {
                 keys.contains(TERMS), form.terms(), keys.contains(LATE_PCT), form.latePct(),
                 keys.contains(POLICY_DATE), form.policyDate(),
                 keys.contains(PERIOD_NUMBERING_FROM), form.periodNumberingFrom(),
-                gradeTerms(keys, form), keys.contains(CAP), form.cap())));
+                gradeTerms(keys, form), keys.contains(CAP), form.cap(), form.froms())));
     }
 
     /** The grades whose own terms the save names, each with its value (null: use the sheet's terms). */

@@ -12,7 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps the sheet's settings: its clerk limit (none: no limit) and its floor (a claim's live due
+ * Keeps the sheet's settings (the ones carrying a figure dated: each value in force from its from-date,
+ * see {@link Sheet#record}): its clerk limit (none: no limit) and its floor (a claim's live due
  * is at least it) and its terms (a claim's due-by, fixed when it is created, is its date plus that
  * many days; a grade's own terms, when set, take their place for its people) and its late
  * percent (an overdue claim's due gains it, of its figure, per full 30 days overdue) and its
@@ -41,34 +42,31 @@ public class SettingService {
      * Saves the settings named in the change; a setting not named is left as it is. Each saved
      * setting is recorded, then the figures the change moved.
      */
+    /**
+     * Saves the settings named in the change; a setting not named is left as it is. A dated setting
+     * (the floor, late percent, terms, a grade's terms, the clerk limit, the cap) is recorded from its
+     * from-date (none given: the sheet's today), keeping the values recorded from other dates; one
+     * already recorded from that date is replaced. Each saved setting is recorded (with from=<date>
+     * at its end when one was given), then the figures the change moved.
+     */
     @Transactional
     public Sheet save(String sheetId, String user, SettingsChange change) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Sheet sheet = sheets.get(sheetId);
         String prefix = "SETTING_CHANGED sheet=" + sheetId + " by=" + user.strip();
         if (change.clerkLimit()) {
-            BigDecimal scaled = change.clerkLimitValue() == null ? null
-                    : change.clerkLimitValue().setScale(2, RoundingMode.UNNECESSARY);
-            sheet.setClerkLimit(scaled);
-            audit.recordOnCommit(prefix + " key=clerk-limit value=" + (scaled == null ? "" : scaled.toPlainString()));
+            dated(sheet, prefix, Sheet.CLERK_LIMIT, money(change.clerkLimitValue()), change);
         }
         if (change.floor()) {
-            BigDecimal scaled = change.floorValue().setScale(2, RoundingMode.UNNECESSARY);
-            sheet.setFloor(scaled);
-            audit.recordOnCommit(prefix + " key=floor value=" + scaled.toPlainString());
+            dated(sheet, prefix, Sheet.FLOOR, money(change.floorValue()), change);
         }
         if (change.terms()) {
-            sheet.setTerms(change.termsValue());
-            audit.recordOnCommit(prefix + " key=terms value=" + change.termsValue());
+            dated(sheet, prefix, Sheet.TERMS, String.valueOf(change.termsValue()), change);
         }
-        change.gradeTerms().forEach((grade, days) -> {
-            sheet.setGradeTerms(grade, days);
-            audit.recordOnCommit(prefix + " key=terms-" + grade + " value=" + (days == null ? "" : days));
-        });
+        change.gradeTerms().forEach((grade, days) ->
+                dated(sheet, prefix, Sheet.gradeTermsKey(grade), days == null ? null : String.valueOf(days), change));
         if (change.latePct()) {
-            BigDecimal scaled = change.latePctValue().setScale(2, RoundingMode.UNNECESSARY);
-            sheet.setLatePct(scaled);
-            audit.recordOnCommit(prefix + " key=late-pct value=" + scaled.toPlainString());
+            dated(sheet, prefix, Sheet.LATE_PCT, money(change.latePctValue()), change);
         }
         if (change.policyDate()) {
             sheet.setPolicyDate(change.policyDateValue());
@@ -81,20 +79,34 @@ public class SettingService {
                     + (change.periodNumberingFromValue() == null ? "" : change.periodNumberingFromValue()));
         }
         if (change.cap()) {
-            BigDecimal scaled = change.capValue() == null ? null
-                    : change.capValue().setScale(2, RoundingMode.UNNECESSARY);
-            sheet.setCap(scaled);
-            audit.recordOnCommit(prefix + " key=cap value=" + (scaled == null ? "" : scaled.toPlainString()));
+            dated(sheet, prefix, Sheet.CAP, money(change.capValue()), change);
         }
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
 
-    /** Which settings to save, and their values (a clerk limit of null: no limit; a floor is never null). */
+    /** Records a dated setting's value from its from-date (none given: the sheet's today), and audits it. */
+    private void dated(Sheet sheet, String prefix, String key, String value, SettingsChange change) {
+        LocalDate given = change.from().get(key);
+        sheet.record(key, given != null ? given : sheet.getToday(), value);
+        audit.recordOnCommit(prefix + " key=" + key + " value=" + (value == null ? "" : value)
+                + (given != null ? " from=" + given : ""));
+    }
+
+    /** An amount as recorded: two decimals; none stays none. */
+    private static String money(BigDecimal value) {
+        return value == null ? null : value.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+    }
+
+    /**
+     * Which settings to save, and their values (a clerk limit of null: no limit; a floor is never
+     * null), and the from-date given for each dated key saved (absent: the sheet's today).
+     */
     public record SettingsChange(boolean clerkLimit, BigDecimal clerkLimitValue, boolean floor, BigDecimal floorValue,
                                  boolean terms, Integer termsValue, boolean latePct, BigDecimal latePctValue,
                                  boolean policyDate, LocalDate policyDateValue,
                                  boolean periodNumberingFrom, LocalDate periodNumberingFromValue,
                                  Map<String, Integer> gradeTerms,
-                                 boolean cap, BigDecimal capValue) {}
+                                 boolean cap, BigDecimal capValue,
+                                 Map<String, LocalDate> from) {}
 }

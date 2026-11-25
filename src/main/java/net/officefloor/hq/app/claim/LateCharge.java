@@ -7,7 +7,7 @@ import net.officefloor.hq.app.sheet.Sheet;
 
 /**
  * The late charge on an overdue claim (OPEN or PENDING, its due-by, fixed when it was created, before
- * the sheet's today): the sheet's late percent of the claim's figure for every full 30 days it is
+ * the sheet's today): the late percent in force on the claim's date, of the claim's figure, for every full 30 days it is
  * overdue, rounded to two decimals like a due (see {@link Rounding}). It is never bound by a statement (it
  * keeps following the sheet's today); settling freezes it into the settled figure. A correction
  * (a negative amount) never carries one.
@@ -36,7 +36,7 @@ public final class LateCharge {
         if (periods == 0) {
             return zero;
         }
-        return figure.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods))
+        return figure.multiply(sheet.latePctOn(claim.getDate())).multiply(BigDecimal.valueOf(periods))
                 .movePointLeft(2).setScale(2, Rounding.modeFor(sheet, claim.getDate()));
     }
 

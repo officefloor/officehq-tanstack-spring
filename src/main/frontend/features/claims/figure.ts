@@ -9,9 +9,10 @@ import { dueBy, isBound, isCorrection, isOpen } from './useClaims';
 /**
  * The figure (in hundredths) a claim adds to a due-total: its settled figure, else the figure its
  * person's last statement bound it to, else its live due at its person's grade's rate in force on
- * its date (at the grade the person had on that date), at least the sheet's floor (hundredths). Undefined when it has none.
+ * its date (at the grade the person had on that date), at least the floor in force on its date.
+ * Undefined when it has none.
  */
-export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefined, floor: bigint,
+export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn,
                             late: Late): bigint | undefined {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (isBound(claim)) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
@@ -20,7 +21,7 @@ export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefi
   // A correction's due is its amount times the rate, with no floor.
   const half = halfOf(claim.roundsOn, late);
   return isCorrection(claim) ? dueOf(hundredths(claim.amount), hundredths(pct), half)
-    : liveDueOf(hundredths(claim.amount), hundredths(pct), floor, half);
+    : liveDueOf(hundredths(claim.amount), hundredths(pct), floor(claim.date), half);
 }
 
 /**
@@ -33,12 +34,15 @@ export function halfOf(roundsOn: string, late: Late): HalfRounding {
   return policy !== undefined && roundsOn < policy ? 'up' : 'even';
 }
 
+/** The floor (hundredths) in force on a date: a claim's live due is at least the one on its date. */
+export type FloorOn = (date: string) => bigint;
+
 /**
- * What the late charge and a figure's rounding depend on: today, late
- * percent (hundredths) and policy date (undefined: none set, its today is the policy date); and
+ * What the late charge and a figure's rounding depend on: today, the late
+ * percent (hundredths) in force on a date (a claim's charge uses the one on its date) and policy date (undefined: none set, its today is the policy date); and
  * the sheet's cap on a due-total (hundredths; undefined: no cap).
  */
-export type Late = { today: string | undefined; pct: bigint; policyDate: string | undefined; cap?: bigint };
+export type Late = { today: string | undefined; pct: (date: string) => bigint; policyDate: string | undefined; cap?: bigint };
 
 /** Whole days from one yyyy-mm-dd date to another. */
 function daysBetween(from: string, to: string): number {
@@ -47,18 +51,18 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN or PENDING and overdue,
- * the late percent of the figure for every full 30 days past its due-by, rounded like a due. Never
+ * the late percent in force on its date, of the figure, for every full 30 days past its due-by, rounded like a due. Never
  * bound by a statement: it follows the sheet's today. Zero otherwise, and always on a correction.
  */
 export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
   if (!isOpen(claim) || late.today === undefined || isCorrection(claim)) return 0n;
   const days = daysBetween(dueBy(claim), late.today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
-  return periods === 0 ? 0n : dueOf(figure * BigInt(periods), late.pct, halfOf(claim.date, late));
+  return periods === 0 ? 0n : dueOf(figure * BigInt(periods), late.pct(claim.date), halfOf(claim.date, late));
 }
 
 /** The due (hundredths) a claim shows and totals: its figure with its late charge on top. */
-export function claimDue(claim: Claim, person: Person, rates: Rate[] | undefined, floor: bigint, late: Late): bigint | undefined {
+export function claimDue(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn, late: Late): bigint | undefined {
   const figure = claimFigure(claim, person, rates, floor, late);
   return figure === undefined ? undefined : figure + lateCharge(claim, figure, late);
 }

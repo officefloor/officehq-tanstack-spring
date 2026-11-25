@@ -74,7 +74,7 @@ public class ClaimService {
         fresh.setCorrects(corrects);
         // The due-by is fixed now, from the terms of the person's grade on the claim's date; later
         // changes to the terms or the claim's date leave it as it is.
-        fresh.setDueBy(on.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(on))));
+        fresh.setDueBy(on.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(on), on)));
         fresh.setListed(claims.nextListed());
         Claim claim = claims.saveAndFlush(fresh);
         logStatus(claim, user, person);
@@ -348,12 +348,12 @@ public class ClaimService {
 
     /**
      * The claim's live figure, bound by nothing: its due at the person's grade rate in force on its
-     * date (as the rates and grades stand now), raised to the sheet's floor (a correction has no
+     * date (as the rates and grades stand now), raised to the floor in force on its date (a correction has no
      * floor). None when the grade has no rate.
      */
     private BigDecimal liveFigure(Claim claim, Person person) {
         var sheet = sheets.get(claim.getSheetId());
-        BigDecimal floor = sheet.getFloor();
+        BigDecimal floor = sheet.floorOn(claim.getDate());
         RoundingMode mode = Rounding.modeFor(sheet, Rounding.dateOf(claim, claims));
         return rates.inForce(claim.getSheetId(), person.gradeOn(claim.getDate()), claim.getDate())
                 .map(Rate::getPct)

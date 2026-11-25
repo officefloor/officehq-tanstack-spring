@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import type { FloorOn } from '../claims/figure';
 import { hundredths } from '../rates/useRates';
 
 /**
- * The sheet's settings: the clerk limit is a two-decimal string, or null for no limit; the floor
+ * The sheet's settings, each as in force on the sheet's today (the dated ones in full in `dated`): the clerk limit is a two-decimal string, or null for no limit; the floor
  * (a claim's live due is at least it) is a two-decimal string; the terms are a whole number of
  * days (a claim's due-by is its date plus them); the late percent (an overdue claim's due gains it,
  * of its figure, per full 30 days overdue) is a two-decimal string.
@@ -19,12 +20,11 @@ export type Settings = {
   gradeTerms: Partial<Record<string, number | null>>;
   /** The cap on a person's due-total, a two-decimal string; null: no cap. */
   cap: string | null;
+  /** Every recorded value of each dated key, by from-date. */
+  dated: Partial<Record<DatedKey, DatedValue[]>>;
 };
 
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
-
-/** A new sheet's floor, until its settings are read. */
-const DEFAULT_FLOOR = '1.00';
 
 export function useSettings(sheetId: string) {
   return useQuery({
@@ -33,25 +33,40 @@ export function useSettings(sheetId: string) {
   });
 }
 
-/** The sheet's floor in hundredths. */
-export function useFloor(sheetId: string): bigint {
-  return hundredths(useSettings(sheetId).data?.floor ?? DEFAULT_FLOOR);
+/** A dated setting's value recorded from a date (null: none, the setting cleared). */
+export type DatedValue = { from: string; value: string | null };
+
+/** The keys whose values are dated. */
+export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap';
+
+/** The value each dated key starts with, before its first from-date (none for the others). */
+const START: Partial<Record<DatedKey, string>> = { floor: '1.00', 'late-pct': '0.00', terms: '14' };
+
+/**
+ * The value of a dated key in force on a date: the one with the latest from-date on or before it,
+ * else the key's starting value (1.00 floor, 0.00 late percent, 14 terms; none for the others).
+ * Null when none is in force, or the date is not known yet.
+ */
+export function valueOn(settings: Settings | undefined, key: DatedKey, date: string | undefined): string | null {
+  let best: DatedValue | undefined;
+  if (date !== undefined) {
+    for (const v of settings?.dated?.[key] ?? []) {
+      if (v.from <= date && (best === undefined || v.from > best.from)) best = v;
+    }
+  }
+  return best !== undefined ? best.value : START[key] ?? null;
 }
 
-/** A new sheet's terms, until its settings are read. */
-const DEFAULT_TERMS = 14;
-
-/** The sheet's terms, in days. */
-export function useTerms(sheetId: string): number {
-  return useSettings(sheetId).data?.terms ?? DEFAULT_TERMS;
+/** The floor (hundredths) in force on a date: a claim's live due is at least the one on its date. */
+export function useFloor(sheetId: string): FloorOn {
+  const settings = useSettings(sheetId).data;
+  return useCallback((date: string) => hundredths(valueOn(settings, 'floor', date) ?? '1.00'), [settings]);
 }
 
-/** A new sheet's late percent, until its settings are read. */
-const DEFAULT_LATE_PCT = '0.00';
-
-/** The sheet's late percent, in hundredths. */
-export function useLatePct(sheetId: string): bigint {
-  return hundredths(useSettings(sheetId).data?.latePct ?? DEFAULT_LATE_PCT);
+/** The late percent (hundredths) in force on a date: an overdue claim's charge uses the one on its date. */
+export function useLatePct(sheetId: string): (date: string) => bigint {
+  const settings = useSettings(sheetId).data;
+  return useCallback((date: string) => hundredths(valueOn(settings, 'late-pct', date) ?? '0.00'), [settings]);
 }
 
 /** The sheet's rounding policy date; undefined when none is set (its today is the policy date). */
@@ -59,19 +74,19 @@ export function usePolicyDate(sheetId: string): string | undefined {
   return useSettings(sheetId).data?.policyDate ?? undefined;
 }
 
-/** The sheet's cap on a due-total, in hundredths; undefined when there is none. */
-export function useCap(sheetId: string): bigint | undefined {
-  const cap = useSettings(sheetId).data?.cap;
-  return cap === null || cap === undefined ? undefined : hundredths(cap);
+/** The cap on a due-total in force on the sheet's today, in hundredths; undefined when there is none. */
+export function useCap(sheetId: string, today: string | undefined): bigint | undefined {
+  const cap = valueOn(useSettings(sheetId).data, 'cap', today);
+  return cap === null ? undefined : hundredths(cap);
 }
 
 /**
- * What a claim's late charge and rounding depend on: today, the late percent and policy date (a
- * claim's due-by is its own); and the cap a due-total is held to.
+ * What a claim's late charge and rounding depend on: today, the late percent by date and the
+ * policy date (a claim's due-by is its own); and the cap in force today a due-total is held to.
  */
 export function useLate(sheetId: string, today: string | undefined) {
   const pct = useLatePct(sheetId);
   const policyDate = usePolicyDate(sheetId);
-  const cap = useCap(sheetId);
+  const cap = useCap(sheetId, today);
   return useMemo(() => ({ today, pct, policyDate, cap }), [today, pct, policyDate, cap]);
 }

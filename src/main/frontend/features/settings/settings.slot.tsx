@@ -3,11 +3,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { settingsKey, useSettings } from './useSettings';
-import type { Settings } from './useSettings';
+import { useSheetToday } from '../sheet/useSheet';
+import { settingsKey, useSettings, valueOn } from './useSettings';
+import type { DatedKey, Settings } from './useSettings';
 
 type GradeKey = 'terms-A' | 'terms-B' | 'terms-C';
-type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | GradeKey;
+type Key = DatedKey | 'policy-date' | 'period-numbering-from';
+
+/** Whether a key's value is dated (saved from a from-date); the policy date and period numbering from are not. */
+const isDated = (key: Key): key is DatedKey => key !== 'policy-date' && key !== 'period-numbering-from';
 
 /** The grades that may have terms of their own. */
 const GRADE_TERMS: { key: GradeKey; grade: 'A' | 'B' | 'C' }[] = [
@@ -17,7 +21,9 @@ const GRADE_TERMS: { key: GradeKey; grade: 'A' | 'B' | 'C' }[] = [
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
   policyDate: string | null; periodNumberingFrom: string | null;
-  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; keys: Key[]; user: string;
+  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; keys: Key[];
+  /** The from-date typed for each dated key saved (absent: the sheet's today). */
+  from: Partial<Record<DatedKey, string>>; user: string;
 };
 
 /**
@@ -41,6 +47,12 @@ type SaveBody = {
  *   does). Claims opened before keep their sheet-wide numbers, which continue if it is cleared.
  * - the cap (blank: none): a person's due-total is at most it; what their figures add up to above
  *   it shows as their excess. Everything that adds up due-totals uses the capped figure.
+ * The figures (all but the policy date and period numbering from) are dated: each has a from-date
+ * field (blank: the sheet's today), and a save records the value from that date, keeping the values
+ * recorded from other dates (one already recorded from the same date is replaced). A claim's floor,
+ * late percent and terms are those in force on its date; the clerk limit and cap those in force on
+ * the sheet's today. Each key shows the value in force on the sheet's today (before every
+ * from-date: 1.00 floor, 0.00 late percent, 14 terms; nothing for the others).
  * Each field starts at the value in force; Save settings saves the fields that were typed in
  * (even when typed to the same value), and leaves the others as they are. A value below 0.00 or
  * with more than two decimals, a blank floor, or terms that are not a whole number of days (0 or
@@ -57,6 +69,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     draftsRef.current = next(draftsRef.current);
     setDraftsState(draftsRef.current);
   };
+  // The from-date typed for each dated key since the last save; undefined: untouched (blank).
+  const [froms, setFromsState] = useState<Partial<Record<DatedKey, string>>>({});
+  const fromsRef = useRef(froms);
+  const setFroms = (next: (d: Partial<Record<DatedKey, string>>) => Partial<Record<DatedKey, string>>) => {
+    fromsRef.current = next(fromsRef.current);
+    setFromsState(fromsRef.current);
+  };
+  const today = useSheetToday(sheetId);
   // A save pressed while the last one was still answering: made once that one has settled.
   const queued = useRef(false);
   const queryClient = useQueryClient();
@@ -70,6 +90,14 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         const left: Partial<Record<Key, string>> = {};
         for (const k of Object.keys(d) as Key[]) {
           if (!(body.keys.includes(k) && d[k]?.trim() === sent(body, k))) left[k] = d[k];
+        }
+        return left;
+      });
+      // Clear the from-dates this save used; one typed again since stays.
+      setFroms((d) => {
+        const left: Partial<Record<DatedKey, string>> = {};
+        for (const k of Object.keys(d) as DatedKey[]) {
+          if (!(body.keys.includes(k) && (d[k]?.trim() ?? '') === (body.from[k] ?? ''))) left[k] = d[k];
         }
         return left;
       });
@@ -92,27 +120,38 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     termsC: d['terms-C']?.trim() || null,
     cap: d.cap?.trim() || null,
     keys: (Object.keys(d) as Key[]).filter((k) => d[k] !== undefined),
+    from: Object.fromEntries((Object.keys(d) as Key[])
+      .filter((k): k is DatedKey => d[k] !== undefined && isDated(k) && !!fromsRef.current[k]?.trim())
+      .map((k) => [k, fromsRef.current[k]!.trim()])),
     user,
   });
 
+  // Each key's value in force on the sheet's today.
+  const inForce = (key: DatedKey) => (settings.data === undefined ? '' : valueOn(settings.data, key, today) ?? '');
   const current: Record<Key, string> = {
-    'clerk-limit': settings.data?.clerkLimit ?? '',
-    floor: settings.data?.floor ?? '',
-    terms: settings.data === undefined ? '' : String(settings.data.terms),
-    'late-pct': settings.data?.latePct ?? '',
+    'clerk-limit': inForce('clerk-limit'),
+    floor: inForce('floor'),
+    terms: inForce('terms'),
+    'late-pct': inForce('late-pct'),
     'policy-date': settings.data?.policyDate ?? '',
     'period-numbering-from': settings.data?.periodNumberingFrom ?? '',
-    'terms-A': gradeTerms(settings.data, 'A'),
-    'terms-B': gradeTerms(settings.data, 'B'),
-    'terms-C': gradeTerms(settings.data, 'C'),
-    cap: settings.data?.cap ?? '',
+    'terms-A': inForce('terms-A'),
+    'terms-B': inForce('terms-B'),
+    'terms-C': inForce('terms-C'),
+    cap: inForce('cap'),
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
     const value = e.currentTarget.value;
     setDrafts((d) => ({ ...d, [key]: value }));
     save.reset();
   };
+  const typeFrom = (key: DatedKey) => (e: { currentTarget: HTMLInputElement }) => {
+    const value = e.currentTarget.value;
+    setFroms((d) => ({ ...d, [key]: value }));
+    save.reset();
+  };
   const field = (key: Key, placeholder: string, inputMode: 'decimal' | 'numeric' | 'text' = 'decimal') => (
+    <>
     <input
       data-testid={`setting-${key}`}
       placeholder={placeholder}
@@ -126,6 +165,19 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         if (e.key === 'Delete' || e.key === 'Backspace') type(key)(e);
       }}
     />
+    {isDated(key) && (
+      <>
+        {' '}from{' '}
+        <input
+          data-testid={`setting-${key}-from`}
+          placeholder="Today (yyyy-mm-dd)"
+          inputMode="text"
+          value={froms[key] ?? ''}
+          onChange={typeFrom(key)}
+        />
+      </>
+    )}
+    </>
   );
 
   return (
@@ -142,11 +194,11 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           submit(bodyOf(draftsRef.current));
         }}
       >
-        Clerk limit: <strong data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</strong>{' '}
+        Clerk limit: <strong data-testid="setting-clerk-limit-current">{current['clerk-limit']}</strong>{' '}
         {field('clerk-limit', 'No limit')}{' '}
-        Floor: <strong data-testid="setting-floor-current">{settings.data?.floor ?? ''}</strong>{' '}
+        Floor: <strong data-testid="setting-floor-current">{current['floor']}</strong>{' '}
         {field('floor', '1.00')}{' '}
-        Terms (days): <strong data-testid="setting-terms-current">{settings.data?.terms ?? ''}</strong>{' '}
+        Terms (days): <strong data-testid="setting-terms-current">{current['terms']}</strong>{' '}
         {field('terms', '14', 'numeric')}{' '}
         {GRADE_TERMS.map(({ key, grade }) => (
           <span key={key}>
@@ -154,13 +206,13 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
             {field(key, 'Sheet terms', 'numeric')}{' '}
           </span>
         ))}
-        Late percent: <strong data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</strong>{' '}
+        Late percent: <strong data-testid="setting-late-pct-current">{current['late-pct']}</strong>{' '}
         {field('late-pct', '0.00')}{' '}
         Policy date: <strong data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</strong>{' '}
         {field('policy-date', 'Today (yyyy-mm-dd)', 'text')}{' '}
         Period numbering from: <strong data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</strong>{' '}
         {field('period-numbering-from', 'Off (yyyy-mm-dd)', 'text')}{' '}
-        Cap: <strong data-testid="setting-cap-current">{settings.data?.cap ?? ''}</strong>{' '}
+        Cap: <strong data-testid="setting-cap-current">{current['cap']}</strong>{' '}
         {field('cap', 'No cap')}{' '}
         <button type="submit" data-testid="settings-save">
           Save settings
@@ -168,7 +220,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
-            percent are amounts of 0.00 or more; each with at most two decimals. The terms are a whole number of days, 0
+            percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
             or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals.
           </p>
         )}
@@ -176,12 +228,6 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       {settings.isError && <p role="alert" data-testid="settings-read-error">The settings could not be read.</p>}
     </section>
   );
-}
-
-/** A grade's own terms as shown; '' when it has none (it uses the sheet's terms). */
-function gradeTerms(settings: Settings | undefined, grade: string): string {
-  const days = settings?.gradeTerms?.[grade];
-  return days === null || days === undefined ? '' : String(days);
 }
 
 /** The value a save sent for a setting, as typed (trimmed); '' when it sent none. */
