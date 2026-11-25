@@ -5,6 +5,7 @@ import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { addPlan, changePlanAmount, pausePlan, plansKey, usePlans } from './plans';
 import type { PlanInput } from './plans';
+import { sheetKey } from '../sheet/sheet';
 
 const EMPTY: PlanInput = { amount: '', start: '', every: '', day: '', end: '', sheet: '' };
 
@@ -40,7 +41,8 @@ export function PersonPlans({ sheetId, personId }: { sheetId: string; personId: 
       changePlanAmount(sheetId, planId, value, user),
     onSuccess: async (_p, { planId }) => {
       setAmounts((a) => ({ ...a, [planId]: '' }));
-      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+      // The plan's DRAFT claims take the new amount too: the whole sheet is re-read.
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
     },
   });
   const amountAction = (planId: number) =>

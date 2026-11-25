@@ -5,7 +5,9 @@ import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -28,12 +30,13 @@ public class PlanService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final ClaimService claimService;
+    private final ClaimRepository claims;
     private final Audit audit;
     private final TransactionTemplate each;
     private final net.officefloor.hq.app.role.RoleService roles;
 
     public PlanService(PlanRepository plans, PlanClaimRepository planClaims, PlanPauseRepository pauses, PlanChangeRepository changes, PersonRepository people,
-            SheetService sheets, ClaimService claimService, Audit audit, PlatformTransactionManager transactions,
+            SheetService sheets, ClaimService claimService, ClaimRepository claims, Audit audit, PlatformTransactionManager transactions,
             net.officefloor.hq.app.role.RoleService roles) {
         this.roles = roles;
         this.plans = plans;
@@ -43,6 +46,7 @@ public class PlanService {
         this.people = people;
         this.sheets = sheets;
         this.claimService = claimService;
+        this.claims = claims;
         this.audit = audit;
         this.each = new TransactionTemplate(transactions);
     }
@@ -85,9 +89,32 @@ public class PlanService {
     }
 
     /** Changes the plan's amount as of the sheet's today: the claims generated from then on are made
-     *  with it, those already made keep theirs. The change is kept in the plan's history. */
-    @Transactional
+     *  with it. The change is kept in the plan's history. The claims the plan already made that are
+     *  still DRAFT then take the new amount too, each as the claim form would edit it (keeping its
+     *  date, note, corrects and ref), in its own change: one the form refuses keeps its amount. Claims
+     *  in any other status keep theirs. */
     public Plan changeAmount(String sheetId, String user, long planId, BigDecimal amount) {
+        Plan plan = each.execute(status -> changePlanAmount(sheetId, user, planId, amount));
+        String target = plan.getTargetSheet() != null ? plan.getTargetSheet() : sheetId;
+        for (PlanClaim made : planClaims.findByPlanIdOrderByDateAsc(planId)) {
+            try {
+                each.executeWithoutResult(status -> {
+                    sheets.lock(target, user);
+                    Claim claim = claims.findByIdAndSheetId(made.getClaimId(), target).orElse(null);
+                    if (claim == null || claim.getStatus() != ClaimStatus.DRAFT) {
+                        return;
+                    }
+                    claimService.update(target, user, claim.getId(), plan.getAmount(), claim.getDate(),
+                            claim.getNote(), claim.getCorrects(), claim.getRef());
+                });
+            } catch (ResponseStatusException | DataAccessException refused) {
+                // Refused as the claim form would refuse it: the claim keeps its amount.
+            }
+        }
+        return plan;
+    }
+
+    private Plan changePlanAmount(String sheetId, String user, long planId, BigDecimal amount) {
         LocalDate today = sheets.lock(sheetId, user).getToday();
         Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
