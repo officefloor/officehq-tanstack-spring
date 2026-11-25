@@ -1,0 +1,64 @@
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index f2fec9b1..a6ea0c48 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -2,6 +2,51 @@ import { STATUSES, useSheetTotals, useStatusCounts } from '../claims/useSheetTot
+ import { usePeople } from '../people/usePeople';
+ import { showHundredths } from '../rates/useRates';
+ import { SheetBody } from '../../slots/defs/sheetBody';
++import { useCurrentUser } from '../session/useSession';
++import { useClaims } from '../claims/useClaims';
++import { overdueOf } from '../claims/useSheetTotals';
++import { dueTotalOf } from '../claims/dueTotal';
++import { useRates } from '../rates/useRates';
++import { useSheetToday } from '../sheet/useSheet';
++import { useFloor, useLate } from '../settings/useSettings';
++import type { Person } from '../people/usePeople';
++
++/** A name as names are compared: trimmed, ignoring case. */
++const nameKey = (name: string) => name.trim().toLowerCase();
++
++/** The person on the sheet who has the signed-in user's name (by name or alias), if any. */
++function personNamed(people: Person[], user: string | undefined): Person | undefined {
++  if (!user || !user.trim()) return undefined;
++  const key = nameKey(user);
++  return people.find((p) => nameKey(p.name) === key) ?? people.find((p) => (p.aliases ?? []).some((a) => nameKey(a) === key));
++}
++
++/**
++ * The signed-in user's own figures: the due-total and overdue-total of the person on the sheet who has
++ * the user's name (by name or alias); blank when there is no such person. Worked out as the person's row does.
++ */
++function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
++  const [user] = useCurrentUser();
++  const claims = useClaims(sheetId).data ?? [];
++  const rates = useRates(sheetId).data;
++  const today = useSheetToday(sheetId);
++  const floor = useFloor(sheetId);
++  const charges = useLate(sheetId, today);
++  const me = personNamed(people, user ?? undefined);
++  let due = '';
++  let overdueTotal = '';
++  if (me) {
++    const d = dueTotalOf(me, claims, rates, today, floor, charges);
++    due = d === undefined ? 'n/a' : showHundredths(d);
++    overdueTotal = showHundredths(overdueOf(me, claims, rates, today, floor, charges).total);
++  }
++  return (
++    <>
++      {' '}My due total: <strong data-testid="my-due-total">{due}</strong>{' '}
++      My overdue total: <strong data-testid="my-overdue-total">{overdueTotal}</strong>
++    </>
++  );
++}
+ 
+ /**
+  * The sheet's header counters, shown first and at all times: how many people are on the sheet (retired
+@@ -23,6 +68,7 @@ function Header({ sheetId }: { sheetId: string }) {
+       ))}{' '}
+       Due total: <strong data-testid="header-due-total">{showHundredths(dueTotal)}</strong>{' '}
+       Overdue total: <strong data-testid="header-overdue-total">{showHundredths(overdueTotal)}</strong>
++      <MyFigures sheetId={sheetId} people={people} />
+     </header>
+   );
+ }
