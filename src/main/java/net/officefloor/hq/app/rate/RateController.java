@@ -43,16 +43,25 @@ public class RateController {
      * A rate; {@code from} is its from-date, or null when it applies from the beginning of time;
      * {@code to} its to-date, or null when it has no end; {@code level} 0 for the sheet's own, 1 for
      * its parent's, 2 for the parent's parent's, and so on; {@code version} how many versions it has
-     * (the one shown, in force, is the newest).
+     * (the one shown, in force, is the newest); {@code forwardAfter} the claim sequence's value when
+     * the version in force was saved forward-only (it applies only to claims with a larger
+     * {@code addedSeq}), else null; {@code older} its older versions, newest first.
      */
-    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level, int version) {
-        static RateView of(Rate r) {
-            return of(r, 0);
-        }
-
-        static RateView of(Rate r, int level) {
+    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level, int version,
+                           Long forwardAfter, List<OlderView> older) {
+        static RateView of(Rate r, int level, List<RateVersion> older) {
             return new RateView(r.getGrade(), r.getFrom(), r.getTo(), r.getPct().toPlainString(), level,
-                    r.getVersion());
+                    r.getVersion(), r.getForwardAfter(), older.stream().map(OlderView::of).toList());
+        }
+    }
+
+    /**
+     * An older version of a rate (newest first in {@link RateView#older}): its to-date and percent,
+     * and {@code forwardAfter} when it was forward-only.
+     */
+    public record OlderView(LocalDate to, String pct, Long forwardAfter) {
+        static OlderView of(RateVersion v) {
+            return new OlderView(v.getTo(), v.getPct().toPlainString(), v.getForwardAfter());
         }
     }
 
@@ -77,7 +86,7 @@ public class RateController {
         List<List<Rate>> levels = service.listWithAncestors(sheetId);
         List<RateView> out = new java.util.ArrayList<>();
         for (int level = 0; level < levels.size(); level++) {
-            for (Rate r : levels.get(level)) out.add(RateView.of(r, level));
+            for (Rate r : levels.get(level)) out.add(RateView.of(r, level, service.olderVersions(r)));
         }
         return out;
     }
@@ -90,7 +99,8 @@ public class RateController {
         if (!grade.matches("[ABC]")) {
             throw new UnknownGradeException(grade);
         }
-        return RateView.of(service.set(sheetId, form.user(), grade, form.from(), form.to(), form.pct()));
+        Rate rate = service.set(sheetId, form.user(), grade, form.from(), form.to(), form.pct());
+        return RateView.of(rate, 0, service.olderVersions(rate));
     }
 
     /** A candidate rate's preview: how many claims would show a different due, and the sum of the differences. */

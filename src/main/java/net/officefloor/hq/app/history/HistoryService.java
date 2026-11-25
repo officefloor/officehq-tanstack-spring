@@ -90,7 +90,11 @@ public class HistoryService {
         List<SheetState.SettingRec> settings = sheet.getSettingValues().stream()
                 .map(v -> new SheetState.SettingRec(v.getKey(), v.getFrom(), v.getValue())).toList();
         List<SheetState.RateRec> rateRecs = rates.listBySheet(sheetId).stream()
-                .map(r -> new SheetState.RateRec(r.getGrade(), r.getFrom(), r.getTo(), r.getPct())).toList();
+                .map(r -> new SheetState.RateRec(r.getGrade(), r.getFrom(), r.getTo(), r.getPct(),
+                        r.getForwardAfter(), rates.olderVersions(r.getId()).stream()
+                                .map(v -> new SheetState.VersionRec(v.getTo(), v.getPct(), v.getForwardAfter()))
+                                .toList()))
+                .toList();
         List<SheetState.PersonRec> personRecs = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
                 .map(p -> new SheetState.PersonRec(p.getId(), p.getName(), p.getFirstGrade(), p.getGradesFrom(),
                         p.getTerms(), p.getRetiredFrom(),
@@ -99,7 +103,7 @@ public class HistoryService {
         List<SheetState.ClaimRec> claimRecs = claims.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
                 .map(c -> new SheetState.ClaimRec(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(),
                         c.getStatus(), c.getNumber(), c.getSettledDue(), c.isStated(), c.getStatedDue(),
-                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil()))
+                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getAddedSeq()))
                 .toList();
         return new SheetState(sheet.getPolicyDate(), settings, rateRecs, personRecs, claimRecs);
     }

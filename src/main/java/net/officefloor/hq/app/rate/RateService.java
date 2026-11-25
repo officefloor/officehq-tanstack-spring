@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.ResponseStatus;
  * from-date (or no from-date) that already has one keeps the value it replaces as an older version
  * ({@link RateVersion}) and makes the new percent and to-date the newest version, the one in force.
  * A to-date before the from-date is refused.
+ * <p>
+ * A rate saved with a from-date on or after the sheet's today is forward-only: it applies only to
+ * claims added after it was saved; the claims already on the sheet keep the rates that applied to
+ * them. The rates as listed (and the rate in force) do not regard this.
  */
 @Service
 public class RateService {
@@ -49,6 +53,12 @@ public class RateService {
         return rates.lineage(sheetId).stream().map(rates::listBySheet).toList();
     }
 
+    /** The rate's older versions, newest first. */
+    @Transactional(readOnly = true)
+    public List<RateVersion> olderVersions(Rate rate) {
+        return rates.olderVersions(rate.getId());
+    }
+
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         sheets.get(sheetId);
@@ -57,15 +67,18 @@ public class RateService {
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
+        // Forward-only: a from-date on or after the sheet's today applies only to claims added from now on.
+        LocalDate today = sheets.today(sheetId);
+        Long forwardAfter = from != null && today != null && !from.isBefore(today) ? rates.nextClaimSeq() : null;
         Rate rate = (from == null
                         ? rates.findBySheetIdAndGradeAndFromIsNull(sheetId, grade)
                         : rates.findBySheetIdAndGradeAndFrom(sheetId, grade, from))
                 .map(r -> {
                     versions.save(new RateVersion(r));
-                    r.newVersion(scaled, to);
+                    r.newVersion(scaled, to, forwardAfter);
                     return r;
                 })
-                .orElseGet(() -> new Rate(sheetId, grade, from, to, scaled));
+                .orElseGet(() -> new Rate(sheetId, grade, from, to, scaled, forwardAfter));
         rate = rates.saveAndFlush(rate);
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user.strip()
                 + " grade=" + grade + " rate=" + rate.getPct().toPlainString()

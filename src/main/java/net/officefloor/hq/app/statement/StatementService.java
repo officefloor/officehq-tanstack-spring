@@ -233,7 +233,7 @@ public class StatementService {
                     .orElse(claim.getDate());
         }
         java.math.RoundingMode mode = Rounding.modeFor(sheet, roundsOn);
-        return state.rateInForce(person.gradeOn(claim.getDate()), claim.getDate())
+        return state.rateForClaim(person.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
                 .map(pct -> Rounding.due(claim.getAmount(), pct, mode))
                 .orElse(null);
     }

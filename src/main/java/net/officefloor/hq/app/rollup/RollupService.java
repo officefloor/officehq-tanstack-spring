@@ -16,7 +16,6 @@ import net.officefloor.hq.app.claim.LateCharge;
 import net.officefloor.hq.app.claim.Rounding;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -181,8 +180,7 @@ public class RollupService {
             } else if (c.isBound()) {
                 figure = c.getStatedDue();
             } else {
-                figure = rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
-                        .map(Rate::getPct)
+                figure = rates.forClaim(sheetId, person.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq())
                         .map(pct -> Rounding.due(c.getAmount(), pct,
                                 Rounding.modeFor(sheet, Rounding.dateOf(c, claims))))
                         .orElse(null);

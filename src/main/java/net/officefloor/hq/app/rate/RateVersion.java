@@ -30,6 +30,10 @@ public class RateVersion {
     @Column(name = "to_date")
     private LocalDate to;
 
+    /** See {@link Rate#getForwardAfter}. */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     protected RateVersion() {}
 
     /** The version {@code rate} is now, kept before it is replaced. */
@@ -38,6 +42,7 @@ public class RateVersion {
         this.version = rate.getVersion();
         this.pct = rate.getPct();
         this.to = rate.getTo();
+        this.forwardAfter = rate.getForwardAfter();
     }
 
     public Long getId() { return id; }
@@ -49,4 +54,11 @@ public class RateVersion {
     public BigDecimal getPct() { return pct; }
 
     public LocalDate getTo() { return to; }
+
+    public Long getForwardAfter() { return forwardAfter; }
+
+    /** Whether the version still applies on {@code date}: it has no to-date, or the date is not after it. */
+    public boolean appliesThrough(LocalDate date) {
+        return to == null || !date.isAfter(to);
+    }
 }

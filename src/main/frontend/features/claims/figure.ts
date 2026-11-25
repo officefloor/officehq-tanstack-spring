@@ -2,7 +2,7 @@ import type { Person } from '../people/usePeople';
 import { gradeOn } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
 import type { HalfRounding } from '../rates/useRates';
-import { dueOf, hundredths, rateOn } from '../rates/useRates';
+import { dueOf, hundredths, rateForClaim } from '../rates/useRates';
 import type { Claim } from './useClaims';
 import { deferredOn, dueBy, isBound, isCorrection, isOpen } from './useClaims';
 
@@ -16,7 +16,7 @@ export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefi
                             late: Late): bigint | undefined {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (isBound(claim)) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
-  const pct = rateOn(rates, gradeOn(person, claim.date), claim.date);
+  const pct = rateForClaim(rates, gradeOn(person, claim.date), claim.date, claim.addedSeq);
   if (pct === undefined) return undefined;
   return dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late));
 }

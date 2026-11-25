@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.history;
 
 import java.math.BigDecimal;
+import net.officefloor.hq.app.rate.Rate;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
@@ -24,7 +25,16 @@ public record SheetState(LocalDate policyDate, List<SettingRec> settings, List<R
 
     public record SettingRec(String key, LocalDate from, String value) {}
 
-    public record RateRec(String grade, LocalDate from, LocalDate to, BigDecimal pct) {}
+    /**
+     * A rate as it stood: its version in force, with {@code forwardAfter} when that version is
+     * forward-only (see {@code Rate#getForwardAfter}), and its older versions, newest first (none in a
+     * state kept before rates were forward-only).
+     */
+    public record RateRec(String grade, LocalDate from, LocalDate to, BigDecimal pct, Long forwardAfter,
+                          List<VersionRec> older) {}
+
+    /** An older version of a rate as it stood. */
+    public record VersionRec(LocalDate to, BigDecimal pct, Long forwardAfter) {}
 
     public record HoldRec(LocalDate from, LocalDate to) {}
 
@@ -44,7 +54,7 @@ public record SheetState(LocalDate policyDate, List<SettingRec> settings, List<R
 
     public record ClaimRec(Long id, Long personId, BigDecimal amount, LocalDate date, ClaimStatus status,
                            String number, BigDecimal settledDue, boolean stated, BigDecimal statedDue,
-                           String corrects, LocalDate dueBy, LocalDate deferredUntil) {
+                           String corrects, LocalDate dueBy, LocalDate deferredUntil, Long addedSeq) {
 
         /** The claim as it stood, as a plain object. */
         public Claim toClaim(String sheetId) {
@@ -56,6 +66,7 @@ public record SheetState(LocalDate policyDate, List<SettingRec> settings, List<R
             c.setCorrects(corrects);
             c.setDueBy(dueBy);
             c.setDeferredUntil(deferredUntil);
+            c.setAddedSeq(addedSeq);
             return c;
         }
     }
@@ -85,5 +96,30 @@ public record SheetState(LocalDate policyDate, List<SettingRec> settings, List<R
                 .max(Comparator.comparing(RateRec::from, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .filter(r -> r.to() == null || !date.isAfter(r.to()))
                 .map(RateRec::pct);
+    }
+
+    /**
+     * The grade's rate percent for a claim dated {@code date} and added under {@code addedSeq} as
+     * the rates stood: as {@link #rateInForce}, but a forward-only version saved after the claim was
+     * added is passed over for the version before it, and a rate with no version that applies to the
+     * claim for the one with the next-latest from-date.
+     */
+    public Optional<BigDecimal> rateForClaim(String grade, LocalDate date, Long addedSeq) {
+        List<RateRec> candidates = rates.stream()
+                .filter(r -> r.grade().equals(grade))
+                .filter(r -> r.from() == null || !r.from().isAfter(date))
+                .sorted(Comparator.comparing(RateRec::from, Comparator.nullsFirst(Comparator.naturalOrder())).reversed())
+                .toList();
+        for (RateRec r : candidates) {
+            if (Rate.appliesToClaim(r.forwardAfter(), addedSeq)) {
+                return r.to() == null || !date.isAfter(r.to()) ? Optional.of(r.pct()) : Optional.empty();
+            }
+            for (VersionRec v : r.older() == null ? List.<VersionRec>of() : r.older()) {
+                if (Rate.appliesToClaim(v.forwardAfter(), addedSeq)) {
+                    return v.to() == null || !date.isAfter(v.to()) ? Optional.of(v.pct()) : Optional.empty();
+                }
+            }
+        }
+        return Optional.empty();
     }
 }

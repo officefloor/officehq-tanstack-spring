@@ -41,9 +41,22 @@ public class Rate {
     @Column(name = "version", nullable = false)
     private int version = 1;
 
+    /**
+     * For a forward-only version (saved with a from-date on or after the sheet's today): the claim
+     * sequence's value when it was saved, so it applies only to claims added after it (a larger
+     * {@code added_seq}). None: it applies to every claim.
+     */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     protected Rate() {}
 
     public Rate(String sheetId, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
+        this(sheetId, grade, from, to, pct, null);
+    }
+
+    public Rate(String sheetId, String grade, LocalDate from, LocalDate to, BigDecimal pct, Long forwardAfter) {
+        this.forwardAfter = forwardAfter;
         this.sheetId = sheetId;
         this.grade = grade;
         this.from = from;
@@ -74,11 +87,23 @@ public class Rate {
 
     public int getVersion() { return version; }
 
+    public Long getForwardAfter() { return forwardAfter; }
+
+    /**
+     * Whether a version saved with {@code forwardAfter} applies to a claim added under
+     * {@code addedSeq}: always when it is not forward-only; otherwise only when the claim was added
+     * after it was saved (a claim with no number yet counts as added after).
+     */
+    public static boolean appliesToClaim(Long forwardAfter, Long addedSeq) {
+        return forwardAfter == null || addedSeq == null || addedSeq > forwardAfter;
+    }
+
     /**
      * Makes {@code pct} and {@code to} the newest version (the one in force), one after the
      * current one, which the caller keeps as an older version.
      */
-    public void newVersion(BigDecimal pct, LocalDate to) {
+    public void newVersion(BigDecimal pct, LocalDate to, Long forwardAfter) {
+        this.forwardAfter = forwardAfter;
         this.pct = pct;
         this.to = to;
         this.version++;

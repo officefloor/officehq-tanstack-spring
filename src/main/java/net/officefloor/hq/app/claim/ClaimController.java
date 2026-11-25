@@ -76,7 +76,7 @@ public class ClaimController {
                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
-                            List<String> comments, Integer settleBatch, List<String> lines) {
+                            List<String> comments, Integer settleBatch, List<String> lines, Long addedSeq) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return of(c, roundsOn, log, List.of());
         }
@@ -97,7 +97,8 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
-                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines);
+                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines,
+                    c.getAddedSeq());
         }
     }
 

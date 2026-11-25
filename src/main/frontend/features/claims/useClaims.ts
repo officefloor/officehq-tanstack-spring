@@ -64,6 +64,11 @@ export type Claim = {
   comments: string[];
   /** Its lines, in the order added: one each, `<label> <qty> x <unit>`; a claim with lines has their total as its amount. */
   lines: string[];
+  /**
+   * The number it was added under: larger for a claim added later. A forward-only rate applies only
+   * to claims with a number larger than its `forwardAfter` (see `rateForClaim`).
+   */
+  addedSeq: number | null;
   /** The date it was last deferred until (yyyy-mm-dd); null when never deferred. */
   deferredUntil: string | null;
   /** The last sheet-today on which a reminder was written for it (yyyy-mm-dd); null when never reminded. */

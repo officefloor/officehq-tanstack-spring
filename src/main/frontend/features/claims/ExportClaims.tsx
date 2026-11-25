@@ -1,6 +1,6 @@
 import { gradeOn, usePeople } from '../people/usePeople';
 import { periodOf, usePeriods } from '../periods/usePeriods';
-import { rateOn, useRates } from '../rates/useRates';
+import { rateForClaim, useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
 import { shownDue } from './ClaimRow';
@@ -36,7 +36,7 @@ export function ExportClaims({ sheetId }: { sheetId: string }) {
           c.number == null ? '' : String(c.number),
           c.date,
           c.amount,
-          shownDue(c, rateOn(rates, gradeOn(p, c.date), c.date), floor, charges),
+          shownDue(c, rateForClaim(rates, gradeOn(p, c.date), c.date, c.addedSeq), floor, charges),
           c.status,
           periodOf(periods, c.dueBy)?.name ?? '',
         ]);

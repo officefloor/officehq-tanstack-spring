@@ -14,7 +14,18 @@ export type Rate = {
   level: number;
   /** How many versions the rate has: 1 for the first, one more each time it is set again (the newest, shown, is in force). */
   version: number;
+  /**
+   * When the version in force was saved forward-only (with a from-date on or after the sheet's
+   * today): the claim number it was saved after; it applies only to claims added after it (a larger
+   * `addedSeq`). Null: it applies to every claim.
+   */
+  forwardAfter?: number | null;
+  /** Its older versions, newest first. */
+  older?: RateVersion[];
 };
+
+/** An older version of a rate: its to-date, percent, and `forwardAfter` (see {@link Rate}). */
+export type RateVersion = { to: string | null; pct: string; forwardAfter: number | null };
 
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
 
@@ -58,6 +69,40 @@ function levelRateOn(rates: Rate[], level: number, grade: Grade, date: string): 
   }
   if (best === undefined || (best.to !== null && best.to < date)) return undefined;
   return best.pct;
+}
+
+/** Whether a version saved with `forwardAfter` applies to a claim added under `addedSeq`. */
+function appliesToClaim(forwardAfter: number | null | undefined, addedSeq: number | null | undefined): boolean {
+  return forwardAfter == null || addedSeq == null || addedSeq > forwardAfter;
+}
+
+/**
+ * The grade's rate for a claim dated `date` and added under `addedSeq`: as {@link rateOn}, but a
+ * forward-only version saved after the claim was added is passed over for the version before it,
+ * and a rate with no version that applies to the claim for the grade's rate with the next-latest
+ * from-date. The rates panel and calendar show {@link rateOn}, which does not regard this.
+ */
+export function rateForClaim(rates: Rate[] | undefined, grade: Grade, date: string | undefined,
+                             addedSeq: number | null | undefined): string | undefined {
+  if (rates === undefined || date === undefined) return undefined;
+  const levels = [...new Set(rates.map((r) => r.level ?? 0))].sort((a, b) => a - b);
+  for (const level of levels) {
+    const candidates = rates
+      .filter((r) => (r.level ?? 0) === level && r.grade === grade && (r.from === null || r.from <= date))
+      .sort((a, b) => ((b.from ?? '') < (a.from ?? '') ? -1 : (b.from ?? '') > (a.from ?? '') ? 1 : 0));
+    const pct = levelRateForClaim(candidates, date, addedSeq);
+    if (pct !== undefined) return pct;
+  }
+  return undefined;
+}
+
+function levelRateForClaim(candidates: Rate[], date: string, addedSeq: number | null | undefined): string | undefined {
+  for (const r of candidates) {
+    const versions: { to: string | null; pct: string; forwardAfter?: number | null }[] = [r, ...(r.older ?? [])];
+    const v = versions.find((x) => appliesToClaim(x.forwardAfter, addedSeq));
+    if (v !== undefined) return v.to !== null && v.to < date ? undefined : v.pct;
+  }
+  return undefined;
 }
 
 /** A two-decimal string in whole hundredths, exact. */

@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.rate;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -20,6 +21,14 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
     /** The grade's rates, latest from-date first, the one with none last. */
     @Query("select r from Rate r where r.sheetId = :sheetId and r.grade = :grade order by r.from desc nulls last")
     List<Rate> listByGrade(String sheetId, String grade);
+
+    /** A rate's older versions, newest first. */
+    @Query("select v from RateVersion v where v.rateId = :rateId order by v.version desc")
+    List<RateVersion> olderVersions(Long rateId);
+
+    /** The claim sequence's next value: anything added after this has a larger number. */
+    @Query(value = "select next value for claim_added_seq", nativeQuery = true)
+    Long nextClaimSeq();
 
     /** How many levels up a sheet's parents are looked to for a grade's rate. */
     int PARENT_LEVELS = 3;
@@ -55,6 +64,39 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
                 .filter(r -> r.getFrom() == null || !r.getFrom().isAfter(date))
                 .findFirst()
                 .filter(r -> r.appliesThrough(date));
+    }
+
+    /**
+     * The grade's rate percent for a claim dated {@code date} and added under {@code addedSeq}, on
+     * this sheet alone: as {@link #ownInForce}, but a forward-only version saved after the claim was
+     * added is passed over for the version before it (and a rate with no version that applies to
+     * the claim is passed over for the one with the next-latest from-date).
+     */
+    default Optional<BigDecimal> ownForClaim(String sheetId, String grade, LocalDate date, Long addedSeq) {
+        for (Rate r : listByGrade(sheetId, grade)) {
+            if (r.getFrom() != null && r.getFrom().isAfter(date)) continue;
+            if (Rate.appliesToClaim(r.getForwardAfter(), addedSeq)) {
+                return r.appliesThrough(date) ? Optional.of(r.getPct()) : Optional.empty();
+            }
+            for (RateVersion v : olderVersions(r.getId())) {
+                if (Rate.appliesToClaim(v.getForwardAfter(), addedSeq)) {
+                    return v.appliesThrough(date) ? Optional.of(v.getPct()) : Optional.empty();
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * The grade's rate percent for a claim dated {@code date} and added under {@code addedSeq}
+     * ({@link #ownForClaim}), looking up the sheet's parents as {@link #inForce} does.
+     */
+    default Optional<BigDecimal> forClaim(String sheetId, String grade, LocalDate date, Long addedSeq) {
+        for (String id : lineage(sheetId)) {
+            Optional<BigDecimal> pct = ownForClaim(id, grade, date, addedSeq);
+            if (pct.isPresent()) return pct;
+        }
+        return Optional.empty();
     }
 
     /**

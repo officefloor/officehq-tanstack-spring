@@ -3,7 +3,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/usePeople';
 import { gradeOn, usePeople } from '../people/usePeople';
-import { rateOn, showHundredths, useRates } from '../rates/useRates';
+import { rateForClaim, showHundredths, useRates } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
@@ -56,7 +56,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               sheetId={sheetId}
               user={user}
               claim={c}
-              pct={rateOn(rates, gradeOn(person, c.date), c.date)}
+              pct={rateForClaim(rates, gradeOn(person, c.date), c.date, c.addedSeq)}
               floor={floor}
               late={charges}
               period={periodOf(periods, c.dueBy)?.name ?? ''}

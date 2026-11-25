@@ -12,7 +12,6 @@ import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
@@ -996,13 +995,15 @@ public class ClaimService {
     /**
      * The claim's live figure, bound by nothing: its due at the person's grade rate in force on its
      * date (as the rates and grades stand now), the rate figure alone: the floor is applied last, to
-     * the figure with its late charge (see {@link LateCharge#withCharge}). None when the grade has no rate.
+     * the figure with its late charge (see {@link LateCharge#withCharge}). A forward-only rate saved
+     * after the claim was added does not apply to it (see {@link RateRepository#forClaim}). None when
+     * the grade has no rate.
      */
     private BigDecimal liveFigure(Claim claim, Person person) {
         var sheet = sheets.get(claim.getSheetId());
         RoundingMode mode = Rounding.modeFor(sheet, Rounding.dateOf(claim, claims));
-        return rates.inForce(claim.getSheetId(), person.gradeOn(claim.getDate()), claim.getDate())
-                .map(Rate::getPct)
+        return rates.forClaim(claim.getSheetId(), person.gradeOn(claim.getDate()), claim.getDate(),
+                        claim.getAddedSeq())
                 .map(pct -> Rounding.due(claim.getAmount(), pct, mode))
                 .orElse(null);
     }

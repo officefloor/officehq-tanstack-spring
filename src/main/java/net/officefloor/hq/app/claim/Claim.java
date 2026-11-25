@@ -87,6 +87,15 @@ public class Claim {
     @Column(name = "listed", nullable = false)
     private Long listed;
 
+    /**
+     * The number the claim was added under: one sequence for every claim, larger for a claim added
+     * later, whichever path added it. Set by the store on insert. A forward-only rate applies only
+     * to claims added after it was saved (see {@code Rate#appliesToClaim}).
+     */
+    @org.hibernate.annotations.Generated
+    @Column(name = "added_seq", insertable = false, updatable = false)
+    private Long addedSeq;
+
     /** The date the claim is deferred until (counting in nothing until the sheet's today reaches it); none when never deferred. */
     /** The user whose open editor locks the claim against everyone else's edits; none when unlocked. */
     @Column(name = "locked_by", length = 100)
@@ -184,6 +193,11 @@ public class Claim {
     public void setTerms(Integer terms) { this.terms = terms; }
 
     public Long getListed() { return listed; }
+
+    public Long getAddedSeq() { return addedSeq; }
+
+    /** For a claim rebuilt as it stood (the as-of view): the number it was added under. */
+    public void setAddedSeq(Long addedSeq) { this.addedSeq = addedSeq; }
 
     public void setListed(Long listed) { this.listed = listed; }
 
