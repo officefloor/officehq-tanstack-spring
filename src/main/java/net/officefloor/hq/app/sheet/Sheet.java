@@ -395,6 +395,11 @@ public class Sheet {
         return versions;
     }
 
+    /** The policy version changes, in the order made: version n is the n-th. */
+    public java.util.List<SheetSettingChange> policyChanges() {
+        return settingLog.stream().filter(c -> !c.isForgotten() && POLICY_KEYS.contains(c.getKey())).toList();
+    }
+
     /** The current policy version: how many have been made (0: none). */
     public int policyVersion() { return policyVersions().size(); }
 

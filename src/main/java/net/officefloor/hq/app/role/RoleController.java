@@ -245,9 +245,34 @@ public class RoleController {
     private final RoleService service;
     private final SheetService sheets;
 
-    public RoleController(RoleService service, SheetService sheets) {
+    private final net.officefloor.hq.app.claim.ClaimRepository claims;
+
+    public RoleController(RoleService service, SheetService sheets, net.officefloor.hq.app.claim.ClaimRepository claims) {
+        this.claims = claims;
         this.service = service;
         this.sheets = sheets;
+    }
+
+    /** One policy version: its number, from-date (null: from the start), the setting it changed and
+     *  its value, and how many of the sheet's claims fall under it (the version in force on their date). */
+    public record PolicyVersionView(int version, LocalDate from, String key, String value, long claims) {}
+
+    @GetMapping("/policy")
+    public List<PolicyVersionView> policy(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        Sheet s = sheets.load(sheetId, user.trim());
+        java.util.Map<Integer, Long> counts = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
+                .collect(java.util.stream.Collectors.groupingBy(c -> s.policyVersionOn(c.getDate()),
+                        java.util.stream.Collectors.counting()));
+        List<net.officefloor.hq.app.sheet.SheetSettingChange> changes = s.policyChanges();
+        List<PolicyVersionView> lines = new java.util.ArrayList<>();
+        for (int i = 0; i < changes.size(); i++) {
+            var c = changes.get(i);
+            LocalDate from = c.getFromDate() == null || c.getFromDate().equals(Sheet.UNDATED) ? null : c.getFromDate();
+            lines.add(new PolicyVersionView(i + 1, from, c.getKey(), c.getValue(), counts.getOrDefault(i + 1, 0L)));
+        }
+        return lines;
     }
 
     @GetMapping("/settings")

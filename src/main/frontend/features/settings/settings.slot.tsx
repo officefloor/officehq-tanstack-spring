@@ -7,8 +7,37 @@ import { useCurrentUser } from '../session/session';
 import { poolsKey } from '../pools/pools';
 import { sheetKey } from '../sheet/sheet';
 import { periodsKey } from '../periods/periods';
-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setScoreLog, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setMaxOpen, setReviewSla, setPendingSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setScoreLog, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setMaxOpen, setReviewSla, setPendingSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, usePolicyVersions, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
 import { useSheetGrades } from '../grades/grades';
+
+// The policy versions, one line each, oldest first: shown (and re-read) when the button is pressed.
+function PolicyViewer({ sheetId }: { sheetId: string }) {
+  const [shown, setShown] = useState(false);
+  const policy = usePolicyVersions(sheetId, shown);
+  return (
+    <div>
+      <button
+        type="button"
+        data-testid="policy-show"
+        onClick={() => {
+          if (shown) void policy.refetch();
+          else setShown(true);
+        }}
+      >
+        Show policy versions
+      </button>
+      {shown && !policy.isFetching && (
+        <ul data-testid="policy-lines">
+          {(policy.data ?? []).map((v) => (
+            <li key={v.version} data-testid="policy-line">
+              {`${v.version} ${v.from ?? 'start'} ${v.key}=${v.value ?? ''} ${v.claims}`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -239,6 +268,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       <p>
         Policy version: <span data-testid="policy-version">{settings.data?.policyVersion ?? 0}</span>
       </p>
+      <PolicyViewer sheetId={sheetId} />
       <form
         data-testid="settings-form"
         onSubmit={(e) => {

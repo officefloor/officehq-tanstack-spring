@@ -348,6 +348,22 @@ export function useSettings(sheetId: string) {
   });
 }
 
+/** One policy version: its number, from-date (null: from the start), the setting it changed and its
+ *  value (null: blank), and how many of the sheet's claims are under it (the version in force on their date). */
+export type PolicyVersion = { version: number; from: string | null; key: string; value: string | null; claims: number };
+
+export const policyKey = (sheetId: string) => [...settingsKey(sheetId), 'policy'] as const;
+
+/** The policy versions, oldest first; read only once shown (and re-read each time it is shown). */
+export function usePolicyVersions(sheetId: string, enabled: boolean) {
+  const [user] = useCurrentUser();
+  return useQuery({
+    queryKey: policyKey(sheetId),
+    queryFn: () => getJson<PolicyVersion[]>(`${base(sheetId)}/policy`, asUser(user)),
+    enabled: enabled && sheetId !== '' && user !== '',
+  });
+}
+
 export function useRoles(sheetId: string) {
   const [user] = useCurrentUser();
   return useQuery({
