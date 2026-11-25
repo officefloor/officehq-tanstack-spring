@@ -1,0 +1,64 @@
+{
+  "checkpoint": 101,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp101_audit-viewer",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Add an audit viewer to the screen: a filter entry, a show button and a list of lines. With the\nfilter blank it lists every audit line of this sheet exactly as the file holds it, newest first.\nWith a name in the filter it lists only the lines about that person: those carrying name=<the\nname> or person=<the name>, compared as names are compared (case and surrounding spaces ignored).\nThe viewer reads what the file holds; it is not a second record.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAdd an audit viewer to the screen: a filter entry, a show button and a list of lines. With the\nfilter blank it lists every audit line of this sheet exactly as the file holds it, newest first.\nWith a name in the filter it lists only the lines about that person: those carrying name=<the\nname> or person=<the name>, compared as names are compared (case and surrounding spaces ignored).\nThe viewer reads what the file holds; it is not a second record.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ff293e29c0d40b5791e403a79cfe1445b55fc9b7",
+  "reset_sha": "",
+  "preagent_sha": "083f0d739145070f7e52647248f68b3bd06121eb",
+  "prev_sha": "083f0d739145070f7e52647248f68b3bd06121eb",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.47767699999999996,
+    "input_tokens": 32,
+    "output_tokens": 5182,
+    "cache_read_tokens": 466065,
+    "cache_creation_tokens": 35087,
+    "num_turns": 16,
+    "duration_ms": 342948,
+    "duration_api_ms": 56947,
+    "model": "claude-opus-5-5",
+    "session_id": "0780350e-e209-488c-850a-6a07b1a5627d",
+    "stop_reason": "success",
+    "result_text": "I added the audit viewer, and `bin/e2e` passes all 4 tests in the spec on the first run.\n\n**What it does:** a new \"Audit\" panel sits at the bottom of the sheet, with a filter box, a Show button and a list of lines.\n- **Blank filter:** pressing Show lists every audit line for this sheet, newest first, exactly as the file holds them.\n- **Name in the filter:** it lists only the lines with `name=<that name>` or `person=<that name>`. Case and surrounding spaces are ignored, so \" ada \" finds Ada's lines.\n- **Read-only:** the viewer reads the audit file directly and writes nothing back to it.\n\n**Server side:**\n- `Audit.java` has a new `read(sheetId, person)` method. It keeps only the lines whose `sheet=` matches this sheet. A name value is taken to run up to the next field or the end of the line, so names containing spaces still match.\n- A new `audit/AuditController.java` serves this at `GET /api/sheets/{sheetId}/audit?person=\u2026`.\n\n**Front end:** the panel is `src/main/frontend/features/audit/audit.slot.tsx`. If the file can't be read, it shows an `audit-error` message; the test doesn't check that.\n\nI didn't change any of the files you said were off-limits.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.47767699999999996,
+        "num_turns": 16,
+        "duration_ms": 342948,
+        "duration_api_ms": 56947,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp101.agent.jsonl",
+  "agent_diff_file": "cp101.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
