@@ -44,6 +44,8 @@ export type Claim = {
   corrects: string | null;
   /** The date its rounding follows: its own, or for a correction the date of the claim it corrects. */
   roundsOn: string;
+  /** Its due-by (yyyy-mm-dd): fixed when it was created, from the terms of its person's grade on its date. */
+  dueBy: string;
 };
 
 /** Whether the claim is a correction (a negative amount): its due has no floor and no late charge. */
@@ -68,15 +70,14 @@ export function counts(claim: Claim, held = false): boolean {
   return claim.status === 'SETTLED' || (!held && isOpen(claim));
 }
 
-/** A claim's due-by: its date (yyyy-mm-dd) plus the sheet's terms, in days. */
-export function dueBy(claim: Claim, terms: number): string {
-  const [y, m, d] = claim.date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d + terms)).toISOString().slice(0, 10);
+/** A claim's due-by: fixed when it was created (later changes to the terms or its date leave it). */
+export function dueBy(claim: Claim): string {
+  return claim.dueBy;
 }
 
 /** Whether a claim is overdue: OPEN or PENDING, with its due-by before the sheet's today. */
-export function overdue(claim: Claim, terms: number, today: string | undefined): boolean {
-  return isOpen(claim) && today !== undefined && dueBy(claim, terms) < today;
+export function overdue(claim: Claim, today: string | undefined): boolean {
+  return isOpen(claim) && today !== undefined && dueBy(claim) < today;
 }
 
 /** The ids of the held people, to tell which people's OPEN claims count. */

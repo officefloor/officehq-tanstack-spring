@@ -15,6 +15,8 @@ export type Settings = {
   policyDate: string | null;
   /** Period numbering from (yyyy-mm-dd); null: off. */
   periodNumberingFrom: string | null;
+  /** Each grade's own terms, in days; null: the grade uses the sheet's terms. */
+  gradeTerms: Partial<Record<string, number | null>>;
 };
 
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
@@ -55,10 +57,9 @@ export function usePolicyDate(sheetId: string): string | undefined {
   return useSettings(sheetId).data?.policyDate ?? undefined;
 }
 
-/** What a claim's late charge and rounding depend on: the sheet's terms, today, late percent and policy date. */
+/** What a claim's late charge and rounding depend on: today, the late percent and policy date (a claim's due-by is its own). */
 export function useLate(sheetId: string, today: string | undefined) {
-  const terms = useTerms(sheetId);
   const pct = useLatePct(sheetId);
   const policyDate = usePolicyDate(sheetId);
-  return useMemo(() => ({ terms, today, pct, policyDate }), [terms, today, pct, policyDate]);
+  return useMemo(() => ({ today, pct, policyDate }), [today, pct, policyDate]);
 }

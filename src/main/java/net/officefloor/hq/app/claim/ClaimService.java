@@ -69,6 +69,9 @@ public class ClaimService {
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
         fresh.setCorrects(corrects);
+        // The due-by is fixed now, from the terms of the person's grade on the claim's date; later
+        // changes to the terms or the claim's date leave it as it is.
+        fresh.setDueBy(on.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(on))));
         fresh.setListed(claims.nextListed());
         Claim claim = claims.saveAndFlush(fresh);
         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));

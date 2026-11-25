@@ -3,6 +3,7 @@ package net.officefloor.hq.app.setting;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -12,7 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps the sheet's settings: its clerk limit (none: no limit) and its floor (a claim's live due
- * is at least it) and its terms (a claim's due-by is its date plus that many days) and its late
+ * is at least it) and its terms (a claim's due-by, fixed when it is created, is its date plus that
+ * many days; a grade's own terms, when set, take their place for its people) and its late
  * percent (an overdue claim's due gains it, of its figure, per full 30 days overdue) and its
  * policy date (none: its today; a claim dated before it rounds half up, on or after it half to even).
  */
@@ -58,6 +60,10 @@ public class SettingService {
             sheet.setTerms(change.termsValue());
             audit.recordOnCommit(prefix + " key=terms value=" + change.termsValue());
         }
+        change.gradeTerms().forEach((grade, days) -> {
+            sheet.setGradeTerms(grade, days);
+            audit.recordOnCommit(prefix + " key=terms-" + grade + " value=" + (days == null ? "" : days));
+        });
         if (change.latePct()) {
             BigDecimal scaled = change.latePctValue().setScale(2, RoundingMode.UNNECESSARY);
             sheet.setLatePct(scaled);
@@ -81,5 +87,6 @@ public class SettingService {
     public record SettingsChange(boolean clerkLimit, BigDecimal clerkLimitValue, boolean floor, BigDecimal floorValue,
                                  boolean terms, Integer termsValue, boolean latePct, BigDecimal latePctValue,
                                  boolean policyDate, LocalDate policyDateValue,
-                                 boolean periodNumberingFrom, LocalDate periodNumberingFromValue) {}
+                                 boolean periodNumberingFrom, LocalDate periodNumberingFromValue,
+                                 Map<String, Integer> gradeTerms) {}
 }

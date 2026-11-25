@@ -6,7 +6,7 @@ import java.time.temporal.ChronoUnit;
 import net.officefloor.hq.app.sheet.Sheet;
 
 /**
- * The late charge on an overdue claim (OPEN or PENDING, its due-by, its date plus the sheet's terms, before
+ * The late charge on an overdue claim (OPEN or PENDING, its due-by, fixed when it was created, before
  * the sheet's today): the sheet's late percent of the claim's figure for every full 30 days it is
  * overdue, rounded to two decimals like a due (see {@link Rounding}). It is never bound by a statement (it
  * keeps following the sheet's today); settling freezes it into the settled figure. A correction
@@ -22,7 +22,7 @@ public final class LateCharge {
         if (figure == null || sheet == null || !claim.getStatus().isOpen() || claim.isCorrection() || sheet.getToday() == null) {
             return zero;
         }
-        LocalDate dueBy = claim.getDate().plusDays(sheet.getTerms());
+        LocalDate dueBy = claim.getDueBy();
         long days = ChronoUnit.DAYS.between(dueBy, sheet.getToday());
         long periods = days > 0 ? days / 30 : 0;
         if (periods == 0) {

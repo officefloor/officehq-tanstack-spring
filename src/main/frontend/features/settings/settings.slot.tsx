@@ -6,11 +6,18 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { settingsKey, useSettings } from './useSettings';
 import type { Settings } from './useSettings';
 
-type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'policy-date' | 'period-numbering-from';
+type GradeKey = 'terms-A' | 'terms-B' | 'terms-C';
+type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'policy-date' | 'period-numbering-from' | GradeKey;
+
+/** The grades that may have terms of their own. */
+const GRADE_TERMS: { key: GradeKey; grade: 'A' | 'B' | 'C' }[] = [
+  { key: 'terms-A', grade: 'A' }, { key: 'terms-B', grade: 'B' }, { key: 'terms-C', grade: 'C' },
+];
 
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
-  policyDate: string | null; periodNumberingFrom: string | null; keys: Key[]; user: string;
+  policyDate: string | null; periodNumberingFrom: string | null;
+  termsA: string | null; termsB: string | null; termsC: string | null; keys: Key[]; user: string;
 };
 
 /**
@@ -20,7 +27,10 @@ type SaveBody = {
  * - the floor (starts at 1.00): a claim's live due is at least it. Figures already fixed (settled,
  *   bound by a statement, a closed period's total) are left as they are.
  * - the terms (starts at 14): a claim's due-by is its date plus this many days; an OPEN claim
- *   whose due-by is before the sheet's today is overdue.
+ *   whose due-by is before the sheet's today is overdue. A claim's due-by is fixed when it is
+ *   created; changing the terms later leaves it as it is.
+ * - the terms of each grade (blank: the grade uses the sheet's terms): take the sheet's terms'
+ *   place for a claim whose person has that grade on the claim's date.
  * - the late percent (starts at 0.00): an overdue claim's due gains this percent of its figure for
  *   every full 30 days it is overdue.
  * - the policy date (blank: the sheet's today): a claim dated before it rounds its live figures
@@ -75,6 +85,9 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     latePct: d['late-pct']?.trim() || null,
     policyDate: d['policy-date']?.trim() || null,
     periodNumberingFrom: d['period-numbering-from']?.trim() || null,
+    termsA: d['terms-A']?.trim() || null,
+    termsB: d['terms-B']?.trim() || null,
+    termsC: d['terms-C']?.trim() || null,
     keys: (Object.keys(d) as Key[]).filter((k) => d[k] !== undefined),
     user,
   });
@@ -86,6 +99,9 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'late-pct': settings.data?.latePct ?? '',
     'policy-date': settings.data?.policyDate ?? '',
     'period-numbering-from': settings.data?.periodNumberingFrom ?? '',
+    'terms-A': gradeTerms(settings.data, 'A'),
+    'terms-B': gradeTerms(settings.data, 'B'),
+    'terms-C': gradeTerms(settings.data, 'C'),
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
     const value = e.currentTarget.value;
@@ -128,6 +144,12 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('floor', '1.00')}{' '}
         Terms (days): <strong data-testid="setting-terms-current">{settings.data?.terms ?? ''}</strong>{' '}
         {field('terms', '14', 'numeric')}{' '}
+        {GRADE_TERMS.map(({ key, grade }) => (
+          <span key={key}>
+            Terms grade {grade}: <strong data-testid={`setting-${key}-current`}>{current[key]}</strong>{' '}
+            {field(key, 'Sheet terms', 'numeric')}{' '}
+          </span>
+        ))}
         Late percent: <strong data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</strong>{' '}
         {field('late-pct', '0.00')}{' '}
         Policy date: <strong data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</strong>{' '}
@@ -141,7 +163,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. The terms are a whole number of days, 0
-            or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd.
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd.
           </p>
         )}
       </form>
@@ -150,11 +172,18 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   );
 }
 
+/** A grade's own terms as shown; '' when it has none (it uses the sheet's terms). */
+function gradeTerms(settings: Settings | undefined, grade: string): string {
+  const days = settings?.gradeTerms?.[grade];
+  return days === null || days === undefined ? '' : String(days);
+}
+
 /** The value a save sent for a setting, as typed (trimmed); '' when it sent none. */
 function sent(body: SaveBody, key: Key): string {
   const v = {
     'clerk-limit': body.clerkLimit, floor: body.floor, terms: body.terms, 'late-pct': body.latePct,
     'policy-date': body.policyDate, 'period-numbering-from': body.periodNumberingFrom,
+    'terms-A': body.termsA, 'terms-B': body.termsB, 'terms-C': body.termsC,
   }[key];
   return v ?? '';
 }

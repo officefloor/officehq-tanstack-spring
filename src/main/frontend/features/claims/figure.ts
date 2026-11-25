@@ -34,10 +34,10 @@ export function halfOf(roundsOn: string, late: Late): HalfRounding {
 }
 
 /**
- * What the late charge and a figure's rounding depend on: the sheet's terms (days), today, late
+ * What the late charge and a figure's rounding depend on: today, late
  * percent (hundredths) and policy date (undefined: none set, its today is the policy date).
  */
-export type Late = { terms: number; today: string | undefined; pct: bigint; policyDate: string | undefined };
+export type Late = { today: string | undefined; pct: bigint; policyDate: string | undefined };
 
 /** Whole days from one yyyy-mm-dd date to another. */
 function daysBetween(from: string, to: string): number {
@@ -51,7 +51,7 @@ function daysBetween(from: string, to: string): number {
  */
 export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
   if (!isOpen(claim) || late.today === undefined || isCorrection(claim)) return 0n;
-  const days = daysBetween(dueBy(claim, late.terms), late.today);
+  const days = daysBetween(dueBy(claim), late.today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
   return periods === 0 ? 0n : dueOf(figure * BigInt(periods), late.pct, halfOf(claim.date, late));
 }

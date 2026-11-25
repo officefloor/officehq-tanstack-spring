@@ -50,19 +50,19 @@ public class ClaimController {
     /**
      * A claim; {@code settledDue} is the due fixed when it was settled (null when not fixed);
      * {@code stated} whether the person's last statement bound it, to {@code statedDue}; {@code corrects}
-     * the number of the claim a correction corrects; {@code roundsOn} the date its rounding follows (its
+     * the number of the claim a correction corrects; {@code dueBy} its due-by, fixed when created; {@code roundsOn} the date its rounding follows (its
      * own, or for a correction the date of the claim it corrects).
      */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
-                            String corrects, LocalDate roundsOn) {
+                            String corrects, LocalDate roundsOn, LocalDate dueBy) {
         public static ClaimView of(Claim c, LocalDate roundsOn) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects(), roundsOn);
+                    c.getCorrects(), roundsOn, c.getDueBy());
         }
     }
 

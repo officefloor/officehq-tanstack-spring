@@ -51,7 +51,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   late: Late;
   /** The name of the period whose dates contain the claim's date; empty when none does. */
   period: string;
-  /** The claim's due-by: its date plus the sheet's terms. */
+  /** The claim's due-by: fixed when it was created. */
   dueBy: string;
   /** Whether the claim is OPEN with its due-by before the sheet's today. */
   overdue: boolean;

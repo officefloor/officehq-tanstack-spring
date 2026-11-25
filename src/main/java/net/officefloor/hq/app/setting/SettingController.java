@@ -10,6 +10,9 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,6 +34,10 @@ public class SettingController {
     static final String LATE_PCT = "late-pct";
     static final String POLICY_DATE = "policy-date";
     static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
+    /** A grade's own terms: {@code terms-<grade>}. */
+    static final String TERMS_A = "terms-A";
+    static final String TERMS_B = "terms-B";
+    static final String TERMS_C = "terms-C";
 
     /**
      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
@@ -46,6 +53,9 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal latePct,
             LocalDate policyDate,
             LocalDate periodNumberingFrom,
+            @Min(0) @Max(36500) Integer termsA,
+            @Min(0) @Max(36500) Integer termsB,
+            @Min(0) @Max(36500) Integer termsC,
             Set<@NotBlank String> keys,
             @NotBlank @Size(max = 100) String user) {
 
@@ -53,9 +63,10 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, late-pct, policy-date and period-numbering-from can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date and period-numbering-from can be saved")
         public boolean isKnownKeys() {
-            return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE, PERIOD_NUMBERING_FROM).containsAll(saved());
+            return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE, PERIOD_NUMBERING_FROM,
+                    TERMS_A, TERMS_B, TERMS_C).containsAll(saved());
         }
 
         @AssertTrue(message = "a saved late percent needs a value")
@@ -76,10 +87,11 @@ public class SettingController {
 
     /**
      * The settings; {@code clerkLimit} is null when there is no limit, {@code policyDate} null when
-     * none is set (the sheet's today is the policy date).
+     * none is set (the sheet's today is the policy date); {@code gradeTerms} each grade's own terms
+     * (null: the grade uses the sheet's terms).
      */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
-                               LocalDate periodNumberingFrom) {
+                               LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -87,7 +99,16 @@ public class SettingController {
                     sheet.getTerms(),
                     sheet.getLatePct().toPlainString(),
                     sheet.getPolicyDate(),
-                    sheet.getPeriodNumberingFrom());
+                    sheet.getPeriodNumberingFrom(),
+                    gradeTermsOf(sheet));
+        }
+
+        private static Map<String, Integer> gradeTermsOf(Sheet sheet) {
+            Map<String, Integer> out = new LinkedHashMap<>();
+            for (String grade : List.of("A", "B", "C")) {
+                out.put(grade, sheet.getGradeTerms(grade));
+            }
+            return out;
         }
     }
 
@@ -109,6 +130,16 @@ public class SettingController {
                 keys.contains(CLERK_LIMIT), form.clerkLimit(), keys.contains(FLOOR), form.floor(),
                 keys.contains(TERMS), form.terms(), keys.contains(LATE_PCT), form.latePct(),
                 keys.contains(POLICY_DATE), form.policyDate(),
-                keys.contains(PERIOD_NUMBERING_FROM), form.periodNumberingFrom())));
+                keys.contains(PERIOD_NUMBERING_FROM), form.periodNumberingFrom(),
+                gradeTerms(keys, form))));
+    }
+
+    /** The grades whose own terms the save names, each with its value (null: use the sheet's terms). */
+    private static Map<String, Integer> gradeTerms(Set<String> keys, SettingsForm form) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        if (keys.contains(TERMS_A)) out.put("A", form.termsA());
+        if (keys.contains(TERMS_B)) out.put("B", form.termsB());
+        if (keys.contains(TERMS_C)) out.put("C", form.termsC());
+        return out;
     }
 }

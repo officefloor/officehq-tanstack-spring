@@ -66,6 +66,10 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
+    /** Its due-by: fixed when it was created, from the terms of its person's grade in force on its date. */
+    @Column(name = "due_by", nullable = false)
+    private LocalDate dueBy;
+
     /** Its place in the list, newest first: taken when added, and again when moved to another person. */
     @Column(name = "listed", nullable = false)
     private Long listed;
@@ -91,6 +95,10 @@ public class Claim {
         this.personId = personId;
         this.listed = listed;
     }
+
+    public LocalDate getDueBy() { return dueBy; }
+
+    public void setDueBy(LocalDate dueBy) { this.dueBy = dueBy; }
 
     public Long getListed() { return listed; }
 
