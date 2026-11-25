@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getJson, postJson } from '../../api/http';
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 
-/** A steward's delegation of the steward role to a user, from a from-date to a to-date, inclusive. */
-export type DelegationEntry = { id: number; user: string; delegator: string; from: string; to: string };
-
-export const delegationsKey = (sheetId: string) => ['sheet', sheetId, 'delegations'] as const;
+import type { DelegationEntry } from './useRoles';
+import { delegationsKey, useDelegations } from './useRoles';
 
 /**
  * The sheet's delegations (one line each) and the form that adds one: a steward gives a user the
@@ -17,10 +15,7 @@ export const delegationsKey = (sheetId: string) => ['sheet', sheetId, 'delegatio
  * soon as the form is changed or submitted again.
  */
 function Delegations({ sheetId, user }: { sheetId: string; user: string }) {
-  const list = useQuery({
-    queryKey: delegationsKey(sheetId),
-    queryFn: () => getJson<DelegationEntry[]>(`/api/sheets/${encodeURIComponent(sheetId)}/delegations`),
-  });
+  const list = useDelegations(sheetId);
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');

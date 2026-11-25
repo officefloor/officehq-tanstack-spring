@@ -53,6 +53,10 @@ public class Sheet {
     @Column(name = "last_claim_number", nullable = false)
     private long lastClaimNumber;
 
+    /** The number of the sheet's last settle batch (a bulk settle that settled at least one claim); none before the first. */
+    @Column(name = "last_settle_batch")
+    private Integer lastSettleBatch;
+
     /**
      * The dated settings' recorded values (the floor, late percent, terms, each grade's terms, the
      * clerk limit and the cap), each in force from its from-date until the key's next one.
@@ -120,6 +124,14 @@ public class Sheet {
 
     /** Gives out the sheet's next claim number. */
     public long takeClaimNumber() { return ++lastClaimNumber; }
+
+    public Integer getLastSettleBatch() { return lastSettleBatch; }
+
+    /** Gives out the sheet's next settle batch number (1 for the first). */
+    public int takeSettleBatch() {
+        lastSettleBatch = lastSettleBatch == null ? 1 : lastSettleBatch + 1;
+        return lastSettleBatch;
+    }
 
     public LocalDate getPolicyDate() { return policyDate; }
 

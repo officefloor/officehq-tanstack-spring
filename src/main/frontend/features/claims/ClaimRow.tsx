@@ -9,7 +9,7 @@ import { claimsKey, isBound } from './useClaims';
 import { setClaimSelected, useClaimSelection } from './useClaimSelection';
 import { usePeople } from '../people/usePeople';
 import { periodOf, usePeriods } from '../periods/usePeriods';
-import { useRoles } from '../roles/useRoles';
+import { isViewerOn, useDelegations, useRoles } from '../roles/useRoles';
 import { useSheet } from '../sheet/useSheet';
 import { useVoidReasons } from '../voidReasons/useVoidReasons';
 
@@ -116,6 +116,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   // another user as the list last read shows — is refused at once and takes no lock; the server
   // judges the lock again, and a lock it refuses shows the claim's error too (a save is then refused).
   const roles = useRoles(sheetId).data ?? [];
+  const delegations = useDelegations(sheetId).data ?? [];
   const sheet = useSheet(sheetId).data;
   const periodClosed = periodOf(usePeriods(sheetId).data, claim.dueBy)?.closed ?? false;
   // The lock request in flight, so a cancel releases the lock only after it is taken.
@@ -147,7 +148,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
     setEditRefused(false);
     const me = user.trim();
     const why: Refusal | null =
-      roles.some((r) => r.user === me && r.role === 'viewer') ? 'viewer'
+      isViewerOn(roles, delegations, me, sheet?.today) ? 'viewer'
       : claim.status !== 'DRAFT' ? 'status'
       : periodClosed || sheet?.archived ? 'closed'
       : claim.lockedBy != null && claim.lockedBy !== me ? 'locked'
@@ -252,6 +253,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>period </span><span data-testid="claim-period">{period}</span>{' '}
       <span>#</span><span data-testid="claim-number">{claim.number ?? ''}</span>{' '}
       <span data-testid="claim-status">{claim.status}</span>{' '}
+      <span>batch </span><span data-testid="claim-batch">{claim.settleBatch ?? ''}</span>{' '}
       <span>stated </span><span data-testid="claim-stated">{claim.stated ? 'yes' : 'no'}</span>{' '}
       <span>opened by </span><span data-testid="claim-opened-by">{claim.openedBy ?? ''}</span>{' '}
       <span>corrects #</span><span data-testid="claim-corrects">{claim.corrects ?? ''}</span>{' '}

@@ -15,3 +15,26 @@ export function useRoles(sheetId: string) {
     queryFn: () => getJson<RoleEntry[]>(`/api/sheets/${encodeURIComponent(sheetId)}/roles`),
   });
 }
+
+/** A steward's delegation of the steward role to a user, from a from-date to a to-date, inclusive. */
+export type DelegationEntry = { id: number; user: string; delegator: string; from: string; to: string };
+
+export const delegationsKey = (sheetId: string) => ['sheet', sheetId, 'delegations'] as const;
+
+/** The sheet's delegations, oldest first. */
+export function useDelegations(sheetId: string) {
+  return useQuery({
+    queryKey: delegationsKey(sheetId),
+    queryFn: () => getJson<DelegationEntry[]>(`/api/sheets/${encodeURIComponent(sheetId)}/delegations`),
+  });
+}
+
+/**
+ * Whether `user` may change nothing on the sheet as a viewer on `today`: given the viewer role and
+ * not acting as a steward under a delegation that covers today (as the server judges it).
+ */
+export function isViewerOn(roles: RoleEntry[], delegations: DelegationEntry[], user: string, today: string | undefined): boolean {
+  const me = user.trim();
+  if (!roles.some((r) => r.user === me && r.role === 'viewer')) return false;
+  return !(today !== undefined && delegations.some((d) => d.user === me && d.from <= today && today <= d.to));
+}

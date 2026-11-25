@@ -68,6 +68,8 @@ export type Claim = {
   splitFrom: string | null;
   /** Whether it was added while its period was soft-closed. */
   lateEntry: boolean;
+  /** The number of the settle batch (bulk settle) that settled it; null when settled one at a time or not settled. */
+  settleBatch: number | null;
   /** The user whose open editor locks the claim against everyone else's edits; null when unlocked. */
   lockedBy: string | null;
 };

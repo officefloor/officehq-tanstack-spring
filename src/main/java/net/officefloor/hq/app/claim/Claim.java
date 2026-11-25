@@ -59,6 +59,10 @@ public class Claim {
     @Column(name = "edited_by", length = 100)
     private String editedBy;
 
+    /** The number of the settle batch (bulk settle) that settled it; none when settled one at a time or not settled. */
+    @Column(name = "settle_batch")
+    private Integer settleBatch;
+
     /** Whether the person's last statement bound this claim to the figure it had then. */
     @Column(name = "stated", nullable = false)
     private boolean stated;
@@ -186,6 +190,10 @@ public class Claim {
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
 
     public String getEditedBy() { return editedBy; }
+
+    public Integer getSettleBatch() { return settleBatch; }
+
+    public void setSettleBatch(Integer settleBatch) { this.settleBatch = settleBatch; }
 
     public void setEditedBy(String editedBy) { this.editedBy = editedBy; }
 

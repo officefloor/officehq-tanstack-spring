@@ -56,6 +56,16 @@ public class SheetService {
         return sheet.takeClaimNumber();
     }
 
+    /**
+     * Gives out the sheet's next settle batch number, locking the sheet until the calling
+     * transaction ends so two bulk settles at once get consecutive numbers.
+     */
+    @Transactional
+    public int takeSettleBatch(String id) {
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        return sheet.takeSettleBatch();
+    }
+
     /** Refuses (409) any change to an archived sheet. */
     @Transactional(readOnly = true)
     public void requireNotArchived(String id) {

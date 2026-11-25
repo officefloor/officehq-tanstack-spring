@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claim;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -38,18 +39,20 @@ public class BulkSettleService {
             return new Result(0, selected.size());
         }
         List<Long> ordered = bulkOpen.inListOrder(sheetId, selected);
-        int settled = 0;
+        List<Long> settledIds = new ArrayList<>();
         int refused = selected.size() - ordered.size(); // selected ids not on this sheet
         for (Long id : ordered) {
             try {
                 claimService.changeStatus(sheetId, user, id, ClaimStatus.SETTLED);
-                settled++;
+                settledIds.add(id);
             } catch (ClaimStatusChangeException | SelfSettleException | ClosedPeriodException
                      | ClaimNotFoundException | PersonNotFoundException | DeferException
                      | ProofRequiredException | net.officefloor.hq.app.role.PermissionDeniedException e) {
                 refused++;
             }
         }
-        return new Result(settled, refused);
+        // a bulk settle that settled at least one claim is the sheet's next batch
+        claimService.markSettleBatch(sheetId, settledIds);
+        return new Result(settledIds.size(), refused);
     }
 }

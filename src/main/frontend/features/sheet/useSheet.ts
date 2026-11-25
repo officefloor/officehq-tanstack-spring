@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-export type SheetView = { id: string; today: string; archived: boolean };
+/** The sheet; `lastSettleBatch` is the number of its last settle batch (null: none yet). */
+export type SheetView = { id: string; today: string; archived: boolean; lastSettleBatch: number | null };
 
 /** The loaded sheet itself, its today included. Every date-dependent feature reads today here. */
 export function useSheet(sheetId: string) {

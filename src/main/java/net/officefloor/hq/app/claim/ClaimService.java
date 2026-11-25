@@ -66,6 +66,21 @@ public class ClaimService {
         this.rollup = rollup;
     }
 
+    /**
+     * Makes the claims a bulk settle settled (SETTLED or PENDING) the sheet's next settle batch,
+     * each claim showing its number. Nothing when none were settled.
+     */
+    @Transactional
+    public void markSettleBatch(String sheetId, List<Long> settledIds) {
+        if (settledIds.isEmpty()) {
+            return;
+        }
+        int batch = sheets.takeSettleBatch(sheetId);
+        for (Long id : settledIds) {
+            claims.findByIdAndSheetId(id, sheetId).ifPresent(c -> c.setSettleBatch(batch));
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
         sheets.get(sheetId);
