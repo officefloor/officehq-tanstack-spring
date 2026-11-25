@@ -37,9 +37,12 @@ public class ClaimService {
     private final RollupService rollup;
     private final PeriodRepository periods;
     private final RoleService roles;
+    private final ClaimLogRepository log;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-                        Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles) {
+                        Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles,
+                        ClaimLogRepository log) {
+        this.log = log;
         this.roles = roles;
         this.periods = periods;
         this.claims = claims;
@@ -74,6 +77,7 @@ public class ClaimService {
         fresh.setDueBy(on.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(on))));
         fresh.setListed(claims.nextListed());
         Claim claim = claims.saveAndFlush(fresh);
+        logStatus(claim, user, person);
         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
         rollup.recordChanges(sheetId, user, before);
         return claim;
@@ -146,6 +150,7 @@ public class ClaimService {
             claim.setSettledDue(settledDue);
         }
         claims.flush();
+        logStatus(claim, by, person);
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case PENDING -> "CLAIM_PENDING";
@@ -180,6 +185,7 @@ public class ClaimService {
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(settledDue);
         claims.flush();
+        logStatus(claim, by, person);
         audit.recordOnCommit(record("CLAIM_APPROVED", sheetId, user, person, claim)
                 + " due=" + shownSettledDue(claim));
         rollup.recordChanges(sheetId, user, before);
@@ -201,6 +207,7 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         claim.setStatus(ClaimStatus.OPEN);
         claims.flush();
+        logStatus(claim, user, person);
         audit.recordOnCommit(record("CLAIM_REJECTED", sheetId, user, person, claim)
                 + " reason=" + reason.strip());
         rollup.recordChanges(sheetId, user, before);
@@ -246,6 +253,28 @@ public class ClaimService {
                 + " from=" + from.getName() + " to=" + to.getName());
         rollup.recordChanges(sheetId, user, before);
         return claim;
+    }
+
+    /** The claim's status log, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimLogEntry> log(Long claimId) {
+        return log.findByClaimIdOrderByIdAsc(claimId);
+    }
+
+    /** Every status log line on the sheet, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimLogEntry> sheetLog(String sheetId) {
+        return log.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /**
+     * Writes the status the claim has just taken to its log: who gave it, the sheet's today, and
+     * the claim's due as computed now ("n/a" when it has none).
+     */
+    private void logStatus(Claim claim, String user, Person person) {
+        BigDecimal due = due(claim, person);
+        log.save(new ClaimLogEntry(claim.getSheetId(), claim.getId(), claim.getStatus(), user.strip(),
+                sheets.today(claim.getSheetId()), due == null ? "n/a" : due.toPlainString()));
     }
 
     /** The PENDING claim a steward decides on; any other status is refused, as is one in a closed period. */

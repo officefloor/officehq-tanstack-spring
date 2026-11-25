@@ -8,6 +8,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import net.officefloor.hq.app.claim.ClaimController.ClaimView;
+import net.officefloor.hq.app.claim.ClaimLogEntry;
+import net.officefloor.hq.app.claim.ClaimService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -33,9 +35,11 @@ public class QuickAddController {
             @NotBlank @Size(max = 100) String user) {}
 
     private final QuickAddService service;
+    private final ClaimService claims;
 
-    public QuickAddController(QuickAddService service) {
+    public QuickAddController(QuickAddService service, ClaimService claims) {
         this.service = service;
+        this.claims = claims;
     }
 
     @PostMapping
@@ -43,7 +47,8 @@ public class QuickAddController {
     public ClaimView add(@PathVariable String sheetId, @Valid @RequestBody QuickAddForm form) {
         // A quick-added claim is never a correction: it rounds by its own date.
         var claim = service.add(sheetId, form.user(), form.name(), form.amount());
-        return ClaimView.of(claim, claim.getDate());
+        return ClaimView.of(claim, claim.getDate(),
+                claims.log(claim.getId()).stream().map(ClaimLogEntry::line).toList());
     }
 
     /** A new person that lost a race for its name to another user's add is refused like a duplicate name. */

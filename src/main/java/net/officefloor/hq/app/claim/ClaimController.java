@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,18 +52,19 @@ public class ClaimController {
      * A claim; {@code settledDue} is the due fixed when it was settled (null when not fixed);
      * {@code stated} whether the person's last statement bound it, to {@code statedDue}; {@code corrects}
      * the number of the claim a correction corrects; {@code dueBy} its due-by, fixed when created; {@code roundsOn} the date its rounding follows (its
-     * own, or for a correction the date of the claim it corrects).
+     * own, or for a correction the date of the claim it corrects); {@code log} its status log, oldest
+     * first, one line per status it has had ({@code <STATUS> by <user> on <date> due=<due>}).
      */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
-                            String corrects, LocalDate roundsOn, LocalDate dueBy) {
-        public static ClaimView of(Claim c, LocalDate roundsOn) {
+                            String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log) {
+        public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects(), roundsOn, c.getDueBy());
+                    c.getCorrects(), roundsOn, c.getDueBy(), log);
         }
     }
 
@@ -96,13 +98,18 @@ public class ClaimController {
                 dates.put(c.getPersonId() + "#" + c.getNumber(), c.getDate());
             }
         }
+        Map<Long, List<String>> logs = new HashMap<>();
+        for (ClaimLogEntry e : service.sheetLog(sheetId)) {
+            logs.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e.line());
+        }
         return all.stream().map(c -> ClaimView.of(c, c.isCorrection() && c.getCorrects() != null
                 ? dates.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate())
-                : c.getDate())).toList();
+                : c.getDate(), logs.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     private ClaimView view(Claim c) {
-        return ClaimView.of(c, service.roundsOn(c));
+        return ClaimView.of(c, service.roundsOn(c),
+                service.log(c.getId()).stream().map(ClaimLogEntry::line).toList());
     }
 
     @PostMapping("/people/{personId}/claims")

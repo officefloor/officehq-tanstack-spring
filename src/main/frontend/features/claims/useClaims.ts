@@ -46,6 +46,8 @@ export type Claim = {
   roundsOn: string;
   /** Its due-by (yyyy-mm-dd): fixed when it was created, from the terms of its person's grade on its date. */
   dueBy: string;
+  /** Its status log, oldest first: one line per status it has had, `<STATUS> by <user> on <date> due=<due>`. */
+  log: string[];
 };
 
 /** Whether the claim is a correction (a negative amount): its due has no floor and no late charge. */
