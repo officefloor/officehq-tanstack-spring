@@ -51,14 +51,26 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN or PENDING and overdue,
- * the late percent in force on its date, of the figure, for every full 30 days past its due-by, rounded like a due. Never
+ * for each full 30 days past its due-by, the late percent in force on that boundary date (due-by plus 30, 60, ...
+ * days) of the figure, each rounded like a due, added up (a boundary at 0.00 adds nothing). Never
  * bound by a statement: it follows the sheet's today. Zero otherwise, always on a correction, and while deferred.
  */
 export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
   if (!isOpen(claim) || late.today === undefined || isCorrection(claim) || deferredOn(claim, late.today)) return 0n;
   const days = daysBetween(dueBy(claim), late.today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
-  return periods === 0 ? 0n : dueOf(figure * BigInt(periods), late.pct(claim.date), halfOf(claim.date, late));
+  const half = halfOf(claim.date, late);
+  let total = 0n;
+  for (let n = 1; n <= periods; n++) {
+    const pct = late.pct(addDays(dueBy(claim), 30 * n));
+    if (pct !== 0n) total += dueOf(figure, pct, half);
+  }
+  return total;
+}
+
+/** A yyyy-mm-dd date moved on a number of days. */
+function addDays(date: string, days: number): string {
+  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
 
 /** The due (hundredths) a claim shows and totals: its figure with its late charge on top. */

@@ -7,8 +7,9 @@ import net.officefloor.hq.app.sheet.Sheet;
 
 /**
  * The late charge on an overdue claim (OPEN or PENDING, its due-by, fixed when it was created, before
- * the sheet's today): the late percent in force on the claim's date, of the claim's figure, for every full 30 days it is
- * overdue, rounded to two decimals like a due (see {@link Rounding}). It is never bound by a statement (it
+ * the sheet's today): for each full 30 days it is overdue, the late percent in force on that boundary date (the due-by
+ * plus 30, 60, 90 ... days) of the claim's figure, rounded to two decimals like a due (see {@link Rounding}), the
+ * charges added up; a boundary whose percent is 0.00 adds nothing. It is never bound by a statement (it
  * keeps following the sheet's today); settling freezes it into the settled figure. A correction
  * (a negative amount) never carries one, nor does a claim while it is deferred.
  */
@@ -36,8 +37,15 @@ public final class LateCharge {
         if (periods == 0) {
             return zero;
         }
-        return figure.multiply(sheet.latePctOn(claim.getDate())).multiply(BigDecimal.valueOf(periods))
-                .movePointLeft(2).setScale(2, Rounding.modeFor(sheet, claim.getDate()));
+        java.math.RoundingMode mode = Rounding.modeFor(sheet, claim.getDate());
+        BigDecimal total = zero;
+        for (long n = 1; n <= periods; n++) {
+            BigDecimal pct = sheet.latePctOn(dueBy.plusDays(30 * n));
+            if (pct.signum() != 0) {
+                total = total.add(Rounding.due(figure, pct, mode));
+            }
+        }
+        return total;
     }
 
     /** The figure with its late charge on top; none stays none. */
