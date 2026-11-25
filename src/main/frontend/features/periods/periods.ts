@@ -147,6 +147,11 @@ export function personPeriodDueCents(p: Period, person: Person, claims: Claim[],
     }, 0n);
 }
 
+/** How many claims belong to the period: those due by a day in it, VOID and DELETED claims left out. */
+export function periodClaimsCount(p: Period, claims: Claim[]): number {
+  return claims.filter((c) => c.status !== 'VOID' && c.status !== 'DELETED' && p.from <= c.dueBy && c.dueBy <= p.to).length;
+}
+
 /** A period's due-total in cents: the sum of the people's figures for it (see personPeriodDueCents);
  *  once closed, the total fixed when it was closed, which is that sum. */
 export function periodDueCents(p: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
