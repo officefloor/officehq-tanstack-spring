@@ -12,8 +12,8 @@ import { periodDueTotal, periodsKey, usePeriods } from './usePeriods';
 import type { Period } from './usePeriods';
 
 /**
- * The sheet's periods, each with its due-total (the figures of the claims that count whose date
- * falls in it, as their people's due-totals add them), and the form that adds one.
+ * The sheet's periods, each with its due-total (the figures, as shown now, of the claims dated in it
+ * that counted by the status each had at the end of its last day), and the form that adds one.
  */
 function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId);

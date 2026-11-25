@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { claimDue } from '../claims/figure';
 import type { FloorOn, Late } from '../claims/figure';
-import type { Claim } from '../claims/useClaims';
+import type { Claim, ClaimStatus } from '../claims/useClaims';
 import { counts } from '../claims/useClaims';
 import type { Person } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
@@ -32,9 +32,32 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
 }
 
 /**
+ * The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it (each line
+ * dated the sheet's today when the change was made); undefined when it was added after that day.
+ */
+export function statusAt(claim: Claim, day: string): ClaimStatus | undefined {
+  let status: ClaimStatus | undefined;
+  for (const line of claim.log) {
+    const m = /^(\S+) by .* on (\d{4}-\d{2}-\d{2}) due=\S*$/.exec(line);
+    if (m && m[2] <= day) status = m[1] as ClaimStatus;
+  }
+  return status;
+}
+
+/**
+ * Whether a claim counts toward a period: by the live rules (deferral, holds), applied to the
+ * status it had at the end of the period's last day.
+ */
+function countsInPeriod(period: Period, claim: Claim, person: Person, today: string | undefined): boolean {
+  const status = statusAt(claim, period.to);
+  return status !== undefined && counts({ ...claim, status }, person, today);
+}
+
+/**
  * A person's due-total for a period, in hundredths: while the period is closed, the figure fixed
- * for them when it was closed (0 for someone added since); else the figures (late charge included)
- * of their claims that count whose date falls in it.
+ * for them when it was closed (0 for someone added since); else the figures as shown now (late
+ * charge included) of their claims dated in it that counted by the status each had at the end of
+ * the period's last day.
  */
 export function personPeriodDue(period: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
                                 floor: FloorOn, late: Late): bigint {
@@ -43,7 +66,7 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
     return fixed === undefined ? 0n : hundredths(fixed);
   }
   return claims
-    .filter((c) => c.personId === person.id && counts(c, person, late.today) && period.from <= c.date && c.date <= period.to)
+    .filter((c) => c.personId === person.id && countsInPeriod(period, c, person, late.today) && period.from <= c.date && c.date <= period.to)
     .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
 }
 

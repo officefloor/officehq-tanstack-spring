@@ -5,7 +5,9 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.Map;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -45,8 +47,9 @@ public class PeriodService {
     }
 
     /**
-     * Closes a period, fixing its due-total as it stands now: the figures of the claims that count
-     * (OPEN and SETTLED) dated inside it, and each person's share of it. Closing a closed period is refused.
+     * Closes a period, fixing its due-total as it stands now: the figures (as they are now) of the
+     * claims dated inside it that counted by the status each had at the end of the period's last day
+     * (by its status log; a claim added after then does not count), and each person's share of it. Closing a closed period is refused.
      */
     @Transactional
     public Period close(String sheetId, String user, Long id) {
@@ -64,10 +67,18 @@ public class PeriodService {
             byId.put(p.getId(), p);
             perPerson.put(p.getId(), BigDecimal.ZERO.setScale(2));
         }
+        // Each claim's status at the end of the period's last day, as its status log records it.
+        Map<Long, ClaimStatus> atEnd = new HashMap<>();
+        for (ClaimLogEntry e : claimService.sheetLog(sheetId)) {
+            if (!e.getOn().isAfter(period.getTo())) {
+                atEnd.put(e.getClaimId(), e.getStatus());
+            }
+        }
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
-            if (person == null || !c.countsFor(person, today) || !period.contains(c.getDate())) {
+            if (person == null || !period.contains(c.getDate())
+                    || !c.countsAs(atEnd.get(c.getId()), person, today)) {
                 continue;
             }
             BigDecimal figure = claimService.due(c, person);

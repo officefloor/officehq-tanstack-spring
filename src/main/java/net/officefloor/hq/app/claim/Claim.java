@@ -164,9 +164,18 @@ public class Claim {
      * an open claim deferred past {@code today}.
      */
     public boolean countsFor(Person person, LocalDate today) {
-        if (!status.counts()) return false;
-        if (isDeferredOn(today)) return false;
-        return !(status.isOpen() && !isBound() && person.heldOn(date));
+        return countsAs(status, person, today);
+    }
+
+    /**
+     * Whether the claim would count, by the live rules, had it the status {@code as} (a status it
+     * had earlier, as its log records it); null (it did not exist yet) never counts.
+     */
+    public boolean countsAs(ClaimStatus as, Person person, LocalDate today) {
+        if (as == null || !as.counts()) return false;
+        if (as.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
+        boolean bound = stated && as != ClaimStatus.PENDING;
+        return !(as.isOpen() && !bound && person.heldOn(date));
     }
 
     public LocalDate getDeferredUntil() { return deferredUntil; }
