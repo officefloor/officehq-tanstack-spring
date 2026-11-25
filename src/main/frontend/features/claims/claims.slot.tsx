@@ -12,7 +12,7 @@ import { overdueOf, useSheetTotals } from './useSheetTotals';
 import { dueTotalOf, excessOf } from './dueTotal';
 import { useFloor, useLate } from '../settings/useSettings';
 import type { Claim } from './useClaims';
-import { claimedTotal, dueBy, overdue, peopleById, useClaims } from './useClaims';
+import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from './useClaims';
 
 /** A person's claims, newest first, with the form that adds or edits them. */
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
@@ -30,7 +30,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   // Held to the sheet's cap; what is above it shows as the excess.
   const dueTotal = dueTotalOf(person, claims, rates, today, floor, charges);
   const excess = excessOf(person, claims, rates, today, floor, charges);
-  const claimed = claimedTotal(claims, peopleById([person]));
+  const claimed = claimedTotal(claims, peopleById([person]), today);
   const late = overdueOf(person, claims, rates, today, floor, charges);
 
   return (
@@ -54,6 +54,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               period={periodOf(periods, c.date)?.name ?? ''}
               dueBy={dueBy(c)}
               overdue={overdue(c, today)}
+              deferred={deferredOn(c, today)}
               editing={editing?.id === c.id}
               onEdit={() => setEditId(String(c.id))}
               onCancel={() => setEditId(undefined)}
@@ -83,9 +84,10 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
   const all = claims.data ?? [];
   const { dueTotal, overdueCount, overdueTotal } = useSheetTotals(sheetId);
+  const today = useSheetToday(sheetId);
   return (
     <p>
-      Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, peopleById(people))}</strong>{' '}
+      Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, peopleById(people), today)}</strong>{' '}
       Due total: <strong data-testid="rollup-due-total">{showHundredths(dueTotal)}</strong>{' '}
       Overdue: <strong data-testid="rollup-overdue-count">{overdueCount}</strong>{' '}
       Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>

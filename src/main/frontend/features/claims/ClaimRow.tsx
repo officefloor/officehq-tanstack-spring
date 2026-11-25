@@ -41,7 +41,7 @@ type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettl
  * claim bound by no statement (403 for anyone else). Only a DRAFT claim can be edited:
  * pressing Edit on any other shows the claim's error instead of opening its editor.
  */
-export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, editing, onEdit, onCancel }: {
+export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, deferred, editing, onEdit, onCancel }: {
   sheetId: string;
   user: string;
   claim: Claim;
@@ -56,6 +56,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   dueBy: string;
   /** Whether the claim is OPEN with its due-by before the sheet's today. */
   overdue: boolean;
+  /** Whether the claim is deferred: open, with its deferred-until date after the sheet's today. */
+  deferred: boolean;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
@@ -76,17 +78,33 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/reassign`, { user, personId }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // An OPEN claim is deferred until a date after the sheet's today (409 otherwise).
+  const [deferUntil, setDeferUntil] = useState('');
+  const defer = useMutation({
+    mutationFn: (until: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/defer`, { user, until }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   const [editRefused, setEditRefused] = useState(false);
   const [reason, setReason] = useState('');
   const selected = useClaimSelection(sheetId).has(claim.id);
   const act = (action: StatusAction) => () => {
     setEditRefused(false);
+    defer.reset();
     move.reset();
     change.reset();
     change.mutate(action);
   };
+  const deferClaim = () => {
+    setEditRefused(false);
+    change.reset();
+    move.reset();
+    defer.reset();
+    defer.mutate(deferUntil.trim());
+  };
   const reassign = () => {
     setEditRefused(false);
+    defer.reset();
     change.reset();
     move.reset();
     const target = others.find((p) => String(p.id) === moveTo) ?? others[0];
@@ -114,6 +132,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>stated </span><span data-testid="claim-stated">{claim.stated ? 'yes' : 'no'}</span>{' '}
       <span>opened by </span><span data-testid="claim-opened-by">{claim.openedBy ?? ''}</span>{' '}
       <span>corrects #</span><span data-testid="claim-corrects">{claim.corrects ?? ''}</span>{' '}
+      <span>deferred </span><span data-testid="claim-deferred">{deferred ? 'yes' : 'no'}</span>{' '}
+      <span>until </span><span data-testid="claim-deferred-until">{deferred ? claim.deferredUntil ?? '' : ''}</span>{' '}
       <ol data-testid="claim-log" aria-label="Status log">
         {claim.log.map((line, i) => <li key={i} data-testid="claim-log-line">{line}</li>)}
       </ol>{' '}
@@ -129,6 +149,14 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         onChange={(e) => { change.reset(); setReason(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={change.isPending} onClick={act('reject')}>Reject</button>{' '}
+      <input
+        type="date"
+        data-testid="claim-defer-date"
+        aria-label="Defer until"
+        value={deferUntil}
+        onChange={(e) => { change.reset(); move.reset(); defer.reset(); setEditRefused(false); setDeferUntil(e.target.value); }}
+      />{' '}
+      <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>Defer</button>{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
       <select
         data-testid="claim-reassign-to"
@@ -142,12 +170,13 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         Move
       </button>{' '}
       {editing ? (
-        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); setEditRefused(false); onCancel(); }}>
+        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); defer.reset(); setEditRefused(false); onCancel(); }}>
           Cancel
         </button>
       ) : (
         <button type="button" data-testid="claim-edit" onClick={() => {
           change.reset();
+          defer.reset();
           move.reset();
           if (claim.status !== 'DRAFT') {
             setEditRefused(true);
@@ -159,10 +188,12 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
           Edit
         </button>
       )}
-      {(change.isError || move.isError || editRefused) && (
+      {(change.isError || move.isError || defer.isError || editRefused) && (
         <span role="alert" data-testid="claim-error">
           {' '}
-          {move.isError
+          {defer.isError
+            ? 'Only an OPEN claim can be deferred, to a date after the sheet\'s today, and not one dated in a closed period.'
+            : move.isError
             ? (move.error instanceof HttpError && move.error.status === 403
               ? 'Only a steward can move a claim to another person.'
               : `A ${claim.status} claim cannot move to another person, nor one dated in a closed period.`)
@@ -176,6 +207,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
               : 'Only a steward can approve or reject a pending claim, and not one they opened.')
             : change.error instanceof HttpError && change.error.status === 400
             ? 'A rejection needs a reason.'
+            : change.variables === 'settle' && deferred
+            ? `This claim is deferred until ${claim.deferredUntil}: it cannot be settled before then.`
             : `A ${claim.status} claim cannot be changed that way, nor one dated in a closed period.`}
         </span>
       )}

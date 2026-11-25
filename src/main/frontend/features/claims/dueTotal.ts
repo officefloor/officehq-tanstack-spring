@@ -32,7 +32,7 @@ export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefi
  */
 function sumOfFigures(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                       floor: FloorOn, charges: Late): bigint | undefined {
-  const counting = claims.filter((c) => c.personId === person.id && counts(c, person));
+  const counting = claims.filter((c) => c.personId === person.id && counts(c, person, today));
   const dues = counting.map((c) => claimDue(c, person, rates, floor, charges));
   if (rateOn(rates, gradeOn(person, today), today) === undefined && !counting.some((c) => fixedFigure(c) !== null)
       && dues.every((d) => d === undefined)) {

@@ -43,7 +43,7 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
     return fixed === undefined ? 0n : hundredths(fixed);
   }
   return claims
-    .filter((c) => c.personId === person.id && counts(c, person) && period.from <= c.date && c.date <= period.to)
+    .filter((c) => c.personId === person.id && counts(c, person, late.today) && period.from <= c.date && c.date <= period.to)
     .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
 }
 

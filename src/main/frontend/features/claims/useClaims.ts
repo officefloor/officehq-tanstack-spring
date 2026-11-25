@@ -50,7 +50,18 @@ export type Claim = {
   dueBy: string;
   /** Its status log, oldest first: one line per status it has had, `<STATUS> by <user> on <date> due=<due>`. */
   log: string[];
+  /** The date it was last deferred until (yyyy-mm-dd); null when never deferred. */
+  deferredUntil: string | null;
 };
+
+/**
+ * Whether the claim is deferred on `today`: open, with a deferred-until date after today. Until
+ * then it counts in no total, is not overdue and cannot be settled; from that day on it is an
+ * open claim like any other.
+ */
+export function deferredOn(claim: Claim, today: string | undefined): boolean {
+  return isOpen(claim) && claim.deferredUntil !== null && today !== undefined && today < claim.deferredUntil;
+}
 
 /** Whether the claim is a correction (a negative amount): its due has no floor and no late charge. */
 export function isCorrection(claim: Claim): boolean {
@@ -68,11 +79,13 @@ export function fixedFigure(claim: Claim): string | null {
 
 /**
  * Only OPEN, PENDING and SETTLED claims count toward claimed, due-total and every total; an open
- * claim not bound by a statement and dated within one of its person's holds does not.
+ * claim not bound by a statement and dated within one of its person's holds does not, nor does one
+ * deferred past the sheet's `today`.
  */
-export function counts(claim: Claim, person?: Pick<Person, 'holds'>): boolean {
+export function counts(claim: Claim, person: Pick<Person, 'holds'> | undefined, today: string | undefined): boolean {
   if (claim.status === 'SETTLED') return true;
   if (!isOpen(claim)) return false;
+  if (deferredOn(claim, today)) return false;
   return isBound(claim) || person === undefined || !heldOn(person, claim.date);
 }
 
@@ -81,9 +94,9 @@ export function dueBy(claim: Claim): string {
   return claim.dueBy;
 }
 
-/** Whether a claim is overdue: OPEN or PENDING, with its due-by before the sheet's today. */
+/** Whether a claim is overdue: OPEN or PENDING and not deferred, with its due-by before the sheet's today. */
 export function overdue(claim: Claim, today: string | undefined): boolean {
-  return isOpen(claim) && today !== undefined && dueBy(claim) < today;
+  return isOpen(claim) && today !== undefined && !deferredOn(claim, today) && dueBy(claim) < today;
 }
 
 /** The people by id, to tell which of their OPEN claims count. */
@@ -111,10 +124,10 @@ function cents(amount: string): number {
 
 /**
  * The sum of the amounts of the claims that count (OPEN and SETTLED, less open ones within a hold
- * of their person), shown with two decimals.
+ * of their person and deferred ones), shown with two decimals.
  */
-export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, 'holds'>> = new Map()): string {
-  const total = claims.filter((c) => counts(c, people.get(c.personId))).reduce((sum, c) => sum + cents(c.amount), 0);
+export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, 'holds'>>, today: string | undefined): string {
+  const total = claims.filter((c) => counts(c, people.get(c.personId), today)).reduce((sum, c) => sum + cents(c.amount), 0);
   const abs = Math.abs(total);
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }

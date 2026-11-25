@@ -10,7 +10,7 @@ import net.officefloor.hq.app.sheet.Sheet;
  * the sheet's today): the late percent in force on the claim's date, of the claim's figure, for every full 30 days it is
  * overdue, rounded to two decimals like a due (see {@link Rounding}). It is never bound by a statement (it
  * keeps following the sheet's today); settling freezes it into the settled figure. A correction
- * (a negative amount) never carries one.
+ * (a negative amount) never carries one, nor does a claim while it is deferred.
  */
 public final class LateCharge {
 
@@ -18,7 +18,7 @@ public final class LateCharge {
 
     /** The charge on {@code claim} whose figure is {@code figure} (none: no charge). */
     public static BigDecimal of(Claim claim, BigDecimal figure, Sheet sheet) {
-        if (!claim.getStatus().isOpen()) {
+        if (!claim.getStatus().isOpen() || (sheet != null && claim.isDeferredOn(sheet.getToday()))) {
             return BigDecimal.ZERO.setScale(2);
         }
         return ofAsOpen(claim, figure, sheet);

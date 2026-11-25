@@ -4,7 +4,7 @@ import type { Rate } from '../rates/useRates';
 import type { HalfRounding } from '../rates/useRates';
 import { dueOf, hundredths, liveDueOf, rateOn } from '../rates/useRates';
 import type { Claim } from './useClaims';
-import { dueBy, isBound, isCorrection, isOpen } from './useClaims';
+import { deferredOn, dueBy, isBound, isCorrection, isOpen } from './useClaims';
 
 /**
  * The figure (in hundredths) a claim adds to a due-total: its settled figure, else the figure its
@@ -52,10 +52,10 @@ function daysBetween(from: string, to: string): number {
 /**
  * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN or PENDING and overdue,
  * the late percent in force on its date, of the figure, for every full 30 days past its due-by, rounded like a due. Never
- * bound by a statement: it follows the sheet's today. Zero otherwise, and always on a correction.
+ * bound by a statement: it follows the sheet's today. Zero otherwise, always on a correction, and while deferred.
  */
 export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
-  if (!isOpen(claim) || late.today === undefined || isCorrection(claim)) return 0n;
+  if (!isOpen(claim) || late.today === undefined || isCorrection(claim) || deferredOn(claim, late.today)) return 0n;
   const days = daysBetween(dueBy(claim), late.today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
   return periods === 0 ? 0n : dueOf(figure * BigInt(periods), late.pct(claim.date), halfOf(claim.date, late));

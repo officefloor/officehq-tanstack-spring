@@ -128,6 +128,10 @@ public class ClaimService {
             throw new ClaimStatusChangeException(id, claim.getStatus(), next);
         }
         String by = user.strip();
+        if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
+            throw new DeferException("Claim " + id + " is deferred until " + claim.getDeferredUntil()
+                    + ": it cannot be settled before then");
+        }
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new SelfSettleException(id, by);
         }
@@ -284,6 +288,35 @@ public class ClaimService {
         logStatus(claim, by, person);
         audit.recordOnCommit(record("CLAIM_RESETTLED", sheetId, user, person, claim)
                 + " old=" + old + " new=" + shownSettledDue(claim));
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
+    /**
+     * Defers an OPEN claim until {@code until}, a date after the sheet's today: until the sheet's
+     * today reaches it the claim counts in no total, is not overdue, cannot be settled and is left
+     * unbound by a statement. Refused (409) for a claim that is not OPEN, a date not after today, or
+     * a claim dated in a closed period.
+     */
+    @Transactional
+    public Claim defer(String sheetId, String user, Long id, LocalDate until) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        requireOpenPeriod(sheetId, claim.getDate());
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new DeferException("A " + claim.getStatus() + " claim cannot be deferred: only an OPEN one can");
+        }
+        LocalDate today = sheets.today(sheetId);
+        if (until == null || (today != null && !until.isAfter(today))) {
+            throw new DeferException("A claim can only be deferred to a date after the sheet's today (" + today + ")");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.setDeferredUntil(until);
+        claims.flush();
+        audit.recordOnCommit(record("CLAIM_DEFERRED", sheetId, user, person, claim) + " until=" + until);
         rollup.recordChanges(sheetId, user, before);
         return claim;
     }

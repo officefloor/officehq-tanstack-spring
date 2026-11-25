@@ -33,7 +33,7 @@ export function useStatusCounts(sheetId: string): Record<Status, number> {
  */
 export function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                           floor: FloorOn, charges: Late): { count: number; total: bigint } {
-  const late = claims.filter((c) => c.personId === person.id && counts(c, person) && overdue(c, today));
+  const late = claims.filter((c) => c.personId === person.id && counts(c, person, today) && overdue(c, today));
   return {
     count: late.length,
     total: late.reduce((sum, c) => sum + (claimDue(c, person, rates, floor, charges) ?? 0n), 0n),

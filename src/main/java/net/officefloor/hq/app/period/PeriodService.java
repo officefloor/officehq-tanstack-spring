@@ -57,6 +57,7 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ClosedPeriodException("The period '" + period.getName() + "' is already closed");
         }
+        LocalDate today = sheets.today(sheetId);
         Map<Long, Person> byId = new HashMap<>();
         Map<Long, BigDecimal> perPerson = new HashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -66,7 +67,7 @@ public class PeriodService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
-            if (person == null || !c.countsFor(person) || !period.contains(c.getDate())) {
+            if (person == null || !c.countsFor(person, today) || !period.contains(c.getDate())) {
                 continue;
             }
             BigDecimal figure = claimService.due(c, person);

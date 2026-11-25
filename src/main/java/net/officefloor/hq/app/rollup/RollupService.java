@@ -100,7 +100,7 @@ public class RollupService {
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counting = new ArrayList<>();
             for (Claim c : all) {
-                if (Objects.equals(c.getPersonId(), person.getId()) && c.countsFor(person)) {
+                if (Objects.equals(c.getPersonId(), person.getId()) && c.countsFor(person, today)) {
                     counting.add(c);
                 }
             }
@@ -165,9 +165,9 @@ public class RollupService {
         return rateToday || anyFixed || anyFigure ? sum : null;
     }
 
-    /** Whether a claim is overdue: OPEN or PENDING, with its due-by before the sheet's today. */
+    /** Whether a claim is overdue: OPEN or PENDING and not deferred, with its due-by before the sheet's today. */
     private static boolean isOverdue(Claim c, LocalDate today) {
-        return today != null && c.getStatus().isOpen() && c.getDueBy() != null && c.getDueBy().isBefore(today);
+        return today != null && c.getStatus().isOpen() && !c.isDeferredOn(today) && c.getDueBy() != null && c.getDueBy().isBefore(today);
     }
 
     private static BigDecimal money(BigDecimal value) {

@@ -75,6 +75,10 @@ public class Claim {
     @Column(name = "listed", nullable = false)
     private Long listed;
 
+    /** The date the claim is deferred until (counting in nothing until the sheet's today reaches it); none when never deferred. */
+    @Column(name = "deferred_until")
+    private LocalDate deferredUntil;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -152,11 +156,25 @@ public class Claim {
 
     /**
      * Whether the claim counts toward its person's live totals: OPEN, PENDING or SETTLED, except an
-     * open claim not bound by a statement whose date falls within one of the person's holds.
+     * open claim not bound by a statement whose date falls within one of the person's holds, and
+     * an open claim deferred past {@code today}.
      */
-    public boolean countsFor(Person person) {
+    public boolean countsFor(Person person, LocalDate today) {
         if (!status.counts()) return false;
+        if (isDeferredOn(today)) return false;
         return !(status.isOpen() && !isBound() && person.heldOn(date));
+    }
+
+    public LocalDate getDeferredUntil() { return deferredUntil; }
+
+    public void setDeferredUntil(LocalDate deferredUntil) { this.deferredUntil = deferredUntil; }
+
+    /**
+     * Whether the claim is deferred on {@code today}: open, with a deferred-until date after today.
+     * From that date on it is an open claim like any other.
+     */
+    public boolean isDeferredOn(LocalDate today) {
+        return status.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 
     /** Binds the claim to {@code figure} (which may be none) until the person's next statement. */

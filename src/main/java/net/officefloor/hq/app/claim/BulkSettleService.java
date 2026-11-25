@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
  * Settles a selection of claims together. Each is settled one at a time, in its own transaction, in
  * list order (people in the order the sheet lists them, newest claim first within a person), by
  * exactly the rules of settling one claim. A claim a clerk's settle makes PENDING counts as settled;
- * a claim that cannot be settled (not OPEN, opened by the same user, dated in a closed period, or not
+ * a claim that cannot be settled (not OPEN, deferred, opened by the same user, dated in a closed period, or not
  * on the sheet) is left as it is and counted as refused.
  */
 @Service
@@ -38,7 +38,7 @@ public class BulkSettleService {
                 claimService.changeStatus(sheetId, user, id, ClaimStatus.SETTLED);
                 settled++;
             } catch (ClaimStatusChangeException | SelfSettleException | ClosedPeriodException
-                     | ClaimNotFoundException | PersonNotFoundException e) {
+                     | ClaimNotFoundException | PersonNotFoundException | DeferException e) {
                 refused++;
             }
         }

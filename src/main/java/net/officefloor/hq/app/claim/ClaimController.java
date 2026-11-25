@@ -42,6 +42,9 @@ public class ClaimController {
     /** Who is changing a claim's status. */
     public record StatusForm(@NotBlank @Size(max = 100) String user) {}
 
+    /** Who defers a claim, and the date (after the sheet's today) it is deferred until. */
+    public record DeferForm(@NotBlank @Size(max = 100) String user, @NotNull LocalDate until) {}
+
     /** A steward rejecting a PENDING claim, and why (required). */
     public record RejectForm(@NotBlank @Size(max = 100) String user, @NotBlank @Size(max = 200) String reason) {}
 
@@ -53,18 +56,20 @@ public class ClaimController {
      * {@code stated} whether the person's last statement bound it, to {@code statedDue}; {@code corrects}
      * the number of the claim a correction corrects; {@code dueBy} its due-by, fixed when created; {@code roundsOn} the date its rounding follows (its
      * own, or for a correction the date of the claim it corrects); {@code log} its status log, oldest
-     * first, one line per status it has had ({@code <STATUS> by <user> on <date> due=<due>}).
+     * first, one line per status it has had ({@code <STATUS> by <user> on <date> due=<due>}); {@code deferredUntil}
+     * the date it was last deferred until (none: never), deferred while open and the sheet's today is before it.
      */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
-                            String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log) {
+                            String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
+                            LocalDate deferredUntil) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects(), roundsOn, c.getDueBy(), log);
+                    c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil());
         }
     }
 
@@ -180,6 +185,12 @@ public class ClaimController {
     @PostMapping("/claims/{id}/reassign")
     public ClaimView reassign(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody ReassignForm form) {
         return view(service.reassign(sheetId, form.user(), id, form.personId()));
+    }
+
+    /** Defers an OPEN claim until a date after the sheet's today; refused (409) otherwise, or in a closed period. */
+    @PostMapping("/claims/{id}/defer")
+    public ClaimView defer(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody DeferForm form) {
+        return view(service.defer(sheetId, form.user(), id, form.until()));
     }
 
     /** Voids a DRAFT, OPEN or PENDING claim; a SETTLED or VOID one is refused (409). */
