@@ -1,0 +1,101 @@
+{
+  "checkpoint": 28,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp28_grade-dated",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    7,
+    8,
+    10,
+    11,
+    12,
+    13,
+    14,
+    16,
+    17,
+    20,
+    22,
+    23,
+    26,
+    27
+  ],
+  "replaced_tests": [
+    "cp07_rates-and-due.spec.ts::rates and due",
+    "cp07_rates-and-due.spec.ts::rates and due scenario 1",
+    "cp07_rates-and-due.spec.ts::rates and due scenario 2",
+    "cp08_workflow.spec.ts::workflow scenario 3",
+    "cp10_settle-freezes-due.spec.ts::settle freezes due scenario 1",
+    "cp10_settle-freezes-due.spec.ts::settle freezes due scenario 3",
+    "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 1",
+    "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 3",
+    "cp12_half-even.spec.ts::half even scenario 3",
+    "cp13_four-eyes.spec.ts::four eyes scenario 2",
+    "cp13_four-eyes.spec.ts::four eyes scenario 3",
+    "cp14_edit-conflict.spec.ts::edit conflict scenario 3",
+    "cp16_rollup-audit.spec.ts::rollup audit scenario 1",
+    "cp17_periods.spec.ts::periods scenario 1",
+    "cp17_periods.spec.ts::periods scenario 3",
+    "cp20_open-claims-immutable.spec.ts::open claims immutable scenario 1",
+    "cp22_hold.spec.ts::hold scenario 1",
+    "cp22_hold.spec.ts::hold scenario 3",
+    "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit scenario 2",
+    "cp26_late-charge.spec.ts::late charge scenario 2",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2"
+  ],
+  "request": {
+    "spec": "A person's grade is now dated. The person form gains a from-date (default the sheet's today), and\neach save records the form's grade from that date, keeping the ones already recorded, except that a\nsave leaving the grade as the row showed it, with the from-date blank, records nothing; the first\ngrade a person was given applies from the beginning of time. A claim uses the grade in force on\nthe claim's date to find its rate; the list shows the grade in force on the sheet's today, and\nPERSON_EDITED carries that same grade, the one in force on the sheet's today after the save (so a\ngrade dated from another day may leave both unchanged). An import line gives its grade from the\nsheet's today.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person's grade is now dated. The person form gains a from-date (default the sheet's today), and\neach save records the form's grade from that date, keeping the ones already recorded, except that a\nsave leaving the grade as the row showed it, with the from-date blank, records nothing; the first\ngrade a person was given applies from the beginning of time. A claim uses the grade in force on\nthe claim's date to find its rate; the list shows the grade in force on the sheet's today, and\nPERSON_EDITED carries that same grade, the one in force on the sheet's today after the save (so a\ngrade dated from another day may leave both unchanged). An import line gives its grade from the\nsheet's today.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f6c57116ff5a12e118c3a5082d107bb537f6e4c5",
+  "reset_sha": "",
+  "preagent_sha": "762e70cd202714a6bc15108fb86e89fe65eb1a3d",
+  "prev_sha": "762e70cd202714a6bc15108fb86e89fe65eb1a3d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.3801682,
+    "input_tokens": 56,
+    "output_tokens": 20203,
+    "cache_read_tokens": 1696301,
+    "cache_creation_tokens": 79578,
+    "num_turns": 29,
+    "duration_ms": 539490,
+    "duration_api_ms": 191480,
+    "model": "claude-opus-5-5",
+    "session_id": "0556a288-3004-41b6-9fe0-6e91e67479b6",
+    "stop_reason": "success",
+    "result_text": "Grades are now dated, and `bin/e2e` passes all 4 tests, two runs in a row.\n\n**How it works**\n- **Storage:** a new migration (`V23__person_grade_dated.sql`) adds a `person_grade` table holding one grade per person per from-date. The existing `person.grade` column is now the first grade the person was given, which applies from the beginning of time.\n- **Saving a person:** the form has a new from-date field (`person-form-grade-from`). A save records the form's grade from that date, or from the sheet's today if it's blank, and keeps the grades already recorded. A save that leaves the grade as the row showed it, with the from-date blank, records nothing. Adding a person ignores the from-date.\n- **Dues:** a claim's rate uses the grade in force on the claim's date. This applies on the server (rollup, statements, settling) and in the front end (claim dues, due-totals, overdue figures, period totals).\n- **What's shown:** the list shows the grade in force on the sheet's today, and the editor opens on that grade. `PERSON_EDITED` writes the grade in force on today after the save; `PERSON_ADDED` still writes the first grade.\n\n**Things to know**\n- **Rule change for \"n/a\":** a due-total used to show n/a whenever today's grade had no rate and no claim had a fixed figure. The first test needs 3.00 where today's grade has no rate but older claims, at earlier grades, do. So a due-total is now n/a only when no counting claim has any figure at all. I made the same change in statements so they match the screen.\n- **No import change:** the app has no people import, so I had nothing to change for \"an import line gives its grade from the sheet's today.\"\n- **Settings form fix:** scenario 3 failed because of a race in the settings form that was already there. Setting late-pct to 0.00 and then straight to 5.00 lost the 5.00: the Save button was still disabled from the first save, and that save's success then wiped the typed value. Now a Save pressed during a pending save runs once that save finishes, and a value typed meanwhile is kept. A double click still saves only once. The change is in `features/settings/settings.slot.tsx`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.3801682,
+        "num_turns": 29,
+        "duration_ms": 539490,
+        "duration_api_ms": 191480,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp28.agent.jsonl",
+  "agent_diff_file": "cp28.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
