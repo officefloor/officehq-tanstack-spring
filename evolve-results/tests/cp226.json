@@ -1,0 +1,66 @@
+{
+  "checkpoint": 226,
+  "checkpoint_id": "cp226_preview-date",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 2,
+  "branch": "evolve/202611221-ts/just-solve/chain2",
+  "commit_sha": "2e254b581812712b5189a1bcc4f958feddf0453e",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-25T15:44:54",
+  "seconds": 273,
+  "build_log_file": "cp226.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp226_preview-date.spec.ts::preview date": true,
+      "cp226_preview-date.spec.ts::preview date scenario 1": true,
+      "cp226_preview-date.spec.ts::preview date scenario 2": true,
+      "cp226_preview-date.spec.ts::preview date scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp226_preview-date.spec.ts::preview date",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 27000,
+        "failure": ""
+      },
+      {
+        "test_id": "cp226_preview-date.spec.ts::preview date scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 39653,
+        "failure": ""
+      },
+      {
+        "test_id": "cp226_preview-date.spec.ts::preview date scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 104916,
+        "failure": ""
+      },
+      {
+        "test_id": "cp226_preview-date.spec.ts::preview date scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 24917,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

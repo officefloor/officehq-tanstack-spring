@@ -1,0 +1,85 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp224-r65j_x59
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp224_cap-includes-cuts.spec.ts:6:7 › cap includes cuts › cap includes cuts (17.6s)
+  ✘  2 [chromium] › cp224_cap-includes-cuts.spec.ts:103:7 › cap includes cuts › cap includes cuts scenario 1 (48.7s)
+  ✘  3 [chromium] › cp224_cap-includes-cuts.spec.ts:839:7 › cap includes cuts › cap includes cuts scenario 2 (9.1s)
+  ✓  4 [chromium] › cp224_cap-includes-cuts.spec.ts:1360:7 › cap includes cuts › cap includes cuts scenario 3 (34.6s)
+
+
+  1) [chromium] › cp224_cap-includes-cuts.spec.ts:103:7 › cap includes cuts › cap includes cuts scenario 1 
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('claim-row-6').getByTestId('claim-due-by')
+    Expected string: [32m"2026-0[7m4-23[27m"[39m
+    Received string: [31m"2026-0[7m5-01[27m"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('claim-row-6').getByTestId('claim-due-by')[22m
+    [2m  -   locator resolved to <span data-testid="claim-due-by">2026-05-01</span>[22m
+    [2m  -   unexpected value "2026-05-01"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due-by">2026-05-01</span>[22m
+    [2m  -   unexpected value "2026-05-01"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due-by">2026-05-01</span>[22m
+    [2m  -   unexpected value "2026-05-01"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due-by">2026-05-01</span>[22m
+    [2m  -   unexpected value "2026-05-01"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due-by">2026-05-01</span>[22m
+    [2m  -   unexpected value "2026-05-01"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due-by">2026-05-01</span>[22m
+    [2m  -   unexpected value "2026-05-01"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due-by">2026-05-01</span>[22m
+    [2m  -   unexpected value "2026-05-01"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due-by">2026-05-01</span>[22m
+    [2m  -   unexpected value "2026-05-01"[22m
+    [2m  -   locator resolved to <span data-testid="claim-due-by">2026-05-01</span>[22m
+    [2m  -   unexpected value "2026-05-01"[22m
+
+
+      621 |     await expect(pg_vic.getByTestId("claim-row-" + c_ben_3).getByTestId("claim-stated")).toHaveText("no");
+      622 |     await expect(pg_vic.getByTestId("claim-row-" + c_ben_3).getByTestId("claim-period")).toHaveText("");
+    > 623 |     await expect(pg_vic.getByTestId("claim-row-" + c_ben_3).getByTestId("claim-due-by")).toHaveText("2026-04-23");
+          |                                                                                          ^
+      624 |     await expect(pg_vic.getByTestId("claim-row-" + c_ben_3).getByTestId("claim-overdue")).toHaveText("no");
+      625 |     await expect(pg_vic.getByTestId("claim-row-" + c_ben_3).getByTestId("claim-corrects")).toHaveText("");
+      626 |     await expect(pg_vic.getByTestId("claim-row-" + c_ben_3).getByTestId("claim-log-line")).toHaveText(["OPEN by vic on 2026-04-05 due=2.00"]);
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp224_cap-includes-cuts.spec.ts:623:90
+
+  2) [chromium] › cp224_cap-includes-cuts.spec.ts:839:7 › cap includes cuts › cap includes cuts scenario 2 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoEqual[2m([22m[32mexpected[39m[2m) // deep equality[22m
+
+    [32m- Expected  - 2[39m
+    [31m+ Received  + 2[39m
+
+    [2m  Array [[22m
+    [32m-   "Cam  0.00",[39m
+    [32m-   "Ada  0.00",[39m
+    [31m+   "Cam 0.00",[39m
+    [31m+   "Ada 0.00",[39m
+    [2m  ][22m
+
+      863 |     const p_ada = ui.must(await ui.addPerson(pg_uma, {"name": "Ada", "grade": "A"}));
+      864 |     expect(await ui.editPerson(pg_uma, p_cam, {"terms": "3", "termsFrom": "2026-03-12"})).toBe(true);
+    > 865 |     expect(await ui.snapshotCompare(pg_uma, "2026-03-10", "")).toEqual(["Cam  0.00", "Ada  0.00"]);
+          |                                                                ^
+      866 |     expect(await ui.statement(pg_uma, p_ada)).toBe(true);
+      867 |     expect(await ui.statementAsOf(pg_uma, p_ada, "2026-04-02")).toBe(false);
+      868 |     expect(await ui.importRates(pg_uma, "A,7.50\nB,12.50,2026-03-05")).toBe(2);
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp224_cap-includes-cuts.spec.ts:865:64
+
+  2 failed
+    [chromium] › cp224_cap-includes-cuts.spec.ts:103:7 › cap includes cuts › cap includes cuts scenario 1 
+    [chromium] › cp224_cap-includes-cuts.spec.ts:839:7 › cap includes cuts › cap includes cuts scenario 2 
+  2 passed (1.9m)

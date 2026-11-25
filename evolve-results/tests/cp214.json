@@ -1,0 +1,66 @@
+{
+  "checkpoint": 214,
+  "checkpoint_id": "cp214_max-open-claims",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 2,
+  "branch": "evolve/202611221-ts/just-solve/chain2",
+  "commit_sha": "484c185b9281699c2e2bc34f60c6b7bea88fd370",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-25T12:45:00",
+  "seconds": 161,
+  "build_log_file": "cp214.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp214_max-open-claims.spec.ts::max open claims": true,
+      "cp214_max-open-claims.spec.ts::max open claims scenario 1": true,
+      "cp214_max-open-claims.spec.ts::max open claims scenario 2": true,
+      "cp214_max-open-claims.spec.ts::max open claims scenario 3": false
+    },
+    "detail": [
+      {
+        "test_id": "cp214_max-open-claims.spec.ts::max open claims",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 14081,
+        "failure": ""
+      },
+      {
+        "test_id": "cp214_max-open-claims.spec.ts::max open claims scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 24383,
+        "failure": ""
+      },
+      {
+        "test_id": "cp214_max-open-claims.spec.ts::max open claims scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23870,
+        "failure": ""
+      },
+      {
+        "test_id": "cp214_max-open-claims.spec.ts::max open claims scenario 3",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 42973,
+        "failure": "Error: audit lines for smwvn68sxeflm:\nROLE_SET sheet=smwvn68sxeflm by=uma user=vic role=steward\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=floor value=0.50\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=policy-date value=2026-03-15\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=period-numbering-from value=2026-03-01\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=terms-C value=3\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=perm-open value=steward\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=grace-days value=3\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=entry-date value=2026-03-01\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=grace-A value=5\nVOID_REASON_ADDED sheet=smwvn68sxeflm by=uma reason=error\nVOID_REASON_ADDED sheet=smwvn68sxeflm by=uma reason=dup\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=parent value=smwvn68sxeflm-p\nTEMPLATE_SAVED sheet=smwvn68sxeflm by=uma name=T1 amount=1.00 note=tpl\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=pot value=100.00\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=alert-threshold value=3.00\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=review-threshold value=4.00\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=escalate-after value=1\nROLE_SET sheet=smwvn68sxeflm by=uma user=wes role=restricted\nRATE_SET sheet=smwvn68sxeflm by=uma grade=A rate=12.50\nRATE_SET sheet=smwvn68sxeflm by=uma grade=B rate=5.00\nRATE_SET sheet=smwvn68sxeflm by=uma grade=B rate=10.00 from=2026-03-10 to=2026-03-12\nPERIOD_ADDED sheet=smwvn68sxeflm by=uma period=P1 from=2026-03-01 to=2026-03-15\nPERIOD_ADDED sheet=smwvn68sxeflm by=uma period=P2 from=2026-03-16 to=2026-03-31\nPERSON_ADDED sheet=smwvn68sxeflm by=uma name=Ada grade=A contact=ada@x\nROLLUP sheet=smwvn68sxeflm by=uma person=Ada claimed=0.00 due-total=0.00 overdue-total=0.00\nPERSON_FLAGGED sheet=smwvn68sxeflm by=vic name=Ada reason=late until=2026-03-12\nRATE_SET sheet=smwvn68sxeflm by=vic grade=C rate=10.00\nPERIOD_SOFT_CLOSED sheet=smwvn68sxeflm by=vic period=P2 total=0.00\nDELEGATED sheet=smwvn68sxeflm by=vic user=uma from=2026-03-01 to=2026-03-28\nPERSON_WATCHED sheet=smwvn68sxeflm by=uma name=Ada for=vic\nDELEGATED sheet=smwvn68sxeflm by=vic user=uma from=2026-02-25 to=2026-03-28\nSNAPSHOT sheet=smwvn68sxeflm by=uma name=Ada due-total=0.00 for=vic\nPERIOD_CLOSED sheet=smwvn68sxeflm by=uma period=P1 total=0.00 auto=yes for=vic\nDELEGATED sheet=smwvn68sxeflm by=vic user=uma from=2026-03-05 to=2026-04-02\nPERSON_RETIRED sheet=smwvn68sxeflm by=uma name=Ada from=2026-03-09 for=vic\nPERSON_ADDED sheet=smwvn68sxeflm by=uma name=Dot grade=A for=vic\nROLLUP sheet=smwvn68sxeflm by=uma person=Dot claimed=0.00 due-total=0.00 overdue-total=0.00\nCLAIM_ADDED sheet=smwvn68sxeflm by=uma person=Dot amount=99.95 date=2026-03-01 for=vic\nLATE_ENTRY sheet=smwvn68sxeflm by=uma person=Dot amount=99.95 date=2026-03-01 for=vic\nCLAIM_ADDED sheet=smwvn68sxeflm by=uma person=Dot amount=0.40 date=2026-03-20 for=vic\nCLAIM_DELETED sheet=smwvn68sxeflm by=uma person=Dot amount=0.40 date=2026-03-20 for=vic\nCLAIM_RESTORED sheet=smwvn68sxeflm by=uma person=Dot amount=0.40 date=2026-03-20 for=vic\nOPENING_SET sheet=smwvn68sxeflm by=uma name=Dot period=P1 amount=1.00 for=vic\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-01 from=2027-01-01 to=2027-01-31\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-02 from=2027-02-01 to=2027-02-28\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-03 from=2027-03-01 to=2027-03-31\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-04 from=2027-04-01 to=2027-04-30\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-05 from=2027-05-01 to=2027-05-31\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-06 from=2027-06-01 to=2027-06-30\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-07 from=2027-07-01 to=2027-07-31\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-08 from=2027-08-01 to=2027-08-31\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-09 from=2027-09-01 to=2027-09-30\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-10 from=2027-10-01 to=2027-10-31\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-11 from=2027-11-01 to=2027-11-30\nPERIOD_ADDED sheet=smwvn68sxeflm by=vic period=2027-12 from=2027-12-01 to=2027-12-31\nOPENING_SET sheet=smwvn68sxeflm by=vic name=Ada period=2027-01 amount=0.00\nOPENING_SET sheet=smwvn68sxeflm by=vic name=Dot period=2027-01 amount=0.00\nROLLOVER sheet=smwvn68sxeflm by=vic fy=FY2026 periods=12\nPERSON_MOVED sheet=smwvn68sxeflm by=vic name=Ada position=2\nPERIOD_CLOSED sheet=smwvn68sxeflm by=vic period=2027-01 total=0.00\nPERSON_WATCHED sheet=smwvn68sxeflm by=vic name=Ada\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m59\u001b[39m\nReceived: \u001b[31m61\u001b[39m\n\n   at ../support/ui.ts:1609\n\n  1607 |     lines = auditFor(sheet);\n  1608 |   }\n> 1609 |   expect(lines.length, `audit lines for ${sheet}:\\n${lines.join('\\n')}`).toBe(expected.length);\n       |                                                                          ^\n  1610 |   lines.forEach((line, i) => {\n  1611 |     const e = expected[i];\n  1612 |     const ok = line === e || line.startsWith(e + ' ');\n\n    at Object.expectAudit (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:1609:74)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp214_max-open-claims.spec.ts:1650:14 | Error: audit lines for smwvn68sxeflm:\nROLE_SET sheet=smwvn68sxeflm by=uma user=vic role=steward\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=floor value=0.50\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=policy-date value=2026-03-15\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=period-numbering-from value=2026-03-01\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=terms-C value=3\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=perm-open value=steward\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=grace-days value=3\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=entry-date value=2026-03-01\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=grace-A value=5\nVOID_REASON_ADDED sheet=smwvn68sxeflm by=uma reason=error\nVOID_REASON_ADDED sheet=smwvn68sxeflm by=uma reason=dup\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=parent value=smwvn68sxeflm-p\nTEMPLATE_SAVED sheet=smwvn68sxeflm by=uma name=T1 amount=1.00 note=tpl\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=pot value=100.00\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=alert-threshold value=3.00\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=review-threshold value=4.00\nSETTING_CHANGED sheet=smwvn68sxeflm by=uma key=escalate-after value=1\nROLE_SET sheet=smwvn68sxeflm by=uma user=wes role=restricted\nRATE_SET sheet=smwvn68sxeflm by=uma grade=A rate=12.50\nRATE_SET sheet=smwvn68sxeflm by=uma grade=B rate=5.00\nRATE_SET sheet=smwvn68sxeflm by=uma grade=B rate=10.00 from=2026-03-10 to=2026-03-12\nPERIOD_ADDED sheet=smwvn68sxeflm by=uma period=P1 from=2026-03-01 to=2026-03-15\nPERIOD_ADDED sheet=smwvn68sxeflm by=uma period=P2 from=2026-03-16 to=2026-03-31\nPERSON_ADDED sheet=smwvn68sxeflm by=uma name=Ada grade=A contact=ada@x\nROLLUP sheet=smwvn68sxeflm by=uma person=Ada claimed=0.00 due-total=0.00 overdue-total=0.00\nPERSON_FLAGGED sheet=smwvn68sxeflm by=vic name=Ada reason=late until=2026-03-12\nRATE_SET sheet=smwvn68sxeflm by=vic grade=C rate=10.00\nPERIOD_SOFT_CLOSED sheet=smwvn68sxeflm by=vic period=P2 total=0.00\nDELEGATED sheet=smwvn68sxeflm by=vic user=uma from=2026-03-01 to=2026-03-28\nPERSON_WATCHED sheet=smwvn68sxeflm by=uma name=Ada for=vic\nDELEGATED sheet=smwvn68sxeflm by=vic user=uma from=2026-02-25 to=2026-03-28\nSNAPSHOT sheet=smwvn68sxeflm by=uma name=Ada due-total=0.00 for=vic\nPERIOD_CLOSED sheet=smwvn68sxeflm by=uma period=P1 total=0.00 auto=yes for=vic\nDELEGATED sheet=smwvn68sxeflm by=vic user=uma from=2026-03-05 to=2026-04-02\nPERSON_RETIRED sheet=smwvn68sxeflm by=uma name=Ada from=2026-03-09 for=vic\nPERSON_ADDED sheet=smwvn68sxeflm by=uma name=Dot grade=A for=vic\nROLLUP sheet=smwvn68sxeflm by=uma person=Dot claimed=0.00 due-total=0.00 overdue-total=0.00\nCLAIM_A"
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

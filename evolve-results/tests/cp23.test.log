@@ -1,0 +1,37 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp23-jfi27vgi
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✘  1 [chromium] › cp23_roles-and-clerk-limit.spec.ts:6:7 › roles and clerk limit › roles and clerk limit (11.8s)
+  ✓  2 [chromium] › cp23_roles-and-clerk-limit.spec.ts:70:7 › roles and clerk limit › roles and clerk limit scenario 1 (11.0s)
+  ✓  3 [chromium] › cp23_roles-and-clerk-limit.spec.ts:220:7 › roles and clerk limit › roles and clerk limit scenario 2 (10.9s)
+  ✓  4 [chromium] › cp23_roles-and-clerk-limit.spec.ts:384:7 › roles and clerk limit › roles and clerk limit scenario 3 (15.5s)
+
+
+  1) [chromium] › cp23_roles-and-clerk-limit.spec.ts:6:7 › roles and clerk limit › roles and clerk limit 
+
+    Error: [2mexpect([22m[31mreceived[39m[2m).[22mtoBe[2m([22m[32mexpected[39m[2m) // Object.is equality[22m
+
+    Expected: [32mfalse[39m
+    Received: [31mtrue[39m
+
+      30 |     expect(await ui.claimAction(pg_vic, c_ada_1, "settle")).toBe(false);
+      31 |     const pg_wes = await ui.userPage(browser, "wes", sheet);
+    > 32 |     expect(await ui.claimAction(pg_wes, c_ada_3, "settle")).toBe(false);
+         |                                                             ^
+      33 |     await ui.refresh(pg_wes);
+      34 |     await expect(pg_wes.getByTestId("person-row-" + p_ada).getByTestId("person-due-total")).toHaveText("10.57");
+      35 |     await expect(pg_wes.getByTestId("claim-row-" + c_ada_3).getByTestId("claim-status")).toHaveText("OPEN");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp23_roles-and-clerk-limit.spec.ts:32:61
+
+  1 failed
+    [chromium] › cp23_roles-and-clerk-limit.spec.ts:6:7 › roles and clerk limit › roles and clerk limit 
+  3 passed (54.4s)

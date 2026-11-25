@@ -1,0 +1,66 @@
+{
+  "checkpoint": 215,
+  "checkpoint_id": "cp215_sheet-comparison",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 2,
+  "branch": "evolve/202611221-ts/just-solve/chain2",
+  "commit_sha": "c2cf8c76136bba7446557915a3b9f821561d0c38",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-25T12:47:42",
+  "seconds": 131,
+  "build_log_file": "cp215.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp215_sheet-comparison.spec.ts::sheet comparison": true,
+      "cp215_sheet-comparison.spec.ts::sheet comparison scenario 1": true,
+      "cp215_sheet-comparison.spec.ts::sheet comparison scenario 2": false,
+      "cp215_sheet-comparison.spec.ts::sheet comparison scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp215_sheet-comparison.spec.ts::sheet comparison",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 8947,
+        "failure": ""
+      },
+      {
+        "test_id": "cp215_sheet-comparison.spec.ts::sheet comparison scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 22225,
+        "failure": ""
+      },
+      {
+        "test_id": "cp215_sheet-comparison.spec.ts::sheet comparison scenario 2",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 17180,
+        "failure": "Error: audit lines for smwvn96vezghh:\nROLE_SET sheet=smwvn96vezghh by=uma user=vic role=steward\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=clerk-limit value=3.00\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=floor value=2.00\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=late-pct value=10.00\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=entry-date value=2026-03-05\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=proof-threshold-B value=0.50\nVOID_REASON_ADDED sheet=smwvn96vezghh by=uma reason=error\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=parent value=smwvn96vezghh-p\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=alert-threshold value=1.00\nROLE_SET sheet=smwvn96vezghh by=uma user=wes role=restricted\nRATE_SET sheet=smwvn96vezghh by=uma grade=A rate=10.00\nRATE_SET sheet=smwvn96vezghh by=uma grade=B rate=20.00\nRATE_SET sheet=smwvn96vezghh by=uma grade=B rate=33.33 from=2026-03-16 to=2026-03-25\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=P1 from=2026-03-01 to=2026-03-15\nPERSON_ADDED sheet=smwvn96vezghh by=uma name=Ben grade=C\nROLLUP sheet=smwvn96vezghh by=uma person=Ben claimed=0.00 due-total=0.00 overdue-total=0.00\nPERSON_ADDED sheet=smwvn96vezghh by=uma name=Cam grade=A\nROLLUP sheet=smwvn96vezghh by=uma person=Cam claimed=0.00 due-total=0.00 overdue-total=0.00\nPOOL_ADDED sheet=smwvn96vezghh by=uma name=P1\nPOOL_MEMBER_ADDED sheet=smwvn96vezghh by=uma pool=P1 name=Ben share=60.00\nPOOL_MEMBER_ADDED sheet=smwvn96vezghh by=uma pool=P1 name=Cam share=40.00\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=note-threshold value=1.00 from=2026-03-28\nCLAIM_ADDED sheet=smwvn96vezghh by=uma person=Cam amount=10.35 date=2026-03-05\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-01 from=2026-01-01 to=2026-01-31\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-02 from=2026-02-01 to=2026-02-28\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-04 from=2026-04-01 to=2026-04-30\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-05 from=2026-05-01 to=2026-05-31\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-06 from=2026-06-01 to=2026-06-30\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-07 from=2026-07-01 to=2026-07-31\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-08 from=2026-08-01 to=2026-08-31\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-09 from=2026-09-01 to=2026-09-30\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-10 from=2026-10-01 to=2026-10-31\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-11 from=2026-11-01 to=2026-11-30\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-12 from=2026-12-01 to=2026-12-31\nCLAIM_ADDED sheet=smwvn96vezghh by=uma person=Ben amount=12.50 date=2026-03-05\nCLAIM_OPENED sheet=smwvn96vezghh by=uma person=Ben amount=12.50 date=2026-03-05\nROLLUP sheet=smwvn96vezghh by=uma person=Ben claimed=12.50 due-total=2.50 overdue-total=2.50\nTOTALS sheet=smwvn96vezghh by=uma claimed-total=12.50 due-total=2.50 overdue-total=2.50\nALERT sheet=smwvn96vezghh by=uma name=Ben due-total=2.50\nCLAIM_ADDED sheet=smwvn96vezghh by=uma person=Ben amount=25.00 date=2026-03-05\nCLAIM_OPENED sheet=smwvn96vezghh by=uma person=Ben amount=25.00 date=2026-03-05\nROLLUP sheet=smwvn96vezghh by=uma person=Ben claimed=37.50 due-total=7.50 overdue-total=7.50\nTOTALS sheet=smwvn96vezghh by=uma claimed-total=37.50 due-total=7.50 overdue-total=7.50\nCLAIM_EDITED sheet=smwvn96vezghh by=uma person=Cam amount=12.50 date=2026-03-05\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-01 from=2027-01-01 to=2027-01-31\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-02 from=2027-02-01 to=2027-02-28\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-03 from=2027-03-01 to=2027-03-31\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-04 from=2027-04-01 to=2027-04-30\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-05 from=2027-05-01 to=2027-05-31\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-06 from=2027-06-01 to=2027-06-30\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-07 from=2027-07-01 to=2027-07-31\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-08 from=2027-08-01 to=2027-08-31\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-09 from=2027-09-01 to=2027-09-30\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-10 from=2027-10-01 to=2027-10-31\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-11 from=2027-11-01 to=2027-11-30\nPERIOD_ADDED sheet=smwvn96vezghh by=vic period=2027-12 from=2027-12-01 to=2027-12-31\nOPENING_SET sheet=smwvn96vezghh by=vic name=Ben period=2027-01 amount=0.00\nOPENING_SET sheet=smwvn96vezghh by=vic name=Cam period=2027-01 amount=0.00\nROLLOVER sheet=smwvn96vezghh by=vic fy=FY2026 periods=12\nCLAIM_ADDED sheet=smwvn96vezghh by=vic person=Ben amount=4.00 date=2026-03-15 ref=inv 7 tags=c\nPERSON_EDITED sheet=smwvn96vezghh by=vic name=Ben grade=B\nPERSON_EDITED sheet=smwvn96vezghh by=vic name=Cam grade=B\nSTATEMENT sheet=smwvn96vezghh by=vic name=Ben due-total=7.50 claims=2\nPERSON_MERGED sheet=smwvn96vezghh by=vic from=Ben into=Cam\nROLLUP sheet=smwvn96vezghh by=vic person=Cam claimed=37.50 due-total=7.50 overdue-total=7.50\nALERT sheet=smwvn96vezghh by=vic name=Cam due-total=7.50\nOPENING_SET sheet=smwvn96vezghh by=vic name=Cam period=2027-06 amount=5.50\nPERIOD_CLOSED sheet=smwvn96vezghh by=vic period=2026-06 total=0.00\nAPPROVER_SET sheet=smwvn96vezghh by=vic name=Cam user=uma\nCLAIM_ADDED sheet=smwvn96vezghh by=vic person=Cam amount=0.40 date=2026-03-05\n\n\u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoBe\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // Object.is equality\u001b[22m\n\nExpected: \u001b[32m68\u001b[39m\nReceived: \u001b[31m70\u001b[39m\n\n   at ../support/ui.ts:1609\n\n  1607 |     lines = auditFor(sheet);\n  1608 |   }\n> 1609 |   expect(lines.length, `audit lines for ${sheet}:\\n${lines.join('\\n')}`).toBe(expected.length);\n       |                                                                          ^\n  1610 |   lines.forEach((line, i) => {\n  1611 |     const e = expected[i];\n  1612 |     const ok = line === e || line.startsWith(e + ' ');\n\n    at Object.expectAudit (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:1609:74)\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp215_sheet-comparison.spec.ts:1340:14 | Error: audit lines for smwvn96vezghh:\nROLE_SET sheet=smwvn96vezghh by=uma user=vic role=steward\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=clerk-limit value=3.00\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=floor value=2.00\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=late-pct value=10.00\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=entry-date value=2026-03-05\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=proof-threshold-B value=0.50\nVOID_REASON_ADDED sheet=smwvn96vezghh by=uma reason=error\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=parent value=smwvn96vezghh-p\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=alert-threshold value=1.00\nROLE_SET sheet=smwvn96vezghh by=uma user=wes role=restricted\nRATE_SET sheet=smwvn96vezghh by=uma grade=A rate=10.00\nRATE_SET sheet=smwvn96vezghh by=uma grade=B rate=20.00\nRATE_SET sheet=smwvn96vezghh by=uma grade=B rate=33.33 from=2026-03-16 to=2026-03-25\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=P1 from=2026-03-01 to=2026-03-15\nPERSON_ADDED sheet=smwvn96vezghh by=uma name=Ben grade=C\nROLLUP sheet=smwvn96vezghh by=uma person=Ben claimed=0.00 due-total=0.00 overdue-total=0.00\nPERSON_ADDED sheet=smwvn96vezghh by=uma name=Cam grade=A\nROLLUP sheet=smwvn96vezghh by=uma person=Cam claimed=0.00 due-total=0.00 overdue-total=0.00\nPOOL_ADDED sheet=smwvn96vezghh by=uma name=P1\nPOOL_MEMBER_ADDED sheet=smwvn96vezghh by=uma pool=P1 name=Ben share=60.00\nPOOL_MEMBER_ADDED sheet=smwvn96vezghh by=uma pool=P1 name=Cam share=40.00\nSETTING_CHANGED sheet=smwvn96vezghh by=uma key=note-threshold value=1.00 from=2026-03-28\nCLAIM_ADDED sheet=smwvn96vezghh by=uma person=Cam amount=10.35 date=2026-03-05\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-01 from=2026-01-01 to=2026-01-31\nPERIOD_ADDED sheet=smwvn96vezghh by=uma period=2026-02 from=2026-02-01 to=2026-02-28\nPE"
+      },
+      {
+        "test_id": "cp215_sheet-comparison.spec.ts::sheet comparison scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 18946,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

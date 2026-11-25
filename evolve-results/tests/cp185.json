@@ -1,0 +1,66 @@
+{
+  "checkpoint": 185,
+  "checkpoint_id": "cp185_partial-settle",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 2,
+  "branch": "evolve/202611221-ts/just-solve/chain2",
+  "commit_sha": "edcbcf0b43ff917422b61df203a43176147fd662",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-25T05:02:16",
+  "seconds": 205,
+  "build_log_file": "cp185.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp185_partial-settle.spec.ts::partial settle": true,
+      "cp185_partial-settle.spec.ts::partial settle scenario 1": true,
+      "cp185_partial-settle.spec.ts::partial settle scenario 2": true,
+      "cp185_partial-settle.spec.ts::partial settle scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp185_partial-settle.spec.ts::partial settle",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 23832,
+        "failure": ""
+      },
+      {
+        "test_id": "cp185_partial-settle.spec.ts::partial settle scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 44893,
+        "failure": ""
+      },
+      {
+        "test_id": "cp185_partial-settle.spec.ts::partial settle scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 27709,
+        "failure": ""
+      },
+      {
+        "test_id": "cp185_partial-settle.spec.ts::partial settle scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 27642,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

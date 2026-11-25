@@ -1,0 +1,101 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp14-ncg6_fb3
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp14_edit-conflict.spec.ts:6:7 › edit conflict › edit conflict (6.8s)
+  ✘  2 [chromium] › cp14_edit-conflict.spec.ts:32:7 › edit conflict › edit conflict scenario 1 (21.9s)
+  ✘  3 [chromium] › cp14_edit-conflict.spec.ts:170:7 › edit conflict › edit conflict scenario 2 (20.8s)
+  ✓  4 [chromium] › cp14_edit-conflict.spec.ts:330:7 › edit conflict › edit conflict scenario 3 (14.9s)
+
+
+  1) [chromium] › cp14_edit-conflict.spec.ts:32:7 › edit conflict › edit conflict scenario 1 ───────
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('person-row-3').getByTestId('person-due-total')
+    Expected string: [32m"0.17"[39m
+    Received string: [31m"1.11"[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('person-row-3').getByTestId('person-due-total')[22m
+    [2m  -   locator resolved to <td data-testid="person-due-total">1.11</td>[22m
+    [2m  -   unexpected value "1.11"[22m
+    [2m  -   locator resolved to <td data-testid="person-due-total">1.11</td>[22m
+    [2m  -   unexpected value "1.11"[22m
+    [2m  -   locator resolved to <td data-testid="person-due-total">1.11</td>[22m
+    [2m  -   unexpected value "1.11"[22m
+    [2m  -   locator resolved to <td data-testid="person-due-total">1.11</td>[22m
+    [2m  -   unexpected value "1.11"[22m
+    [2m  -   locator resolved to <td data-testid="person-due-total">1.11</td>[22m
+    [2m  -   unexpected value "1.11"[22m
+    [2m  -   locator resolved to <td data-testid="person-due-total">1.11</td>[22m
+    [2m  -   unexpected value "1.11"[22m
+    [2m  -   locator resolved to <td data-testid="person-due-total">1.11</td>[22m
+    [2m  -   unexpected value "1.11"[22m
+    [2m  -   locator resolved to <td data-testid="person-due-total">1.11</td>[22m
+    [2m  -   unexpected value "1.11"[22m
+    [2m  -   locator resolved to <td data-testid="person-due-total">1.11</td>[22m
+    [2m  -   unexpected value "1.11"[22m
+
+
+      89 |     await expect(pg_wes.getByTestId("person-row-" + p_cam).getByTestId("person-due-total")).toHaveText("n/a");
+      90 |     await expect(pg_wes.getByTestId("person-row-" + p_ben).getByTestId("person-claimed")).toHaveText("3.33");
+    > 91 |     await expect(pg_wes.getByTestId("person-row-" + p_ben).getByTestId("person-due-total")).toHaveText("0.17");
+         |                                                                                             ^
+      92 |     await expect(pg_wes.getByTestId("claim-row-" + c_ben_3).getByTestId("claim-due")).toHaveText("3.45");
+      93 |     await expect(pg_wes.getByTestId("claim-row-" + c_ben_3).getByTestId("claim-status")).toHaveText("DRAFT");
+      94 |     await expect(pg_wes.getByTestId("claim-row-" + c_ben_2).getByTestId("claim-due")).toHaveText("0.17");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp14_edit-conflict.spec.ts:91:93
+
+  2) [chromium] › cp14_edit-conflict.spec.ts:170:7 › edit conflict › edit conflict scenario 2 ──────
+
+    Error: [31mTimed out 5000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('claim-row-7').getByTestId('claim-opened-by')
+    Expected string: [32m"uma"[39m
+    Received string: [31m""[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 5000ms[22m
+    [2m  - waiting for getByTestId('claim-row-7').getByTestId('claim-opened-by')[22m
+    [2m  -   locator resolved to <span data-testid="claim-opened-by"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="claim-opened-by"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="claim-opened-by"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="claim-opened-by"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="claim-opened-by"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="claim-opened-by"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="claim-opened-by"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="claim-opened-by"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="claim-opened-by"></span>[22m
+    [2m  -   unexpected value ""[22m
+
+
+      266 |     await expect(pg_uma.getByTestId("claim-row-" + c_ada_0).getByTestId("claim-status")).toHaveText("VOID");
+      267 |     await expect(pg_uma.getByTestId("claim-row-" + c_ada_0).getByTestId("claim-number")).toHaveText("");
+    > 268 |     await expect(pg_uma.getByTestId("claim-row-" + c_ada_0).getByTestId("claim-opened-by")).toHaveText("uma");
+          |                                                                                             ^
+      269 |     await expect(pg_uma.getByTestId("person-row-" + p_cam).getByTestId("person-name")).toHaveText("Cam");
+      270 |     await expect(pg_uma.getByTestId("person-row-" + p_cam).getByTestId("person-grade")).toHaveText("C");
+      271 |     await expect(pg_uma.getByTestId("person-row-" + p_cam).getByTestId("person-claimed")).toHaveText("11.25");
+
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp14_edit-conflict.spec.ts:268:93
+
+  2 failed
+    [chromium] › cp14_edit-conflict.spec.ts:32:7 › edit conflict › edit conflict scenario 1 ────────
+    [chromium] › cp14_edit-conflict.spec.ts:170:7 › edit conflict › edit conflict scenario 2 ───────
+  2 passed (1.2m)

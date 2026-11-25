@@ -1,0 +1,74 @@
+{
+  "checkpoint": 224,
+  "checkpoint_id": "cp224_cap-includes-cuts",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 2,
+  "branch": "evolve/202611221-ts/just-solve/chain2",
+  "commit_sha": "b7929baf2fec1eb17838849785be0d5d83fa5c18",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-25T15:38:05",
+  "seconds": 167,
+  "build_log_file": "cp224.test.log",
+  "replaced_tests": [
+    "cp106_pool-cuts.spec.ts::pool cuts scenario 2",
+    "cp109_parent-sheet-rates.spec.ts::parent sheet rates scenario 2",
+    "cp119_cut-totals.spec.ts::cut totals",
+    "cp143_fiscal-year.spec.ts::fiscal year scenario 3",
+    "cp154_classic-summary.spec.ts::classic summary scenario 1",
+    "cp189_default-grade.spec.ts::default grade scenario 2",
+    "cp207_year-end-rollover.spec.ts::year end rollover scenario 1"
+  ],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp224_cap-includes-cuts.spec.ts::cap includes cuts": true,
+      "cp224_cap-includes-cuts.spec.ts::cap includes cuts scenario 1": false,
+      "cp224_cap-includes-cuts.spec.ts::cap includes cuts scenario 2": false,
+      "cp224_cap-includes-cuts.spec.ts::cap includes cuts scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp224_cap-includes-cuts.spec.ts::cap includes cuts",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 17639,
+        "failure": ""
+      },
+      {
+        "test_id": "cp224_cap-includes-cuts.spec.ts::cap includes cuts scenario 1",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 48719,
+        "failure": "Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('claim-row-6').getByTestId('claim-due-by')\nExpected string: \u001b[32m\"2026-0\u001b[7m4-23\u001b[27m\"\u001b[39m\nReceived string: \u001b[31m\"2026-0\u001b[7m5-01\u001b[27m\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('claim-row-6').getByTestId('claim-due-by')\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\n\n  621 |     await expect(pg_vic.getByTestId(\"claim-row-\" + c_ben_3).getByTestId(\"claim-stated\")).toHaveText(\"no\");\n  622 |     await expect(pg_vic.getByTestId(\"claim-row-\" + c_ben_3).getByTestId(\"claim-period\")).toHaveText(\"\");\n> 623 |     await expect(pg_vic.getByTestId(\"claim-row-\" + c_ben_3).getByTestId(\"claim-due-by\")).toHaveText(\"2026-04-23\");\n      |                                                                                          ^\n  624 |     await expect(pg_vic.getByTestId(\"claim-row-\" + c_ben_3).getByTestId(\"claim-overdue\")).toHaveText(\"no\");\n  625 |     await expect(pg_vic.getByTestId(\"claim-row-\" + c_ben_3).getByTestId(\"claim-corrects\")).toHaveText(\"\");\n  626 |     await expect(pg_vic.getByTestId(\"claim-row-\" + c_ben_3).getByTestId(\"claim-log-line\")).toHaveText([\"OPEN by vic on 2026-04-05 due=2.00\"]);\n\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp224_cap-includes-cuts.spec.ts:623:90 | Error: \u001b[31mTimed out 5000ms waiting for \u001b[39m\u001b[2mexpect(\u001b[22m\u001b[31mlocator\u001b[39m\u001b[2m).\u001b[22mtoHaveText\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m)\u001b[22m\n\nLocator: getByTestId('claim-row-6').getByTestId('claim-due-by')\nExpected string: \u001b[32m\"2026-0\u001b[7m4-23\u001b[27m\"\u001b[39m\nReceived string: \u001b[31m\"2026-0\u001b[7m5-01\u001b[27m\"\u001b[39m\nCall log:\n  \u001b[2m- expect.toHaveText with timeout 5000ms\u001b[22m\n\u001b[2m  - waiting for getByTestId('claim-row-6').getByTestId('claim-due-by')\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n\u001b[2m  -   locator resolved to <span data-testid=\"claim-due-by\">2026-05-01</span>\u001b[22m\n\u001b[2m  -   unexpected value \"2026-05-01\"\u001b[22m\n"
+      },
+      {
+        "test_id": "cp224_cap-includes-cuts.spec.ts::cap includes cuts scenario 2",
+        "category": "functionality",
+        "passed": false,
+        "duration_ms": 9056,
+        "failure": "Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 2\u001b[39m\n\u001b[31m+ Received  + 2\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[32m-   \"Cam  0.00\",\u001b[39m\n\u001b[32m-   \"Ada  0.00\",\u001b[39m\n\u001b[31m+   \"Cam 0.00\",\u001b[39m\n\u001b[31m+   \"Ada 0.00\",\u001b[39m\n\u001b[2m  ]\u001b[22m\n\n  863 |     const p_ada = ui.must(await ui.addPerson(pg_uma, {\"name\": \"Ada\", \"grade\": \"A\"}));\n  864 |     expect(await ui.editPerson(pg_uma, p_cam, {\"terms\": \"3\", \"termsFrom\": \"2026-03-12\"})).toBe(true);\n> 865 |     expect(await ui.snapshotCompare(pg_uma, \"2026-03-10\", \"\")).toEqual([\"Cam  0.00\", \"Ada  0.00\"]);\n      |                                                                ^\n  866 |     expect(await ui.statement(pg_uma, p_ada)).toBe(true);\n  867 |     expect(await ui.statementAsOf(pg_uma, p_ada, \"2026-04-02\")).toBe(false);\n  868 |     expect(await ui.importRates(pg_uma, \"A,7.50\\nB,12.50,2026-03-05\")).toBe(2);\n\n    at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp224_cap-includes-cuts.spec.ts:865:64 | Error: \u001b[2mexpect(\u001b[22m\u001b[31mreceived\u001b[39m\u001b[2m).\u001b[22mtoEqual\u001b[2m(\u001b[22m\u001b[32mexpected\u001b[39m\u001b[2m) // deep equality\u001b[22m\n\n\u001b[32m- Expected  - 2\u001b[39m\n\u001b[31m+ Received  + 2\u001b[39m\n\n\u001b[2m  Array [\u001b[22m\n\u001b[32m-   \"Cam  0.00\",\u001b[39m\n\u001b[32m-   \"Ada  0.00\",\u001b[39m\n\u001b[31m+   \"Cam 0.00\",\u001b[39m\n\u001b[31m+   \"Ada 0.00\",\u001b[39m\n\u001b[2m  ]\u001b[22m"
+      },
+      {
+        "test_id": "cp224_cap-includes-cuts.spec.ts::cap includes cuts scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 34585,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}
