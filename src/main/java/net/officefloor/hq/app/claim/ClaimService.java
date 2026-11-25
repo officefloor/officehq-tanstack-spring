@@ -13,8 +13,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps the people's claims on a sheet: lists them (newest first), adds one to a person and edits
- * one. A claim given no date takes the sheet's today.
+ * Keeps the people's claims on a sheet: lists them (newest first), adds one to a person, edits
+ * one and moves it through its statuses. A claim given no date takes the sheet's today.
  */
 @Service
 public class ClaimService {
@@ -58,6 +58,31 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         audit.recordOnCommit(record("CLAIM_EDITED", sheetId, user, person, claim));
+        return claim;
+    }
+
+    /**
+     * Moves a claim to {@code next} (OPEN, SETTLED or VOID) and records it; a change its current
+     * status does not allow is refused and writes nothing.
+     */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (!claim.getStatus().canBecome(next)) {
+            throw new ClaimStatusChangeException(id, claim.getStatus(), next);
+        }
+        claim.setStatus(next);
+        claims.flush();
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        String event = switch (next) {
+            case OPEN -> "CLAIM_OPENED";
+            case SETTLED -> "CLAIM_SETTLED";
+            case VOID -> "CLAIM_VOIDED";
+            case DRAFT -> throw new IllegalStateException();
+        };
+        audit.recordOnCommit(record(event, sheetId, user, person, claim));
         return claim;
     }
 

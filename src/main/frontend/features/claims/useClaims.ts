@@ -1,8 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
+/** Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+
 /** A claim; its amount comes from the server as a two-decimal string ("10.00"). */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+
+/** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
+export function counts(claim: Claim): boolean {
+  return claim.status === 'OPEN' || claim.status === 'SETTLED';
+}
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
 
@@ -20,8 +28,8 @@ function cents(amount: string): number {
   return Number(whole) * 100 + Number((frac + '00').slice(0, 2));
 }
 
-/** The sum of the claims' amounts, shown with two decimals. */
+/** The sum of the amounts of the claims that count (OPEN and SETTLED), shown with two decimals. */
 export function claimedTotal(claims: Claim[]): string {
-  const total = claims.reduce((sum, c) => sum + cents(c.amount), 0);
+  const total = claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0);
   return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
 }

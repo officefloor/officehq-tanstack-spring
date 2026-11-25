@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The claims on a sheet: list them (newest first), add one to a person, edit one. */
+/** The claims on a sheet: list them (newest first), add one to a person, edit one, open, settle or void one. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}")
 public class ClaimController {
@@ -34,9 +34,13 @@ public class ClaimController {
             @Size(max = 500) String note,
             @NotBlank @Size(max = 100) String user) {}
 
-    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note) {
+    /** Who is changing a claim's status. */
+    public record StatusForm(@NotBlank @Size(max = 100) String user) {}
+
+    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status) {
         static ClaimView of(Claim c) {
-            return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote());
+            return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
+                    c.getStatus());
         }
     }
 
@@ -62,5 +66,23 @@ public class ClaimController {
     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
                           @Valid @RequestBody ClaimForm form) {
         return ClaimView.of(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note()));
+    }
+
+    /** Opens a DRAFT claim; any other status is refused (409). */
+    @PostMapping("/claims/{id}/open")
+    public ClaimView open(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        return ClaimView.of(service.changeStatus(sheetId, form.user(), id, ClaimStatus.OPEN));
+    }
+
+    /** Settles an OPEN claim; any other status is refused (409). */
+    @PostMapping("/claims/{id}/settle")
+    public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        return ClaimView.of(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));
+    }
+
+    /** Voids a DRAFT or OPEN claim; a SETTLED or VOID one is refused (409). */
+    @PostMapping("/claims/{id}/void")
+    public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        return ClaimView.of(service.changeStatus(sheetId, form.user(), id, ClaimStatus.VOID));
     }
 }

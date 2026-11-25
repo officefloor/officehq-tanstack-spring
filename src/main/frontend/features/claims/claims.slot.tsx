@@ -5,6 +5,7 @@ import type { Person } from '../people/usePeople';
 import { usePeople } from '../people/usePeople';
 import { due, dueOf, hundredths, rateFor, showHundredths, useRates } from '../rates/useRates';
 import { ClaimForm } from './ClaimForm';
+import { ClaimRow } from './ClaimRow';
 import { claimedTotal, useClaims } from './useClaims';
 
 /** A person's claims, newest first, with the form that adds or edits them. */
@@ -23,21 +24,16 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       <td>
         <ul data-testid="claim-list">
           {claims.map((c) => (
-            <li key={c.id} data-testid={`claim-row-${c.id}`}>
-              <span data-testid="claim-amount">{c.amount}</span>{' '}
-              <span data-testid="claim-date">{c.date}</span>{' '}
-              <span data-testid="claim-note">{c.note}</span>{' '}
-              <span>due </span><span data-testid="claim-due">{due(c.amount, pct)}</span>{' '}
-              {editing?.id === c.id ? (
-                <button type="button" data-testid="claim-cancel" onClick={() => setEditId(undefined)}>
-                  Cancel
-                </button>
-              ) : (
-                <button type="button" data-testid="claim-edit" onClick={() => setEditId(String(c.id))}>
-                  Edit
-                </button>
-              )}
-            </li>
+            <ClaimRow
+              key={c.id}
+              sheetId={sheetId}
+              user={user}
+              claim={c}
+              pct={pct}
+              editing={editing?.id === c.id}
+              onEdit={() => setEditId(String(c.id))}
+              onCancel={() => setEditId(undefined)}
+            />
           ))}
         </ul>
         <ClaimForm
@@ -54,7 +50,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 }
 
 /**
- * The sheet's claimed-total (everyone's claims added up) and due-total (everyone's due-total added
+ * The sheet's claimed-total (everyone's OPEN and SETTLED claims added up) and due-total (everyone's due-total added
  * up, skipping the people whose grade has no rate).
  */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {

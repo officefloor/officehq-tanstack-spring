@@ -1,0 +1,60 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { due } from '../rates/useRates';
+import type { Claim } from './useClaims';
+import { claimsKey } from './useClaims';
+
+type StatusAction = 'open' | 'settle' | 'void';
+
+/**
+ * One claim in a person's list: its values, its status and the buttons that move it on. A change
+ * its status does not allow is refused by the server (409), which shows the claim's error; the
+ * error goes as soon as the next action on the claim is taken.
+ */
+export function ClaimRow({ sheetId, user, claim, pct, editing, onEdit, onCancel }: {
+  sheetId: string;
+  user: string;
+  claim: Claim;
+  pct: string | undefined;
+  editing: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const change = useMutation({
+    mutationFn: (action: StatusAction) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/${action}`, { user }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
+  const act = (action: StatusAction) => () => {
+    change.reset();
+    change.mutate(action);
+  };
+
+  return (
+    <li data-testid={`claim-row-${claim.id}`}>
+      <span data-testid="claim-amount">{claim.amount}</span>{' '}
+      <span data-testid="claim-date">{claim.date}</span>{' '}
+      <span data-testid="claim-note">{claim.note}</span>{' '}
+      <span>due </span><span data-testid="claim-due">{due(claim.amount, pct)}</span>{' '}
+      <span data-testid="claim-status">{claim.status}</span>{' '}
+      <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
+      <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
+      <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
+      {editing ? (
+        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); onCancel(); }}>
+          Cancel
+        </button>
+      ) : (
+        <button type="button" data-testid="claim-edit" onClick={() => { change.reset(); onEdit(); }}>
+          Edit
+        </button>
+      )}
+      {change.isError && (
+        <span role="alert" data-testid="claim-error">
+          {' '}A {claim.status} claim cannot be changed that way.
+        </span>
+      )}
+    </li>
+  );
+}
