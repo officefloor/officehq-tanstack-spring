@@ -115,7 +115,7 @@ public class RollupService {
 
     /**
      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
-     * live at the rate in force on the claim's date, at least the floor; none adds nothing), each
+     * live at the rate in force on the claim's date, at least the floor unless a correction; none adds nothing), each
      * with its late charge on top while OPEN and overdue. None (n/a) when the grade in force today
      * has no rate today and no counting claim has a figure.
      */
@@ -135,7 +135,10 @@ public class RollupService {
             } else {
                 figure = rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
                         .map(Rate::getPct)
-                        .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN).max(floor))
+                        .map(pct -> {
+                            BigDecimal d = c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+                            return c.isCorrection() ? d : d.max(floor);
+                        })
                         .orElse(null);
             }
             if (figure != null) {

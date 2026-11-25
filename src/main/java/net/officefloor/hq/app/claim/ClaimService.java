@@ -55,21 +55,26 @@ public class ClaimService {
     }
 
     @Transactional
-    public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note) {
+    public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note,
+                     Long corrects) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         LocalDate on = dateOrToday(sheetId, date);
         requireOpenPeriod(sheetId, on);
         requireNotRetired(person, on);
-        Claim claim = claims.saveAndFlush(new Claim(sheetId, personId, money(amount), on, clean(note)));
+        requireValidCorrection(sheetId, personId, amount, corrects);
+        Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
+        fresh.setCorrects(corrects);
+        Claim claim = claims.saveAndFlush(fresh);
         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
         rollup.recordChanges(sheetId, user, before);
         return claim;
     }
 
     @Transactional
-    public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note) {
+    public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note,
+                      Long corrects) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -82,7 +87,9 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         requireNotRetired(person, on);
+        requireValidCorrection(sheetId, person.getId(), amount, corrects);
         claim.setAmount(money(amount));
+        claim.setCorrects(corrects);
         claim.setDate(on);
         claim.setNote(clean(note));
         claims.flush();
@@ -147,7 +154,7 @@ public class ClaimService {
     /**
      * The due a claim shows and totals now: its settled figure, else the figure its person's last
      * statement bound it to, else its live due at the person's grade rate in force on its date,
-     * raised to the sheet's floor. None when it has none of these (no rate).
+     * raised to the sheet's floor (a correction has no floor). None when it has none of these (no rate).
      */
     public BigDecimal figure(Claim claim, Person person) {
         if (claim.getSettledDue() != null) {
@@ -159,7 +166,7 @@ public class ClaimService {
         BigDecimal floor = sheets.get(claim.getSheetId()).getFloor();
         return rates.inForce(claim.getSheetId(), person.gradeOn(claim.getDate()), claim.getDate())
                 .map(Rate::getPct)
-                .map(pct -> due(claim.getAmount(), pct).max(floor))
+                .map(pct -> claim.isCorrection() ? due(claim.getAmount(), pct) : due(claim.getAmount(), pct).max(floor))
                 .orElse(null);
     }
 
@@ -185,6 +192,27 @@ public class ClaimService {
         BigDecimal due = due(claim, person);
         if (due != null && due.compareTo(limit) > 0) {
             throw new ClerkLimitException(claim.getId(), user, due, limit);
+        }
+    }
+
+    /**
+     * A negative amount is a correction: allowed only when it names, by number, a SETTLED claim of
+     * the same person. A claim that is not a correction names none.
+     */
+    private void requireValidCorrection(String sheetId, Long personId, BigDecimal amount, Long corrects) {
+        if (amount.signum() >= 0) {
+            if (corrects != null) {
+                throw new CorrectionException("Only a claim with a negative amount corrects another");
+            }
+            return;
+        }
+        if (corrects == null) {
+            throw new CorrectionException("A negative amount must name the settled claim it corrects");
+        }
+        boolean settled = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId).stream()
+                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+        if (!settled) {
+            throw new CorrectionException("Claim number " + corrects + " is not a settled claim of this person");
         }
     }
 

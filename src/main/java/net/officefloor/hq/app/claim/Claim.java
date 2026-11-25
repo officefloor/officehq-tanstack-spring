@@ -11,7 +11,10 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** A claim a person on a sheet has made: an amount (two decimals, 0.00 or more), a date, a note and a status. */
+/**
+ * A claim a person on a sheet has made: an amount (two decimals), a date, a note and a status. A
+ * negative amount is a correction: it names, by number, the settled claim of the same person it corrects.
+ */
 @Entity
 @Table(name = "claim")
 public class Claim {
@@ -59,6 +62,10 @@ public class Claim {
     @Column(name = "stated_due", precision = 14, scale = 2)
     private BigDecimal statedDue;
 
+    /** The number of the SETTLED claim of the same person this correction corrects; none unless a correction. */
+    @Column(name = "corrects")
+    private Long corrects;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -102,6 +109,13 @@ public class Claim {
     public String getOpenedBy() { return openedBy; }
 
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
+
+    public Long getCorrects() { return corrects; }
+
+    public void setCorrects(Long corrects) { this.corrects = corrects; }
+
+    /** Whether this claim is a correction (a negative amount): its due has no floor and no late charge. */
+    public boolean isCorrection() { return amount.signum() < 0; }
 
     public boolean isStated() { return stated; }
 

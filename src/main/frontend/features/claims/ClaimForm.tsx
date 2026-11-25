@@ -20,10 +20,11 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
   const [amount, setAmount] = useState(editing?.amount ?? '');
   const [date, setDate] = useState(editing?.date ?? '');
   const [note, setNote] = useState(editing?.note ?? '');
+  const [corrects, setCorrects] = useState(editing?.corrects != null ? String(editing.corrects) : '');
   const queryClient = useQueryClient();
   const sheet = `/api/sheets/${encodeURIComponent(sheetId)}`;
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { amount: string; date: string | null; note: string; user: string }) =>
+    mutationFn: (body: { amount: string; date: string | null; note: string; corrects: string | null; user: string }) =>
       editing
         ? putJson<Claim>(`${sheet}/claims/${editing.id}`, body)
         : postJson<Claim>(`${sheet}/people/${personId}/claims`, body),
@@ -35,6 +36,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
         setAmount('');
         setDate('');
         setNote('');
+        setCorrects('');
       }
     },
   });
@@ -48,21 +50,24 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       data-testid="claim-form"
       onSubmit={(e) => {
         e.preventDefault();
-        // An amount that is missing, below 0.00 or with more than two decimals is refused (400) by
-        // the server, which shows the form's error.
-        submit({ amount: amount.trim(), date: date.trim() || null, note, user });
+        // An amount that is missing or with more than two decimals is refused (400) by the server,
+        // as is a negative amount (a correction) that does not name, by number, a SETTLED claim of
+        // the same person (422); the form then shows its error.
+        submit({ amount: amount.trim(), date: date.trim() || null, note, corrects: corrects.trim() || null, user });
       }}
     >
       <input data-testid="claim-form-amount" placeholder="Amount" inputMode="decimal" value={amount} onChange={field(setAmount)} />{' '}
       <input type="date" data-testid="claim-form-date" value={date} onChange={field(setDate)} />{' '}
       <input data-testid="claim-form-note" placeholder="Note" value={note} onChange={field(setNote)} />{' '}
+      <input data-testid="claim-form-corrects" placeholder="Corrects #" inputMode="numeric" value={corrects} onChange={field(setCorrects)} />{' '}
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}
       </button>
       {save.isError && (
         <p role="alert" data-testid="claim-form-error">
-          A claim needs an amount of 0.00 or more, with at most two decimals, and a valid date
-          outside any closed period and not after the person's retirement date.{editing && ' Only a DRAFT claim can be edited.'}
+          A claim needs an amount with at most two decimals, and a valid date outside any closed
+          period and not after the person's retirement date. A negative amount is a correction: it
+          must name the number of a SETTLED claim of the same person it corrects.{editing && ' Only a DRAFT claim can be edited.'}
         </p>
       )}
     </form>

@@ -41,6 +41,6 @@ public class QuickAddService {
         Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, trimmed).stream()
                 .findFirst()
                 .orElseGet(() -> personService.add(sheetId, user, trimmed, NEW_PERSON_GRADE));
-        return claimService.add(sheetId, user, person.getId(), amount, null, "");
+        return claimService.add(sheetId, user, person.getId(), amount, null, "", null);
     }
 }

@@ -1,10 +1,10 @@
 package net.officefloor.hq.app.claim;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,13 +25,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClaimController {
 
     /**
-     * A claim's fields as the form submits them. The amount is required, 0.00 or more, with at most
-     * two decimals (otherwise 400); a missing date takes the sheet's today; the note may be empty.
+     * A claim's fields as the form submits them. The amount is required, with at most two decimals
+     * (otherwise 400); a missing date takes the sheet's today; the note may be empty. A negative
+     * amount is a correction and must name in {@code corrects} the number of a SETTLED claim of the
+     * same person (otherwise 422).
      */
     public record ClaimForm(
-            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount,
+            @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount,
             LocalDate date,
             @Size(max = 500) String note,
+            @Positive Long corrects,
             @NotBlank @Size(max = 100) String user) {}
 
     /** Who is changing a claim's status. */
@@ -39,16 +42,19 @@ public class ClaimController {
 
     /**
      * A claim; {@code settledDue} is the due fixed when it was settled (null when not fixed);
-     * {@code stated} whether the person's last statement bound it, to {@code statedDue}.
+     * {@code stated} whether the person's last statement bound it, to {@code statedDue}; {@code corrects}
+     * the number of the claim a correction corrects.
      */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
-                            Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
+                            Long number, String settledDue, String openedBy, boolean stated, String statedDue,
+                            Long corrects) {
         public static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
                     c.getOpenedBy(), c.isStated(),
-                    c.getStatedDue() == null ? null : c.getStatedDue().toPlainString());
+                    c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
+                    c.getCorrects());
         }
     }
 
@@ -67,14 +73,16 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
                          @Valid @RequestBody ClaimForm form) {
-        return ClaimView.of(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note()));
+        return ClaimView.of(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note(),
+                form.corrects()));
     }
 
     /** Edits a DRAFT claim; any other status is refused (409). */
     @PutMapping("/claims/{id}")
     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
                           @Valid @RequestBody ClaimForm form) {
-        return ClaimView.of(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note()));
+        return ClaimView.of(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note(),
+                form.corrects()));
     }
 
     /** Opens a DRAFT claim; any other status is refused (409). */

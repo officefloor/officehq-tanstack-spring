@@ -34,8 +34,11 @@ export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | u
 
 /** A two-decimal string in whole hundredths, exact. */
 export function hundredths(value: string): bigint {
-  const [whole, frac = ''] = value.trim().split('.');
-  return BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  const trimmed = value.trim();
+  const neg = trimmed.startsWith('-');
+  const [whole, frac = ''] = (neg ? trimmed.slice(1) : trimmed).split('.');
+  const n = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  return neg ? -n : n;
 }
 
 /** Whole hundredths shown with two decimals. */

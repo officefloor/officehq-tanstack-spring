@@ -23,7 +23,14 @@ export type Claim = {
   /** Whether the person's last statement bound the claim, to `statedDue` (null: it had no figure). */
   stated: boolean;
   statedDue: string | null;
+  /** A correction (a negative amount): the number of the SETTLED claim it corrects; null otherwise. */
+  corrects: number | null;
 };
+
+/** Whether the claim is a correction (a negative amount): its due has no floor and no late charge. */
+export function isCorrection(claim: Claim): boolean {
+  return claim.amount.trim().startsWith('-');
+}
 
 /**
  * Whether the claim keeps a fixed figure, whatever the rates and grades: settled with a figure, or
@@ -68,10 +75,12 @@ export function useClaims(sheetId: string) {
   });
 }
 
-/** A two-decimal amount in whole cents, so sums are exact. */
+/** A two-decimal amount in whole cents, so sums are exact (a correction's is negative). */
 function cents(amount: string): number {
-  const [whole, frac = ''] = amount.split('.');
-  return Number(whole) * 100 + Number((frac + '00').slice(0, 2));
+  const neg = amount.startsWith('-');
+  const [whole, frac = ''] = (neg ? amount.slice(1) : amount).split('.');
+  const n = Number(whole) * 100 + Number((frac + '00').slice(0, 2));
+  return neg ? -n : n;
 }
 
 /**
@@ -80,5 +89,6 @@ function cents(amount: string): number {
  */
 export function claimedTotal(claims: Claim[], held: Set<number> = new Set()): string {
   const total = claims.filter((c) => counts(c, held.has(c.personId))).reduce((sum, c) => sum + cents(c.amount), 0);
-  return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
+  const abs = Math.abs(total);
+  return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }

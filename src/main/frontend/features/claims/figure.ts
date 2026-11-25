@@ -3,7 +3,7 @@ import { gradeOn } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
 import { dueOf, hundredths, liveDueOf, rateOn } from '../rates/useRates';
 import type { Claim } from './useClaims';
-import { dueBy } from './useClaims';
+import { dueBy, isCorrection } from './useClaims';
 
 /**
  * The figure (in hundredths) a claim adds to a due-total: its settled figure, else the figure its
@@ -14,7 +14,10 @@ export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefi
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const pct = rateOn(rates, gradeOn(person, claim.date), claim.date);
-  return pct === undefined ? undefined : liveDueOf(hundredths(claim.amount), hundredths(pct), floor);
+  if (pct === undefined) return undefined;
+  // A correction's due is its amount times the rate, with no floor.
+  return isCorrection(claim) ? dueOf(hundredths(claim.amount), hundredths(pct))
+    : liveDueOf(hundredths(claim.amount), hundredths(pct), floor);
 }
 
 /** What the late charge depends on: the sheet's terms (days), today and late percent (hundredths). */
@@ -28,10 +31,10 @@ function daysBetween(from: string, to: string): number {
 /**
  * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN and overdue,
  * the late percent of the figure for every full 30 days past its due-by, rounded like a due. Never
- * bound by a statement: it follows the sheet's today. Zero otherwise.
+ * bound by a statement: it follows the sheet's today. Zero otherwise, and always on a correction.
  */
 export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
-  if (claim.status !== 'OPEN' || late.today === undefined) return 0n;
+  if (claim.status !== 'OPEN' || late.today === undefined || isCorrection(claim)) return 0n;
   const days = daysBetween(dueBy(claim, late.terms), late.today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
   return periods === 0 ? 0n : dueOf(figure * BigInt(periods), late.pct);

@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson } from '../../api/http';
-import { hundredths, liveDueOf, showHundredths } from '../rates/useRates';
+import { dueOf, hundredths, liveDueOf, showHundredths } from '../rates/useRates';
 import type { Late } from './figure';
 import { lateCharge } from './figure';
 import type { Claim } from './useClaims';
-import { claimsKey } from './useClaims';
+import { claimsKey, isCorrection } from './useClaims';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
  * to, else its live due at the rate in force on its date, at least the sheet's floor; with the late
- * charge on top while it is OPEN and overdue.
+ * charge on top while it is OPEN and overdue. A correction has neither floor nor late charge.
  */
 function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
@@ -20,7 +20,9 @@ function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: La
     figure = hundredths(claim.statedDue);
   } else {
     if (pct === undefined) return 'n/a';
-    figure = liveDueOf(hundredths(claim.amount), hundredths(pct), floor);
+    figure = isCorrection(claim)
+      ? dueOf(hundredths(claim.amount), hundredths(pct))
+      : liveDueOf(hundredths(claim.amount), hundredths(pct), floor);
   }
   return showHundredths(figure + lateCharge(claim, figure, late));
 }
@@ -79,6 +81,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span data-testid="claim-status">{claim.status}</span>{' '}
       <span>stated </span><span data-testid="claim-stated">{claim.stated ? 'yes' : 'no'}</span>{' '}
       <span>opened by </span><span data-testid="claim-opened-by">{claim.openedBy ?? ''}</span>{' '}
+      <span>corrects #</span><span data-testid="claim-corrects">{claim.corrects ?? ''}</span>{' '}
       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
