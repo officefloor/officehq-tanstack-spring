@@ -91,6 +91,11 @@ public class SettingService {
             sheet.setPermission(action, roles);
             audit.recordOnCommit(prefix + " key=perm-" + action + " value=" + (roles == null ? "" : roles));
         });
+        if (change.graceDays()) {
+            sheet.setGraceDays(change.graceDaysValue());
+            audit.recordOnCommit(prefix + " key=grace-days value="
+                    + (change.graceDaysValue() == null ? "" : change.graceDaysValue()));
+        }
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
@@ -121,5 +126,6 @@ public class SettingService {
                                  boolean cap, BigDecimal capValue,
                                  boolean proofThreshold, BigDecimal proofThresholdValue,
                                  Map<String, LocalDate> from,
-                                 Map<String, String> permissions) {}
+                                 Map<String, String> permissions,
+                                 boolean graceDays, Integer graceDaysValue) {}
 }

@@ -39,6 +39,8 @@ public class SettingController {
     static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
     static final String CAP = "cap";
     static final String PROOF_THRESHOLD = "proof-threshold";
+    /** Grace days: a whole number (blank: off); not dated. */
+    static final String GRACE_DAYS = "grace-days";
     /** A grade's own terms: {@code terms-<grade>}. */
     static final String TERMS_A = "terms-A";
     static final String TERMS_B = "terms-B";
@@ -72,6 +74,7 @@ public class SettingController {
             @Min(0) @Max(36500) Integer termsC,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal cap,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal proofThreshold,
+            @Min(0) @Max(36500) Integer graceDays,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             Map<String, String> permissions,
@@ -81,10 +84,10 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap and proof-threshold can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold and grace-days can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
-                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD));
+                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, GRACE_DAYS));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
         }
@@ -162,7 +165,7 @@ public class SettingController {
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
                                LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
                                String proofThreshold, Map<String, List<DatedValue>> dated,
-                               Map<String, String> permissions) {
+                               Map<String, String> permissions, Integer graceDays) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -175,7 +178,8 @@ public class SettingController {
                     sheet.getCap() == null ? null : sheet.getCap().toPlainString(),
                     sheet.getProofThreshold() == null ? null : sheet.getProofThreshold().toPlainString(),
                     datedOf(sheet),
-                    sheet.getPermissions());
+                    sheet.getPermissions(),
+                    sheet.getGraceDays());
         }
 
         private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
@@ -223,7 +227,7 @@ public class SettingController {
                 keys.contains(PERIOD_NUMBERING_FROM), form.periodNumberingFrom(),
                 gradeTerms(keys, form), keys.contains(CAP), form.cap(),
                 keys.contains(PROOF_THRESHOLD), form.proofThreshold(), form.froms(),
-                form.savedPermissions())));
+                form.savedPermissions(), keys.contains(GRACE_DAYS), form.graceDays())));
     }
 
     /** The grades whose own terms the save names, each with its value (null: use the sheet's terms). */

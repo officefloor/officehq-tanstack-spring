@@ -34,9 +34,12 @@ public class SheetController {
 
     private final SheetService service;
 
+    private final net.officefloor.hq.app.period.TodayService todayService;
+
     private final RoleService roles;
 
-    public SheetController(SheetService service, RoleService roles) {
+    public SheetController(SheetService service, RoleService roles, net.officefloor.hq.app.period.TodayService todayService) {
+        this.todayService = todayService;
         this.roles = roles;
         this.service = service;
     }
@@ -54,6 +57,6 @@ public class SheetController {
     @PutMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
         roles.requireEditor(id, request.user());
-        return SheetView.of(service.setToday(id, request.user().trim(), request.today()));
+        return SheetView.of(todayService.setToday(id, request.user().trim(), request.today()));
     }
 }

@@ -26,6 +26,8 @@ export type Settings = {
   dated: Partial<Record<DatedKey, DatedValue[]>>;
   /** The permission matrix: each action's roles, comma separated; null: blank, the standing rule. */
   permissions: Partial<Record<PermAction, string | null>>;
+  /** Grace days: a change of today closes each open period whose to-date plus them is before it; null: off. */
+  graceDays: number | null;
 };
 
 /** The actions the permission matrix covers, in the order they are shown. */

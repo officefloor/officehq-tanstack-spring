@@ -62,13 +62,12 @@ public class SheetService {
         sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /** Sets the sheet's today alone, recording nothing (the caller records what it moved). */
     @Transactional
-    public Sheet setToday(String id, String user, LocalDate today) {
+    public Sheet setTodayOnly(String id, LocalDate today) {
         Sheet sheet = get(id);
-        RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
         sheets.flush();
-        rollup.recordChanges(id, user, before);
         return sheet;
     }
 }

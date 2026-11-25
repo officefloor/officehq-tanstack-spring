@@ -65,6 +65,10 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** Grace days (none: off): a change of today closes each open period whose to-date plus them is before the new today. */
+    @Column(name = "grace_days")
+    private Integer graceDays;
+
     /**
      * The permission matrix: for an action, the roles (codes, comma separated) that may take it. An
      * action not in it keeps the standing rule ({@link #STANDING_PERMISSIONS}).
@@ -112,6 +116,10 @@ public class Sheet {
     public LocalDate getPeriodNumberingFrom() { return periodNumberingFrom; }
 
     public void setPeriodNumberingFrom(LocalDate periodNumberingFrom) { this.periodNumberingFrom = periodNumberingFrom; }
+
+    public Integer getGraceDays() { return graceDays; }
+
+    public void setGraceDays(Integer graceDays) { this.graceDays = graceDays; }
 
     /** Whether a claim opened now is numbered within its period: the setting is a date, and today is on or after it. */
     public boolean periodNumberingOn() {

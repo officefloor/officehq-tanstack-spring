@@ -60,6 +60,31 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ClosedPeriodException("The period '" + period.getName() + "' is already closed");
         }
+        closeNow(sheetId, user, period, "");
+        return period;
+    }
+
+    /**
+     * Closes, as a close by hand would, every open period whose to-date plus the sheet's grace days
+     * is before its today, in order of their to-dates, each recorded with auto=yes. No grace days: none.
+     */
+    @Transactional
+    public void autoClose(String sheetId, String user) {
+        sheets.lock(sheetId);
+        Integer grace = sheets.get(sheetId).getGraceDays();
+        if (grace == null) return;
+        LocalDate today = sheets.today(sheetId);
+        List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace).isBefore(today))
+                .sorted(java.util.Comparator.comparing(Period::getTo))
+                .toList();
+        for (Period p : due) {
+            closeNow(sheetId, user, p, " auto=yes");
+        }
+    }
+
+    /** Fixes an open period's due-total as it stands now, and records it (with the suffix at its end). */
+    private void closeNow(String sheetId, String user, Period period, String suffix) {
         LocalDate today = sheets.today(sheetId);
         Map<Long, Person> byId = new HashMap<>();
         Map<Long, BigDecimal> perPerson = new HashMap<>();
@@ -90,8 +115,7 @@ public class PeriodService {
         period.close(total, perPerson);
         periods.flush();
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user.strip()
-                + " period=" + period.getName() + " total=" + total.toPlainString());
-        return period;
+                + " period=" + period.getName() + " total=" + total.toPlainString() + suffix);
     }
 
     /**
