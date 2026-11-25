@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { STATUSES, useSheetTotals, useStatusCounts } from '../claims/useSheetTotals';
 import { usePeople } from '../people/usePeople';
 import { showHundredths } from '../rates/useRates';
@@ -26,6 +27,7 @@ function personNamed(people: Person[], user: string | undefined): Person | undef
  * the user's name (by name or alias); blank when there is no such person. Worked out as the person's row does.
  */
 function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
+  const fig = useFigure();
   const [user] = useCurrentUser();
   const claims = useClaims(sheetId).data ?? [];
   const rates = useRates(sheetId).data;
@@ -42,8 +44,8 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
   }
   return (
     <>
-      {' '}My due total: <strong data-testid="my-due-total">{due}</strong>{' '}
-      My overdue total: <strong data-testid="my-overdue-total">{overdueTotal}</strong>
+      {' '}My due total: <strong data-testid="my-due-total">{fig(due)}</strong>{' '}
+      My overdue total: <strong data-testid="my-overdue-total">{fig(overdueTotal)}</strong>
     </>
   );
 }
@@ -54,6 +56,7 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
  * and overdue-total (the sheet's totals). Each is worked out by the same code as the figure it repeats.
  */
 function Header({ sheetId }: { sheetId: string }) {
+  const fig = useFigure();
   const people = usePeople(sheetId).data ?? [];
   const byStatus = useStatusCounts(sheetId);
   const { dueTotal, overdueTotal } = useSheetTotals(sheetId);
@@ -66,8 +69,8 @@ function Header({ sheetId }: { sheetId: string }) {
           {s}: <strong data-testid={`header-claims-${s}-count`}>{byStatus[s]}</strong>
         </span>
       ))}{' '}
-      Due total: <strong data-testid="header-due-total">{showHundredths(dueTotal)}</strong>{' '}
-      Overdue total: <strong data-testid="header-overdue-total">{showHundredths(overdueTotal)}</strong>
+      Due total: <strong data-testid="header-due-total">{fig(showHundredths(dueTotal))}</strong>{' '}
+      Overdue total: <strong data-testid="header-overdue-total">{fig(showHundredths(overdueTotal))}</strong>
       <MyFigures sheetId={sheetId} people={people} />
     </header>
   );

@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
@@ -17,6 +18,7 @@ type PlanBody = { amount: string; start: string; every: string | null; day: stri
  * with the row's plan error, which goes as soon as the form is changed or submitted again.
  */
 function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const fig = useFigure();
   const plans = (usePlans(sheetId).data ?? []).filter((p) => p.personId === person.id);
   const [amount, setAmount] = useState('');
   const [start, setStart] = useState('');
@@ -47,7 +49,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
       <ul>
         {plans.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
-            <span data-testid="plan-amount-shown">{Number(p.amount).toFixed(2)}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
+            <span data-testid="plan-amount-shown">{fig(Number(p.amount).toFixed(2))}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
             {p.day != null ? (
               <>
                 monthly on day <span data-testid="plan-day">{p.day}</span>

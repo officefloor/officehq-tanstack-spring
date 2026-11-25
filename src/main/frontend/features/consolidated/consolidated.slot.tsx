@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { useCallback, useEffect, useState } from 'react';
 import { useSheetTotals } from '../claims/useSheetTotals';
 import { useClaims } from '../claims/useClaims';
@@ -44,6 +45,7 @@ function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id: 
  * each sheet's as its own header shows it, added up. A sheet with no children shows its own figures.
  */
 function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+  const fig = useFigure();
   const own = useOwnFigures(sheetId);
   const descendants = useDescendants(sheetId).data;
   const [reported, setReported] = useState<Record<string, Figures | undefined>>({});
@@ -69,9 +71,9 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
       {(descendants ?? []).map((id) => <DescendantFigures key={id} sheetId={id} report={report} />)}
       Consolidated people: <strong data-testid="consolidated-people-count">{sum ? sum.people : ''}</strong>{' '}
       Consolidated due total:{' '}
-      <strong data-testid="consolidated-due-total">{sum ? showHundredths(sum.dueTotal) : ''}</strong>{' '}
+      <strong data-testid="consolidated-due-total">{fig(sum ? showHundredths(sum.dueTotal) : '')}</strong>{' '}
       Consolidated overdue total:{' '}
-      <strong data-testid="consolidated-overdue-total">{sum ? showHundredths(sum.overdueTotal) : ''}</strong>
+      <strong data-testid="consolidated-overdue-total">{fig(sum ? showHundredths(sum.overdueTotal) : '')}</strong>
     </section>
   );
 }

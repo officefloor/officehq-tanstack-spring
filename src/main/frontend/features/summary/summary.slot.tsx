@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { dueTotalOf } from '../claims/dueTotal';
 import { counts, useClaims, useTags } from '../claims/useClaims';
@@ -22,6 +23,7 @@ import { useVoidReasons } from '../voidReasons/useVoidReasons';
  * per void reason on the sheet's list, how many VOID claims were voided with it.
  */
 function Summary({ sheetId }: { sheetId: string }) {
+  const fig = useFigure();
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const periods = usePeriods(sheetId).data ?? [];
@@ -94,7 +96,7 @@ function Summary({ sheetId }: { sheetId: string }) {
             <tr key={g.grade}>
               <td>{g.grade}</td>
               <td data-testid={`summary-grade-${g.grade}-count`}>{g.count}</td>
-              <td data-testid={`summary-grade-${g.grade}-due-total`}>{showHundredths(g.due)}</td>
+              <td data-testid={`summary-grade-${g.grade}-due-total`}>{fig(showHundredths(g.due))}</td>
               <td data-testid={`summary-grade-${g.grade}-active`}>{g.active}</td>
             </tr>
           ))}
@@ -114,9 +116,9 @@ function Summary({ sheetId }: { sheetId: string }) {
             return (
               <tr key={p.id}>
                 <td>{p.name}</td>
-                <td data-testid={`summary-period-${p.name}-due-total`}>{showHundredths(due)}</td>
+                <td data-testid={`summary-period-${p.name}-due-total`}>{fig(showHundredths(due))}</td>
                 <td data-testid={`summary-period-${p.name}-change`}>
-                  {change === undefined ? '' : showHundredths(change)}
+                  {change === undefined ? '' : fig(showHundredths(change))}
                 </td>
               </tr>
             );
@@ -150,7 +152,7 @@ function Summary({ sheetId }: { sheetId: string }) {
           {tagTotals.map((t) => (
             <tr key={t.tag}>
               <td>{t.tag}</td>
-              <td data-testid={`tag-${t.tag}-due-total`}>{showHundredths(t.due)}</td>
+              <td data-testid={`tag-${t.tag}-due-total`}>{fig(showHundredths(t.due))}</td>
             </tr>
           ))}
         </tbody>
@@ -166,7 +168,7 @@ function Summary({ sheetId }: { sheetId: string }) {
           {monthTotals.map((m) => (
             <tr key={m.month}>
               <td>{m.month}</td>
-              <td data-testid={`month-${m.month}-due-total`}>{showHundredths(m.due)}</td>
+              <td data-testid={`month-${m.month}-due-total`}>{fig(showHundredths(m.due))}</td>
             </tr>
           ))}
         </tbody>

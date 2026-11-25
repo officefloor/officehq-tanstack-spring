@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson } from '../../api/http';
@@ -16,6 +17,7 @@ import type { Period } from './usePeriods';
  * that counted by the status each had at the end of its last day), and the form that adds one.
  */
 function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+  const fig = useFigure();
   const periods = usePeriods(sheetId);
   const claims = useClaims(sheetId).data ?? [];
   const people = usePeople(sheetId).data ?? [];
@@ -126,9 +128,9 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="period-name">{p.name}</td>
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
-              <td data-testid="period-due-total">{dueTotal(p)}</td>
+              <td data-testid="period-due-total">{fig(dueTotal(p))}</td>
               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
-              <td data-testid="period-cap">{p.cap ?? ''}</td>
+              <td data-testid="period-cap">{fig(p.cap ?? '')}</td>
               <PeriodClose sheetId={sheetId} user={user} period={p} />
             </tr>
           ))}

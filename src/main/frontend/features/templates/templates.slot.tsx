@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
@@ -14,6 +15,7 @@ import { templatesKey, useTemplates } from './useTemplates';
  * submitted again.
  */
 function Templates({ sheetId, user }: { sheetId: string; user: string }) {
+  const fig = useFigure();
   const list = useTemplates(sheetId);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
@@ -42,7 +44,7 @@ function Templates({ sheetId, user }: { sheetId: string; user: string }) {
           {(list.data ?? []).map((t) => (
             <tr key={t.id} data-testid={`template-row-${t.name}`}>
               <td data-testid="template-name">{t.name}</td>
-              <td data-testid="template-amount">{t.amount}</td>
+              <td data-testid="template-amount">{fig(t.amount)}</td>
               <td data-testid="template-note">{t.note}</td>
             </tr>
           ))}

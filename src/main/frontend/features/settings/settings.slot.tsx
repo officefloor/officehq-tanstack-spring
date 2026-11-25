@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
@@ -121,6 +122,7 @@ type SaveBody = {
  * it has: fields typed meanwhile are not lost, and a double press saves once.
  */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+  const fig = useFigure();
   const settings = useSettings(sheetId);
   // What was typed in each field since the last save; undefined: untouched (shows the value in force).
   const [drafts, setDraftsState] = useState<Partial<Record<Key, string>>>({});
@@ -295,57 +297,57 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           submit(bodyOf(draftsRef.current));
         }}
       >
-        Clerk limit: <strong data-testid="setting-clerk-limit-current">{current['clerk-limit']}</strong>{' '}
+        Clerk limit: <strong data-testid="setting-clerk-limit-current">{fig(current['clerk-limit'])}</strong>{' '}
         {field('clerk-limit', 'No limit')}{' '}
-        Floor: <strong data-testid="setting-floor-current">{current['floor']}</strong>{' '}
+        Floor: <strong data-testid="setting-floor-current">{fig(current['floor'])}</strong>{' '}
         {field('floor', '1.00')}{' '}
-        Terms (business days): <strong data-testid="setting-terms-current">{current['terms']}</strong>{' '}
+        Terms (business days): <strong data-testid="setting-terms-current">{fig(current['terms'])}</strong>{' '}
         {field('terms', '14', 'numeric')}{' '}
         {GRADE_TERMS.map(({ key, grade }) => (
           <span key={key}>
-            Terms grade {grade}: <strong data-testid={`setting-${key}-current`}>{current[key]}</strong>{' '}
+            Terms grade {grade}: <strong data-testid={`setting-${key}-current`}>{fig(current[key])}</strong>{' '}
             {field(key, 'Sheet terms', 'numeric')}{' '}
           </span>
         ))}
-        Late percent: <strong data-testid="setting-late-pct-current">{current['late-pct']}</strong>{' '}
+        Late percent: <strong data-testid="setting-late-pct-current">{fig(current['late-pct'])}</strong>{' '}
         {field('late-pct', '0.00')}{' '}
-        Policy date: <strong data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</strong>{' '}
+        Policy date: <strong data-testid="setting-policy-date-current">{fig(settings.data?.policyDate ?? '')}</strong>{' '}
         {field('policy-date', 'Today (yyyy-mm-dd)', 'text')}{' '}
-        Period numbering from: <strong data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</strong>{' '}
+        Period numbering from: <strong data-testid="setting-period-numbering-from-current">{fig(settings.data?.periodNumberingFrom ?? '')}</strong>{' '}
         {field('period-numbering-from', 'Off (yyyy-mm-dd)', 'text')}{' '}
-        Cap: <strong data-testid="setting-cap-current">{current['cap']}</strong>{' '}
+        Cap: <strong data-testid="setting-cap-current">{fig(current['cap'])}</strong>{' '}
         {field('cap', 'No cap')}{' '}
-        Proof threshold: <strong data-testid="setting-proof-threshold-current">{current['proof-threshold']}</strong>{' '}
+        Proof threshold: <strong data-testid="setting-proof-threshold-current">{fig(current['proof-threshold'])}</strong>{' '}
         {field('proof-threshold', 'None')}{' '}
         {GRADE_PROOF.map(({ key, grade }) => (
           <span key={key}>
-            Proof threshold grade {grade}: <strong data-testid={`setting-${key}-current`}>{current[key]}</strong>{' '}
+            Proof threshold grade {grade}: <strong data-testid={`setting-${key}-current`}>{fig(current[key])}</strong>{' '}
             {field(key, 'Sheet threshold')}{' '}
           </span>
         ))}
-        Note threshold: <strong data-testid="setting-note-threshold-current">{current['note-threshold']}</strong>{' '}
+        Note threshold: <strong data-testid="setting-note-threshold-current">{fig(current['note-threshold'])}</strong>{' '}
         {field('note-threshold', 'None')}{' '}
-        Review threshold: <strong data-testid="setting-review-threshold-current">{current['review-threshold']}</strong>{' '}
+        Review threshold: <strong data-testid="setting-review-threshold-current">{fig(current['review-threshold'])}</strong>{' '}
         {field('review-threshold', 'None')}{' '}
-        Rounding: <strong data-testid="setting-rounding-current">{current.rounding}</strong>{' '}
+        Rounding: <strong data-testid="setting-rounding-current">{fig(current.rounding)}</strong>{' '}
         {field('rounding', 'None (policy date)', 'text')}{' '}
-        Grace days: <strong data-testid="setting-grace-days-current">{current['grace-days']}</strong>{' '}
+        Grace days: <strong data-testid="setting-grace-days-current">{fig(current['grace-days'])}</strong>{' '}
         {field('grace-days', 'Off', 'numeric')}{' '}
         {GRADE_GRACE.map(({ key, grade }) => (
           <span key={key}>
-            Grace days grade {grade}: <strong data-testid={`setting-${key}-current`}>{current[key]}</strong>{' '}
+            Grace days grade {grade}: <strong data-testid={`setting-${key}-current`}>{fig(current[key])}</strong>{' '}
             {field(key, 'None', 'numeric')}{' '}
           </span>
         ))}
-        Entry date: <strong data-testid="setting-entry-date-current">{current['entry-date']}</strong>{' '}
+        Entry date: <strong data-testid="setting-entry-date-current">{fig(current['entry-date'])}</strong>{' '}
         {field('entry-date', 'Off (yyyy-mm-dd)', 'text')}{' '}
-        Pot: <strong data-testid="setting-pot-current">{current.pot}</strong>{' '}
+        Pot: <strong data-testid="setting-pot-current">{fig(current.pot)}</strong>{' '}
         {field('pot', 'None')}{' '}
-        Parent sheet: <strong data-testid="setting-parent-current">{current.parent}</strong>{' '}
+        Parent sheet: <strong data-testid="setting-parent-current">{fig(current.parent)}</strong>{' '}
         {field('parent', 'None', 'text')}{' '}
-        Fiscal year start month: <strong data-testid="setting-fiscal-start-month-current">{current['fiscal-start-month']}</strong>{' '}
+        Fiscal year start month: <strong data-testid="setting-fiscal-start-month-current">{fig(current['fiscal-start-month'])}</strong>{' '}
         {field('fiscal-start-month', '1', 'numeric')}{' '}
-        Alert threshold: <strong data-testid="setting-alert-threshold-current">{current['alert-threshold']}</strong>{' '}
+        Alert threshold: <strong data-testid="setting-alert-threshold-current">{fig(current['alert-threshold'])}</strong>{' '}
         {field('alert-threshold', 'Off')}{' '}
         <fieldset data-testid="settings-permissions">
           <legend>Permissions (roles, comma separated; blank: the standing rule)</legend>

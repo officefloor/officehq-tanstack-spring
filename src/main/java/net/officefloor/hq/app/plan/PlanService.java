@@ -100,6 +100,26 @@ public class PlanService {
         return new PlanWithCount(saved, 0, nextDates(saved, sheets.today(sheetId)));
     }
 
+    /** Whether any plan on the sheet has a date due by the sheet's today with no claim made for it yet. */
+    @Transactional(readOnly = true)
+    public boolean hasPending(String sheetId) {
+        LocalDate today = sheets.today(sheetId);
+        if (today == null) {
+            return false;
+        }
+        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (people.findByIdAndSheetId(plan.getPersonId(), sheetId).isEmpty()) {
+                continue;
+            }
+            for (LocalDate date : plan.datesUpTo(today)) {
+                if (!made.existsByPlanIdAndDate(plan.getId(), date)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Makes the plans' claims due by the sheet's today; how many were made. */
     public int generate(String sheetId, String user) {
         LocalDate today = sheets.today(sheetId);

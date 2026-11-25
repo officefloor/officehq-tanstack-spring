@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
@@ -70,6 +71,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   onEdit: () => void;
   onCancel: () => void;
 }) {
+  const fig = useFigure();
   const queryClient = useQueryClient();
   const change = useMutation({
     mutationFn: (action: StatusAction) =>
@@ -271,12 +273,12 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         checked={selected}
         onChange={(e) => setClaimSelected(sheetId, claim.id, e.target.checked)}
       />{' '}
-      <span data-testid="claim-amount">{claim.amount}</span>{' '}
+      <span data-testid="claim-amount">{fig(claim.amount)}</span>{' '}
       <span data-testid="claim-date">{claim.date}</span>{' '}
       <span data-testid="claim-note">{claim.note}</span>{' '}
       <span>ref </span><span data-testid="claim-ref">{claim.ref ?? ''}</span>{' '}
       <span>tags </span><span data-testid="claim-tags">{(claim.tags ?? []).join(', ')}</span>{' '}
-      <span>due </span><span data-testid="claim-due">{shownDue(claim, pct, floor, late)}</span>{' '}
+      <span>due </span><span data-testid="claim-due">{fig(shownDue(claim, pct, floor, late))}</span>{' '}
       <span>due by </span><span data-testid="claim-due-by">{dueBy}</span>{' '}
       <span>overdue </span><span data-testid="claim-overdue">{overdue ? 'yes' : 'no'}</span>{' '}
       <span>period </span><span data-testid="claim-period">{period}</span>{' '}

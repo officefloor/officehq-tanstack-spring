@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { dueTotalOf } from '../claims/dueTotal';
 import { claimDue } from '../claims/figure';
@@ -41,6 +42,7 @@ export function classicPeriodDue(period: Period, claims: Claim[], people: Person
  * up, an n/a due-total adding nothing).
  */
 function ClassicSummary({ sheetId }: { sheetId: string }) {
+  const fig = useFigure();
   const people = usePeople(sheetId).data ?? [];
   const claims = useClaims(sheetId).data ?? [];
   const periods = usePeriods(sheetId).data ?? [];
@@ -66,14 +68,14 @@ function ClassicSummary({ sheetId }: { sheetId: string }) {
             <tr key={p.id}>
               <td>{p.name}</td>
               <td data-testid={`classic-period-${p.name}-due-total`}>
-                {showHundredths(classicPeriodDue(p, claims, people, rates, floor, late))}
+                {fig(showHundredths(classicPeriodDue(p, claims, people, rates, floor, late)))}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       <p>
-        Due total: <span data-testid="classic-due-total">{showHundredths(dueTotal)}</span>
+        Due total: <span data-testid="classic-due-total">{fig(showHundredths(dueTotal))}</span>
       </p>
     </section>
   );

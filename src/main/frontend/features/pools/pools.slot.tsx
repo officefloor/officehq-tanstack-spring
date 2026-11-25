@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
@@ -20,6 +21,7 @@ import { ExportPools } from './ExportPools';
  * which goes as soon as the entry is changed or submitted again.
  */
 function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string; pool: Pool; pools: Pool[] }) {
+  const fig = useFigure();
   const people = usePeople(sheetId).data ?? [];
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState('');
@@ -51,7 +53,7 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
   return (
     <tr data-testid={`pool-row-${pool.name}`}>
       <td data-testid="pool-name">{pool.name}</td>
-      <td data-testid="pool-total-share">{pool.totalShare}</td>
+      <td data-testid="pool-total-share">{fig(pool.totalShare)}</td>
       <td data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</td>
       <td>
         <ul>
@@ -63,8 +65,8 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
               }
             >
               <span data-testid="pool-member-name">{m.poolName === null ? m.name : `pool:${m.poolName}`}</span>{' '}
-              <span data-testid="pool-share">{m.share}</span>{' '}
-              <span data-testid="pool-cut">{m.cut ?? ''}</span>
+              <span data-testid="pool-share">{fig(m.share)}</span>{' '}
+              <span data-testid="pool-cut">{fig(m.cut ?? '')}</span>
               {(m.from !== null || m.to !== null) && (
                 <span data-testid="pool-member-dates">
                   {' '}

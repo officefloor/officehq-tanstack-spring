@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
@@ -64,6 +65,7 @@ function backingOf(patronIds: number[], shares: bigint[], claims: Claim[], today
 }
 
 function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const fig = useFigure();
   const people = usePeople(sheetId).data ?? [];
   const patronIds = (usePatrons(sheetId).data ?? []).filter((p) => p.personId === person.id).map((p) => p.patronId);
   const shares = sharesOf(patronIds.length);
@@ -91,7 +93,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
   return (
     <>
       <td data-testid="person-patrons">{shown.join(', ')}</td>
-      <td data-testid="person-backing">{showHundredths(backing)}</td>
+      <td data-testid="person-backing">{fig(showHundredths(backing))}</td>
       <td>
         <select
           data-testid="person-patron-select"

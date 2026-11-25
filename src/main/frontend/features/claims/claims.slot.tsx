@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
@@ -17,6 +18,7 @@ import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from 
 
 /** A person's claims, newest first, with the form that adds or edits them. */
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const fig = useFigure();
   const claims = (useClaims(sheetId).data ?? []).filter((c) => c.personId === person.id);
   // Which claim's editor is open lives in the URL (`editClaim`).
   const [editId, setEditId] = useSearchParam('editClaim', asString);
@@ -38,16 +40,16 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-claimed">{claimed}</td>
-      <td data-testid="person-due-total">{dueTotal === undefined ? 'n/a' : showHundredths(dueTotal)}</td>
-      <td data-testid="person-excess">{showHundredths(excess)}</td>
+      <td data-testid="person-claimed">{fig(claimed)}</td>
+      <td data-testid="person-due-total">{fig(dueTotal === undefined ? 'n/a' : showHundredths(dueTotal))}</td>
+      <td data-testid="person-excess">{fig(showHundredths(excess))}</td>
       <td data-testid="person-overdue-count">{late.count}</td>
-      <td data-testid="person-overdue-total">{showHundredths(late.total)}</td>
-      <td data-testid="person-aged-0-30">{showHundredths(aged.d0to30)}</td>
-      <td data-testid="person-aged-31-60">{showHundredths(aged.d31to60)}</td>
-      <td data-testid="person-aged-61">{showHundredths(aged.d61)}</td>
-      <td data-testid="person-settled-total">{showHundredths(split.settled)}</td>
-      <td data-testid="person-open-total">{showHundredths(split.open)}</td>
+      <td data-testid="person-overdue-total">{fig(showHundredths(late.total))}</td>
+      <td data-testid="person-aged-0-30">{fig(showHundredths(aged.d0to30))}</td>
+      <td data-testid="person-aged-31-60">{fig(showHundredths(aged.d31to60))}</td>
+      <td data-testid="person-aged-61">{fig(showHundredths(aged.d61))}</td>
+      <td data-testid="person-settled-total">{fig(showHundredths(split.settled))}</td>
+      <td data-testid="person-open-total">{fig(showHundredths(split.open))}</td>
       <td>
         <ul data-testid="claim-list">
           {claims.map((c) => (
@@ -89,6 +91,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
  * trimmed); see trimmedSum.
  */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
+  const fig = useFigure();
   const claims = useClaims(sheetId);
   const people = usePeople(sheetId).data ?? [];
   const all = claims.data ?? [];
@@ -96,12 +99,12 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const today = useSheetToday(sheetId);
   return (
     <p>
-      Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, peopleById(people), today)}</strong>{' '}
-      Due total: <strong data-testid="rollup-due-total">{showHundredths(dueTotal)}</strong>{' '}
+      Claimed total: <strong data-testid="rollup-claimed-total">{fig(claimedTotal(all, peopleById(people), today))}</strong>{' '}
+      Due total: <strong data-testid="rollup-due-total">{fig(showHundredths(dueTotal))}</strong>{' '}
       Overdue: <strong data-testid="rollup-overdue-count">{overdueCount}</strong>{' '}
-      Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>{' '}
-      Settled total: <strong data-testid="rollup-settled-total">{showHundredths(settledTotal)}</strong>{' '}
-      Open total: <strong data-testid="rollup-open-total">{showHundredths(openTotal)}</strong>{' '}
+      Overdue total: <strong data-testid="rollup-overdue-total">{fig(showHundredths(overdueTotal))}</strong>{' '}
+      Settled total: <strong data-testid="rollup-settled-total">{fig(showHundredths(settledTotal))}</strong>{' '}
+      Open total: <strong data-testid="rollup-open-total">{fig(showHundredths(openTotal))}</strong>{' '}
       <ExportClaims sheetId={sheetId} />
       {claims.isError && <span role="alert" data-testid="claims-error"> The claims could not be read.</span>}
     </p>

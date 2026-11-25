@@ -1,3 +1,4 @@
+import { useFigure } from '../locale/useLocale';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getJson, putJson } from '../../api/http';
@@ -16,6 +17,7 @@ import type { Rate } from './useRates';
  * of time; a blank to-date: no end; a to-date before the from-date is refused).
  */
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+  const fig = useFigure();
   const rates = useRates(sheetId);
   const today = useSheetToday(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
@@ -111,7 +113,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           {GRADES.map((g) => (
             <tr key={g}>
               <td>{g}</td>
-              <td data-testid={`rate-current-${g}`}>{rateOn(rates.data, g, today) ?? 'n/a'}</td>
+              <td data-testid={`rate-current-${g}`}>{fig(rateOn(rates.data, g, today) ?? 'n/a')}</td>
             </tr>
           ))}
         </tbody>
@@ -132,7 +134,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? ''}</td>
               <td data-testid="rate-to">{r.to ?? ''}</td>
-              <td data-testid="rate-pct">{r.pct}</td>
+              <td data-testid="rate-pct">{fig(r.pct)}</td>
               <td data-testid="rate-version">{r.version}</td>
             </tr>
           ))}
@@ -151,6 +153,7 @@ type Preview = { count: number; diff: string };
  * result goes as soon as the form is changed or submitted again.
  */
 function RatePreview({ sheetId }: { sheetId: string }) {
+  const fig = useFigure();
   const [grade, setGrade] = useState<Grade>('A');
   const [pct, setPct] = useState('');
   const [result, setResult] = useState<Preview | null>(null);
@@ -211,7 +214,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
       {result && (
         <span>
           {' '}Claims changed: <span data-testid="rate-preview-count">{result.count}</span>
-          {', '}difference: <span data-testid="rate-preview-diff">{result.diff}</span>
+          {', '}difference: <span data-testid="rate-preview-diff">{fig(result.diff)}</span>
         </span>
       )}
       {error && (

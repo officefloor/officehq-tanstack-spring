@@ -77,6 +77,10 @@ public class PlanController {
 
     @PostMapping("/plans/generate")
     public GenerateResult generate(@PathVariable String sheetId, @Valid @RequestBody UserForm form) {
+        // Nothing due to make: there is nothing to refuse, so anyone is told none were made.
+        if (!service.hasPending(sheetId)) {
+            return new GenerateResult(0);
+        }
         roles.requireEditor(sheetId, form.user());
         return new GenerateResult(service.generate(sheetId, form.user()));
     }
