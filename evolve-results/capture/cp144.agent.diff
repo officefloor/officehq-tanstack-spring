@@ -1,0 +1,244 @@
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index a7250dec..81359175 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -36,7 +36,7 @@ export type Claim = {
+   date: string;
+   note: string;
+   status: ClaimStatus;
+-  /** Its number once opened: sheet-wide ("7"), or within its period ("P1-2", "X-1" for no period). */
++  /** Its number once opened: sheet-wide within the fiscal year of its due-by ("FY2026-7"; older ones plain, "7"), or within its period ("P1-2", "X-1" for no period). */
+   number: string | null;
+   settledDue: string | null;
+   /** The user who opened the claim; null while it is a draft. */
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index e7166005..956cf976 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -73,7 +73,7 @@ type SaveBody = {
+  *   corrects). Settled and stated figures are left as they are.
+  * - period numbering from (blank: off): while it is a date and the sheet's today is on or after it,
+  *   a claim opened is numbered within the period containing its date (<period>-<n>; X-<n> when none
+- *   does). Claims opened before keep their sheet-wide numbers, which continue if it is cleared.
++ *   does). Claims opened before keep their sheet-wide numbers (FY<yyyy>-<n>), which continue if it is cleared.
+  * - the cap (blank: none): a person's due-total is at most it; what their figures add up to above
+  *   it shows as their excess. Everything that adds up due-totals uses the capped figure.
+  * - the proof threshold (blank: none): a claim whose due is above the one in force on its date
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 551ac74e..792729bf 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1033,12 +1033,15 @@ public class ClaimService {
+      * The number a claim being opened takes. While the sheet's period numbering is on and its today
+      * is on or after the from-date, the claim is numbered within the period containing its due-by
+      * ({@code <period name>-<n>}, from 1 in each period), or {@code X-<n>} when no period does;
+-     * otherwise it takes the sheet's next sheet-wide number. The sheet is locked by the caller.
++     * otherwise it takes the next sheet-wide number in the fiscal year of its due-by
++     * ({@code FY<yyyy>-<n>}, from 1 in each fiscal year, shared across the sheet's tree). The sheet
++     * is locked by the caller.
+      */
+     public String nextNumber(String sheetId, Claim claim) {
+         Sheet sheet = sheets.get(sheetId);
+         if (!sheet.periodNumberingOn()) {
+-            return String.valueOf(sheets.takeClaimNumber(sheetId));
++            int year = sheet.fiscalYearOf(claim.getDueBy());
++            return "FY" + year + "-" + sheets.takeClaimNumber(sheetId, year);
+         }
+         String prefix = periodPrefix(sheetId, claim.getDueBy());
+         long last = claims.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/ClaimNumberCounter.java b/src/main/java/net/officefloor/hq/app/sheet/ClaimNumberCounter.java
+new file mode 100644
+index 00000000..667d48a5
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/ClaimNumberCounter.java
+@@ -0,0 +1,50 @@
++package net.officefloor.hq.app.sheet;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.IdClass;
++import jakarta.persistence.Table;
++import java.io.Serializable;
++
++/** The last sheet-wide claim number a sheet gave out in one fiscal year (FY{@code fiscalYear}). */
++@Entity
++@Table(name = "claim_number_counter")
++@IdClass(ClaimNumberCounter.Key.class)
++public class ClaimNumberCounter {
++
++    /** The counter's key: the sheet and the fiscal year. */
++    public record Key(String sheetId, int fiscalYear) implements Serializable {
++        public Key() { this(null, 0); }
++    }
++
++    @Id
++    @Column(name = "sheet_id")
++    private String sheetId;
++
++    @Id
++    @Column(name = "fiscal_year")
++    private int fiscalYear;
++
++    @Column(name = "last_number", nullable = false)
++    private long lastNumber;
++
++    protected ClaimNumberCounter() {}
++
++    public ClaimNumberCounter(String sheetId, int fiscalYear) {
++        this.sheetId = sheetId;
++        this.fiscalYear = fiscalYear;
++    }
++
++    public String getSheetId() { return sheetId; }
++
++    public int getFiscalYear() { return fiscalYear; }
++
++    public long getLastNumber() { return lastNumber; }
++
++    /** Gives out the number after {@code last} (or after this sheet's own last, if greater). */
++    public long takeAfter(long last) {
++        lastNumber = Math.max(lastNumber, last) + 1;
++        return lastNumber;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/ClaimNumberCounterRepository.java b/src/main/java/net/officefloor/hq/app/sheet/ClaimNumberCounterRepository.java
+new file mode 100644
+index 00000000..599911a5
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/ClaimNumberCounterRepository.java
+@@ -0,0 +1,16 @@
++package net.officefloor.hq.app.sheet;
++
++import java.util.Collection;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
++
++public interface ClaimNumberCounterRepository extends JpaRepository<ClaimNumberCounter, ClaimNumberCounter.Key> {
++
++    Optional<ClaimNumberCounter> findBySheetIdAndFiscalYear(String sheetId, int fiscalYear);
++
++    /** The greatest number any of the sheets gave out in the fiscal year (0: none). */
++    @Query("select coalesce(max(c.lastNumber), 0) from ClaimNumberCounter c"
++            + " where c.sheetId in :sheetIds and c.fiscalYear = :fiscalYear")
++    long lastAmong(Collection<String> sheetIds, int fiscalYear);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 4589f6d5..66b0ee40 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -183,6 +183,11 @@ public class Sheet {
+ 
+     public void setFiscalStartMonth(int fiscalStartMonth) { this.fiscalStartMonth = fiscalStartMonth; }
+ 
++    /** The fiscal year {@code date} falls in: the calendar year in which that fiscal year's first day falls. */
++    public int fiscalYearOf(LocalDate date) {
++        return date.getMonthValue() >= fiscalStartMonth ? date.getYear() : date.getYear() - 1;
++    }
++
+     public void setGraceDays(Integer graceDays) { this.graceDays = graceDays; }
+ 
+     /** Whether a claim opened now is numbered within its period: the setting is a date, and today is on or after it. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index 2853e7fd..78396b72 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -194,7 +194,7 @@ public class SheetCloneService {
+         List<Map<String, Object>> periods = jdbc.queryForList(
+                 "SELECT \"NAME\", \"FROM_DATE\", \"TO_DATE\" FROM \"PERIOD\" WHERE \"SHEET_ID\" = ? ORDER BY \"FROM_DATE\"", target);
+         Map<String, Long> lastIn = new HashMap<>();
+-        long last = 0;
++        Map<Integer, Long> fiscalLast = new HashMap<>();
+         Map<String, String> renumbered = new HashMap<>();
+         for (Numbered n : numbered) {
+             String number;
+@@ -206,12 +206,16 @@ public class SheetCloneService {
+                 long next = lastIn.merge(prefix, 1L, Long::sum);
+                 number = prefix + next;
+             } else {
+-                number = String.valueOf(++last);
++                int year = clone.fiscalYearOf(n.dueBy());
++                number = "FY" + year + "-" + fiscalLast.merge(year, 1L, Long::sum);
+             }
+             renumbered.put(n.number(), number);
+             jdbc.update("UPDATE \"CLAIM\" SET \"CLAIM_NUMBER\" = ? WHERE \"ID\" = ?", number, n.newId());
+         }
+-        jdbc.update("UPDATE \"SHEET\" SET \"LAST_CLAIM_NUMBER\" = ? WHERE \"ID\" = ?", last, target);
++        for (Map.Entry<Integer, Long> fy : fiscalLast.entrySet()) {
++            jdbc.update("INSERT INTO \"CLAIM_NUMBER_COUNTER\" (\"SHEET_ID\", \"FISCAL_YEAR\", \"LAST_NUMBER\") VALUES (?, ?, ?)",
++                    target, fy.getKey(), fy.getValue());
++        }
+         for (String col : List.of("CORRECTS", "SPLIT_FROM")) {
+             List<Map<String, Object>> refs = jdbc.queryForList("SELECT \"ID\", \"" + col + "\" AS REF FROM \"CLAIM\""
+                     + " WHERE \"SHEET_ID\" = ? AND \"" + col + "\" IS NOT NULL", target);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index c3b4ea93..a01986f7 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -19,10 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
+ public class SheetService {
+ 
+     private final SheetRepository sheets;
++    private final ClaimNumberCounterRepository counters;
+     private final RollupService rollup;
+ 
+-    public SheetService(SheetRepository sheets, RollupService rollup) {
++    public SheetService(SheetRepository sheets, ClaimNumberCounterRepository counters, RollupService rollup) {
+         this.sheets = sheets;
++        this.counters = counters;
+         this.rollup = rollup;
+     }
+ 
+@@ -72,23 +74,24 @@ public class SheetService {
+ 
+     /**
+      * Gives out the next claim number of the sheet's tree (its root and all the root's
+-     * descendants), which share one sheet-wide sequence: the number after the last given on any
+-     * sheet of the tree. The sheet and the tree's root stay locked until the calling transaction
+-     * ends, so two claims opened at the same moment anywhere in the tree get consecutive numbers.
++     * descendants) in fiscal year FY{@code fiscalYear}: the tree shares one sheet-wide sequence
++     * per fiscal year, from 1, so this is the number after the last given in that year on any sheet
++     * of the tree. The sheet and the tree's root stay locked until the calling transaction ends, so
++     * two claims opened at the same moment anywhere in the tree get consecutive numbers.
+      */
+     @Transactional
+-    public long takeClaimNumber(String id) {
+-        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
++    public long takeClaimNumber(String id, int fiscalYear) {
++        sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+         String root = root(id);
+         if (!root.equals(id)) {
+             sheets.findForUpdate(root).orElseThrow(() -> new SheetNotFoundException(root));
+         }
+-        long last = 0;
+-        for (String member : treeOf(root)) {
+-            last = Math.max(last, member.equals(id) ? sheet.getLastClaimNumber()
+-                    : sheets.findById(member).map(Sheet::getLastClaimNumber).orElse(0L));
+-        }
+-        return sheet.takeClaimNumberAfter(last);
++        long last = counters.lastAmong(treeOf(root), fiscalYear);
++        ClaimNumberCounter counter = counters.findBySheetIdAndFiscalYear(id, fiscalYear)
++                .orElseGet(() -> new ClaimNumberCounter(id, fiscalYear));
++        long number = counter.takeAfter(last);
++        counters.save(counter);
++        return number;
+     }
+ 
+     /** The root of the sheet's tree: its parent's parent ... up to the sheet with none. */
+diff --git a/src/main/resources/db/migration/V81__claim_number_fiscal_year.sql b/src/main/resources/db/migration/V81__claim_number_fiscal_year.sql
+new file mode 100644
+index 00000000..2dc0514d
+--- /dev/null
++++ b/src/main/resources/db/migration/V81__claim_number_fiscal_year.sql
+@@ -0,0 +1,10 @@
++-- Sheet-wide claim numbers restart each fiscal year: a claim opened from now on is numbered
++-- FY<yyyy>-<n>, from 1 within the fiscal year of its due-by, the sequence shared across the
++-- sheet's tree. The last number given out on a sheet in each fiscal year (none before the first);
++-- the tree's next is one after the greatest any of its sheets holds. Numbers already given stay.
++CREATE TABLE claim_number_counter (
++    sheet_id    VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    fiscal_year INT          NOT NULL,
++    last_number BIGINT       NOT NULL,
++    PRIMARY KEY (sheet_id, fiscal_year)
++);
