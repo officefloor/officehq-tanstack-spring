@@ -1,0 +1,299 @@
+diff --git a/src/main/frontend/features/claims/figure.ts b/src/main/frontend/features/claims/figure.ts
+index 998b4fdf..4c5b3a9a 100644
+--- a/src/main/frontend/features/claims/figure.ts
++++ b/src/main/frontend/features/claims/figure.ts
+@@ -24,9 +24,13 @@ export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefi
+ /**
+  * How a claim rounds, by the date its rounding follows (`claim.roundsOn`: its own, or for a
+  * correction the corrected claim's): half up when before the sheet's policy date (none set: its
+- * today), half to even on or after it.
++ * today), half to even on or after it. A rounding mode in force on that date takes the policy
++ * date's place.
+  */
+ export function halfOf(roundsOn: string, late: Late): HalfRounding {
++  const mode = late.rounding?.(roundsOn);
++  if (mode === 'half-up') return 'up';
++  if (mode === 'half-even') return 'even';
+   const policy = late.policyDate ?? late.today;
+   return policy !== undefined && roundsOn < policy ? 'up' : 'even';
+ }
+@@ -43,6 +47,8 @@ export type Late = {
+   today: string | undefined; pct: (date: string) => bigint; policyDate: string | undefined; cap?: bigint;
+   /** A claim's grace days (its person's grade's, in force on its date); absent: none. */
+   grace?: (claim: Claim) => number;
++  /** The rounding mode (half-up or half-even) in force on a date; null or absent: the policy date decides. */
++  rounding?: (date: string) => string | null;
+ };
+ 
+ /** The date a claim's lateness counts from: its due-by plus its grace days (the due-by shown is unchanged). */
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index be1d610c..f50fda22 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -47,7 +47,7 @@ type SaveBody = {
+   policyDate: string | null; periodNumberingFrom: string | null;
+   termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null; alertThreshold: string | null;
+   graceA: string | null; graceB: string | null; graceC: string | null;
+-  proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; keys: Key[];
++  proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; rounding: string | null; keys: Key[];
+   /** The from-date typed for each dated key saved (absent: the sheet's today). */
+   from: Partial<Record<DatedKey, string>>;
+   /** Each permission entry typed, by action (null: blank, the standing rule). */
+@@ -82,6 +82,9 @@ type SaveBody = {
+  *   on the claim's date, the one in force on the claim's date takes the sheet's proof threshold's place.
+  * - the note threshold (blank: none): a claim whose due is above the one in force on its date
+  *   cannot be opened (alone or in bulk) while its note is empty.
++ * - the rounding mode (blank: none; dated): half-up or half-even. A claim with one in force on its
++ *   date (a correction: the corrected claim's) rounds its live figures that way; one with none
++ *   rounds by the policy date.
+  * - the grace days (blank: off; not dated): when the sheet's today is changed, each open period
+  *   whose to-date plus them is before the new today is closed, as a close by hand would.
+  * - the grace days of each grade (blank: none; dated): a claim whose person has that grade on the
+@@ -192,6 +195,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+     proofThresholdA: d['proof-threshold-A']?.trim() || null,
+     proofThresholdB: d['proof-threshold-B']?.trim() || null,
+     proofThresholdC: d['proof-threshold-C']?.trim() || null,
++    rounding: d.rounding?.trim() || null,
+     permissions: Object.fromEntries((Object.keys(d) as Key[])
+       .filter((k): k is PermKey => d[k] !== undefined && isPerm(k))
+       .map((k) => [actionOf(k), d[k]!.trim() || null])),
+@@ -229,6 +233,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+     'proof-threshold-A': inForce('proof-threshold-A'),
+     'proof-threshold-B': inForce('proof-threshold-B'),
+     'proof-threshold-C': inForce('proof-threshold-C'),
++    rounding: inForce('rounding'),
+     ...(Object.fromEntries(PERM_ACTIONS.map((a) => [`perm-${a}`, settings.data?.permissions?.[a] ?? ''])) as Record<PermKey, string>),
+   };
+   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
+@@ -315,6 +320,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+         ))}
+         Note threshold: <strong data-testid="setting-note-threshold-current">{current['note-threshold']}</strong>{' '}
+         {field('note-threshold', 'None')}{' '}
++        Rounding: <strong data-testid="setting-rounding-current">{current.rounding}</strong>{' '}
++        {field('rounding', 'None (policy date)', 'text')}{' '}
+         Grace days: <strong data-testid="setting-grace-days-current">{current['grace-days']}</strong>{' '}
+         {field('grace-days', 'Off', 'numeric')}{' '}
+         {GRADE_GRACE.map(({ key, grade }) => (
+@@ -349,7 +356,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+           <p role="alert" data-testid="settings-error">
+             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
+             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
+-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
++            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. The rounding mode is blank (none: the policy date decides), half-up or half-even. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
+           </p>
+         )}
+       </form>
+@@ -373,6 +380,7 @@ function sent(body: SaveBody, key: Key): string {
+     'alert-threshold': body.alertThreshold,
+     'grace-A': body.graceA, 'grace-B': body.graceB, 'grace-C': body.graceC,
+     'proof-threshold-A': body.proofThresholdA, 'proof-threshold-B': body.proofThresholdB, 'proof-threshold-C': body.proofThresholdC,
++    rounding: body.rounding,
+   }[key];
+   return v ?? '';
+ }
+diff --git a/src/main/frontend/features/settings/useSettings.ts b/src/main/frontend/features/settings/useSettings.ts
+index 74ba1f15..40c276de 100644
+--- a/src/main/frontend/features/settings/useSettings.ts
++++ b/src/main/frontend/features/settings/useSettings.ts
+@@ -74,7 +74,7 @@ export type DatedValue = { from: string; value: string | null };
+ 
+ /** The keys whose values are dated. */
+ export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap' | 'proof-threshold' | 'note-threshold'
+-  | 'grace-A' | 'grace-B' | 'grace-C' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C';
++  | 'grace-A' | 'grace-B' | 'grace-C' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'rounding';
+ 
+ /** The value each dated key starts with, before its first from-date (none for the others). */
+ const START: Partial<Record<DatedKey, string>> = { floor: '1.00', 'late-pct': '0.00', terms: '14' };
+@@ -111,6 +111,12 @@ export function usePolicyDate(sheetId: string): string | undefined {
+   return useSettings(sheetId).data?.policyDate ?? undefined;
+ }
+ 
++/** The rounding mode (half-up or half-even) in force on a date; null: none, the policy date decides. */
++export function useRounding(sheetId: string): (date: string) => string | null {
++  const settings = useSettings(sheetId).data;
++  return useCallback((date: string) => valueOn(settings, 'rounding', date), [settings]);
++}
++
+ /** The cap on a due-total in force on the sheet's today, in hundredths; undefined when there is none. */
+ export function useCap(sheetId: string, today: string | undefined): bigint | undefined {
+   const cap = valueOn(useSettings(sheetId).data, 'cap', today);
+@@ -136,12 +142,13 @@ export function useGrace(sheetId: string): (claim: Claim) => number {
+ 
+ /**
+  * What a claim's late charge and rounding depend on: today, the late percent by date and the
+- * policy date (a claim's due-by is its own); its grade's grace days; and the cap in force today a due-total is held to.
++ * policy date (a claim's due-by is its own), and the rounding mode by date (it takes the policy date's place); its grade's grace days; and the cap in force today a due-total is held to.
+  */
+ export function useLate(sheetId: string, today: string | undefined) {
+   const pct = useLatePct(sheetId);
+   const policyDate = usePolicyDate(sheetId);
+   const cap = useCap(sheetId, today);
+   const grace = useGrace(sheetId);
+-  return useMemo(() => ({ today, pct, policyDate, cap, grace }), [today, pct, policyDate, cap, grace]);
++  const rounding = useRounding(sheetId);
++  return useMemo(() => ({ today, pct, policyDate, cap, grace, rounding }), [today, pct, policyDate, cap, grace, rounding]);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Rounding.java b/src/main/java/net/officefloor/hq/app/claim/Rounding.java
+index 67d800b4..a3bd1210 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Rounding.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Rounding.java
+@@ -8,7 +8,8 @@ import net.officefloor.hq.app.sheet.Sheet;
+ /**
+  * How a claim's live figures round: a claim dated before the sheet's policy date (none: its today)
+  * rounds half up; one dated on or after it rounds half to even. A correction rounds by the date of
+- * the claim it corrects.
++ * the claim it corrects. A rounding mode in force on that date (the sheet's dated rounding setting,
++ * half-up or half-even) takes the policy date's place.
+  */
+ public final class Rounding {
+ 
+@@ -16,6 +17,9 @@ public final class Rounding {
+ 
+     /** The rounding for figures of a claim whose rounding date is {@code date}. */
+     public static RoundingMode modeFor(Sheet sheet, LocalDate date) {
++        String mode = sheet == null || date == null ? null : sheet.roundingOn(date);
++        if ("half-up".equals(mode)) return RoundingMode.HALF_UP;
++        if ("half-even".equals(mode)) return RoundingMode.HALF_EVEN;
+         LocalDate policy = sheet == null ? null : sheet.policyDateInForce();
+         return policy != null && date != null && date.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingController.java b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+index 02e5a61e..c80678f3 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+@@ -40,6 +40,10 @@ public class SettingController {
+     static final String CAP = "cap";
+     static final String PROOF_THRESHOLD = "proof-threshold";
+     static final String NOTE_THRESHOLD = "note-threshold";
++    /** The rounding mode: half-up or half-even (blank: none, the policy date decides); dated. */
++    static final String ROUNDING = "rounding";
++    /** The rounding modes a save may give. */
++    static final Set<String> ROUNDING_MODES = Set.of("half-up", "half-even");
+     /** Grace days: a whole number (blank: off); not dated. */
+     static final String GRACE_DAYS = "grace-days";
+     /** The entry date: a date (blank: off); not dated. */
+@@ -69,7 +73,7 @@ public class SettingController {
+     /** The roles an entry may list. */
+     static final Set<String> ROLES = Set.of("clerk", "steward");
+     /** The keys whose values are dated (recorded from a from-date). */
+-    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_A, GRACE_B, GRACE_C, PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C);
++    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_A, GRACE_B, GRACE_C, PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, ROUNDING);
+ 
+     /**
+      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
+@@ -106,6 +110,7 @@ public class SettingController {
+             @Size(max = 100) @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_.-]*") String parent,
+             @Min(1) @Max(12) Integer fiscalStartMonth,
+             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal alertThreshold,
++            String rounding,
+             Set<@NotBlank String> keys,
+             Map<String, LocalDate> from,
+             Map<String, String> permissions,
+@@ -115,11 +120,11 @@ public class SettingController {
+             return keys == null ? Set.of(CLERK_LIMIT) : keys;
+         }
+ 
+-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month and alert-threshold can be saved")
++        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold and rounding can be saved")
+         public boolean isKnownKeys() {
+             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
+                     PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
+-                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD));
++                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING));
+             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
+             return known.containsAll(saved());
+         }
+@@ -159,7 +164,7 @@ public class SettingController {
+             return out;
+         }
+ 
+-        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold, note threshold, a grade's grace and a grade's proof threshold take a from-date")
++        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold, note threshold, a grade's grace, a grade's proof threshold and the rounding mode take a from-date")
+         public boolean isDatedFroms() {
+             return DATED.containsAll(froms().keySet());
+         }
+@@ -170,6 +175,17 @@ public class SettingController {
+             return String.join(",", java.util.Arrays.stream(v.split(",")).map(String::strip).toList());
+         }
+ 
++        /** The rounding mode as stored: half-up or half-even; blank: none. */
++        String roundingValue() {
++            return rounding == null || rounding.isBlank() ? null : rounding.strip();
++        }
++
++        @AssertTrue(message = "a rounding mode is blank, half-up or half-even")
++        public boolean isRoundingValid() {
++            String v = roundingValue();
++            return v == null || ROUNDING_MODES.contains(v);
++        }
++
+         @AssertTrue(message = "a saved late percent needs a value")
+         public boolean isLatePctGiven() {
+             return !saved().contains(LATE_PCT) || latePct != null;
+@@ -272,7 +288,8 @@ public class SettingController {
+                 gradeProofThreshold(keys, form), keys.contains(POT), form.pot(),
+                 keys.contains(PARENT), form.parent() == null || form.parent().isBlank() ? null : form.parent().strip(),
+                 keys.contains(FISCAL_START_MONTH), form.fiscalStartMonth(),
+-                keys.contains(ALERT_THRESHOLD), form.alertThreshold())));
++                keys.contains(ALERT_THRESHOLD), form.alertThreshold(),
++                keys.contains(ROUNDING), form.roundingValue())));
+     }
+ 
+     /** The grades whose grace days the save names, each with its value (null: none). */
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingService.java b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+index b1d9cde0..75319dbd 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
+  * and its cap (none: no cap; a person's due-total is at most it) and its proof threshold (none: no
+  * threshold; a claim whose due is above the one in force on its date needs a proof to be settled)
+  * and its note threshold (none: no threshold; a claim whose due is above the one in force on its date
+- * cannot be opened with an empty note).
++ * cannot be opened with an empty note) and its rounding mode (none: the policy date decides; half-up
++ * or half-even: a claim with it in force on its date rounds its live figures that way).
+  * It also keeps the permission matrix (not dated): for each of open, settle, void, reassign, close
+  * and reopen, the roles that may take it (none: the standing rule, see {@link Sheet#STANDING_PERMISSIONS}).
+  */
+@@ -95,6 +96,9 @@ public class SettingService {
+         if (change.proofThreshold()) {
+             dated(sheet, prefix, Sheet.PROOF_THRESHOLD, money(change.proofThresholdValue()), change);
+         }
++        if (change.rounding()) {
++            dated(sheet, prefix, Sheet.ROUNDING, change.roundingValue(), change);
++        }
+         if (change.noteThreshold()) {
+             dated(sheet, prefix, Sheet.NOTE_THRESHOLD, money(change.noteThresholdValue()), change);
+         }
+@@ -202,5 +206,6 @@ public class SettingService {
+                                  boolean pot, BigDecimal potValue,
+                                  boolean parent, String parentValue,
+                                  boolean fiscalStartMonth, Integer fiscalStartMonthValue,
+-                                 boolean alertThreshold, BigDecimal alertThresholdValue) {}
++                                 boolean alertThreshold, BigDecimal alertThresholdValue,
++                                 boolean rounding, String roundingValue) {}
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 2b3b920a..0768506e 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -214,6 +214,8 @@ public class Sheet {
+     public static final String CAP = "cap";
+     public static final String PROOF_THRESHOLD = "proof-threshold";
+     public static final String NOTE_THRESHOLD = "note-threshold";
++    /** The rounding mode: half-up or half-even (none: the policy date decides). */
++    public static final String ROUNDING = "rounding";
+ 
+     /** The key of a grade's own terms. */
+     public static String gradeTermsKey(String grade) { return "terms-" + grade; }
+@@ -300,6 +302,11 @@ public class Sheet {
+         return v == null ? null : Integer.valueOf(v);
+     }
+ 
++    /** The rounding mode in force on a date (half-up or half-even); none: the policy date decides. */
++    public String roundingOn(LocalDate date) {
++        return valueOn(ROUNDING, date);
++    }
++
+     /** The floor in force on the sheet's today. */
+     public BigDecimal getFloor() { return floorOn(today); }
+ 

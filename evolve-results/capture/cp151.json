@@ -1,0 +1,64 @@
+{
+  "checkpoint": 151,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp151_rounding-mode",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a rounding mode (settings, dated like the floor; SETTING_CHANGED key=rounding\nvalue=<half-up or half-even>; anything else is refused with an error on the settings; blank means\nnone). A claim whose date has a rounding mode in force rounds every live figure by that mode; a\nclaim with none in force on its date rounds by the policy date as before.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a rounding mode (settings, dated like the floor; SETTING_CHANGED key=rounding\nvalue=<half-up or half-even>; anything else is refused with an error on the settings; blank means\nnone). A claim whose date has a rounding mode in force rounds every live figure by that mode; a\nclaim with none in force on its date rounds by the policy date as before.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9ce22c963394d99b01872e92cbd141ba63f8f118",
+  "reset_sha": "",
+  "preagent_sha": "b5887f640514bf122eafd211aaf36f1919ec0591",
+  "prev_sha": "b5887f640514bf122eafd211aaf36f1919ec0591",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.999578,
+    "input_tokens": 42,
+    "output_tokens": 8428,
+    "cache_read_tokens": 1160810,
+    "cache_creation_tokens": 74836,
+    "num_turns": 21,
+    "duration_ms": 342113,
+    "duration_api_ms": 89973,
+    "model": "claude-opus-5-5",
+    "session_id": "f10f8fb8-86a8-4b12-89ff-6e0372971069",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a dated **rounding** setting. A claim whose date has a mode in force (`half-up` or `half-even`) rounds every live figure that way; a claim with none in force on its date rounds by the policy date as before. `bin/e2e` passes all 4 tests in the spec.\n\n**Server**\n- **Storage:** the rounding mode goes in the same dated settings table as the floor, so I didn't need a database migration.\n- **`Sheet.java`:** new `rounding` key and a `roundingOn(date)` lookup.\n- **`Rounding.modeFor`:** this is the single place the server picks how a claim rounds. It now checks the mode in force on the claim's date first, and only uses the policy date when there is none. For a correction, that's the date of the claim it corrects. The claim figures, roll-ups, statements and late charges all go through this method, so they all follow the new setting.\n- **Settings save:**\n  - The `rounding` field takes a from-date like the other dated settings.\n  - Blank is saved as none.\n  - Any value other than `half-up` or `half-even` is refused (400), and nothing is saved or written to the audit file.\n  - A save writes `SETTING_CHANGED \u2026 key=rounding value=<mode> from=<date>` to the audit file, followed by the roll-up totals the change moved.\n\n**Front end**\n- **Settings screen:** a new Rounding field with its from-date (`setting-rounding`, `setting-rounding-from`, `setting-rounding-current`). A refused save shows `settings-error`, which now also explains what the rounding field accepts.\n- **On-screen figures:** the screen computes due amounts itself as well as the server. Its rounding choice in `features/claims/figure.ts` now checks the mode in force on the claim's date first, so the screen shows the same figures as the server.\n\nSettled and stated figures stay frozen as before. That's why clearing the mode near the end of the first test leaves those claims' figures unchanged.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.999578,
+        "num_turns": 21,
+        "duration_ms": 342113,
+        "duration_api_ms": 89973,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp151.agent.jsonl",
+  "agent_diff_file": "cp151.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
