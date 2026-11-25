@@ -402,7 +402,8 @@ public class ClaimService {
 
     /**
      * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its
-     * number and date, loses any figure a statement bound it to (live again until its new person's
+     * date and takes the next number in the sequence it is numbered in (a draft has none), its old
+     * number never given out again; loses any figure a statement bound it to (live again until its new person's
      * next statement), and is listed as its new person's newest claim. Refused (403) to a clerk, and
      * (409) for a SETTLED or VOID claim, one dated in a closed period, a move to the person it is
      * already on, or to a person retired before its date.
@@ -441,6 +442,10 @@ public class ClaimService {
         }
         claim.moveTo(to.getId(), claims.nextListed());
         claim.unbind();
+        if (claim.getNumber() != null) {
+            // It takes the next number in its sequence; the old one is kept as former, never given out again.
+            claim.renumber(nextNumber(sheetId, claim));
+        }
         claims.flush();
         audit.recordOnCommit(record("CLAIM_REASSIGNED", sheetId, user, to, claim)
                 + " from=" + from.getName() + " to=" + to.getName());
