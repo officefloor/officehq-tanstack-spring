@@ -1,0 +1,99 @@
+package net.officefloor.hq.app.statement;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonNotFoundException;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Takes statements for the people on a sheet. A statement records the person's due-total at that
+ * moment and binds each of their claims that counts to the figure it shows then, until their next
+ * statement; their claims that do not count are left unbound (live again).
+ */
+@Service
+public class StatementService {
+
+    /** A person's statements: how many, and the last one's due-total (none: n/a) and date. */
+    public record Summary(Long personId, int count, BigDecimal lastDueTotal, LocalDate lastDate) {}
+
+    private final StatementRepository statements;
+    private final ClaimRepository claims;
+    private final ClaimService claimService;
+    private final PersonRepository people;
+    private final RateRepository rates;
+    private final SheetService sheets;
+    private final Audit audit;
+
+    public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
+                            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit) {
+        this.statements = statements;
+        this.claims = claims;
+        this.claimService = claimService;
+        this.people = people;
+        this.rates = rates;
+        this.sheets = sheets;
+        this.audit = audit;
+    }
+
+    /** Each person with a statement on the sheet, with their statements summed up. */
+    @Transactional(readOnly = true)
+    public List<Summary> summaries(String sheetId) {
+        sheets.get(sheetId);
+        Map<Long, Summary> byPerson = new LinkedHashMap<>();
+        for (Statement s : statements.findBySheetIdOrderByIdAsc(sheetId)) {
+            int had = byPerson.containsKey(s.getPersonId()) ? byPerson.get(s.getPersonId()).count() : 0;
+            byPerson.put(s.getPersonId(), new Summary(s.getPersonId(), had + 1, s.getDueTotal(), s.getStatedOn()));
+        }
+        return List.copyOf(byPerson.values());
+    }
+
+    @Transactional
+    public Statement take(String sheetId, String user, Long personId) {
+        // One change at a time on the sheet, so a claim's status cannot move while it is being bound.
+        sheets.lock(sheetId);
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        LocalDate today = sheets.today(sheetId);
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        boolean anyFixed = false;
+        int counted = 0;
+        for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
+            if (!claim.getStatus().counts()) {
+                claim.unbind();
+                continue;
+            }
+            BigDecimal figure = claimService.figure(claim, person);
+            if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
+                anyFixed = true;
+            }
+            claim.bind(figure);
+            counted++;
+            if (figure != null) {
+                total = total.add(figure);
+            }
+        }
+        // As the screen shows it: n/a when the grade has no rate today and no claim keeps a fixed figure.
+        boolean noRate = rates.inForce(sheetId, person.getGrade(), today).isEmpty();
+        BigDecimal dueTotal = noRate && !anyFixed ? null : total;
+        claims.flush();
+        Statement statement = statements.saveAndFlush(
+                new Statement(sheetId, personId, dueTotal, today, user.strip()));
+        audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user.strip()
+                + " name=" + person.getName()
+                + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString())
+                + " claims=" + counted);
+        return statement;
+    }
+}

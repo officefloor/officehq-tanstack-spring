@@ -4,6 +4,16 @@ import { due } from '../rates/useRates';
 import type { Claim } from './useClaims';
 import { claimsKey } from './useClaims';
 
+/**
+ * The due a claim shows: its settled figure, else the figure its person's last statement bound it
+ * to, else its live due at the rate in force on its date.
+ */
+function shownDue(claim: Claim, pct: string | undefined): string {
+  if (claim.settledDue !== null) return claim.settledDue;
+  if (claim.stated) return claim.statedDue ?? 'n/a';
+  return due(claim.amount, pct);
+}
+
 type StatusAction = 'open' | 'settle' | 'void';
 
 /**
@@ -36,9 +46,10 @@ export function ClaimRow({ sheetId, user, claim, pct, editing, onEdit, onCancel 
       <span data-testid="claim-amount">{claim.amount}</span>{' '}
       <span data-testid="claim-date">{claim.date}</span>{' '}
       <span data-testid="claim-note">{claim.note}</span>{' '}
-      <span>due </span><span data-testid="claim-due">{claim.settledDue ?? due(claim.amount, pct)}</span>{' '}
+      <span>due </span><span data-testid="claim-due">{shownDue(claim, pct)}</span>{' '}
       <span>#</span><span data-testid="claim-number">{claim.number ?? ''}</span>{' '}
       <span data-testid="claim-status">{claim.status}</span>{' '}
+      <span>stated </span><span data-testid="claim-stated">{claim.stated ? 'yes' : 'no'}</span>{' '}
       <span>opened by </span><span data-testid="claim-opened-by">{claim.openedBy ?? ''}</span>{' '}
       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}

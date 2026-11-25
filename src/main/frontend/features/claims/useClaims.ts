@@ -20,7 +20,19 @@ export type Claim = {
   settledDue: string | null;
   /** The user who opened the claim; null while it is a draft. */
   openedBy: string | null;
+  /** Whether the person's last statement bound the claim, to `statedDue` (null: it had no figure). */
+  stated: boolean;
+  statedDue: string | null;
 };
+
+/**
+ * Whether the claim keeps a fixed figure, whatever the rates and grades: settled with a figure, or
+ * bound by its person's last statement to one.
+ */
+export function fixedFigure(claim: Claim): string | null {
+  if (claim.settledDue !== null) return claim.settledDue;
+  return claim.stated ? claim.statedDue : null;
+}
 
 /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
 export function counts(claim: Claim): boolean {

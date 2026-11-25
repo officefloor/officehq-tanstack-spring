@@ -95,12 +95,10 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         if (next == ClaimStatus.SETTLED) {
-            // Settling fixes the due at the person's grade rate in force on the claim's date, as it is
-            // now; with no such rate it stays live.
-            claim.setSettledDue(rates.inForce(sheetId, person.getGrade(), claim.getDate())
-                    .map(Rate::getPct)
-                    .map(pct -> due(claim.getAmount(), pct))
-                    .orElse(null));
+            // Settling fixes the due the claim shows now: the figure its person's last statement bound
+            // it to, else its due at the person's grade rate in force on the claim's date; with
+            // neither it stays live.
+            claim.setSettledDue(figure(claim, person));
         }
         claims.flush();
         String event = switch (next) {
@@ -115,6 +113,24 @@ public class ClaimService {
                         ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
                         : ""));
         return claim;
+    }
+
+    /**
+     * The due a claim shows and totals now: its settled figure, else the figure its person's last
+     * statement bound it to, else its live due at the person's grade rate in force on its date.
+     * None when it has none of these (no rate).
+     */
+    public BigDecimal figure(Claim claim, Person person) {
+        if (claim.getSettledDue() != null) {
+            return claim.getSettledDue();
+        }
+        if (claim.isStated()) {
+            return claim.getStatedDue();
+        }
+        return rates.inForce(claim.getSheetId(), person.getGrade(), claim.getDate())
+                .map(Rate::getPct)
+                .map(pct -> due(claim.getAmount(), pct))
+                .orElse(null);
     }
 
     /** An audit line: the amount as the screen shows it (two decimals), the date as yyyy-mm-dd. */

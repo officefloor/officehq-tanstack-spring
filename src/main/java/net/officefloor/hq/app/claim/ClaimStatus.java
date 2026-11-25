@@ -13,4 +13,9 @@ public enum ClaimStatus {
             case DRAFT -> false;
         };
     }
+
+    /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
+    public boolean counts() {
+        return this == OPEN || this == SETTLED;
+    }
 }

@@ -1,0 +1,65 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+import { claimsKey } from '../claims/useClaims';
+import type { Person } from '../people/usePeople';
+import { statementsKey, useStatements } from './useStatements';
+
+/**
+ * A person's statements: how many, the last one's due-total and date, and the button that takes
+ * one. Taking one binds their counting claims to the figures they show then, so the claims are
+ * re-read with the statements. A refused statement shows the person's error, which goes as soon as
+ * the next statement is taken.
+ */
+function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const summary = useStatements(sheetId).data?.find((s) => s.personId === person.id);
+  const queryClient = useQueryClient();
+  const take = useMutation({
+    mutationFn: () =>
+      postJson(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`, { user }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
+      ]),
+  });
+
+  return (
+    <>
+      <td data-testid="person-statement-count">{summary?.count ?? 0}</td>
+      <td data-testid="person-stated-total">{summary ? (summary.lastDueTotal ?? 'n/a') : ''}</td>
+      <td data-testid="person-statement-date">{summary?.lastDate ?? ''}</td>
+      <td>
+        <button
+          type="button"
+          data-testid="person-statement"
+          disabled={take.isPending}
+          onClick={() => {
+            take.reset();
+            take.mutate();
+          }}
+        >
+          Statement
+        </button>
+        {take.isError && (
+          <span role="alert" data-testid="person-error"> The statement could not be taken.</span>
+        )}
+      </td>
+    </>
+  );
+}
+
+export const contributions = [
+  PersonColumns.fill({
+    order: 20,
+    Component: () => (
+      <>
+        <th>Statements</th>
+        <th>Stated total</th>
+        <th>Stated on</th>
+        <th />
+      </>
+    ),
+  }),
+  PersonCells.fill({ order: 20, Component: PersonStatements }),
+];

@@ -9,21 +9,22 @@ import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
 import type { Claim } from './useClaims';
-import { claimedTotal, counts, useClaims } from './useClaims';
+import { claimedTotal, counts, fixedFigure, useClaims } from './useClaims';
 
 /**
  * A person's due-total in hundredths: the sum of the already-rounded figures of the claims that
- * count (a settled claim's frozen figure, else its live due at the rate in force on its date; a
+ * count (a settled claim's frozen figure, else the figure its person's last statement bound it to, else its live due at the rate in force on its date; a
  * claim with neither adds nothing). Undefined ("n/a") when the grade has no rate today and no
  * settled claim keeps a figure.
  */
 function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined): bigint | undefined {
   const counting = claims.filter((c) => c.personId === person.id && counts(c));
-  if (rateOn(rates, person.grade, today) === undefined && !counting.some((c) => c.settledDue !== null)) {
+  if (rateOn(rates, person.grade, today) === undefined && !counting.some((c) => fixedFigure(c) !== null)) {
     return undefined;
   }
   return counting.reduce((sum, c) => {
     if (c.settledDue !== null) return sum + hundredths(c.settledDue);
+    if (c.stated) return c.statedDue === null ? sum : sum + hundredths(c.statedDue);
     const pct = rateOn(rates, person.grade, c.date);
     return pct === undefined ? sum : sum + dueOf(hundredths(c.amount), hundredths(pct));
   }, 0n);

@@ -37,14 +37,18 @@ public class ClaimController {
     /** Who is changing a claim's status. */
     public record StatusForm(@NotBlank @Size(max = 100) String user) {}
 
-    /** A claim; {@code settledDue} is the due fixed when it was settled (null when not fixed). */
+    /**
+     * A claim; {@code settledDue} is the due fixed when it was settled (null when not fixed);
+     * {@code stated} whether the person's last statement bound it, to {@code statedDue}.
+     */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
-                            Long number, String settledDue, String openedBy) {
+                            Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
-                    c.getOpenedBy());
+                    c.getOpenedBy(), c.isStated(),
+                    c.getStatedDue() == null ? null : c.getStatedDue().toPlainString());
         }
     }
 
