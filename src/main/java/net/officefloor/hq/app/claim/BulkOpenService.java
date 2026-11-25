@@ -33,6 +33,25 @@ public class BulkOpenService {
 
     public Result open(String sheetId, String user, Collection<Long> ids) {
         Set<Long> selected = Set.copyOf(ids);
+        List<Long> ordered = inListOrder(sheetId, selected);
+        int opened = 0;
+        int refused = selected.size() - ordered.size(); // selected ids not on this sheet
+        for (Long id : ordered) {
+            try {
+                claimService.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
+                opened++;
+            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException e) {
+                refused++;
+            }
+        }
+        return new Result(opened, refused);
+    }
+
+    /**
+     * The selected claims that are on the sheet, in list order: people in the order the sheet lists
+     * them, newest claim first within a person.
+     */
+    List<Long> inListOrder(String sheetId, Set<Long> selected) {
         Map<Long, Integer> personOrder = new HashMap<>();
         var listed = people.findBySheetIdOrderByIdAsc(sheetId);
         for (int i = 0; i < listed.size(); i++) {
@@ -45,16 +64,6 @@ public class BulkOpenService {
                         personOrder.getOrDefault(b.getPersonId(), Integer.MAX_VALUE)))
                 .map(Claim::getId)
                 .toList();
-        int opened = 0;
-        int refused = selected.size() - ordered.size(); // selected ids not on this sheet
-        for (Long id : ordered) {
-            try {
-                claimService.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
-                opened++;
-            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException e) {
-                refused++;
-            }
-        }
-        return new Result(opened, refused);
+        return ordered;
     }
 }

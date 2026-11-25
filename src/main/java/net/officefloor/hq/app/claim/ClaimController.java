@@ -68,16 +68,18 @@ public class ClaimController {
         }
     }
 
-    /** The claims selected to open together, and who opens them. */
+    /** The claims selected to open (or settle) together, and who does it. */
     public record BulkOpenForm(@NotNull @Size(max = 1000) List<@NotNull Long> ids,
                                @NotBlank @Size(max = 100) String user) {}
 
     private final ClaimService service;
     private final BulkOpenService bulkOpen;
+    private final BulkSettleService bulkSettle;
 
-    public ClaimController(ClaimService service, BulkOpenService bulkOpen) {
+    public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle) {
         this.service = service;
         this.bulkOpen = bulkOpen;
+        this.bulkSettle = bulkSettle;
     }
 
     /**
@@ -87,6 +89,16 @@ public class ClaimController {
     @PostMapping("/claims/open")
     public BulkOpenService.Result openSelected(@PathVariable String sheetId, @Valid @RequestBody BulkOpenForm form) {
         return bulkOpen.open(sheetId, form.user(), form.ids());
+    }
+
+    /**
+     * Settles the selected claims in list order (people in list order, newest claim first within a
+     * person), each by the rules of settling one; one that goes PENDING counts as settled, one that
+     * cannot be settled is left as it is. Answers how many were settled and refused.
+     */
+    @PostMapping("/claims/settle")
+    public BulkSettleService.Result settleSelected(@PathVariable String sheetId, @Valid @RequestBody BulkOpenForm form) {
+        return bulkSettle.settle(sheetId, form.user(), form.ids());
     }
 
     @GetMapping("/claims")
