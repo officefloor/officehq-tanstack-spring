@@ -73,9 +73,12 @@ public class PersonController {
     private final SheetService sheets;
 
     private final RoleService roles;
+    private final BulkGradeService bulkGrade;
 
-    public PersonController(PersonService service, SheetService sheets, RoleService roles) {
+    public PersonController(PersonService service, SheetService sheets, RoleService roles,
+                            BulkGradeService bulkGrade) {
         this.roles = roles;
+        this.bulkGrade = bulkGrade;
         this.service = service;
         this.sheets = sheets;
     }
@@ -111,6 +114,17 @@ public class PersonController {
                              @Valid @RequestBody RetireForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.retire(sheetId, form.user(), id, form.date()));
+    }
+
+    /** A grade to give the selected people together, from {@code from} (none: the sheet's today). */
+    public record BulkGradeForm(@NotNull List<Long> ids, @NotNull @Pattern(regexp = "[ABC]") String grade,
+                                LocalDate from, @NotBlank @Size(max = 100) String user) {}
+
+    /** Gives the selected people, in list order, the grade as the person form would: how many changed. */
+    @PostMapping("/grade")
+    public BulkGradeService.Result grade(@PathVariable String sheetId, @Valid @RequestBody BulkGradeForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return bulkGrade.grade(sheetId, form.user(), form.ids(), form.grade(), form.from());
     }
 
     /** One of a person's holds: from {@code from} to {@code to} (none: open-ended). */
