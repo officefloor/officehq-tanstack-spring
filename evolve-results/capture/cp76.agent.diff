@@ -1,0 +1,47 @@
+diff --git a/src/main/java/net/officefloor/hq/app/period/TodayService.java b/src/main/java/net/officefloor/hq/app/period/TodayService.java
+index 01a2429e..83c5aae7 100644
+--- a/src/main/java/net/officefloor/hq/app/period/TodayService.java
++++ b/src/main/java/net/officefloor/hq/app/period/TodayService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.period;
+ 
+ import java.time.LocalDate;
+ import java.util.Objects;
++import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.history.HistoryService;
+ import net.officefloor.hq.app.rollup.RollupService;
+@@ -11,7 +12,8 @@ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+- * Changes the sheet's today: sets it, then closes the periods the grace days have run out on
++ * Changes the sheet's today: records one SNAPSHOT line per person (in list order) with the
++ * due-total as it stood on the day being left, then sets it, then closes the periods the grace days have run out on
+  * (see {@link PeriodService#autoClose}), then records the figures the change moved. A new today
+  * releases every claim lock on the sheet: the editors opened before it no longer hold their claims.
+  */
+@@ -23,9 +25,11 @@ public class TodayService {
+     private final RollupService rollup;
+     private final ClaimRepository claims;
+     private final HistoryService history;
++    private final Audit audit;
+ 
+     public TodayService(SheetService sheets, PeriodService periods, RollupService rollup, ClaimRepository claims,
+-                        HistoryService history) {
++                        HistoryService history, Audit audit) {
++        this.audit = audit;
+         this.history = history;
+         this.claims = claims;
+         this.sheets = sheets;
+@@ -40,6 +44,11 @@ public class TodayService {
+         if (changed) {
+             // The changes made under the old today are done: keep the state they left (see HistoryService).
+             history.recordEndOfToday(id);
++            // One SNAPSHOT line per person, in list order, with the due-total of the day being left.
++            String prefix = " sheet=" + id + " by=" + user.strip();
++            for (RollupService.Figures f : before.people().values()) {
++                audit.recordOnCommit("SNAPSHOT" + prefix + " name=" + f.name() + " due-total=" + f.dueTotal());
++            }
+         }
+         Sheet sheet = sheets.setTodayOnly(id, today);
+         periods.autoClose(id, user);
