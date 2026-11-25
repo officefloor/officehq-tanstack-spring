@@ -1,0 +1,229 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index a36f45b8..dbb3b0b0 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -6,6 +6,7 @@ import type { Late } from './figure';
+ import { halfOf, lateCharge } from './figure';
+ import type { Claim } from './useClaims';
+ import { claimsKey, isCorrection } from './useClaims';
++import { setClaimSelected, useClaimSelection } from './useClaimSelection';
+ 
+ /**
+  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
+@@ -62,6 +63,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+   });
+   const [editRefused, setEditRefused] = useState(false);
++  const selected = useClaimSelection(sheetId).has(claim.id);
+   const act = (action: StatusAction) => () => {
+     setEditRefused(false);
+     change.reset();
+@@ -70,6 +72,13 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+ 
+   return (
+     <li data-testid={`claim-row-${claim.id}`}>
++      <input
++        type="checkbox"
++        data-testid="claim-select"
++        aria-label="Select claim"
++        checked={selected}
++        onChange={(e) => setClaimSelected(sheetId, claim.id, e.target.checked)}
++      />{' '}
+       <span data-testid="claim-amount">{claim.amount}</span>{' '}
+       <span data-testid="claim-date">{claim.date}</span>{' '}
+       <span data-testid="claim-note">{claim.note}</span>{' '}
+diff --git a/src/main/frontend/features/claims/bulkOpen.slot.tsx b/src/main/frontend/features/claims/bulkOpen.slot.tsx
+new file mode 100644
+index 00000000..71da5fb4
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkOpen.slot.tsx
+@@ -0,0 +1,48 @@
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { claimsKey } from './useClaims';
++import { clearClaimSelection, useClaimSelection } from './useClaimSelection';
++
++type Result = { opened: number; refused: number };
++
++/**
++ * Opens every ticked claim at once. Each that can be opened is opened and numbered in list order
++ * (people in list order, newest claim first within a person); each that cannot is left as it is.
++ * Shows how many were opened and how many refused; the counts go while the next press runs.
++ */
++function BulkOpen({ sheetId, user }: { sheetId: string; user: string }) {
++  const selection = useClaimSelection(sheetId);
++  const queryClient = useQueryClient();
++  const [open, submit] = useSubmitOnce({
++    mutationFn: (body: { ids: number[]; user: string }) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/open`, body),
++    onSuccess: async () => {
++      clearClaimSelection(sheetId);
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++    },
++  });
++
++  return (
++    <p>
++      <button
++        type="button"
++        data-testid="bulk-open"
++        disabled={open.isPending}
++        onClick={() => submit({ ids: [...selection], user })}
++      >
++        Open selected claims
++      </button>
++      {open.isSuccess && (
++        <>
++          {' '}Opened: <strong data-testid="bulk-opened">{open.data.opened}</strong>{' '}
++          Refused: <strong data-testid="bulk-refused">{open.data.refused}</strong>
++        </>
++      )}
++      {open.isError && <span role="alert" data-testid="bulk-open-error"> The claims could not be opened.</span>}
++    </p>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 21, Component: BulkOpen });
+diff --git a/src/main/frontend/features/claims/useClaimSelection.ts b/src/main/frontend/features/claims/useClaimSelection.ts
+new file mode 100644
+index 00000000..d32587bd
+--- /dev/null
++++ b/src/main/frontend/features/claims/useClaimSelection.ts
+@@ -0,0 +1,38 @@
++import { useSyncExternalStore } from 'react';
++
++/**
++ * The claims ticked on each sheet, for the actions that work on several claims at once. Kept for
++ * the page's life, shared by every claim row and the bulk panel.
++ */
++const selected = new Map<string, Set<number>>();
++const listeners = new Set<() => void>();
++const empty: Set<number> = new Set();
++
++function emit() {
++  for (const l of listeners) l();
++}
++
++function subscribe(listener: () => void) {
++  listeners.add(listener);
++  return () => listeners.delete(listener);
++}
++
++/** Ticks or unticks a claim. */
++export function setClaimSelected(sheetId: string, claimId: number, on: boolean) {
++  const next = new Set(selected.get(sheetId) ?? empty);
++  if (on) next.add(claimId);
++  else next.delete(claimId);
++  selected.set(sheetId, next);
++  emit();
++}
++
++/** Unticks every claim on the sheet. */
++export function clearClaimSelection(sheetId: string) {
++  selected.set(sheetId, new Set());
++  emit();
++}
++
++/** The ids of the claims ticked on the sheet. */
++export function useClaimSelection(sheetId: string): Set<number> {
++  return useSyncExternalStore(subscribe, () => selected.get(sheetId) ?? empty);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+new file mode 100644
+index 00000000..233fa247
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+@@ -0,0 +1,60 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.Collection;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import net.officefloor.hq.app.period.ClosedPeriodException;
++import net.officefloor.hq.app.person.PersonRepository;
++import org.springframework.stereotype.Service;
++
++/**
++ * Opens a selection of claims together. They are opened one at a time, each in its own
++ * transaction, in list order: people in the order the sheet lists them, newest claim first within a
++ * person; so they are numbered in that order. A claim that cannot be opened (not a DRAFT, dated in a
++ * closed period, or not on the sheet) is left as it is and counted as refused.
++ */
++@Service
++public class BulkOpenService {
++
++    /** How many of the selected claims were opened, and how many refused. */
++    public record Result(int opened, int refused) {}
++
++    private final ClaimService claimService;
++    private final ClaimRepository claims;
++    private final PersonRepository people;
++
++    public BulkOpenService(ClaimService claimService, ClaimRepository claims, PersonRepository people) {
++        this.claimService = claimService;
++        this.claims = claims;
++        this.people = people;
++    }
++
++    public Result open(String sheetId, String user, Collection<Long> ids) {
++        Set<Long> selected = Set.copyOf(ids);
++        Map<Long, Integer> personOrder = new HashMap<>();
++        var listed = people.findBySheetIdOrderByIdAsc(sheetId);
++        for (int i = 0; i < listed.size(); i++) {
++            personOrder.put(listed.get(i).getId(), i);
++        }
++        List<Long> ordered = claimService.list(sheetId).stream() // newest first
++                .filter(c -> selected.contains(c.getId()))
++                .sorted((a, b) -> Integer.compare(
++                        personOrder.getOrDefault(a.getPersonId(), Integer.MAX_VALUE),
++                        personOrder.getOrDefault(b.getPersonId(), Integer.MAX_VALUE)))
++                .map(Claim::getId)
++                .toList();
++        int opened = 0;
++        int refused = selected.size() - ordered.size(); // selected ids not on this sheet
++        for (Long id : ordered) {
++            try {
++                claimService.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
++                opened++;
++            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException e) {
++                refused++;
++            }
++        }
++        return new Result(opened, refused);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 1443d449..6b416b0a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -61,10 +61,25 @@ public class ClaimController {
+         }
+     }
+ 
++    /** The claims selected to open together, and who opens them. */
++    public record BulkOpenForm(@NotNull @Size(max = 1000) List<@NotNull Long> ids,
++                               @NotBlank @Size(max = 100) String user) {}
++
+     private final ClaimService service;
++    private final BulkOpenService bulkOpen;
+ 
+-    public ClaimController(ClaimService service) {
++    public ClaimController(ClaimService service, BulkOpenService bulkOpen) {
+         this.service = service;
++        this.bulkOpen = bulkOpen;
++    }
++
++    /**
++     * Opens the selected claims in list order (people in list order, newest claim first within a
++     * person); each that cannot be opened is left as it is. Answers how many were opened and refused.
++     */
++    @PostMapping("/claims/open")
++    public BulkOpenService.Result openSelected(@PathVariable String sheetId, @Valid @RequestBody BulkOpenForm form) {
++        return bulkOpen.open(sheetId, form.user(), form.ids());
+     }
+ 
+     @GetMapping("/claims")
