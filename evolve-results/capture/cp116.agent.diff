@@ -1,0 +1,137 @@
+diff --git a/src/main/frontend/features/people/importPeople.slot.tsx b/src/main/frontend/features/people/importPeople.slot.tsx
+index 3ecffa9e..d430aedb 100644
+--- a/src/main/frontend/features/people/importPeople.slot.tsx
++++ b/src/main/frontend/features/people/importPeople.slot.tsx
+@@ -4,13 +4,14 @@ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ 
+-type Result = { added: number };
++type Result = { added: number; updated: number };
+ 
+ /**
+  * The import box: one person per line, `name,grade,terms,contact` (terms and contact may be absent
+  * or blank). Every line is checked with the person form's rules first: when any line is refused,
+- * the box shows its error and nothing is added. Otherwise each person is added in order, as the
+- * form would. Shows how many were added; the count goes while the next press runs.
++ * the box shows its error and nothing is imported. Otherwise each line is applied in order, as the
++ * form would: a line naming a person on the sheet (by name or alias) updates them, any other adds
++ * one. Shows how many were added and updated; the counts go while the next press runs.
+  */
+ function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+   const [text, setText] = useState('');
+@@ -50,12 +51,13 @@ function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
+       {run.isSuccess && (
+         <>
+           {' '}Added: <strong data-testid="import-added">{run.data.added}</strong>
++          {' '}Updated: <strong data-testid="import-updated">{run.data.updated}</strong>
+         </>
+       )}
+       {run.isError && (
+         <p role="alert" data-testid="import-error">
+-          Nothing was imported: every line needs a name not already used as a name or alias on the sheet (nor
+-          repeated in the import), a grade of A, B or C, terms (if any) as a whole number of days, and a contact
++          Nothing was imported: every line needs a name (not
++          repeated in the import; one already on the sheet, by name or alias, updates that person), a grade of A, B or C, terms (if any) as a whole number of days, and a contact
+           (if any) not already used on the sheet or repeated in the import.
+         </p>
+       )}
+diff --git a/src/main/java/net/officefloor/hq/app/person/ImportPeopleController.java b/src/main/java/net/officefloor/hq/app/person/ImportPeopleController.java
+index a74aba44..69900358 100644
+--- a/src/main/java/net/officefloor/hq/app/person/ImportPeopleController.java
++++ b/src/main/java/net/officefloor/hq/app/person/ImportPeopleController.java
+@@ -21,8 +21,8 @@ public class ImportPeopleController {
+     /** The pasted text, one person per line. */
+     public record ImportForm(@NotNull @Size(max = 200_000) String text, @NotBlank @Size(max = 100) String user) {}
+ 
+-    /** How many people the import added. */
+-    public record Result(int added) {}
++    /** How many people the import added, and how many it updated. */
++    public record Result(int added, int updated) {}
+ 
+     private final ImportPeopleService service;
+     private final RoleService roles;
+@@ -36,6 +36,7 @@ public class ImportPeopleController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public Result importPeople(@PathVariable String sheetId, @Valid @RequestBody ImportForm form) {
+         roles.requireEditor(sheetId, form.user());
+-        return new Result(service.importPeople(sheetId, form.user(), form.text()).size());
++        ImportPeopleService.Outcome outcome = service.importPeople(sheetId, form.user(), form.text());
++        return new Result(outcome.added(), outcome.updated());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java b/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java
+index ff64b6fe..6c3a42f1 100644
+--- a/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java
++++ b/src/main/java/net/officefloor/hq/app/person/ImportPeopleService.java
+@@ -11,9 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * The import box: each non-blank line {@code name,grade,terms,contact} (terms and contact may be
+- * absent or blank) adds a person, in order, exactly as the person form would. Every line is checked
+- * with the form's rules first; a name or contact repeated within the paste is refused. It is one
+- * change, so when any line is refused nothing is stored or audited.
++ * absent or blank) is applied in order, exactly as the person form would: a line whose name matches
++ * a person on the sheet (by name or alias, ignoring case and surrounding spaces) edits that person
++ * (their grade recorded from the sheet's today, their terms and contact set when the line gives
++ * them, else kept); any other line adds a person. Every line is checked with the form's rules
++ * first; a name or contact repeated within the paste is refused, as is a person matched twice. It
++ * is one change, so when any line is refused nothing is stored or audited.
+  */
+ @Service
+ public class ImportPeopleService {
+@@ -24,16 +27,21 @@ public class ImportPeopleService {
+ 
+     private record Line(String name, String grade, Integer terms, String contact) {}
+ 
++    /** How many people an import added, and how many it updated. */
++    public record Outcome(int added, int updated) {}
++
+     private final PersonService people;
++    private final PersonRepository repository;
+     private final SheetService sheets;
+ 
+-    public ImportPeopleService(PersonService people, SheetService sheets) {
++    public ImportPeopleService(PersonService people, PersonRepository repository, SheetService sheets) {
+         this.people = people;
++        this.repository = repository;
+         this.sheets = sheets;
+     }
+ 
+     @Transactional
+-    public List<Person> importPeople(String sheetId, String user, String text) {
++    public Outcome importPeople(String sheetId, String user, String text) {
+         sheets.get(sheetId);
+         List<Line> lines = new ArrayList<>();
+         Set<String> names = new HashSet<>();
+@@ -53,12 +61,26 @@ public class ImportPeopleService {
+             throw new BadImportException("Nothing to import");
+         }
+         // The rules that need the store (names, aliases and contacts already in use) are checked by
+-        // each add; a refusal rolls back the people already added, and their audit records with them.
+-        List<Person> added = new ArrayList<>();
++        // each add or edit; a refusal rolls back the changes already made, and their audit records.
++        Set<Long> matched = new HashSet<>();
++        int added = 0;
++        int updated = 0;
+         for (Line line : lines) {
+-            added.add(people.add(sheetId, user, line.name(), line.grade(), line.terms(), line.contact()));
++            Person existing = repository.findBySheetIdAndNameOrAlias(sheetId, line.name()).orElse(null);
++            if (existing == null) {
++                people.add(sheetId, user, line.name(), line.grade(), line.terms(), line.contact());
++                added++;
++            } else {
++                if (!matched.add(existing.getId())) {
++                    throw new BadImportException("A person is named twice in the import: " + existing.getName());
++                }
++                people.edit(sheetId, user, existing.getId(), null, existing.getName(), line.grade(), null,
++                        line.terms() != null ? line.terms() : existing.getTerms(),
++                        line.contact() != null ? line.contact() : existing.getContact());
++                updated++;
++            }
+         }
+-        return added;
++        return new Outcome(added, updated);
+     }
+ 
+     private static Line parse(String raw) {
