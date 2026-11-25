@@ -1,0 +1,331 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 7264ed46..2721d26f 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -8,7 +8,7 @@ import { GRADES } from '../people/people';
+ import { poolsKey } from '../pools/pools';
+ import { sheetKey } from '../sheet/sheet';
+ import { periodsKey } from '../periods/periods';
+-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setReviewSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
++import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setScoreLog, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setReviewSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+ 
+ // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
+ // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
+@@ -50,6 +50,8 @@ function Settings({ sheetId }: { sheetId: string }) {
+   const [proofKinds, setProofKindsValue] = useState<string | null>(null);
+   // The default grade typed in; null while untouched (as the pot): blank means A.
+   const [defaultGrade, setDefaultGradeValue] = useState<string | null>(null);
++  // The score log switch typed in; null while untouched (as the default grade): blank turns it off.
++  const [scoreLog, setScoreLogValue] = useState<string | null>(null);
+   // The parent sheet id typed in; null while untouched (as the pot): blank sets no parent.
+   const [parent, setParentValue] = useState<string | null>(null);
+   // The fiscal year start month typed in; null while untouched (as the pot).
+@@ -79,7 +81,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
+   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
+   const save = useMutation({
+-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; rounding: string | null; numbering: string | null; entry: string | null; grace: string | null; escalate: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; gradeProof: Record<string, string>; gradeLimit: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
++    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; rounding: string | null; numbering: string | null; entry: string | null; grace: string | null; escalate: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; scoreLog: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; gradeProof: Record<string, string>; gradeLimit: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
+       const fromOf = (key: string) => f.from[key] ?? '';
+       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
+       const hasFloor = f.floor.trim() !== '';
+@@ -102,6 +104,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       const hasAlertThreshold = f.alertThreshold !== null;
+       const hasProofKinds = f.proofKinds !== null;
+       const hasDefaultGrade = f.defaultGrade !== null;
++      const hasScoreLog = f.scoreLog !== null;
+       const hasParent = f.parent !== null;
+       const hasFiscal = f.fiscal !== null;
+       const hasCap = f.cap !== null;
+@@ -114,7 +117,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       const hasGradeLimit = typedGradeLimit.length > 0;
+       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
+       const hasPerms = typedPerms.length > 0;
+-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasRounding && !hasNumbering && !hasEntry && !hasGrace && !hasEscalate && !hasReviewSla && !hasScoreMid && !hasScoreHigh && !hasPot && !hasAlertThreshold && !hasProofKinds && !hasDefaultGrade && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasReviewThreshold && !hasGradeProof && !hasGradeLimit && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
++      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasRounding && !hasNumbering && !hasEntry && !hasGrace && !hasEscalate && !hasReviewSla && !hasScoreMid && !hasScoreHigh && !hasPot && !hasAlertThreshold && !hasProofKinds && !hasDefaultGrade && !hasScoreLog && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasReviewThreshold && !hasGradeProof && !hasGradeLimit && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+       // Refuse a malformed value before saving anything, so a refused save writes nothing.
+       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
+       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
+@@ -133,6 +136,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       if (hasPot && f.pot!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.pot!.trim())) throw new Error('a pot is blank or 0.00 or more with up to two decimals');
+       if (hasProofKinds && !/^\s*$|^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/.test(f.proofKinds!)) throw new Error('proof kinds are blank or a comma separated list of receipt and photo');
+       if (hasDefaultGrade && !/^\s*$|^\s*[ABC]\s*$/.test(f.defaultGrade!)) throw new Error('a default grade is blank or one of the grades');
++      if (hasScoreLog && !/^\s*$|^\s*on\s*$/.test(f.scoreLog!)) throw new Error('the score log is on or blank');
+       if (hasAlertThreshold && f.alertThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.alertThreshold!.trim())) throw new Error('an alert threshold is blank or 0.00 or more with up to two decimals');
+       if (hasParent && !/^[A-Za-z0-9_.-]{0,100}$/.test(f.parent!.trim())) throw new Error('a parent is blank or a sheet id');
+       if (hasFiscal && !/^(0?[1-9]|1[0-2])$/.test(f.fiscal!.trim())) throw new Error('a fiscal start month is 1 to 12');
+@@ -162,6 +166,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       if (hasAlertThreshold) saved = await setAlertThreshold(sheetId, f.alertThreshold!, user);
+       if (hasProofKinds) saved = await setProofKinds(sheetId, f.proofKinds!, user);
+       if (hasDefaultGrade) saved = await setDefaultGrade(sheetId, f.defaultGrade!, user);
++      if (hasScoreLog) saved = await setScoreLog(sheetId, f.scoreLog!, user);
+       if (hasParent) saved = await setParent(sheetId, f.parent!, user);
+       if (hasFiscal) saved = await setFiscalStartMonth(sheetId, f.fiscal!, user);
+       if (hasCap) saved = await setCap(sheetId, f.cap!, fromOf('cap'), user);
+@@ -194,6 +199,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       setAlertThresholdValue((v) => (v === f.alertThreshold ? null : v));
+       setProofKindsValue((v) => (v === f.proofKinds ? null : v));
+       setDefaultGradeValue((v) => (v === f.defaultGrade ? null : v));
++      setScoreLogValue((v) => (v === f.scoreLog ? null : v));
+       setParentValue((v) => (v === f.parent ? null : v));
+       setFiscalValue((v) => (v === f.fiscal ? null : v));
+       setCapValue((v) => (v === f.cap ? null : v));
+@@ -222,7 +228,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+         data-testid="settings-form"
+         onSubmit={(e) => {
+           e.preventDefault();
+-          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, rounding, numbering, entry, grace, escalate, reviewSla, scoreMid, scoreHigh, pot, alertThreshold, proofKinds, defaultGrade, parent, fiscal, cap, proofThreshold, noteThreshold, reviewThreshold, gradeProof, gradeLimit, perms, from };
++          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, rounding, numbering, entry, grace, escalate, reviewSla, scoreMid, scoreHigh, pot, alertThreshold, proofKinds, defaultGrade, scoreLog, parent, fiscal, cap, proofThreshold, noteThreshold, reviewThreshold, gradeProof, gradeLimit, perms, from };
+           const values = JSON.stringify(f);
+           const prior = inFlight.current;
+           if (prior && prior.values === values) return;
+@@ -610,6 +616,23 @@ function Settings({ sheetId }: { sheetId: string }) {
+         <span>
+           In force: <span data-testid="setting-score-high-current">{settings.data?.scoreHigh == null ? '' : String(settings.data.scoreHigh)}</span>
+         </span>{' '}
++        <label>
++          Score log{' '}
++          <input
++            data-testid="setting-score-log"
++            placeholder="on (blank: off)"
++            value={scoreLog ?? settings.data?.scoreLog ?? ''}
++            onChange={(e) => {
++              setScoreLogValue(e.target.value);
++              save.reset();
++            }}
++            // As the default grade: entering the field takes it into the next save; blank turns it off.
++            onFocus={() => setScoreLogValue((was) => (was === null ? settings.data?.scoreLog ?? '' : was))}
++          />
++        </label>{' '}
++        <span>
++          In force: <span data-testid="setting-score-log-current">{settings.data?.scoreLog ?? ''}</span>
++        </span>{' '}
+         <label>
+           Pot{' '}
+           <input
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 81323cda..67dd0546 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -45,6 +45,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
+    *  band (see scoreBand). Not dated. */
+   scoreMid?: number | null;
+   scoreHigh?: number | null;
++  /** The score log switch: "on" or "" (blank: off). While on, changing the sheet's today writes a
++   *  SCORE line per person before the SNAPSHOT lines. Not dated. */
++  scoreLog?: string;
+   /** The proof kinds: a comma separated list of receipt and photo; "" when none. While set, a claim
+    *  above the proof threshold needs a proof of each before it is settled or approved. Not dated. */
+   proofKinds?: string;
+@@ -286,6 +289,11 @@ export function setProofKinds(sheetId: string, value: string, user: string): Pro
+ }
+ 
+ /** Sets the default grade (not dated): one of the grades; blank: A. */
++/** Sets the score log switch (not dated): "on" or blank (off). */
++export function setScoreLog(sheetId: string, value: string, user: string): Promise<Settings> {
++  return putJson<Settings>(`${base(sheetId)}/settings/score-log`, { value: value.trim() }, asUser(user));
++}
++
+ export function setDefaultGrade(sheetId: string, value: string, user: string): Promise<Settings> {
+   return putJson<Settings>(`${base(sheetId)}/settings/default-grade`, { value: value.trim() }, asUser(user));
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index 978b607c..98b577e9 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -47,7 +47,8 @@ public class RoleController {
+             java.util.Map<String, String> gradeProofThreshold, String pot, String parent,
+             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
+             String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds,
+-            String defaultGrade, java.util.Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh) {
++            String defaultGrade, java.util.Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh,
++            String scoreLog) {
+         static SettingsView of(Sheet s) {
+             LocalDate today = s.getToday();
+             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
+@@ -73,7 +74,8 @@ public class RoleController {
+                     s.roundingOn(today), history(s, Sheet.ROUNDING),
+                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
+                     s.getEscalateAfter(), s.getReviewSla(), s.getProofKindsValue(),
+-                    s.getDefaultGradeValue(), gradeClerkLimit(s), s.getScoreMid(), s.getScoreHigh());
++                    s.getDefaultGradeValue(), gradeClerkLimit(s), s.getScoreMid(), s.getScoreHigh(),
++                    s.getScoreLogValue());
+         }
+ 
+         /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */
+@@ -184,6 +186,9 @@ public class RoleController {
+     /** A score threshold: a whole number; null for blank. */
+     public record ScoreThresholdRequest(@Min(-1000000000) @Max(1000000000) Integer value) {}
+ 
++    /** The score log switch: "on", or null or blank for off. */
++    public record ScoreLogRequest(@Size(max = 10) @Pattern(regexp = "\\s*|\\s*on\\s*") String value) {}
++
+     public record ReviewSlaRequest(@Min(0) @Max(36500) Integer value) {}
+ 
+     /** A grade's grace days: a whole number of days, 0 or more; null for blank (none). From a date (null: the sheet's today). */
+@@ -409,6 +414,14 @@ public class RoleController {
+         return SettingsView.of(service.setScoreThreshold(sheetId, user.trim(), Sheet.SCORE_HIGH, body.value()));
+     }
+ 
++    @PutMapping("/settings/score-log")
++    public SettingsView setScoreLog(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid ScoreLogRequest body) {
++        return SettingsView.of(service.setScoreLog(sheetId, user.trim(), body.value()));
++    }
++
+     @PutMapping("/settings/review-sla")
+     public SettingsView setReviewSla(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 47ca442b..d0d27ef3 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -288,6 +288,22 @@ public class RoleService {
+         return sheet;
+     }
+ 
++    /** Sets the sheet's score log switch: "on" or blank (off). Not dated: it replaces the value it had. */
++    @Transactional
++    public Sheet setScoreLog(String sheetId, String user, String on) {
++        String value = on == null ? "" : on.strip();
++        if (!value.isEmpty() && !value.equals("on")) {
++            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
++                    "the score log is on or blank");
++        }
++        Sheet sheet = sheets.lock(sheetId, user);
++        sheet.forget(Sheet.SCORE_LOG);
++        sheet.record(Sheet.SCORE_LOG, Sheet.UNDATED, value);
++        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.SCORE_LOG
++                + " value=" + value);
++        return sheet;
++    }
++
+     /** Sets the sheet's review SLA in days (null: none). Not dated: it replaces the value it had. */
+     @Transactional
+     public Sheet setReviewSla(String sheetId, String user, Integer days) {
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 9eb1c5a9..638ae5f2 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -36,7 +36,16 @@ public class RollupService {
+ 
+     /** A person's figures: claimed, due-total (null: n/a), and overdue-total (the dues of their
+      *  counted OPEN or PENDING claims past their due-by on the sheet's today; no cap). */
+-    public record Figures(String name, BigDecimal claimed, BigDecimal dueTotal, BigDecimal overdueTotal) {}
++    public record Figures(String name, BigDecimal claimed, BigDecimal dueTotal, BigDecimal overdueTotal,
++            BigDecimal settledTotal, int overdueCount) {
++
++        /** The person's score: their settled-total divided by 100, minus 5 for every overdue claim
++         *  of theirs that counts, rounded half to even to a whole number. */
++        public BigDecimal score() {
++            return settledTotal.movePointLeft(2).subtract(BigDecimal.valueOf(5L * overdueCount))
++                    .setScale(0, RoundingMode.HALF_EVEN);
++        }
++    }
+ 
+     /** Every person's figures by id, in the order they were added. */
+     public record Snapshot(Map<Long, Figures> people) {
+@@ -99,6 +108,8 @@ public class RollupService {
+             BigDecimal claimed = ZERO;
+             BigDecimal due = ZERO;
+             BigDecimal overdue = ZERO;
++            BigDecimal settled = ZERO;
++            int overdueCount = 0;
+             boolean anyFigure = false;
+             for (Claim claim : sheetClaims) {
+                 if (!claim.getPersonId().equals(person.getId()) || !person.countsClaimed(claim, today.orElse(null))
+@@ -115,15 +126,22 @@ public class RollupService {
+                 }
+                 BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim,
+                         rounding(sheet.orElse(null), claim, sheetClaims));
++                LocalDate lateFrom = sheet.map(sh -> sh.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(),
++                        claim.getDueBy())).orElse(claim.getDueBy());
++                boolean late = claim.getStatus().isOpen() && lateFrom != null && today.isPresent()
++                        && today.get() != null && lateFrom.isBefore(today.get());
++                if (late) {
++                    overdueCount++;
++                }
+                 if (figure != null) {
+                     anyFigure = true;
+                     due = due.add(figure);
+-                    LocalDate lateFrom = sheet.map(sh -> sh.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(),
+-                            claim.getDueBy())).orElse(claim.getDueBy());
+-                    if (claim.getStatus().isOpen() && lateFrom != null && today.isPresent()
+-                            && today.get() != null && lateFrom.isBefore(today.get())) {
++                    if (late) {
+                         overdue = overdue.add(figure);
+                     }
++                    if (claim.getStatus() == ClaimStatus.SETTLED) {
++                        settled = settled.add(figure);
++                    }
+                 }
+             }
+             // n/a when no counted claim has a figure and the grade in force today has no rate today.
+@@ -131,7 +149,8 @@ public class RollupService {
+             // The due-total is at most the sheet's cap (n/a is not capped).
+             BigDecimal dueTotal = anyFigure || rateToday ? due.setScale(2) : null;
+             figures.put(person.getId(), new Figures(person.getName(), claimed.setScale(2),
+-                    sheet.map(sh -> sh.capped(dueTotal)).orElse(dueTotal), overdue.setScale(2)));
++                    sheet.map(sh -> sh.capped(dueTotal)).orElse(dueTotal), overdue.setScale(2),
++                    settled.setScale(2), overdueCount));
+         }
+         return new Snapshot(figures);
+     }
+@@ -233,11 +252,20 @@ public class RollupService {
+     }
+ 
+     /** Records one SNAPSHOT line per person, in list order, with their due-total as the snapshot
+-     *  holds it (taken before a change of the sheet's today). */
++     *  holds it (taken before a change of the sheet's today). While the sheet's score log is on,
++     *  one SCORE line per person, in list order, with their score as the snapshot holds it, comes
++     *  first. */
+     @Transactional
+     public void recordSnapshot(String sheetId, String user, Snapshot before) {
++        Optional<Sheet> sheet = sheets.findById(sheetId);
++        if (sheet.map(Sheet::isScoreLog).orElse(false)) {
++            for (Figures f : before.people().values()) {
++                audit.recordChange("SCORE sheet=" + sheetId + " by=" + user + " name=" + f.name()
++                        + " score=" + f.score().toPlainString());
++            }
++        }
+         // The day being left, kept on each person with their due-total as a snapshot line.
+-        LocalDate dayLeft = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        LocalDate dayLeft = sheet.map(Sheet::getToday).orElse(null);
+         for (Map.Entry<Long, Figures> e : before.people().entrySet()) {
+             people.findById(e.getKey()).ifPresent(p -> p.addSnapshot(dayLeft, e.getValue().dueTotal()));
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 0067c325..82ac2fca 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -72,6 +72,9 @@ public class Sheet {
+     /** The score thresholds (not dated): whole numbers; while both are set each person shows a band. */
+     public static final String SCORE_MID = "score-mid";
+     public static final String SCORE_HIGH = "score-high";
++    /** The score log switch (not dated): "on" or blank. While on, changing the sheet's today writes a
++     *  SCORE line per person before the SNAPSHOT lines. */
++    public static final String SCORE_LOG = "score-log";
+     public static final String POT = "pot";
+     public static final String ALERT_THRESHOLD = "alert-threshold";
+     public static final String PARENT = "parent";
+@@ -168,6 +171,18 @@ public class Sheet {
+         return v == null ? null : Integer.valueOf(v);
+     }
+ 
++    /** The score log switch as written: "on" or "" (blank). Undated: the value recorded last is in force. */
++    public String getScoreLogValue() {
++        java.util.List<SheetSetting> recorded = history(SCORE_LOG);
++        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
++        return v == null ? "" : v;
++    }
++
++    /** Whether the score log is on. */
++    public boolean isScoreLog() {
++        return "on".equals(getScoreLogValue());
++    }
++
+     /** The high score threshold; null: blank. Undated: the value recorded last is in force. */
+     public Integer getScoreHigh() {
+         java.util.List<SheetSetting> recorded = history(SCORE_HIGH);
