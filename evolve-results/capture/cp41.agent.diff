@@ -1,0 +1,196 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 3df8cc06..250bfca6 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -3,32 +3,16 @@ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { asString, useSearchParam } from '../../url/useSearchParam';
+ import type { Person } from '../people/usePeople';
+ import { gradeOn, usePeople } from '../people/usePeople';
+-import type { Rate } from '../rates/useRates';
+ import { rateOn, showHundredths, useRates } from '../rates/useRates';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { ClaimForm } from './ClaimForm';
+ import { ClaimRow } from './ClaimRow';
+-import type { Late } from './figure';
+-import { claimDue } from './figure';
++import { overdueOf, useSheetTotals } from './useSheetTotals';
+ import { dueTotalOf } from './dueTotal';
+ import { useFloor, useLate } from '../settings/useSettings';
+ import type { Claim } from './useClaims';
+-import { claimedTotal, counts, dueBy, fixedFigure, overdue, peopleById, useClaims } from './useClaims';
+-
+-/**
+- * A person's overdue claims that count (OPEN or PENDING, not within a hold unless bound, with their due-by
+- * before the sheet's today): how many, and the sum of their dues (late charge included) in hundredths (a claim with no
+- * figure adds nothing).
+- */
+-function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+-                   floor: bigint, charges: Late): { count: number; total: bigint } {
+-  const late = claims.filter((c) => c.personId === person.id && counts(c, person) && overdue(c, today));
+-  return {
+-    count: late.length,
+-    total: late.reduce((sum, c) => sum + (claimDue(c, person, rates, floor, charges) ?? 0n), 0n),
+-  };
+-}
++import { claimedTotal, dueBy, overdue, peopleById, useClaims } from './useClaims';
+ 
+ /** A person's claims, newest first, with the form that adds or edits them. */
+ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+@@ -94,15 +78,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+ function ClaimedTotal({ sheetId }: { sheetId: string }) {
+   const claims = useClaims(sheetId);
+   const people = usePeople(sheetId).data ?? [];
+-  const rates = useRates(sheetId).data;
+-  const today = useSheetToday(sheetId);
+-  const floor = useFloor(sheetId);
+   const all = claims.data ?? [];
+-  const charges = useLate(sheetId, today);
+-  const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, all, rates, today, floor, charges) ?? 0n), 0n);
+-  const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
+-  const overdueCount = late.reduce((n, o) => n + o.count, 0);
+-  const overdueTotal = late.reduce((sum, o) => sum + o.total, 0n);
++  const { dueTotal, overdueCount, overdueTotal } = useSheetTotals(sheetId);
+   return (
+     <p>
+       Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, peopleById(people))}</strong>{' '}
+diff --git a/src/main/frontend/features/claims/useSheetTotals.ts b/src/main/frontend/features/claims/useSheetTotals.ts
+new file mode 100644
+index 00000000..c706e6ed
+--- /dev/null
++++ b/src/main/frontend/features/claims/useSheetTotals.ts
+@@ -0,0 +1,61 @@
++import type { Person } from '../people/usePeople';
++import { usePeople } from '../people/usePeople';
++import type { Rate } from '../rates/useRates';
++import { useRates } from '../rates/useRates';
++import { useFloor, useLate } from '../settings/useSettings';
++import { useSheetToday } from '../sheet/useSheet';
++import type { Late } from './figure';
++import { claimDue } from './figure';
++import { dueTotalOf } from './dueTotal';
++import type { Claim } from './useClaims';
++import { counts, overdue, useClaims } from './useClaims';
++
++/** Every status a claim can be in, in the order they are listed. */
++export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
++export type Status = (typeof STATUSES)[number];
++
++/** How many of the claims are in each status. */
++export function statusCounts(claims: Claim[]): Record<Status, number> {
++  const out = Object.fromEntries(STATUSES.map((s) => [s, 0])) as Record<Status, number>;
++  for (const c of claims) if (c.status in out) out[c.status as Status] += 1;
++  return out;
++}
++
++/** The sheet's claims counted per status. */
++export function useStatusCounts(sheetId: string): Record<Status, number> {
++  return statusCounts(useClaims(sheetId).data ?? []);
++}
++
++/**
++ * A person's overdue claims that count (OPEN or PENDING, not within a hold unless bound, with their due-by
++ * before the sheet's today): how many, and the sum of their dues (late charge included) in hundredths (a claim with no
++ * figure adds nothing).
++ */
++export function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
++                          floor: bigint, charges: Late): { count: number; total: bigint } {
++  const late = claims.filter((c) => c.personId === person.id && counts(c, person) && overdue(c, today));
++  return {
++    count: late.length,
++    total: late.reduce((sum, c) => sum + (claimDue(c, person, rates, floor, charges) ?? 0n), 0n),
++  };
++}
++
++/**
++ * The sheet's due-total (everyone's due-total added up, skipping the people whose due-total is n/a) and its
++ * overdue count and overdue-total (everyone's added up), in hundredths.
++ */
++export function useSheetTotals(sheetId: string): { dueTotal: bigint; overdueCount: number; overdueTotal: bigint } {
++  const all = useClaims(sheetId).data ?? [];
++  const people = usePeople(sheetId).data ?? [];
++  const rates = useRates(sheetId).data;
++  const today = useSheetToday(sheetId);
++  const floor = useFloor(sheetId);
++  const charges = useLate(sheetId, today);
++  const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, all, rates, today, floor, charges) ?? 0n), 0n);
++  const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
++  return {
++    dueTotal,
++    overdueCount: late.reduce((n, o) => n + o.count, 0),
++    overdueTotal: late.reduce((sum, o) => sum + o.total, 0n),
++  };
++}
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+new file mode 100644
+index 00000000..f2fec9b1
+--- /dev/null
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -0,0 +1,30 @@
++import { STATUSES, useSheetTotals, useStatusCounts } from '../claims/useSheetTotals';
++import { usePeople } from '../people/usePeople';
++import { showHundredths } from '../rates/useRates';
++import { SheetBody } from '../../slots/defs/sheetBody';
++
++/**
++ * The sheet's header counters, shown first and at all times: how many people are on the sheet (retired
++ * people included), how many claims are in each status (the summary's counts) and the sheet's due-total
++ * and overdue-total (the sheet's totals). Each is worked out by the same code as the figure it repeats.
++ */
++function Header({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  const byStatus = useStatusCounts(sheetId);
++  const { dueTotal, overdueTotal } = useSheetTotals(sheetId);
++  return (
++    <header data-testid="header">
++      People: <strong data-testid="header-people-count">{people.length}</strong>
++      {STATUSES.map((s) => (
++        <span key={s}>
++          {' '}
++          {s}: <strong data-testid={`header-claims-${s}-count`}>{byStatus[s]}</strong>
++        </span>
++      ))}{' '}
++      Due total: <strong data-testid="header-due-total">{showHundredths(dueTotal)}</strong>{' '}
++      Overdue total: <strong data-testid="header-overdue-total">{showHundredths(overdueTotal)}</strong>
++    </header>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: -10, Component: Header });
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index edb3f8a0..bc3172ed 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,14 +1,13 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { dueTotalOf } from '../claims/dueTotal';
+ import { useClaims } from '../claims/useClaims';
++import { STATUSES, statusCounts } from '../claims/useSheetTotals';
+ import { GRADES, gradeOn, usePeople } from '../people/usePeople';
+ import { periodDueTotal, usePeriods } from '../periods/usePeriods';
+ import { showHundredths, useRates } from '../rates/useRates';
+ import { useFloor, useLate } from '../settings/useSettings';
+ import { useSheetToday } from '../sheet/useSheet';
+ 
+-/** Every status a claim can be in, in the order the summary lists them. */
+-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+ 
+ /**
+  * The sheet's summary, worked out from the same figures as the lists so it always agrees with them:
+@@ -24,6 +23,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, today);
+ 
++  const byStatus = statusCounts(claims);
+   const active = people.filter((p) => !p.retired);
+   const grades = GRADES.map((grade) => {
+     const on = active.filter((p) => gradeOn(p, today) === grade);
+@@ -81,7 +81,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+           {STATUSES.map((s) => (
+             <tr key={s}>
+               <td>{s}</td>
+-              <td data-testid={`summary-status-${s}-count`}>{claims.filter((c) => c.status === s).length}</td>
++              <td data-testid={`summary-status-${s}-count`}>{byStatus[s]}</td>
+             </tr>
+           ))}
+         </tbody>
