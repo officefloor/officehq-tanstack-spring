@@ -38,8 +38,7 @@ public class QuickAddService {
     public Claim add(String sheetId, String user, String name, BigDecimal amount) {
         sheets.get(sheetId);
         String trimmed = name.strip();
-        Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, trimmed).stream()
-                .findFirst()
+        Person person = people.findBySheetIdAndNameOrAlias(sheetId, trimmed)
                 .orElseGet(() -> personService.add(sheetId, user, trimmed, NEW_PERSON_GRADE, null, null));
         return claimService.add(sheetId, user, person.getId(), amount, null, "", null);
     }

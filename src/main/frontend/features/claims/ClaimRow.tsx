@@ -118,6 +118,10 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   const roles = useRoles(sheetId).data ?? [];
   const delegations = useDelegations(sheetId).data ?? [];
   const sheet = useSheet(sheetId).data;
+  // Shown as deferred while its deferred-until date is after the sheet's today, whatever its status
+  // since (only an open one counts as deferred in the figures).
+  const shownDeferred = deferred || (claim.deferredUntil !== null && sheet?.today !== undefined
+    && sheet.today < claim.deferredUntil);
   const periodClosed = periodOf(usePeriods(sheetId).data, claim.dueBy)?.closed ?? false;
   // The lock request in flight, so a cancel releases the lock only after it is taken.
   const locking = useRef<Promise<unknown>>(Promise.resolve());
@@ -257,7 +261,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>stated </span><span data-testid="claim-stated">{claim.stated ? 'yes' : 'no'}</span>{' '}
       <span>opened by </span><span data-testid="claim-opened-by">{claim.openedBy ?? ''}</span>{' '}
       <span>corrects #</span><span data-testid="claim-corrects">{claim.corrects ?? ''}</span>{' '}
-      <span>deferred </span><span data-testid="claim-deferred">{deferred ? 'yes' : 'no'}</span>{' '}
+      <span>deferred </span><span data-testid="claim-deferred">{shownDeferred ? 'yes' : 'no'}</span>{' '}
       <span>until </span><span data-testid="claim-deferred-until">{claim.deferredUntil ?? ''}</span>{' '}
       <span>split from #</span><span data-testid="claim-split-from">{claim.splitFrom ?? ''}</span>{' '}
       <span>late entry </span><span data-testid="claim-late-entry">{claim.lateEntry ? 'yes' : 'no'}</span>{' '}

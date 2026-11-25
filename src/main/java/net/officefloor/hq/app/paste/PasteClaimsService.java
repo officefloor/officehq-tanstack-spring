@@ -72,7 +72,7 @@ public class PasteClaimsService {
         if (name.isEmpty()) {
             throw new BadPasteException("A line has no name: " + raw);
         }
-        Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream().findFirst()
+        Person person = people.findBySheetIdAndNameOrAlias(sheetId, name)
                 .orElseThrow(() -> new BadPasteException(name + " is not on the sheet"));
         BigDecimal amount = amount(parts[1].strip(), raw);
         LocalDate date = parts.length > 2 ? date(parts[2].strip(), raw) : null;

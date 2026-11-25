@@ -137,6 +137,26 @@ public class PersonService {
         return person;
     }
 
+    /**
+     * Adds an alias to a person. A blank alias is refused (400); one equal, ignoring case and
+     * surrounding spaces, to any name or alias on the sheet is refused (409).
+     */
+    @Transactional
+    public Person addAlias(String sheetId, String user, Long id, String alias) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        String trimmed = alias == null ? "" : alias.strip();
+        if (trimmed.isEmpty()) {
+            throw new BadAliasException("An alias may not be blank");
+        }
+        requireUnique(sheetId, null, trimmed);
+        person.addAlias(trimmed);
+        people.flush();
+        audit.recordOnCommit("PERSON_ALIAS_ADDED sheet=" + sheetId + " by=" + user.strip()
+                + " name=" + person.getName() + " alias=" + trimmed);
+        return person;
+    }
+
     private static String record(String event, String sheetId, String user, String name, String grade) {
         return event + " sheet=" + sheetId + " by=" + user.strip()
                 + " name=" + name + " grade=" + grade;
@@ -159,10 +179,14 @@ public class PersonService {
         }
     }
 
-    /** Refuses a name another person on the sheet (other than {@code self}) already has. */
+    /**
+     * Refuses a name another person on the sheet (other than {@code self}) already has, or that is
+     * any alias on the sheet (the person's own included).
+     */
     private void requireUnique(String sheetId, Long self, String name) {
         boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream()
-                .anyMatch(p -> !p.getId().equals(self));
+                .anyMatch(p -> !p.getId().equals(self))
+                || !people.findBySheetIdAndAlias(sheetId, name).isEmpty();
         if (taken) {
             throw new DuplicatePersonNameException(sheetId, name);
         }

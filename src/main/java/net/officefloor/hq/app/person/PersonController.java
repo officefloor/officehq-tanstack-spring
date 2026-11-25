@@ -59,7 +59,7 @@ public class PersonController {
      */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held,
-                             List<HoldView> holds, Integer terms, String contact) {
+                             List<HoldView> holds, Integer terms, String contact, List<String> aliases) {
         static PersonView of(Person p, LocalDate today) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
@@ -67,7 +67,7 @@ public class PersonController {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(),
-                    p.getContact());
+                    p.getContact(), p.getAliases());
         }
     }
 
@@ -141,6 +141,17 @@ public class PersonController {
     public PersonView hold(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody HoldForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.hold(sheetId, form.user(), id, form.from(), form.to()));
+    }
+
+    /** An alias to add to a person. */
+    public record AliasForm(@Size(max = 100) String alias, @NotBlank @Size(max = 100) String user) {}
+
+    /** Adds an alias; a blank one is refused (400), one in use as a name or alias on the sheet (409). */
+    @PostMapping("/{id}/aliases")
+    public PersonView addAlias(@PathVariable String sheetId, @PathVariable Long id,
+                               @Valid @RequestBody AliasForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(sheetId, service.addAlias(sheetId, form.user(), id, form.alias()));
     }
 
     /** A save that lost a race for a name to another user is refused like any duplicate name. */

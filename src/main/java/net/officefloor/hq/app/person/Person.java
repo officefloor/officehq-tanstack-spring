@@ -70,6 +70,12 @@ public class Person {
     @OrderColumn(name = "idx")
     private List<Hold> holds = new ArrayList<>();
 
+    /** The other names the person goes by; unique on the sheet with the names, ignoring case. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_alias", joinColumns = @JoinColumn(name = "person_id"))
+    @Column(name = "alias", nullable = false)
+    private java.util.Set<String> aliases = new java.util.HashSet<>();
+
     /** Goes up by one on each save; an editor holding an older version may not save. */
     @Version
     @Column(name = "version", nullable = false)
@@ -138,6 +144,16 @@ public class Person {
 
     /** Whether {@code date} falls within any of the person's holds. */
     public boolean heldOn(LocalDate date) { return holds.stream().anyMatch(h -> h.covers(date)); }
+
+    /** The person's aliases, sorted as names are compared (ignoring case). */
+    public List<String> getAliases() {
+        return aliases.stream().sorted(String.CASE_INSENSITIVE_ORDER.thenComparing(java.util.Comparator.naturalOrder())).toList();
+    }
+
+    /** Whether {@code text} is one of the person's aliases, ignoring case. */
+    public boolean hasAlias(String text) { return aliases.stream().anyMatch(a -> a.equalsIgnoreCase(text)); }
+
+    public void addAlias(String alias) { aliases.add(alias); }
 
     public long getVersion() { return version; }
 }
