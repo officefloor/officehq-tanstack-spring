@@ -350,7 +350,10 @@ public class PersonService {
         } else if (Objects.equals(terms, person.termsOn(today))) {
             termsChanged = false;
         } else {
-            termsChanged = !Objects.equals(person.getTerms(), terms);
+            // The terms asked for differ from those in force: the edit is about the terms, so its
+            // audit line carries them (the terms in force once saved), even when the person's own
+            // undated terms were already these.
+            termsChanged = true;
             person.setTerms(terms);
         }
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
