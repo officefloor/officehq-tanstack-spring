@@ -1,0 +1,229 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index 68144b60..8bed2040 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -1,18 +1,18 @@
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson } from '../../api/http';
+-import { dueOf, hundredths, liveDueOf, showHundredths } from '../rates/useRates';
++import { dueOf, hundredths, showHundredths } from '../rates/useRates';
+ import type { FloorOn, Late } from './figure';
+-import { halfOf, lateCharge } from './figure';
++import { flooredDue, halfOf, lateCharge } from './figure';
+ import type { Claim } from './useClaims';
+-import { claimsKey, isBound, isCorrection } from './useClaims';
++import { claimsKey, isBound } from './useClaims';
+ import { setClaimSelected, useClaimSelection } from './useClaimSelection';
+ import { usePeople } from '../people/usePeople';
+ 
+ /**
+  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
+- * to, else its live due at the rate in force on its date, at least the floor in force on that date; with the late
+- * charge on top while it is OPEN and overdue. A correction has neither floor nor late charge.
++ * to, else its rate figure at the rate in force on its date; with the late charge (on that figure) on
++ * top while it is OPEN and overdue, then at least the floor in force on its date (applied last). A correction has neither floor nor late charge.
+  */
+ function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: Late): string {
+   if (claim.settledDue !== null) return claim.settledDue;
+@@ -22,11 +22,9 @@ function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: L
+     figure = hundredths(claim.statedDue);
+   } else {
+     if (pct === undefined) return 'n/a';
+-    figure = isCorrection(claim)
+-      ? dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late))
+-      : liveDueOf(hundredths(claim.amount), hundredths(pct), floor(claim.date), halfOf(claim.roundsOn, late));
++    figure = dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late));
+   }
+-  return showHundredths(figure + lateCharge(claim, figure, late));
++  return showHundredths(flooredDue(claim, figure + lateCharge(claim, figure, late), floor));
+ }
+ 
+ type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof';
+diff --git a/src/main/frontend/features/claims/dueTotal.ts b/src/main/frontend/features/claims/dueTotal.ts
+index 25ac65ce..7cff041b 100644
+--- a/src/main/frontend/features/claims/dueTotal.ts
++++ b/src/main/frontend/features/claims/dueTotal.ts
+@@ -26,7 +26,7 @@ export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefi
+ 
+ /**
+  * The sum of a person's figures in hundredths, before the cap: the sum of the already-rounded figures of the claims that
+- * count, each with its late charge on top while OPEN or PENDING and overdue (a settled claim's frozen figure, else (unless PENDING) the figure its person's last statement bound it to, else its live due at the rate in force on its date, at least the floor; a
++ * count, each with its late charge on top while OPEN or PENDING and overdue (a settled claim's frozen figure, else (unless PENDING) the figure its person's last statement bound it to, else its rate figure at the rate in force on its date, the floor applied last; a
+  * claim with neither adds nothing). Undefined ("n/a") when the grade in force today has no rate
+  * today and no counting claim has a figure.
+  */
+diff --git a/src/main/frontend/features/claims/figure.ts b/src/main/frontend/features/claims/figure.ts
+index 5e08b00b..f26156ae 100644
+--- a/src/main/frontend/features/claims/figure.ts
++++ b/src/main/frontend/features/claims/figure.ts
+@@ -2,15 +2,15 @@ import type { Person } from '../people/usePeople';
+ import { gradeOn } from '../people/usePeople';
+ import type { Rate } from '../rates/useRates';
+ import type { HalfRounding } from '../rates/useRates';
+-import { dueOf, hundredths, liveDueOf, rateOn } from '../rates/useRates';
++import { dueOf, hundredths, rateOn } from '../rates/useRates';
+ import type { Claim } from './useClaims';
+ import { deferredOn, dueBy, isBound, isCorrection, isOpen } from './useClaims';
+ 
+ /**
+  * The figure (in hundredths) a claim adds to a due-total: its settled figure, else the figure its
+  * person's last statement bound it to, else its live due at its person's grade's rate in force on
+- * its date (at the grade the person had on that date), at least the floor in force on its date.
+- * Undefined when it has none.
++ * its date (at the grade the person had on that date): the rate figure alone, not floored (the
++ * floor is applied last, in {@link claimDue}). Undefined when it has none.
+  */
+ export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn,
+                             late: Late): bigint | undefined {
+@@ -18,10 +18,7 @@ export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefi
+   if (isBound(claim)) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
+   const pct = rateOn(rates, gradeOn(person, claim.date), claim.date);
+   if (pct === undefined) return undefined;
+-  // A correction's due is its amount times the rate, with no floor.
+-  const half = halfOf(claim.roundsOn, late);
+-  return isCorrection(claim) ? dueOf(hundredths(claim.amount), hundredths(pct), half)
+-    : liveDueOf(hundredths(claim.amount), hundredths(pct), floor(claim.date), half);
++  return dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late));
+ }
+ 
+ /**
+@@ -73,8 +70,21 @@ function addDays(date: string, days: number): string {
+   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+ }
+ 
+-/** The due (hundredths) a claim shows and totals: its figure with its late charge on top. */
++/**
++ * The due (hundredths) a claim shows and totals: its figure with its late charge on top, then at
++ * least the floor in force on its date (the floor is applied last). A settled figure stays frozen;
++ * a correction has no floor (nor charge).
++ */
+ export function claimDue(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn, late: Late): bigint | undefined {
+   const figure = claimFigure(claim, person, rates, floor, late);
+-  return figure === undefined ? undefined : figure + lateCharge(claim, figure, late);
++  if (figure === undefined) return undefined;
++  if (claim.settledDue !== null) return figure;
++  return flooredDue(claim, figure + lateCharge(claim, figure, late), floor);
++}
++
++/** The greater of a claim's due (hundredths) and the floor in force on its date; a correction has no floor. */
++export function flooredDue(claim: Claim, due: bigint, floor: FloorOn): bigint {
++  if (isCorrection(claim)) return due;
++  const f = floor(claim.date);
++  return due < f ? f : due;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index bdec7f52..a3a96e2b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -465,8 +465,8 @@ public class ClaimService {
+ 
+     /**
+      * The due a claim shows and totals now: its settled figure, else the figure its person's last
+-     * statement bound it to, else its live due at the person's grade rate in force on its date,
+-     * raised to the sheet's floor (a correction has no floor). None when it has none of these (no rate).
++     * statement bound it to, else its rate figure at the person's grade rate in force on its date
++     * (not floored: the floor is applied last, in {@link #due}). None when it has none of these (no rate).
+      */
+     public BigDecimal figure(Claim claim, Person person) {
+         if (claim.getSettledDue() != null) {
+@@ -480,17 +480,15 @@ public class ClaimService {
+ 
+     /**
+      * The claim's live figure, bound by nothing: its due at the person's grade rate in force on its
+-     * date (as the rates and grades stand now), raised to the floor in force on its date (a correction has no
+-     * floor). None when the grade has no rate.
++     * date (as the rates and grades stand now), the rate figure alone: the floor is applied last, to
++     * the figure with its late charge (see {@link LateCharge#withCharge}). None when the grade has no rate.
+      */
+     private BigDecimal liveFigure(Claim claim, Person person) {
+         var sheet = sheets.get(claim.getSheetId());
+-        BigDecimal floor = sheet.floorOn(claim.getDate());
+         RoundingMode mode = Rounding.modeFor(sheet, Rounding.dateOf(claim, claims));
+         return rates.inForce(claim.getSheetId(), person.gradeOn(claim.getDate()), claim.getDate())
+                 .map(Rate::getPct)
+-                .map(pct -> claim.isCorrection() ? Rounding.due(claim.getAmount(), pct, mode)
+-                        : Rounding.due(claim.getAmount(), pct, mode).max(floor))
++                .map(pct -> Rounding.due(claim.getAmount(), pct, mode))
+                 .orElse(null);
+     }
+ 
+@@ -502,7 +500,8 @@ public class ClaimService {
+ 
+     /**
+      * The due a claim shows and totals now: its {@link #figure} with the late charge it carries
+-     * today on top (only while OPEN or PENDING and overdue; a statement never binds the charge). None when it
++     * today on top (only while OPEN or PENDING and overdue; a statement never binds the charge), then
++     * at least the floor in force on its date (not for a settled figure or a correction). None when it
+      * has no figure.
+      */
+     public BigDecimal due(Claim claim, Person person) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/LateCharge.java b/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
+index 7ee6e529..8981995d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
++++ b/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
+@@ -48,13 +48,31 @@ public final class LateCharge {
+         return total;
+     }
+ 
+-    /** The figure with its late charge on top; none stays none. */
++    /**
++     * The claim's due: the figure with its late charge on top, then raised to the floor in force on
++     * the claim's date (the floor is applied last). A settled figure is frozen as it is, and a
++     * correction has no floor (nor charge). None stays none.
++     */
+     public static BigDecimal withCharge(Claim claim, BigDecimal figure, Sheet sheet) {
+-        return figure == null ? null : figure.add(of(claim, figure, sheet));
++        if (figure == null) {
++            return null;
++        }
++        if (claim.getSettledDue() != null) {
++            return figure;
++        }
++        return floored(claim, figure.add(of(claim, figure, sheet)), sheet);
+     }
+ 
+-    /** The figure with the charge it would carry were it OPEN on top; none stays none. */
++    /** The due were the claim OPEN: the figure with the charge it would carry on top, then floored; none stays none. */
+     public static BigDecimal withChargeAsOpen(Claim claim, BigDecimal figure, Sheet sheet) {
+-        return figure == null ? null : figure.add(ofAsOpen(claim, figure, sheet));
++        return figure == null ? null : floored(claim, figure.add(ofAsOpen(claim, figure, sheet)), sheet);
++    }
++
++    /** The greater of a due and the floor in force on the claim's date; a correction has no floor. */
++    private static BigDecimal floored(Claim claim, BigDecimal due, Sheet sheet) {
++        if (sheet == null || claim.isCorrection()) {
++            return due;
++        }
++        return due.max(sheet.floorOn(claim.getDate()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index c96e3b81..8711b4c7 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -142,8 +142,8 @@ public class RollupService {
+ 
+     /**
+      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
+-     * live at the rate in force on the claim's date, at least the floor in force on its date unless a correction; none adds nothing), each
+-     * with its late charge on top while OPEN or PENDING and overdue; a PENDING claim is never held to its statement figure. None (n/a) when the grade in force today
++     * live at the rate in force on the claim's date; none adds nothing), each
++     * with its late charge on top while OPEN or PENDING and overdue, then at least the floor in force on its date (not a settled figure or a correction); a PENDING claim is never held to its statement figure. None (n/a) when the grade in force today
+      * has no rate today and no counting claim has a figure. Not yet held to the sheet's cap.
+      */
+     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
+@@ -162,11 +162,8 @@ public class RollupService {
+             } else {
+                 figure = rates.inForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
+                         .map(Rate::getPct)
+-                        .map(pct -> {
+-                            BigDecimal d = Rounding.due(c.getAmount(), pct,
+-                                    Rounding.modeFor(sheet, Rounding.dateOf(c, claims)));
+-                            return c.isCorrection() ? d : d.max(sheet == null ? BigDecimal.ZERO : sheet.floorOn(c.getDate()));
+-                        })
++                        .map(pct -> Rounding.due(c.getAmount(), pct,
++                                Rounding.modeFor(sheet, Rounding.dateOf(c, claims))))
+                         .orElse(null);
+             }
+             if (figure != null) {
