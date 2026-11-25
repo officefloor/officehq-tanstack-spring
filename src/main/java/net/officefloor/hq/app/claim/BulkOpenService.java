@@ -1,0 +1,60 @@
+package net.officefloor.hq.app.claim;
+
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.officefloor.hq.app.period.ClosedPeriodException;
+import net.officefloor.hq.app.person.PersonRepository;
+import org.springframework.stereotype.Service;
+
+/**
+ * Opens a selection of claims together. They are opened one at a time, each in its own
+ * transaction, in list order: people in the order the sheet lists them, newest claim first within a
+ * person; so they are numbered in that order. A claim that cannot be opened (not a DRAFT, dated in a
+ * closed period, or not on the sheet) is left as it is and counted as refused.
+ */
+@Service
+public class BulkOpenService {
+
+    /** How many of the selected claims were opened, and how many refused. */
+    public record Result(int opened, int refused) {}
+
+    private final ClaimService claimService;
+    private final ClaimRepository claims;
+    private final PersonRepository people;
+
+    public BulkOpenService(ClaimService claimService, ClaimRepository claims, PersonRepository people) {
+        this.claimService = claimService;
+        this.claims = claims;
+        this.people = people;
+    }
+
+    public Result open(String sheetId, String user, Collection<Long> ids) {
+        Set<Long> selected = Set.copyOf(ids);
+        Map<Long, Integer> personOrder = new HashMap<>();
+        var listed = people.findBySheetIdOrderByIdAsc(sheetId);
+        for (int i = 0; i < listed.size(); i++) {
+            personOrder.put(listed.get(i).getId(), i);
+        }
+        List<Long> ordered = claimService.list(sheetId).stream() // newest first
+                .filter(c -> selected.contains(c.getId()))
+                .sorted((a, b) -> Integer.compare(
+                        personOrder.getOrDefault(a.getPersonId(), Integer.MAX_VALUE),
+                        personOrder.getOrDefault(b.getPersonId(), Integer.MAX_VALUE)))
+                .map(Claim::getId)
+                .toList();
+        int opened = 0;
+        int refused = selected.size() - ordered.size(); // selected ids not on this sheet
+        for (Long id : ordered) {
+            try {
+                claimService.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
+                opened++;
+            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException e) {
+                refused++;
+            }
+        }
+        return new Result(opened, refused);
+    }
+}

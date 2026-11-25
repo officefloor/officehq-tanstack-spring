@@ -6,6 +6,7 @@ import type { Late } from './figure';
 import { halfOf, lateCharge } from './figure';
 import type { Claim } from './useClaims';
 import { claimsKey, isCorrection } from './useClaims';
+import { setClaimSelected, useClaimSelection } from './useClaimSelection';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
@@ -62,6 +63,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
   const [editRefused, setEditRefused] = useState(false);
+  const selected = useClaimSelection(sheetId).has(claim.id);
   const act = (action: StatusAction) => () => {
     setEditRefused(false);
     change.reset();
@@ -70,6 +72,13 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
 
   return (
     <li data-testid={`claim-row-${claim.id}`}>
+      <input
+        type="checkbox"
+        data-testid="claim-select"
+        aria-label="Select claim"
+        checked={selected}
+        onChange={(e) => setClaimSelected(sheetId, claim.id, e.target.checked)}
+      />{' '}
       <span data-testid="claim-amount">{claim.amount}</span>{' '}
       <span data-testid="claim-date">{claim.date}</span>{' '}
       <span data-testid="claim-note">{claim.note}</span>{' '}

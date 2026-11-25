@@ -61,10 +61,25 @@ public class ClaimController {
         }
     }
 
-    private final ClaimService service;
+    /** The claims selected to open together, and who opens them. */
+    public record BulkOpenForm(@NotNull @Size(max = 1000) List<@NotNull Long> ids,
+                               @NotBlank @Size(max = 100) String user) {}
 
-    public ClaimController(ClaimService service) {
+    private final ClaimService service;
+    private final BulkOpenService bulkOpen;
+
+    public ClaimController(ClaimService service, BulkOpenService bulkOpen) {
         this.service = service;
+        this.bulkOpen = bulkOpen;
+    }
+
+    /**
+     * Opens the selected claims in list order (people in list order, newest claim first within a
+     * person); each that cannot be opened is left as it is. Answers how many were opened and refused.
+     */
+    @PostMapping("/claims/open")
+    public BulkOpenService.Result openSelected(@PathVariable String sheetId, @Valid @RequestBody BulkOpenForm form) {
+        return bulkOpen.open(sheetId, form.user(), form.ids());
     }
 
     @GetMapping("/claims")
