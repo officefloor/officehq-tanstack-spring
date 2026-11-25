@@ -1,0 +1,185 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index e68fb0e1..f985f437 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -16,6 +16,8 @@ import { statementsKey, useStatements } from './useStatements';
+  * the next action on the row is taken. A steward may cancel the person's last statement, freeing
+  * the claims it bound. A date beside the button takes the statement as of that date (on or before
+  * the sheet's today; blank: now): the claims are bound to their figures as they stood at its end.
++ * Each statement still standing is listed, oldest first, as its date and due-total; those a merge or
++ * a transfer brought over fall in among them by date.
+  */
+ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const shown = useColumnShown(sheetId, user);
+@@ -52,6 +54,15 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+       {shown('statement-count') && <td data-testid="person-statement-count">{summary?.count ?? 0}</td>}
+       {shown('stated-total') && <td data-testid="person-stated-total">{fig(summary ? (summary.lastDueTotal ?? 'n/a') : '')}</td>}
+       {shown('statement-date') && <td data-testid="person-statement-date">{summary?.lastDate ?? ''}</td>}
++      <td>
++        <ul>
++          {(summary?.lines ?? []).map((l, i) => (
++            <li key={i} data-testid="person-statement-line-line">
++              {l.date} {fig(l.dueTotal ?? 'n/a')}
++            </li>
++          ))}
++        </ul>
++      </td>
+       <td>
+         <input
+           type="date"
+@@ -106,6 +117,7 @@ export const contributions = [
+         {shown('statement-count') && <th>Statements</th>}
+         {shown('stated-total') && <th>Stated total</th>}
+         {shown('statement-date') && <th>Stated on</th>}
++        <th>Statement lines</th>
+         <th />
+       </>
+       );
+diff --git a/src/main/frontend/features/statements/useStatements.ts b/src/main/frontend/features/statements/useStatements.ts
+index ca884ca3..644a3a43 100644
+--- a/src/main/frontend/features/statements/useStatements.ts
++++ b/src/main/frontend/features/statements/useStatements.ts
+@@ -6,7 +6,14 @@ import { getJson } from '../../api/http';
+  * string, null when it was n/a) and date (the sheet's today when it was taken). People with none
+  * are not listed.
+  */
+-export type StatementSummary = { personId: number; count: number; lastDueTotal: string | null; lastDate: string };
++export type StatementSummary = {
++  personId: number;
++  count: number;
++  lastDueTotal: string | null;
++  lastDate: string;
++  /** Each statement still standing, oldest first (by date, then as taken): date and due-total (null: n/a). */
++  lines: { date: string; dueTotal: string | null }[];
++};
+ 
+ export const statementsKey = (sheetId: string) => ['sheet', sheetId, 'statements'] as const;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfTables.java b/src/main/java/net/officefloor/hq/app/asof/AsOfTables.java
+index 57248419..8c531bcc 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfTables.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfTables.java
+@@ -83,14 +83,25 @@ public class AsOfTables {
+ 
+     /**
+      * A scratch database holding only {@code rows} (from {@link #dump} or {@link #empty}), with the
+-     * sheet's today set to {@code today} and its parent sheet as it stands now (the parent is not
+-     * dated; the parent's own rows are not in the scratch). It lasts until it is closed.
++     * sheet's today set to {@code today} and its parent sheet as it stands now: the parent is not
++     * dated, and its rows (and its own parents', up the line) are copied in as they stand now, so
++     * what the sheet takes from its parents (their rates) reads as it does now. It lasts until it is
++     * closed.
+      */
+     public Scratch restore(String rows, String sheetId, LocalDate today) {
+         List<String> ddl = schema();
+         String parent = jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?",
+                 rs -> rs.next() ? rs.getString(1) : null, sheetId);
+-        Map<String, List<LinkedHashMap<String, String>>> data = json.readValue(rows, ROWS);
++        List<Map<String, List<LinkedHashMap<String, String>>>> all = new ArrayList<>();
++        all.add(json.readValue(rows, ROWS));
++        List<String> seen = new ArrayList<>(List.of(sheetId));
++        for (String at = parent; at != null && !seen.contains(at); ) {
++            seen.add(at);
++            all.add(json.readValue(dump(at), ROWS));
++            String up = at;
++            at = jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?",
++                    rs -> rs.next() ? rs.getString(1) : null, up);
++        }
+         DriverManagerDataSource ds = new DriverManagerDataSource(
+                 "jdbc:h2:mem:asof_" + UUID.randomUUID().toString().replace("-", ""), "sa", "");
+         Connection keeper = null;
+@@ -102,19 +113,28 @@ public class AsOfTables {
+                 }
+                 st.execute("SET REFERENTIAL_INTEGRITY FALSE");
+             }
+-            for (Map.Entry<String, List<LinkedHashMap<String, String>>> e : data.entrySet()) {
+-                for (Map<String, String> row : e.getValue()) {
+-                    List<String> cols = new ArrayList<>(row.keySet());
+-                    String sql = "INSERT INTO " + quote(e.getKey()) + " ("
+-                            + String.join(", ", cols.stream().map(AsOfTables::quote).toList()) + ") VALUES ("
+-                            + String.join(", ", cols.stream().map(c -> "?").toList()) + ")";
+-                    try (PreparedStatement ps = keeper.prepareStatement(sql)) {
+-                        for (int i = 0; i < cols.size(); i++) {
+-                            ps.setString(i + 1, row.get(cols.get(i)));
++            boolean own = true;
++            for (Map<String, List<LinkedHashMap<String, String>>> data : all) {
++                for (Map.Entry<String, List<LinkedHashMap<String, String>>> e : data.entrySet()) {
++                    for (Map<String, String> row : e.getValue()) {
++                        List<String> cols = new ArrayList<>(row.keySet());
++                        String sql = "INSERT INTO " + quote(e.getKey()) + " ("
++                                + String.join(", ", cols.stream().map(AsOfTables::quote).toList()) + ") VALUES ("
++                                + String.join(", ", cols.stream().map(c -> "?").toList()) + ")";
++                        try (PreparedStatement ps = keeper.prepareStatement(sql)) {
++                            for (int i = 0; i < cols.size(); i++) {
++                                ps.setString(i + 1, row.get(cols.get(i)));
++                            }
++                            try {
++                                ps.executeUpdate();
++                            } catch (SQLException dup) {
++                                // A parent's row the sheet already holds as it stood (moved since): the sheet's stands.
++                                if (own || !"23505".equals(dup.getSQLState())) throw dup;
++                            }
+                         }
+-                        ps.executeUpdate();
+                     }
+                 }
++                own = false;
+             }
+             try (PreparedStatement ps = keeper.prepareStatement("UPDATE SHEET SET TODAY = ?, PARENT_ID = ? WHERE ID = ?")) {
+                 ps.setObject(1, today);
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 9b40055a..3108b4c7 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -24,10 +24,18 @@ public class StatementController {
+     public record StatementForm(@NotBlank @Size(max = 100) String user, LocalDate asOf) {}
+ 
+     /** A person's statements: how many, and the last one's due-total (null: n/a) and date. */
+-    public record SummaryView(Long personId, int count, String lastDueTotal, LocalDate lastDate) {
++    public record SummaryView(Long personId, int count, String lastDueTotal, LocalDate lastDate, List<LineView> lines) {
+         static SummaryView of(StatementService.Summary s) {
+             return new SummaryView(s.personId(), s.count(),
+-                    s.lastDueTotal() == null ? null : s.lastDueTotal().toPlainString(), s.lastDate());
++                    s.lastDueTotal() == null ? null : s.lastDueTotal().toPlainString(), s.lastDate(),
++                    s.lines().stream().map(LineView::of).toList());
++        }
++    }
++
++    /** One statement still standing, oldest first: its date and due-total (null: n/a). */
++    public record LineView(LocalDate date, String dueTotal) {
++        static LineView of(StatementService.Line l) {
++            return new LineView(l.date(), l.dueTotal() == null ? null : l.dueTotal().toPlainString());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index fd38e8c0..c2391123 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -35,7 +35,10 @@ import org.springframework.transaction.annotation.Transactional;
+ public class StatementService {
+ 
+     /** A person's statements: how many, and the last one's due-total (none: n/a) and date. */
+-    public record Summary(Long personId, int count, BigDecimal lastDueTotal, LocalDate lastDate) {}
++    public record Summary(Long personId, int count, BigDecimal lastDueTotal, LocalDate lastDate, List<Line> lines) {}
++
++    /** One statement still standing: its date and due-total (none: n/a). */
++    public record Line(LocalDate date, BigDecimal dueTotal) {}
+ 
+     private final StatementRepository statements;
+     private final ClaimRepository claims;
+@@ -73,7 +76,13 @@ public class StatementService {
+         }
+         return byPerson.entrySet().stream().map(e -> {
+             Statement last = lastOf(e.getValue()).orElseThrow();
+-            return new Summary(e.getKey(), e.getValue().size(), last.getDueTotal(), last.getStatedOn());
++            // Oldest first by date; on the same date, in the order taken (those brought over by a merge
++            // or a transfer fall in among the person's own by date).
++            List<Line> lines = e.getValue().stream()
++                    .sorted(java.util.Comparator.comparing(Statement::getStatedOn).thenComparing(Statement::getId))
++                    .map(s -> new Line(s.getStatedOn(), s.getDueTotal()))
++                    .toList();
++            return new Summary(e.getKey(), e.getValue().size(), last.getDueTotal(), last.getStatedOn(), lines);
+         }).toList();
+     }
+ 
