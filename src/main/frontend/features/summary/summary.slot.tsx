@@ -1,0 +1,93 @@
+import { SheetBody } from '../../slots/defs/sheetBody';
+import { dueTotalOf } from '../claims/dueTotal';
+import { useClaims } from '../claims/useClaims';
+import { GRADES, gradeOn, usePeople } from '../people/usePeople';
+import { periodDueTotal, usePeriods } from '../periods/usePeriods';
+import { showHundredths, useRates } from '../rates/useRates';
+import { useFloor, useLate } from '../settings/useSettings';
+import { useSheetToday } from '../sheet/useSheet';
+
+/** Every status a claim can be in, in the order the summary lists them. */
+const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+
+/**
+ * The sheet's summary, worked out from the same figures as the lists so it always agrees with them:
+ * per grade, the people on it today (retired people left out) and their due-totals added up (an
+ * n/a due-total adds nothing); per period, its due-total; per status, how many claims have it.
+ */
+function Summary({ sheetId }: { sheetId: string }) {
+  const people = usePeople(sheetId).data ?? [];
+  const claims = useClaims(sheetId).data ?? [];
+  const periods = usePeriods(sheetId).data ?? [];
+  const rates = useRates(sheetId).data;
+  const today = useSheetToday(sheetId);
+  const floor = useFloor(sheetId);
+  const late = useLate(sheetId, today);
+
+  const active = people.filter((p) => !p.retired);
+  const grades = GRADES.map((grade) => {
+    const on = active.filter((p) => gradeOn(p, today) === grade);
+    const due = on.reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, late) ?? 0n), 0n);
+    return { grade, count: on.length, due };
+  });
+
+  return (
+    <section data-testid="summary">
+      <h2>Summary</h2>
+      <table data-testid="summary-grades">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>People</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {grades.map((g) => (
+            <tr key={g.grade}>
+              <td>{g.grade}</td>
+              <td data-testid={`summary-grade-${g.grade}-count`}>{g.count}</td>
+              <td data-testid={`summary-grade-${g.grade}-due-total`}>{showHundredths(g.due)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-periods">
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {periods.map((p) => (
+            <tr key={p.id}>
+              <td>{p.name}</td>
+              <td data-testid={`summary-period-${p.name}-due-total`}>
+                {periodDueTotal(p, claims, people, rates, floor, late)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-statuses">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {STATUSES.map((s) => (
+            <tr key={s}>
+              <td>{s}</td>
+              <td data-testid={`summary-status-${s}-count`}>{claims.filter((c) => c.status === s).length}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contribution = SheetBody.fill({ order: 25, Component: Summary });

@@ -3,13 +3,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { claimDue } from '../claims/figure';
-import { counts, heldIds, useClaims } from '../claims/useClaims';
+import { useClaims } from '../claims/useClaims';
 import { usePeople } from '../people/usePeople';
-import { showHundredths, useRates } from '../rates/useRates';
+import { useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
-import { periodsKey, usePeriods } from './usePeriods';
+import { periodDueTotal, periodsKey, usePeriods } from './usePeriods';
 import type { Period } from './usePeriods';
 
 /**
@@ -38,18 +37,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
     },
   });
 
-  const held = heldIds(people);
-  const dueTotal = (p: Period): string => {
-    if (p.closed && p.closedTotal !== null) return p.closedTotal;
-    const total = claims
-      .filter((c) => counts(c, held.has(c.personId)) && p.from <= c.date && c.date <= p.to)
-      .reduce((sum, c) => {
-        const person = people.find((x) => x.id === c.personId);
-        const figure = person ? claimDue(c, person, rates, floor, late) : undefined;
-        return figure === undefined ? sum : sum + figure;
-      }, 0n);
-    return showHundredths(total);
-  };
+  const dueTotal = (p: Period): string => periodDueTotal(p, claims, people, rates, floor, late);
 
   return (
     <section data-testid="periods">

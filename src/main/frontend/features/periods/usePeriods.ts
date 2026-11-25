@@ -1,5 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { claimDue } from '../claims/figure';
+import type { Late } from '../claims/figure';
+import type { Claim } from '../claims/useClaims';
+import { counts, heldIds } from '../claims/useClaims';
+import type { Person } from '../people/usePeople';
+import type { Rate } from '../rates/useRates';
+import { showHundredths } from '../rates/useRates';
 
 /**
  * One of the sheet's periods: a name and a from and to date (yyyy-mm-dd), both inclusive. A closed
@@ -20,4 +27,23 @@ export function usePeriods(sheetId: string) {
 /** The period whose dates contain the date (yyyy-mm-dd), or undefined when none does. */
 export function periodOf(periods: Period[] | undefined, date: string): Period | undefined {
   return periods?.find((p) => p.from <= date && date <= p.to);
+}
+
+/**
+ * A period's due-total, as shown: the total fixed when it was closed, else the figures (late
+ * charge included) of the claims that count whose date falls in it, as their people's due-totals
+ * add them.
+ */
+export function periodDueTotal(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
+                               floor: bigint, late: Late): string {
+  if (period.closed && period.closedTotal !== null) return period.closedTotal;
+  const held = heldIds(people);
+  const total = claims
+    .filter((c) => counts(c, held.has(c.personId)) && period.from <= c.date && c.date <= period.to)
+    .reduce((sum, c) => {
+      const person = people.find((x) => x.id === c.personId);
+      const figure = person ? claimDue(c, person, rates, floor, late) : undefined;
+      return figure === undefined ? sum : sum + figure;
+    }, 0n);
+  return showHundredths(total);
 }
