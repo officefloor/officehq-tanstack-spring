@@ -1,0 +1,64 @@
+{
+  "checkpoint": 234,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp234_tree-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b4c0a62eaa22e83900070ef4a7e8addfc44e054a",
+  "reset_sha": "",
+  "preagent_sha": "4dad7d1727c423edb91ceda284a88bec639e1420",
+  "prev_sha": "4dad7d1727c423edb91ceda284a88bec639e1420",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.58428,
+    "input_tokens": 30,
+    "output_tokens": 6224,
+    "cache_read_tokens": 519600,
+    "cache_creation_tokens": 44470,
+    "num_turns": 16,
+    "duration_ms": 300131,
+    "duration_api_ms": 62867,
+    "model": "claude-opus-5-5",
+    "session_id": "da202374-f1f6-4e29-848e-ba9b6dd8bf59",
+    "stop_reason": "success",
+    "result_text": "I added the tree export button. `bin/e2e` passes all 4 tests: the tree export test and the three longer scenario tests.\n\n**What it does:** a new \"Export tree people\" button (`data-testid=\"export-tree\"`) downloads a CSV. It starts with the header `sheet,name,grade,due-total`. Then come this sheet's people in list order, then each other sheet in the tree sorted by sheet id. The tree means the sheet's ancestors and descendants, so exporting from a child sheet includes its parent.\n\n**How it works:** it is front-end only, with no server or database changes. It uses the server's existing `/tree` endpoint (which already lists the other sheets of a sheet's tree) to find them. It then reads each sheet's people, claims, rates, settings and pools and works out each person's due-total. Each sheet's figures are computed at that sheet's own today, so the values match what that sheet's own people list shows.\n\n**Choices the request didn't specify:**\n- Retired people are included, as the existing people export does.\n- The grade is the one in force on that sheet's today.\n- If no grade rate applies, the due-total shows `n/a`.\n- When the screen has an as-of date set, every sheet is exported as of that date.\n\nThe new code is in `src/main/frontend/features/treeexport/`: `treeexport.ts` builds the CSV lines and `treeexport.slot.tsx` is the button.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.58428,
+        "num_turns": 16,
+        "duration_ms": 300131,
+        "duration_api_ms": 62867,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp234.agent.jsonl",
+  "agent_diff_file": "cp234.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
