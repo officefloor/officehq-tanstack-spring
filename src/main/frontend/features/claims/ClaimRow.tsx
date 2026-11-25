@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { HttpError, postJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { dueOf, hundredths, showHundredths } from '../rates/useRates';
 import type { FloorOn, Late } from './figure';
 import { flooredDue, halfOf, lateCharge } from './figure';
@@ -153,19 +153,41 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
     onEdit();
     lock.mutate();
   };
+  // A DRAFT claim's amount saved from the row itself: the same save as the claim form's (its date,
+  // note and correction kept), so the same rules refuse it — the amount's form, a claim that is not
+  // a DRAFT, one locked by another user's editor, one in a closed period, a viewer — and the claim's
+  // error shows the refusal.
+  const [inlineAmount, setInlineAmount] = useState('');
+  const inline = useMutation({
+    mutationFn: (amount: string) =>
+      putJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}`, {
+        amount, date: claim.date, note: claim.note ?? '', corrects: claim.corrects, user,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      // The save unlocked the claim: an editor this user had open on it closes.
+      if (editing) onCancel();
+    },
+  });
+  const saveInline = () => {
+    setEditRefused(false);
+    change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset();
+    inline.reset();
+    inline.mutate(inlineAmount.trim());
+  };
   const [reason, setReason] = useState('');
   const selected = useClaimSelection(sheetId).has(claim.id);
   const act = (action: StatusAction) => () => {
     setEditRefused(false);
     defer.reset();
-    move.reset(); split.reset(); redate.reset();
+    move.reset(); split.reset(); redate.reset(); inline.reset();
     change.reset();
     change.mutate(action);
   };
   const deferClaim = () => {
     setEditRefused(false);
     change.reset();
-    move.reset(); split.reset(); redate.reset();
+    move.reset(); split.reset(); redate.reset(); inline.reset();
     defer.reset();
     defer.mutate(deferUntil.trim());
   };
@@ -173,21 +195,21 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
     setEditRefused(false);
     change.reset();
     defer.reset();
-    move.reset(); split.reset(); redate.reset();
+    move.reset(); split.reset(); redate.reset(); inline.reset();
     split.mutate(splitAmount.trim());
   };
   const redateClaim = () => {
     setEditRefused(false);
     change.reset();
     defer.reset();
-    move.reset(); split.reset(); redate.reset();
+    move.reset(); split.reset(); redate.reset(); inline.reset();
     redate.mutate(newDate.trim());
   };
   const reassign = () => {
     setEditRefused(false);
     defer.reset();
     change.reset();
-    move.reset(); split.reset(); redate.reset();
+    move.reset(); split.reset(); redate.reset(); inline.reset();
     const target = others.find((p) => String(p.id) === moveTo) ?? others[0];
     if (target !== undefined) move.mutate(target.id);
   };
@@ -241,7 +263,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         data-testid="claim-defer-date"
         aria-label="Defer until"
         value={deferUntil}
-        onChange={(e) => { change.reset(); move.reset(); split.reset(); redate.reset(); defer.reset(); setEditRefused(false); setDeferUntil(e.target.value); }}
+        onChange={(e) => { change.reset(); move.reset(); split.reset(); redate.reset(); inline.reset(); defer.reset(); setEditRefused(false); setDeferUntil(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>Defer</button>{' '}
       <input
@@ -250,7 +272,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         placeholder="split amount"
         inputMode="decimal"
         value={splitAmount}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset(); setEditRefused(false); setSplitAmount(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset(); inline.reset(); setEditRefused(false); setSplitAmount(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>Split</button>{' '}
       <input
@@ -258,7 +280,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         data-testid="claim-date-new"
         aria-label="New date"
         value={newDate}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset(); setEditRefused(false); setNewDate(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset(); inline.reset(); setEditRefused(false); setNewDate(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>Re-date</button>{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
@@ -266,31 +288,48 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         data-testid="claim-reassign-to"
         aria-label="Move claim to"
         value={moveTo}
-        onChange={(e) => { change.reset(); move.reset(); split.reset(); redate.reset(); setEditRefused(false); setMoveTo(e.target.value); }}
+        onChange={(e) => { change.reset(); move.reset(); split.reset(); redate.reset(); inline.reset(); setEditRefused(false); setMoveTo(e.target.value); }}
       >
         {others.map((p) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
       </select>{' '}
       <button type="button" data-testid="claim-reassign" disabled={move.isPending || others.length === 0} onClick={reassign}>
         Move
       </button>{' '}
+      <input
+        data-testid="claim-inline-amount"
+        aria-label="New amount"
+        placeholder="amount"
+        inputMode="decimal"
+        value={inlineAmount}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); redate.reset(); inline.reset(); setEditRefused(false); setInlineAmount(e.target.value); }}
+      />{' '}
+      <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>Save amount</button>{' '}
       {editing ? (
-        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); split.reset(); redate.reset(); defer.reset(); setEditRefused(false); onCancel(); unlock.mutate(); }}>
+        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); split.reset(); redate.reset(); inline.reset(); defer.reset(); setEditRefused(false); onCancel(); unlock.mutate(); }}>
           Cancel
         </button>
       ) : (
         <button type="button" data-testid="claim-edit" onClick={() => {
           change.reset();
           defer.reset();
-          move.reset(); split.reset(); redate.reset();
+          move.reset(); split.reset(); redate.reset(); inline.reset();
           pressEdit();
         }}>
           Edit
         </button>
       )}
-      {(change.isError || move.isError || defer.isError || split.isError || redate.isError || editRefused) && (
+      {(change.isError || inline.isError || move.isError || defer.isError || split.isError || redate.isError || editRefused) && (
         <span role="alert" data-testid="claim-error">
           {' '}
-          {redate.isError
+          {inline.isError
+            ? (inline.error instanceof HttpError && inline.error.status === 403
+              ? 'Your role is not allowed to edit a claim (see the permissions).'
+              : inline.error instanceof HttpError && inline.error.status === 423
+              ? 'Another user is editing this claim: it is locked until they save or cancel.'
+              : claim.status !== 'DRAFT'
+              ? `A ${claim.status} claim cannot be edited: only a DRAFT can. Void it and add a new one.`
+              : 'The amount was refused: it needs at most two decimals, and a negative amount must name the SETTLED claim it corrects; nor can a claim dated in a closed period be edited.')
+            : redate.isError
             ? (redate.error instanceof HttpError && redate.error.status === 403
               ? 'Only a steward can re-date a claim.'
               : 'Only an OPEN or PENDING claim can be re-dated, not one dated in a closed period, nor to a date in a closed period or after its person\'s retirement.')
