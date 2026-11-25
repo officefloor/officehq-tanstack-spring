@@ -465,6 +465,18 @@ export function sharePartCents(dueCents: bigint, share: string): bigint {
   return q;
 }
 
+/** A holder's part in cents of a live claim: its amount times the share ÷ 100, times the rate of the
+ *  holder's own grade ÷ 100, rounded like the claim (half up when `halfUp`, else half to even). */
+export function holderPartCents(amount: string, share: string, pct: string, halfUp: boolean): bigint {
+  const n = hundredths(amount) * hundredths(share) * hundredths(pct);
+  const d = 100000000n;
+  const abs = n < 0n ? -n : n;
+  let q = abs / d;
+  const r = abs % d;
+  if (2n * r > d || (2n * r === d && (halfUp || q % 2n === 1n))) q += 1n;
+  return n < 0n ? -q : q;
+}
+
 /** How shares move a person's figures, in cents: the parts they hold of others' claims less the
  *  parts others hold of theirs, split into settled and open; `holds` when they hold a part of a
  *  claim with a figure (their due-total then is no longer n/a). */
@@ -489,7 +501,17 @@ export function shareMoves(claims: Claim[], gradesOf: (personId: number) => Grad
     if (due === undefined) continue;
     const key = c.status === 'SETTLED' ? 'settled' : 'open';
     for (const s of c.shares) {
-      const part = sharePartCents(due, s.share);
+      let part: bigint;
+      if (c.settledDue != null) {
+        // A settled claim keeps its parts as frozen: of its frozen due.
+        part = sharePartCents(due, s.share);
+      } else {
+        const holderGrades = gradesOf(s.personId);
+        const pct = holderGrades ? rateOn(rates, gradeOn(holderGrades, c.date), c.date, c.addedSeq ?? c.id) : undefined;
+        // 0.00 when the holder's grade has no rate: nothing moves, and it is not a held part.
+        if (pct === undefined) continue;
+        part = holderPartCents(c.amount, s.share, pct, roundsHalfUp(c, late));
+      }
       const holder = move(s.personId);
       holder[key] += part;
       holder.holds = true;

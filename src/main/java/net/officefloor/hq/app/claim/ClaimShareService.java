@@ -15,8 +15,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Sharing a claim with other people on the sheet: each holder holds a share percent of the claim's
- *  due, which counts in their due-, settled- and open-totals instead of the claim's own person's. */
+/** Sharing a claim with other people on the sheet: each holder holds a share percent of the claim.
+ *  Their part (the amount times the share ÷ 100, times the rate of their own grade in force on the
+ *  claim's date ÷ 100, rounded like the claim; 0.00 without a rate; of the frozen due once settled)
+ *  counts in their due-, settled- and open-totals instead of the claim's own person's. */
 @Service
 public class ClaimShareService {
 

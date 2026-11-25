@@ -112,8 +112,8 @@ public class RollupService {
         Optional<LocalDate> today = sheet.map(Sheet::getToday);
         List<Rate> sheetRates = rates.ratesFor(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
-        // Each counted claim's holders: their parts (the claim's due times their share, rounded half
-        // to even) count in their due-, settled- and open-totals instead of the claim's own person's.
+        // Each counted claim's holders: their parts (see ClaimShare#partAt; of the frozen due once
+        // settled) count in their due-, settled- and open-totals instead of the claim's own person's.
         Map<Long, List<ClaimShare>> sharesByClaim = new java.util.HashMap<>();
         for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
             sharesByClaim.computeIfAbsent(s.getClaimId(), k -> new ArrayList<>()).add(s);
@@ -121,6 +121,8 @@ public class RollupService {
         Map<Long, BigDecimal> heldDue = new java.util.HashMap<>();
         Map<Long, BigDecimal> heldSettled = new java.util.HashMap<>();
         List<Person> sheetPeople = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        Map<Long, Person> peopleById = new java.util.HashMap<>();
+        sheetPeople.forEach(p -> peopleById.put(p.getId(), p));
         record Own(Person person, BigDecimal claimed, BigDecimal due, BigDecimal overdue, BigDecimal settled,
                 BigDecimal scoreSettled, int overdueCount, boolean anyFigure) {}
         List<Own> owns = new ArrayList<>();
@@ -160,7 +162,21 @@ public class RollupService {
                     BigDecimal kept = figure;
                     if (claim.getStatus().counts()) {
                         for (ClaimShare s : sharesByClaim.getOrDefault(claim.getId(), List.of())) {
-                            BigDecimal part = s.partOf(figure);
+                            // A settled claim keeps its parts as frozen: of its frozen due. Otherwise
+                            // each holder's part is at the rate of their own grade on the claim's date.
+                            BigDecimal part;
+                            if (claim.getSettledDue() != null) {
+                                part = s.partOf(figure);
+                            } else {
+                                Person holder = peopleById.get(s.getPersonId());
+                                BigDecimal pct = holder == null ? null
+                                        : rateOn(sheetRates, holder.gradeOn(claim.getDate()), claim.getDate(),
+                                                claim.getAddedSeq());
+                                part = s.partAt(claim.getAmount(), pct, rounding(sheet.orElse(null), claim, sheetClaims));
+                                if (pct == null) {
+                                    continue;
+                                }
+                            }
                             kept = kept.subtract(part);
                             heldDue.merge(s.getPersonId(), part, BigDecimal::add);
                             if (claim.getStatus() == ClaimStatus.SETTLED) {

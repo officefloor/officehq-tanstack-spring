@@ -125,7 +125,7 @@ public class StatementService {
             // As on screen: the holders' parts of the claim count in their totals instead of this person's.
             if (due.isPresent() && claim.getStatus().counts()) {
                 for (ClaimShare s : sharesByClaim.getOrDefault(claim.getId(), List.of())) {
-                    total = total.subtract(s.partOf(due.get()));
+                    total = total.subtract(partOf(sheetId, s, claim, due.get(), rounding).orElse(BigDecimal.ZERO));
                 }
             }
             claim.setStated(true);
@@ -155,9 +155,10 @@ public class StatementService {
                         : sheet.liveDue(f, claim.getDate(),
                                 sheet.lateFrom(o.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), claim.bearsLateCharge(),
                                 claim.isCorrection(), rounding));
-                if (due.isPresent()) {
+                Optional<BigDecimal> part = due.flatMap(d -> partOf(sheetId, s, claim, d, rounding));
+                if (part.isPresent()) {
                     anyHeld = true;
-                    total = total.add(s.partOf(due.get()));
+                    total = total.add(part.get());
                 }
             }
         }
@@ -328,6 +329,19 @@ public class StatementService {
 
     /** A claim's figure now: fixed when settled, the bound due when stated, else live at its grade's rate in
      *  force on its date (empty: n/a). */
+    /** A holder's part of a claim with this due, as on screen: of the frozen due when settled, else at
+     *  the rate of the holder's own grade in force on the claim's date (empty: their grade has no rate,
+     *  so the part is 0.00 and does not count as held). */
+    private Optional<BigDecimal> partOf(String sheetId, ClaimShare s, Claim claim, BigDecimal due,
+            RoundingMode rounding) {
+        if (claim.getSettledDue() != null) {
+            return Optional.of(s.partOf(due));
+        }
+        return people.findByIdAndSheetId(s.getPersonId(), sheetId)
+                .flatMap(h -> rateChain.inForce(sheetId, h.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq()))
+                .map(pct -> s.partAt(claim.getAmount(), pct, rounding));
+    }
+
     private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim,
             RoundingMode rounding) {
         if (claim.getSettledDue() != null) {

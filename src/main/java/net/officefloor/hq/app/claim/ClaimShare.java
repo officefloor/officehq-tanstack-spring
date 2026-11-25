@@ -54,4 +54,14 @@ public class ClaimShare {
     public BigDecimal partOf(BigDecimal due) {
         return due.multiply(share).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
     }
+
+    /** The holder's part of a live (not settled) claim: the claim's amount times the share divided by
+     *  100, times the rate of the holder's own grade in force on the claim's date ({@code pct}) divided
+     *  by 100, rounded like the claim; 0.00 when their grade has no rate ({@code pct} null). */
+    public BigDecimal partAt(BigDecimal amount, BigDecimal pct, RoundingMode rounding) {
+        if (pct == null) {
+            return BigDecimal.ZERO.setScale(2);
+        }
+        return amount.multiply(share).multiply(pct).movePointLeft(4).setScale(2, rounding);
+    }
 }
