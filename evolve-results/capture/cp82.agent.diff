@@ -1,0 +1,134 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index afecc365..97fe8cf9 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/useSheet';
+ import { ClaimForm } from './ClaimForm';
+ import { ClaimRow } from './ClaimRow';
+ import { overdueOf, useSheetTotals } from './useSheetTotals';
+-import { agedDueOf, dueTotalOf, excessOf } from './dueTotal';
++import { agedDueOf, dueTotalOf, excessOf, splitDueOf } from './dueTotal';
+ import { useFloor, useLate } from '../settings/useSettings';
+ import type { Claim } from './useClaims';
+ import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from './useClaims';
+@@ -33,6 +33,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+   const claimed = claimedTotal(claims, peopleById([person]), today);
+   const late = overdueOf(person, claims, rates, today, floor, charges);
+   const aged = agedDueOf(person, claims, rates, today, floor, charges);
++  const split = splitDueOf(person, claims, rates, today, floor, charges);
+ 
+   return (
+     <>
+@@ -44,6 +45,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+       <td data-testid="person-aged-0-30">{showHundredths(aged.d0to30)}</td>
+       <td data-testid="person-aged-31-60">{showHundredths(aged.d31to60)}</td>
+       <td data-testid="person-aged-61">{showHundredths(aged.d61)}</td>
++      <td data-testid="person-settled-total">{showHundredths(split.settled)}</td>
++      <td data-testid="person-open-total">{showHundredths(split.open)}</td>
+       <td>
+         <ul data-testid="claim-list">
+           {claims.map((c) => (
+@@ -81,20 +84,23 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+ /**
+  * The sheet's claimed-total (everyone's OPEN, PENDING and SETTLED claims added up), due-total (everyone's due-total
+  * trimmed and added up, skipping the people whose due-total is n/a), overdue count (everyone's added up) and
+- * overdue-total (everyone's trimmed and added up); see trimmedSum.
++ * overdue-total (everyone's trimmed and added up), settled-total and open-total (everyone's added up, not
++ * trimmed); see trimmedSum.
+  */
+ function ClaimedTotal({ sheetId }: { sheetId: string }) {
+   const claims = useClaims(sheetId);
+   const people = usePeople(sheetId).data ?? [];
+   const all = claims.data ?? [];
+-  const { dueTotal, overdueCount, overdueTotal } = useSheetTotals(sheetId);
++  const { dueTotal, overdueCount, overdueTotal, settledTotal, openTotal } = useSheetTotals(sheetId);
+   const today = useSheetToday(sheetId);
+   return (
+     <p>
+       Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, peopleById(people), today)}</strong>{' '}
+       Due total: <strong data-testid="rollup-due-total">{showHundredths(dueTotal)}</strong>{' '}
+       Overdue: <strong data-testid="rollup-overdue-count">{overdueCount}</strong>{' '}
+-      Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>
++      Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>{' '}
++      Settled total: <strong data-testid="rollup-settled-total">{showHundredths(settledTotal)}</strong>{' '}
++      Open total: <strong data-testid="rollup-open-total">{showHundredths(openTotal)}</strong>
+       {claims.isError && <span role="alert" data-testid="claims-error"> The claims could not be read.</span>}
+     </p>
+   );
+@@ -113,6 +119,8 @@ export const contributions = [
+         <th>Aged 0–30</th>
+         <th>Aged 31–60</th>
+         <th>Aged 61+</th>
++        <th>Settled total</th>
++        <th>Open total</th>
+         <th>Claims</th>
+       </>
+     ),
+diff --git a/src/main/frontend/features/claims/dueTotal.ts b/src/main/frontend/features/claims/dueTotal.ts
+index c09a0733..ef6c05ac 100644
+--- a/src/main/frontend/features/claims/dueTotal.ts
++++ b/src/main/frontend/features/claims/dueTotal.ts
+@@ -62,3 +62,24 @@ export function agedDueOf(person: Person, claims: Claim[], rates: Rate[] | undef
+   }
+   return aged;
+ }
++
++/** A person's settled-total and open-total, in hundredths. Not capped, not trimmed. */
++export type SplitDue = { settled: bigint; open: bigint };
++
++/**
++ * Splits a person's untrimmed due-total before the cap: the due ({@link claimDue}) of their SETTLED claims that count
++ * (at their frozen figures, corrections included) and of their OPEN and PENDING claims that count (late charge
++ * included; a held, deferred or retired-and-excluded claim is left out, as from the due-total). The two add up
++ * to the sum of the person's figures.
++ */
++export function splitDueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
++                           floor: FloorOn, charges: Late): SplitDue {
++  const split: SplitDue = { settled: 0n, open: 0n };
++  for (const c of claims) {
++    if (c.personId !== person.id || !counts(c, person, today)) continue;
++    const due = claimDue(c, person, rates, floor, charges) ?? 0n;
++    if (c.status === 'SETTLED') split.settled += due;
++    else split.open += due;
++  }
++  return split;
++}
+diff --git a/src/main/frontend/features/claims/useSheetTotals.ts b/src/main/frontend/features/claims/useSheetTotals.ts
+index 71bf3992..25661166 100644
+--- a/src/main/frontend/features/claims/useSheetTotals.ts
++++ b/src/main/frontend/features/claims/useSheetTotals.ts
+@@ -6,7 +6,7 @@ import { useFloor, useLate } from '../settings/useSettings';
+ import { useSheetToday } from '../sheet/useSheet';
+ import type { FloorOn, Late } from './figure';
+ import { claimDue } from './figure';
+-import { dueTotalOf } from './dueTotal';
++import { dueTotalOf, splitDueOf } from './dueTotal';
+ import type { Claim } from './useClaims';
+ import { counts, overdue, useClaims } from './useClaims';
+ 
+@@ -55,9 +55,11 @@ export function trimmedSum(figures: bigint[]): bigint {
+ /**
+  * The sheet's due-total (the people's due-totals trimmed and added up, skipping the people whose due-total is
+  * n/a), its overdue count (everyone's added up) and overdue-total (the people's overdue-totals trimmed and added
+- * up), in hundredths. See {@link trimmedSum}.
++ * up), and its settled-total and open-total (everyone's added up, not trimmed), in hundredths. See {@link trimmedSum}.
+  */
+-export function useSheetTotals(sheetId: string): { dueTotal: bigint; overdueCount: number; overdueTotal: bigint } {
++export function useSheetTotals(sheetId: string): {
++  dueTotal: bigint; overdueCount: number; overdueTotal: bigint; settledTotal: bigint; openTotal: bigint;
++} {
+   const all = useClaims(sheetId).data ?? [];
+   const people = usePeople(sheetId).data ?? [];
+   const rates = useRates(sheetId).data;
+@@ -68,8 +70,11 @@ export function useSheetTotals(sheetId: string): { dueTotal: bigint; overdueCoun
+     .map((p) => dueTotalOf(p, all, rates, today, floor, charges))
+     .filter((d): d is bigint => d !== undefined && d !== null));
+   const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
++  const splits = people.map((p) => splitDueOf(p, all, rates, today, floor, charges));
+   return {
+     dueTotal,
++    settledTotal: splits.reduce((s, d) => s + d.settled, 0n),
++    openTotal: splits.reduce((s, d) => s + d.open, 0n),
+     overdueCount: late.reduce((n, o) => n + o.count, 0),
+     overdueTotal: trimmedSum(late.map((o) => o.total)),
+   };
