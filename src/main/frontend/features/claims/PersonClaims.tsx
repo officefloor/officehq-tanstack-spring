@@ -42,6 +42,17 @@ export function PersonClaims({ sheetId, personId, approver = null, claims, rates
         queryClient.invalidateQueries({ queryKey: tagsKey(sheetId) }),
       ]);
     },
+    // A refused save changes nothing and closes the editor (releasing its lock), so the shared form
+    // is back to adding; its error stays shown until the form is changed or submitted again.
+    onError: () => {
+      const id = editingRef.current;
+      if (id === undefined) return;
+      setForm(EMPTY);
+      setEditingId(undefined);
+      void serial(() => unlockClaimForEdit(sheetId, id, user))
+        .catch(() => undefined)
+        .then(() => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }));
+    },
   });
 
   const submitOnce = useSubmitOnce();

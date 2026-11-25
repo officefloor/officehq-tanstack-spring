@@ -16,6 +16,7 @@ import { useCrews } from '../crews/crews';
 import type { Crew } from '../crews/crews';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, personScore, settledOpenCents, shareMovesOf, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, BulkVoidResult, PasteResult, QuickAddInput } from '../claims/claims';
+import { timelineLines } from './timeline';
 import { PersonClaims } from '../claims/PersonClaims';
 import { useVoidReasons } from '../voidreasons/voidreasons';
 import { PersonPlans } from '../plans/PersonPlans';
@@ -436,6 +437,7 @@ function People({ sheetId }: { sheetId: string }) {
             {shows('retired') && <th>Retired</th>}
             <th>Retired from</th>
             <th>Past retirements</th>
+            <th>Timeline</th>
             <th>Snapshots</th>
             <th>Statements</th>
             <th>Active</th>
@@ -517,6 +519,11 @@ function People({ sheetId }: { sheetId: string }) {
               <td>
                 {(p.retirements ?? []).map((r, i) => (
                   <div key={i} data-testid="person-retirement-line">{`${r.from} to ${r.to}`}</div>
+                ))}
+              </td>
+              <td>
+                {timelineLines(p, own).map((line, i) => (
+                  <div key={i} data-testid="person-timeline-line">{line}</div>
                 ))}
               </td>
               <td>
