@@ -67,12 +67,21 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next) {
+        // Lock the sheet first: claims on it change status one at a time, so its numbers are given
+        // out in order, with no gaps, and a claim is never opened (numbered) twice.
+        sheets.lock(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         if (!claim.getStatus().canBecome(next)) {
             throw new ClaimStatusChangeException(id, claim.getStatus(), next);
         }
+        Long hadNumber = claim.getNumber();
         claim.setStatus(next);
+        if (next == ClaimStatus.OPEN) {
+            claim.setNumber(sheets.takeClaimNumber(sheetId));
+        } else if (next == ClaimStatus.VOID) {
+            claim.setNumber(null);
+        }
         claims.flush();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
@@ -82,7 +91,8 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        audit.recordOnCommit(record(event, sheetId, user, person, claim));
+        audit.recordOnCommit(record(event, sheetId, user, person, claim)
+                + (hadNumber != null && next == ClaimStatus.VOID ? " number=" + hadNumber : ""));
         return claim;
     }
 
@@ -91,7 +101,8 @@ public class ClaimService {
         return event + " sheet=" + sheetId + " by=" + user.strip()
                 + " person=" + person.getName()
                 + " amount=" + claim.getAmount().toPlainString()
-                + " date=" + claim.getDate();
+                + " date=" + claim.getDate()
+                + (claim.getNumber() != null ? " number=" + claim.getNumber() : "");
     }
 
     private LocalDate dateOrToday(String sheetId, LocalDate date) {

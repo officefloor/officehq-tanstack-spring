@@ -43,6 +43,22 @@ public class SheetService {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
     }
 
+    /**
+     * Gives out the sheet's next claim number. The sheet stays locked until the calling transaction
+     * ends, so two claims opened at the same moment get consecutive numbers.
+     */
+    @Transactional
+    public long takeClaimNumber(String id) {
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+        return sheet.takeClaimNumber();
+    }
+
+    /** Locks the sheet until the calling transaction ends. */
+    @Transactional
+    public void lock(String id) {
+        sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
     @Transactional
     public Sheet setToday(String id, LocalDate today) {
         Sheet sheet = get(id);

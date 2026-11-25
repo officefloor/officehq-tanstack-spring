@@ -5,7 +5,7 @@ import { getJson } from '../../api/http';
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
 /** A claim; its amount comes from the server as a two-decimal string ("10.00"). */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null };
 
 /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
 export function counts(claim: Claim): boolean {

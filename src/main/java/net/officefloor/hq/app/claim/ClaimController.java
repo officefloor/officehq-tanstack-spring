@@ -37,10 +37,11 @@ public class ClaimController {
     /** Who is changing a claim's status. */
     public record StatusForm(@NotBlank @Size(max = 100) String user) {}
 
-    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status) {
+    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
+                            Long number) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
-                    c.getStatus());
+                    c.getStatus(), c.getNumber());
         }
     }
 
