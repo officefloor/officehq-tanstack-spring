@@ -4,10 +4,12 @@ import { asString, useSearchParam } from '../../url/useSearchParam';
 import type { Person } from '../people/usePeople';
 import { usePeople } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
-import { dueOf, hundredths, rateOn, showHundredths, useRates } from '../rates/useRates';
+import { rateOn, showHundredths, useRates } from '../rates/useRates';
+import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
+import { claimFigure } from './figure';
 import type { Claim } from './useClaims';
 import { claimedTotal, counts, fixedFigure, useClaims } from './useClaims';
 
@@ -22,12 +24,7 @@ function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, 
   if (rateOn(rates, person.grade, today) === undefined && !counting.some((c) => fixedFigure(c) !== null)) {
     return undefined;
   }
-  return counting.reduce((sum, c) => {
-    if (c.settledDue !== null) return sum + hundredths(c.settledDue);
-    if (c.stated) return c.statedDue === null ? sum : sum + hundredths(c.statedDue);
-    const pct = rateOn(rates, person.grade, c.date);
-    return pct === undefined ? sum : sum + dueOf(hundredths(c.amount), hundredths(pct));
-  }, 0n);
+  return counting.reduce((sum, c) => sum + (claimFigure(c, person.grade, rates) ?? 0n), 0n);
 }
 
 /** A person's claims, newest first, with the form that adds or edits them. */
@@ -37,6 +34,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const [editId, setEditId] = useSearchParam('editClaim', asString);
   const editing = claims.find((c) => String(c.id) === editId);
   const rates = useRates(sheetId).data;
+  const periods = usePeriods(sheetId).data;
   // Each claim's due is at the rate in force on the claim's date; the person's due-total adds up
   // those rounded figures.
   const dueTotal = dueTotalOf(person, claims, rates, useSheetToday(sheetId));
@@ -55,6 +53,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               user={user}
               claim={c}
               pct={rateOn(rates, person.grade, c.date)}
+              period={periodOf(periods, c.date)?.name ?? ''}
               editing={editing?.id === c.id}
               onEdit={() => setEditId(String(c.id))}
               onCancel={() => setEditId(undefined)}

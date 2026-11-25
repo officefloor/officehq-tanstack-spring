@@ -21,11 +21,13 @@ type StatusAction = 'open' | 'settle' | 'void';
  * its status does not allow is refused by the server (409), which shows the claim's error; the
  * error goes as soon as the next action on the claim is taken.
  */
-export function ClaimRow({ sheetId, user, claim, pct, editing, onEdit, onCancel }: {
+export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, onCancel }: {
   sheetId: string;
   user: string;
   claim: Claim;
   pct: string | undefined;
+  /** The name of the period whose dates contain the claim's date; empty when none does. */
+  period: string;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
@@ -47,6 +49,7 @@ export function ClaimRow({ sheetId, user, claim, pct, editing, onEdit, onCancel 
       <span data-testid="claim-date">{claim.date}</span>{' '}
       <span data-testid="claim-note">{claim.note}</span>{' '}
       <span>due </span><span data-testid="claim-due">{shownDue(claim, pct)}</span>{' '}
+      <span>period </span><span data-testid="claim-period">{period}</span>{' '}
       <span>#</span><span data-testid="claim-number">{claim.number ?? ''}</span>{' '}
       <span data-testid="claim-status">{claim.status}</span>{' '}
       <span>stated </span><span data-testid="claim-stated">{claim.stated ? 'yes' : 'no'}</span>{' '}

@@ -1,0 +1,124 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
+import { SheetBody } from '../../slots/defs/sheetBody';
+import { claimFigure } from '../claims/figure';
+import { counts, useClaims } from '../claims/useClaims';
+import { usePeople } from '../people/usePeople';
+import { showHundredths, useRates } from '../rates/useRates';
+import { periodsKey, usePeriods } from './usePeriods';
+import type { Period } from './usePeriods';
+
+/**
+ * The sheet's periods, each with its due-total (the figures of the claims that count whose date
+ * falls in it, as their people's due-totals add them), and the form that adds one.
+ */
+function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+  const periods = usePeriods(sheetId);
+  const claims = useClaims(sheetId).data ?? [];
+  const people = usePeople(sheetId).data ?? [];
+  const rates = useRates(sheetId).data;
+  const [name, setName] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const queryClient = useQueryClient();
+  const [save, submit] = useSubmitOnce({
+    mutationFn: (body: { name: string; from: string | null; to: string | null; user: string }) =>
+      postJson<Period>(`/api/sheets/${encodeURIComponent(sheetId)}/periods`, body),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+      setName('');
+      setFrom('');
+      setTo('');
+    },
+  });
+
+  const dueTotal = (p: Period): string => {
+    const total = claims
+      .filter((c) => counts(c) && p.from <= c.date && c.date <= p.to)
+      .reduce((sum, c) => {
+        const person = people.find((x) => x.id === c.personId);
+        const figure = person ? claimFigure(c, person.grade, rates) : undefined;
+        return figure === undefined ? sum : sum + figure;
+      }, 0n);
+    return showHundredths(total);
+  };
+
+  return (
+    <section data-testid="periods">
+      <h2>Periods</h2>
+      <form
+        data-testid="period-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          // A blank name or a missing date is refused (400); a name in use, a from-date after the
+          // to-date, or an overlap with another period is refused (409).
+          submit({ name: name.trim(), from: from.trim() || null, to: to.trim() || null, user });
+        }}
+      >
+        <input
+          data-testid="period-form-name"
+          placeholder="Period name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            save.reset();
+          }}
+        />{' '}
+        <input
+          type="date"
+          data-testid="period-form-from"
+          aria-label="From"
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            save.reset();
+          }}
+        />{' '}
+        <input
+          type="date"
+          data-testid="period-form-to"
+          aria-label="To"
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+            save.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="period-form-submit" disabled={save.isPending}>
+          Add period
+        </button>
+        {save.isError && (
+          <p role="alert" data-testid="period-form-error">
+            A period needs a name not already used, a from-date on or before its to-date, and must not
+            overlap another period.
+          </p>
+        )}
+      </form>
+      {periods.isError && <p role="alert" data-testid="periods-error">The periods could not be read.</p>}
+      <table data-testid="period-list">
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(periods.data ?? []).map((p) => (
+            <tr key={p.id} data-testid={`period-row-${p.name}`}>
+              <td data-testid="period-name">{p.name}</td>
+              <td data-testid="period-from">{p.from}</td>
+              <td data-testid="period-to">{p.to}</td>
+              <td data-testid="period-due-total">{dueTotal(p)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contribution = SheetBody.fill({ order: 7, Component: Periods });
