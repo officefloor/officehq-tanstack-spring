@@ -100,6 +100,10 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /** The escalation gap in days (none: off): reminding a claim whose previous reminder was at least this many days before today escalates it. Not dated. */
+    @Column(name = "escalate_after")
+    private Integer escalateAfter;
+
     /**
      * The permission matrix: for an action, the roles (codes, comma separated) that may take it. An
      * action not in it keeps the standing rule ({@link #STANDING_PERMISSIONS}).
@@ -197,6 +201,10 @@ public class Sheet {
     }
 
     public void setGraceDays(Integer graceDays) { this.graceDays = graceDays; }
+
+    public Integer getEscalateAfter() { return escalateAfter; }
+
+    public void setEscalateAfter(Integer escalateAfter) { this.escalateAfter = escalateAfter; }
 
     /** Whether a claim opened now is numbered within its period: the setting is a date, and today is on or after it. */
     public boolean periodNumberingOn() {

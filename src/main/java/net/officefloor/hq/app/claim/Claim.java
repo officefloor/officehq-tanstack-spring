@@ -108,6 +108,10 @@ public class Claim {
     @Column(name = "reminded")
     private LocalDate reminded;
 
+    /** Whether the claim has been escalated (once per claim ever). */
+    @Column(name = "escalated", nullable = false)
+    private boolean escalated;
+
     /** How many proofs the claim carries (0 when none was added). */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -165,6 +169,7 @@ public class Claim {
         c.listed = listed;
         c.deferredUntil = deferredUntil;
         c.reminded = reminded;
+        c.escalated = escalated;
         c.proofs = proofs;
         c.lateEntry = lateEntry;
         c.tags = tags;
@@ -305,6 +310,10 @@ public class Claim {
     public LocalDate getReminded() { return reminded; }
 
     public void setReminded(LocalDate reminded) { this.reminded = reminded; }
+
+    public boolean isEscalated() { return escalated; }
+
+    public void setEscalated(boolean escalated) { this.escalated = escalated; }
 
     /** Raises the proofs count by one. */
     public void addProof() { proofs++; }

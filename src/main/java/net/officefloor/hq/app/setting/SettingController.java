@@ -48,6 +48,8 @@ public class SettingController {
     static final Set<String> ROUNDING_MODES = Set.of("half-up", "half-even");
     /** Grace days: a whole number (blank: off); not dated. */
     static final String GRACE_DAYS = "grace-days";
+    /** The escalation gap: a whole number of days (blank: off); not dated. */
+    static final String ESCALATE_AFTER = "escalate-after";
     /** The entry date: a date (blank: off); not dated. */
     static final String ENTRY_DATE = "entry-date";
     /** The pot: an amount, two decimals (blank: none); not dated. */
@@ -101,6 +103,7 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal proofThreshold,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal noteThreshold,
             @Min(0) @Max(36500) Integer graceDays,
+            @Min(0) @Max(36500) Integer escalateAfter,
             LocalDate entryDate,
             @Min(0) @Max(36500) Integer graceA,
             @Min(0) @Max(36500) Integer graceB,
@@ -123,10 +126,10 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding and review-threshold can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding and review-threshold can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
-                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
+                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ESCALATE_AFTER, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
                     PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
@@ -218,7 +221,7 @@ public class SettingController {
                                String proofThreshold, String noteThreshold, Map<String, List<DatedValue>> dated,
                                Map<String, String> permissions, Integer graceDays, LocalDate entryDate,
                                String pot, String parent, int fiscalStartMonth, String alertThreshold,
-                               String reviewThreshold) {
+                               String reviewThreshold, Integer escalateAfter) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -239,7 +242,8 @@ public class SettingController {
                     sheet.getParentId(),
                     sheet.getFiscalStartMonth(),
                     sheet.getAlertThreshold() == null ? null : sheet.getAlertThreshold().toPlainString(),
-                    sheet.getReviewThreshold() == null ? null : sheet.getReviewThreshold().toPlainString());
+                    sheet.getReviewThreshold() == null ? null : sheet.getReviewThreshold().toPlainString(),
+                    sheet.getEscalateAfter());
         }
 
         private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
@@ -295,7 +299,8 @@ public class SettingController {
                 keys.contains(FISCAL_START_MONTH), form.fiscalStartMonth(),
                 keys.contains(ALERT_THRESHOLD), form.alertThreshold(),
                 keys.contains(ROUNDING), form.roundingValue(),
-                keys.contains(REVIEW_THRESHOLD), form.reviewThreshold())));
+                keys.contains(REVIEW_THRESHOLD), form.reviewThreshold(),
+                keys.contains(ESCALATE_AFTER), form.escalateAfter())));
     }
 
     /** The grades whose grace days the save names, each with its value (null: none). */

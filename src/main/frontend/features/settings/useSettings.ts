@@ -35,6 +35,8 @@ export type Settings = {
   permissions: Partial<Record<PermAction, string | null>>;
   /** Grace days: a change of today closes each open period whose to-date plus them is before it; null: off. */
   graceDays: number | null;
+  /** Escalation gap in days: reminding a claim whose previous reminder was at least this many days before today escalates it (once); null: off. */
+  escalateAfter: number | null;
   /** The entry date (yyyy-mm-dd): while set, a new claim's default date in place of the sheet's today; null: off. */
   entryDate: string | null;
   /** The pot, a two-decimal string, shared out over each balanced pool as its members' cuts; null: none. */

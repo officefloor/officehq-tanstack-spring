@@ -746,7 +746,9 @@ public class ClaimService {
 
     /**
      * Reminds an OPEN or PENDING claim: writes REMIND and marks the claim reminded on the sheet's
-     * today. Refused (409) for any other status, or a claim already reminded on the sheet's today.
+     * today. When the sheet has an escalation gap and the claim's previous reminder was at least that
+     * many days before today, and it was never escalated, it is escalated: ESCALATE follows REMIND.
+     * Refused (409) for any other status, or a claim already reminded on the sheet's today.
      */
     @Transactional
     public Claim remind(String sheetId, String user, Long id) {
@@ -762,9 +764,15 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        LocalDate previous = claim.getReminded();
+        Integer gap = sheets.get(sheetId).getEscalateAfter();
+        boolean escalate = gap != null && !claim.isEscalated() && previous != null && today != null
+                && !previous.plusDays(gap).isAfter(today);
         claim.setReminded(today);
+        if (escalate) claim.setEscalated(true);
         claims.flush();
         audit.recordOnCommit(record("REMIND", sheetId, user, person, claim));
+        if (escalate) audit.recordOnCommit(record("ESCALATE", sheetId, user, person, claim));
         return claim;
     }
 

@@ -116,6 +116,11 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=grace-days value="
                     + (change.graceDaysValue() == null ? "" : change.graceDaysValue()));
         }
+        if (change.escalateAfter()) {
+            sheet.setEscalateAfter(change.escalateAfterValue());
+            audit.recordOnCommit(prefix + " key=escalate-after value="
+                    + (change.escalateAfterValue() == null ? "" : change.escalateAfterValue()));
+        }
         if (change.entryDate()) {
             sheet.setEntryDate(change.entryDateValue());
             audit.recordOnCommit(prefix + " key=entry-date value="
@@ -211,5 +216,6 @@ public class SettingService {
                                  boolean fiscalStartMonth, Integer fiscalStartMonthValue,
                                  boolean alertThreshold, BigDecimal alertThresholdValue,
                                  boolean rounding, String roundingValue,
-                                 boolean reviewThreshold, BigDecimal reviewThresholdValue) {}
+                                 boolean reviewThreshold, BigDecimal reviewThresholdValue,
+                                 boolean escalateAfter, Integer escalateAfterValue) {}
 }
