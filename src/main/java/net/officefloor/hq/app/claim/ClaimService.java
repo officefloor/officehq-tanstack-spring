@@ -381,6 +381,15 @@ public class ClaimService {
      */
     @Transactional
     public Claim reassign(String sheetId, String user, Long id, Long toPersonId) {
+        return reassign(sheetId, user, id, toPersonId, false);
+    }
+
+    /**
+     * Moves a claim as {@link #reassign(String, String, Long, Long)} does; a bulk move ({@code bulk})
+     * also takes a claim already on the chosen person, re-listing it as their newest.
+     */
+    @Transactional
+    public Claim reassign(String sheetId, String user, Long id, Long toPersonId, boolean bulk) {
         sheets.lock(sheetId);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -395,7 +404,7 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         Person to = people.findByIdAndSheetId(toPersonId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, toPersonId));
-        if (from.getId().equals(to.getId())) {
+        if (!bulk && from.getId().equals(to.getId())) {
             throw new ReassignException("Claim " + id + " is already " + to.getName() + "'s");
         }
         if (to.getRetiredFrom() != null && claim.getDate().isAfter(to.getRetiredFrom())) {

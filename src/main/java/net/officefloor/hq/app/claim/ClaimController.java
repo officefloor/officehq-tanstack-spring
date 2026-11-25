@@ -102,13 +102,21 @@ public class ClaimController {
     public record BulkOpenForm(@NotNull @Size(max = 1000) List<@NotNull Long> ids,
                                @NotBlank @Size(max = 100) String user) {}
 
+    /** The claims selected to move together, the person they move to, and who does it. */
+    public record BulkReassignForm(@NotNull @Size(max = 1000) List<@NotNull Long> ids,
+                                   @NotNull Long personId,
+                                   @NotBlank @Size(max = 100) String user) {}
+
     private final ClaimService service;
+    private final BulkReassignService bulkReassign;
     private final BulkOpenService bulkOpen;
     private final BulkSettleService bulkSettle;
 
     private final RoleService roles;
 
-    public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle, RoleService roles) {
+    public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle,
+                           BulkReassignService bulkReassign, RoleService roles) {
+        this.bulkReassign = bulkReassign;
         this.roles = roles;
         this.service = service;
         this.bulkOpen = bulkOpen;
@@ -132,6 +140,16 @@ public class ClaimController {
     @PostMapping("/claims/settle")
     public BulkSettleService.Result settleSelected(@PathVariable String sheetId, @Valid @RequestBody BulkOpenForm form) {
         return bulkSettle.settle(sheetId, form.user(), form.ids());
+    }
+
+    /**
+     * Moves the selected claims to one person in list order (people in list order, newest claim
+     * first within a person), each by the rules of moving one; one that cannot be moved is left as
+     * it is. Answers how many were moved and refused.
+     */
+    @PostMapping("/claims/reassign")
+    public BulkReassignService.Result reassignSelected(@PathVariable String sheetId, @Valid @RequestBody BulkReassignForm form) {
+        return bulkReassign.reassign(sheetId, form.user(), form.ids(), form.personId());
     }
 
     /** Every tag ever used on the sheet's claims, in order: the sheet shows a due-total for each. */
