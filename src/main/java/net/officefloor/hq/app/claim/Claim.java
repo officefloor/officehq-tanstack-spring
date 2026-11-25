@@ -55,6 +55,10 @@ public class Claim {
     @Column(name = "opened_by", length = 100)
     private String openedBy;
 
+    /** The user who last edited the claim; none until it is edited. */
+    @Column(name = "edited_by", length = 100)
+    private String editedBy;
+
     /** Whether the person's last statement bound this claim to the figure it had then. */
     @Column(name = "stated", nullable = false)
     private boolean stated;
@@ -172,6 +176,10 @@ public class Claim {
     public String getOpenedBy() { return openedBy; }
 
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
+
+    public String getEditedBy() { return editedBy; }
+
+    public void setEditedBy(String editedBy) { this.editedBy = editedBy; }
 
     public String getCorrects() { return corrects; }
 

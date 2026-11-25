@@ -168,6 +168,7 @@ public class ClaimService {
         claim.setCorrects(corrects);
         claim.setDate(on);
         claim.setNote(clean(note));
+        claim.setEditedBy(user.strip());
         // A save closes the editor: the claim is unlocked.
         claim.setLockedBy(null);
         claims.flush();
@@ -266,6 +267,9 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new SelfSettleException(id, by);
         }
+        if (next == ClaimStatus.SETTLED && by.equals(claim.getEditedBy())) {
+            throw new SelfSettleException(id, by, "last edited");
+        }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         if (next == ClaimStatus.SETTLED) {
@@ -327,6 +331,9 @@ public class ClaimService {
         requireSteward(sheetId, by, "approve");
         if (by.equals(claim.getOpenedBy())) {
             throw new ApprovalException("Claim " + id + " was opened by " + by + ", who cannot also approve it");
+        }
+        if (by.equals(claim.getEditedBy())) {
+            throw new ApprovalException("Claim " + id + " was last edited by " + by + ", who cannot also approve it");
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
