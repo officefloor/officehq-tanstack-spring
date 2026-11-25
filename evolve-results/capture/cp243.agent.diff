@@ -1,0 +1,57 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index f2c18386..c242d66d 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -257,16 +257,33 @@ function People({ sheetId }: { sheetId: string }) {
+     downloadCsv(lines, `statement-${personId}.csv`);
+   };
+ 
++  // Downloads one person's row: a line per cell, each with the value exactly as the row shows it
++  // (a cell the row does not show is left blank).
++  const personExportCells = [
++    'person-name', 'person-grade', 'person-claimed', 'person-due-total', 'person-statement-count',
++    'person-overdue-total', 'person-hold', 'person-retired', 'person-aliases', 'person-score',
++  ];
++  const writePersonRow = (personId: number) => {
++    const row = document.querySelector(`[data-testid="person-row-${personId}"]`);
++    const lines = [['cell', 'value']];
++    for (const cell of personExportCells) {
++      const el = row?.querySelector(`[data-testid="${cell}"]`);
++      lines.push([cell, el?.textContent ?? '']);
++    }
++    downloadCsv(lines, `person-${personId}.csv`);
++  };
++
+   // An export is written once every read on screen has its answer, so one taken just after the
+   // as-of date is set (or cleared) has the figures as of that date, not the ones being replaced.
+   const fetching = useIsFetching();
+-  const [pendingExport, setPendingExport] = useState<{ kind: 'people' | 'claims' | 'periods' | 'statement'; personId?: number } | undefined>();
++  const [pendingExport, setPendingExport] = useState<{ kind: 'people' | 'claims' | 'periods' | 'statement' | 'person'; personId?: number } | undefined>();
+   useEffect(() => {
+     if (pendingExport === undefined || fetching > 0) return;
+     setPendingExport(undefined);
+     if (pendingExport.kind === 'people') writePeople();
+     else if (pendingExport.kind === 'periods') writePeriods();
+     else if (pendingExport.kind === 'statement') writeStatement(pendingExport.personId!);
++    else if (pendingExport.kind === 'person') writePersonRow(pendingExport.personId!);
+     else writeClaims();
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [pendingExport, fetching]);
+@@ -274,6 +291,7 @@ function People({ sheetId }: { sheetId: string }) {
+   const exportClaims = () => setPendingExport({ kind: 'claims' });
+   const exportPeriods = () => setPendingExport({ kind: 'periods' });
+   const exportStatement = (personId: number) => setPendingExport({ kind: 'statement', personId });
++  const exportPerson = (personId: number) => setPendingExport({ kind: 'person', personId });
+ 
+   return (
+     <section data-testid="people">
+@@ -573,6 +591,9 @@ function People({ sheetId }: { sheetId: string }) {
+               <td>
+                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
+                   Edit
++                </button>{' '}
++                <button type="button" data-testid="person-export" onClick={() => exportPerson(p.id)}>
++                  Export
+                 </button>
+               </td>
+               <td>
