@@ -38,6 +38,9 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The escalation gap: reminding a claim whose previous reminder was at least these many days
    *  before the sheet's today escalates it; null when blank (off). Not dated. */
   escalateAfter: number | null;
+  /** The maximum of OPEN or PENDING claims per person: opening one more is refused; null when blank
+   *  (none). Not dated. */
+  maxOpen?: number | null;
   /** The review SLA: a REVIEW claim whose review day plus these many days is before the sheet's
    *  today is late; null when blank (none). Not dated. */
   reviewSla?: number | null;
@@ -234,6 +237,12 @@ export function setGraceDays(sheetId: string, value: string, user: string): Prom
 /** Sets the escalation gap in days (not dated); blank turns it off. */
 export function setEscalateAfter(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/escalate-after`,
+    { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
+}
+
+/** Sets the maximum of open claims per person (not dated); blank sets none. */
+export function setMaxOpen(sheetId: string, value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/max-open`,
     { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
 }
 

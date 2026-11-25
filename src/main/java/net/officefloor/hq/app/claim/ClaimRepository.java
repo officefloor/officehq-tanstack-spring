@@ -56,4 +56,7 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
             + " and c.dueBy >= ?4 and c.dueBy <= ?5")
     long countDueBetween(String sheetId, Long personId, java.util.Collection<ClaimStatus> statuses,
             java.time.LocalDate from, java.time.LocalDate to);
+
+    /** How many of the person's claims are in the statuses. */
+    long countBySheetIdAndPersonIdAndStatusIn(String sheetId, Long personId, java.util.Collection<ClaimStatus> statuses);
 }

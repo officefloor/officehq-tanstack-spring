@@ -276,6 +276,18 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets the sheet's maximum of open claims per person (null: none). Not dated: it replaces the value it had. */
+    @Transactional
+    public Sheet setMaxOpen(String sheetId, String user, Integer max) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = max == null ? null : Integer.toString(max);
+        sheet.forget(Sheet.MAX_OPEN);
+        sheet.record(Sheet.MAX_OPEN, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.MAX_OPEN
+                + " value=" + (value == null ? "" : value));
+        return sheet;
+    }
+
     /** Sets one of the sheet's score thresholds (null: blank). Not dated: it replaces the value it had. */
     @Transactional
     public Sheet setScoreThreshold(String sheetId, String user, String key, Integer threshold) {

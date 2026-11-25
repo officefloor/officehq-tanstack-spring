@@ -407,6 +407,14 @@ public class ClaimService {
             periods.requireUnderCap(sheetId, claim.getPersonId(), claim.getDueBy(), (personId, from, to) ->
                     claims.countDueBetween(sheetId, personId, java.util.List.of(ClaimStatus.OPEN, ClaimStatus.PENDING), from, to));
         }
+        // The sheet's maximum of open claims per person refuses opening one once the person has that
+        // many OPEN or PENDING claims.
+        if (next == ClaimStatus.OPEN && sheet.getMaxOpen() != null
+                && claims.countBySheetIdAndPersonIdAndStatusIn(sheetId, claim.getPersonId(),
+                        java.util.List.of(ClaimStatus.OPEN, ClaimStatus.PENDING)) >= sheet.getMaxOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the person already has " + sheet.getMaxOpen() + " open claims");
+        }
         // A claim whose due on opening is above the review threshold in force on its date goes to
         // REVIEW instead, without a number, until a steward reviews it.
         if (next == ClaimStatus.OPEN && aboveReviewThreshold(sheet, claim)) {

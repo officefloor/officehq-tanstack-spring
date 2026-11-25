@@ -48,7 +48,7 @@ public class RoleController {
             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
             String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds,
             String defaultGrade, java.util.Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh,
-            String scoreLog) {
+            String scoreLog, Integer maxOpen) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -75,7 +75,7 @@ public class RoleController {
                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
                     s.getEscalateAfter(), s.getReviewSla(), s.getProofKindsValue(),
                     s.getDefaultGradeValue(), gradeClerkLimit(s), s.getScoreMid(), s.getScoreHigh(),
-                    s.getScoreLogValue());
+                    s.getScoreLogValue(), s.getMaxOpen());
         }
 
         /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */
@@ -182,6 +182,9 @@ public class RoleController {
 
     /** The escalation gap: a whole number of days, 0 or more; null for blank (off). */
     public record EscalateAfterRequest(@Min(0) @Max(36500) Integer value) {}
+
+    /** The maximum of open claims per person: a whole number, 0 or more; null for blank (none). */
+    public record MaxOpenRequest(@Min(0) @Max(1000000) Integer value) {}
 
     /** A score threshold: a whole number; null for blank. */
     public record ScoreThresholdRequest(@Min(-1000000000) @Max(1000000000) Integer value) {}
@@ -388,6 +391,14 @@ public class RoleController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid GraceDaysRequest body) {
         return SettingsView.of(service.setGraceDays(sheetId, user.trim(), body.value()));
+    }
+
+    @PutMapping("/settings/max-open")
+    public SettingsView setMaxOpen(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid MaxOpenRequest body) {
+        return SettingsView.of(service.setMaxOpen(sheetId, user.trim(), body.value()));
     }
 
     @PutMapping("/settings/escalate-after")

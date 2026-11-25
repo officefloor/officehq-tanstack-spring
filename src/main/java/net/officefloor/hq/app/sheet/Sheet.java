@@ -68,6 +68,8 @@ public class Sheet {
     public static final String REVIEW_THRESHOLD = "review-threshold";
     public static final String GRACE_DAYS = "grace-days";
     public static final String ESCALATE_AFTER = "escalate-after";
+    /** The maximum of OPEN or PENDING claims per person (not dated): a whole number; blank means none. */
+    public static final String MAX_OPEN = "max-open";
     public static final String REVIEW_SLA = "review-sla";
     /** The score thresholds (not dated): whole numbers; while both are set each person shows a band. */
     public static final String SCORE_MID = "score-mid";
@@ -160,6 +162,13 @@ public class Sheet {
      *  before the sheet's today escalates it; null: off. Undated: the value recorded last is in force. */
     public Integer getEscalateAfter() {
         java.util.List<SheetSetting> recorded = history(ESCALATE_AFTER);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The maximum of OPEN or PENDING claims per person; null: none. Undated: the value recorded last is in force. */
+    public Integer getMaxOpen() {
+        java.util.List<SheetSetting> recorded = history(MAX_OPEN);
         String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
         return v == null ? null : Integer.valueOf(v);
     }
