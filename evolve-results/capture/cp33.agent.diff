@@ -1,0 +1,75 @@
+diff --git a/src/main/frontend/features/people/ExportPeople.tsx b/src/main/frontend/features/people/ExportPeople.tsx
+new file mode 100644
+index 00000000..5ae3db80
+--- /dev/null
++++ b/src/main/frontend/features/people/ExportPeople.tsx
+@@ -0,0 +1,47 @@
++import { dueTotalOf } from '../claims/dueTotal';
++import { useClaims } from '../claims/useClaims';
++import { showHundredths, useRates } from '../rates/useRates';
++import { useFloor, useLate } from '../settings/useSettings';
++import { useSheetToday } from '../sheet/useSheet';
++import { gradeOn, usePeople } from './usePeople';
++
++/** One CSV value: wrapped in double quotes (inner quotes doubled) when it holds a comma, quote or line break. */
++function csvValue(value: string): string {
++  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
++}
++
++/**
++ * Downloads the people as CSV — every person in list order, retired included — with the grade in
++ * force on the sheet's today, the retired-from date (or nothing) and the due-total as shown.
++ */
++export function ExportPeople({ sheetId }: { sheetId: string }) {
++  const people = usePeople(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const rates = useRates(sheetId).data;
++  const today = useSheetToday(sheetId);
++  const floor = useFloor(sheetId);
++  const charges = useLate(sheetId, today);
++
++  const download = () => {
++    const lines = [['name', 'grade', 'retired-from', 'due-total']];
++    for (const p of people) {
++      const due = dueTotalOf(p, claims, rates, today, floor, charges);
++      lines.push([p.name, gradeOn(p, today) ?? '', p.retiredFrom ?? '', due === undefined ? 'n/a' : showHundredths(due)]);
++    }
++    const text = lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
++    const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
++    const a = document.createElement('a');
++    a.href = url;
++    a.download = `people-${sheetId}.csv`;
++    document.body.appendChild(a);
++    a.click();
++    a.remove();
++    setTimeout(() => URL.revokeObjectURL(url), 1000);
++  };
++
++  return (
++    <button type="button" data-testid="export-people" onClick={download}>
++      Export CSV
++    </button>
++  );
++}
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 5ce4924f..ca3bc4bd 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -4,6 +4,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
+ import { PersonForm } from './PersonForm';
+ import { QuickAdd } from './QuickAdd';
++import { ExportPeople } from './ExportPeople';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { gradeOn, usePeople } from './usePeople';
+ 
+@@ -41,7 +42,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+           onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
+         />{' '}
+         Show retired
+-      </label>
++      </label>{' '}
++      <ExportPeople sheetId={sheetId} />
+       {people.isError && <p role="alert" data-testid="people-error">The people could not be read.</p>}
+       <table data-testid="people-list">
+         <thead>
