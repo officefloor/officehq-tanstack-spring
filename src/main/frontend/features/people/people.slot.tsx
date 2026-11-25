@@ -11,7 +11,7 @@ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
 import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
-import { useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles } from '../settings/settings';
+import { scoreBand, useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
 import { useCrews } from '../crews/crews';
 import type { Crew } from '../crews/crews';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, personScore, settledOpenCents, useClaims } from '../claims/claims';
@@ -81,6 +81,7 @@ function People({ sheetId }: { sheetId: string }) {
   const rates = useRates(sheetId).data;
   const floor = useFloorCents(sheetId);
   const cap = useCapCents(sheetId);
+  const settingsData = useSettings(sheetId).data;
   const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
   const periods = usePeriods(sheetId).data ?? [];
@@ -396,6 +397,7 @@ function People({ sheetId }: { sheetId: string }) {
             <th>Cut total</th>
             <th>Settled total</th>
             <th>Score</th>
+            <th>Band</th>
             <th>Open total</th>
             {shows('excess') && <th>Excess</th>}
             <th>Aged 0–30</th>
@@ -473,6 +475,7 @@ function People({ sheetId }: { sheetId: string }) {
               <td data-testid="person-cut-total"><Fig v={fromCents(personCutCents(pools, p.id))} /></td>
               <td data-testid="person-settled-total"><Fig v={fromCents(split.settled)} /></td>
               <td data-testid="person-score">{personScore(split.settled, late.count).toString()}</td>
+              <td data-testid="person-band">{scoreBand(personScore(split.settled, late.count), settingsData)}</td>
               <td data-testid="person-open-total"><Fig v={fromCents(split.open)} /></td>
               {shows('excess') && <td data-testid="person-excess"><Fig v={fromCents(excessById.get(p.id) ?? 0n)} /></td>}
               <td data-testid="person-aged-0-30"><Fig v={fromCents(aged[0])} /></td>

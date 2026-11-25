@@ -8,7 +8,7 @@ import { GRADES } from '../people/people';
 import { poolsKey } from '../pools/pools';
 import { sheetKey } from '../sheet/sheet';
 import { periodsKey } from '../periods/periods';
-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setReviewSla, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setReviewSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
@@ -39,6 +39,9 @@ function Settings({ sheetId }: { sheetId: string }) {
   const [escalate, setEscalate] = useState<string | null>(null);
   // The review SLA typed in; null while untouched (as the escalation gap): blank sets none.
   const [reviewSla, setReviewSlaValue] = useState<string | null>(null);
+  // The score thresholds typed in; null while untouched (as the review SLA): blank sets none.
+  const [scoreMid, setScoreMidValue] = useState<string | null>(null);
+  const [scoreHigh, setScoreHighValue] = useState<string | null>(null);
   // The pot typed in; null while untouched (as the grace days): blank sets no pot.
   const [pot, setPotValue] = useState<string | null>(null);
   // The alert threshold typed in; null while untouched (as the pot): blank turns it off.
@@ -76,7 +79,7 @@ function Settings({ sheetId }: { sheetId: string }) {
   // One save for the form: a floor, terms, late percent or policy date typed in is saved (with the
   // clerk limit when one is typed too); with none of them typed, the clerk limit is saved (blank: no limit).
   const save = useMutation({
-    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; rounding: string | null; numbering: string | null; entry: string | null; grace: string | null; escalate: string | null; reviewSla: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; gradeProof: Record<string, string>; gradeLimit: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
+    mutationFn: async (f: { limit: string; floor: string; terms: string; gradeTerms: Record<string, string>; gradeGrace: Record<string, string>; latePct: string; policy: string | null; rounding: string | null; numbering: string | null; entry: string | null; grace: string | null; escalate: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; pot: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null; parent: string | null; fiscal: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; reviewThreshold: string | null; gradeProof: Record<string, string>; gradeLimit: Record<string, string>; perms: Record<string, string>; from: Record<string, string> }) => {
       const fromOf = (key: string) => f.from[key] ?? '';
       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
       const hasFloor = f.floor.trim() !== '';
@@ -93,6 +96,8 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasGrace = f.grace !== null;
       const hasEscalate = f.escalate !== null;
       const hasReviewSla = f.reviewSla !== null;
+      const hasScoreMid = f.scoreMid !== null;
+      const hasScoreHigh = f.scoreHigh !== null;
       const hasPot = f.pot !== null;
       const hasAlertThreshold = f.alertThreshold !== null;
       const hasProofKinds = f.proofKinds !== null;
@@ -109,7 +114,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasGradeLimit = typedGradeLimit.length > 0;
       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
       const hasPerms = typedPerms.length > 0;
-      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasRounding && !hasNumbering && !hasEntry && !hasGrace && !hasEscalate && !hasReviewSla && !hasPot && !hasAlertThreshold && !hasProofKinds && !hasDefaultGrade && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasReviewThreshold && !hasGradeProof && !hasGradeLimit && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
+      if (!hasFloor && !hasTerms && !hasGradeTerms && !hasGradeGrace && !hasLatePct && !hasPolicy && !hasRounding && !hasNumbering && !hasEntry && !hasGrace && !hasEscalate && !hasReviewSla && !hasScoreMid && !hasScoreHigh && !hasPot && !hasAlertThreshold && !hasProofKinds && !hasDefaultGrade && !hasParent && !hasFiscal && !hasCap && !hasProofThreshold && !hasNoteThreshold && !hasReviewThreshold && !hasGradeProof && !hasGradeLimit && !hasPerms) return setClerkLimit(sheetId, f.limit, fromOf('clerk-limit'), user);
       // Refuse a malformed value before saving anything, so a refused save writes nothing.
       if (hasFloor && !/^\d+(\.\d{1,2})?$/.test(f.floor.trim())) throw new Error('a floor is 0.00 or more with up to two decimals');
       if (hasTerms && !/^\d{1,5}$/.test(f.terms.trim())) throw new Error('terms are a whole number of days, 0 or more');
@@ -123,6 +128,8 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasGrace && f.grace!.trim() !== '' && !/^\d{1,5}$/.test(f.grace!.trim())) throw new Error('grace days are blank or a whole number of days, 0 or more');
       if (hasEscalate && f.escalate!.trim() !== '' && !/^\d{1,5}$/.test(f.escalate!.trim())) throw new Error('an escalation gap is blank or a whole number of days, 0 or more');
       if (hasReviewSla && f.reviewSla!.trim() !== '' && !/^\d{1,5}$/.test(f.reviewSla!.trim())) throw new Error('a review SLA is blank or a whole number of days, 0 or more');
+      if (hasScoreMid && f.scoreMid!.trim() !== '' && !/^-?\d{1,9}$/.test(f.scoreMid!.trim())) throw new Error('a score threshold is blank or a whole number');
+      if (hasScoreHigh && f.scoreHigh!.trim() !== '' && !/^-?\d{1,9}$/.test(f.scoreHigh!.trim())) throw new Error('a score threshold is blank or a whole number');
       if (hasPot && f.pot!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.pot!.trim())) throw new Error('a pot is blank or 0.00 or more with up to two decimals');
       if (hasProofKinds && !/^\s*$|^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/.test(f.proofKinds!)) throw new Error('proof kinds are blank or a comma separated list of receipt and photo');
       if (hasDefaultGrade && !/^\s*$|^\s*[ABC]\s*$/.test(f.defaultGrade!)) throw new Error('a default grade is blank or one of the grades');
@@ -149,6 +156,8 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasGrace) saved = await setGraceDays(sheetId, f.grace!, user);
       if (hasEscalate) saved = await setEscalateAfter(sheetId, f.escalate!, user);
       if (hasReviewSla) saved = await setReviewSla(sheetId, f.reviewSla!, user);
+      if (hasScoreMid) saved = await setScoreThreshold(sheetId, 'score-mid', f.scoreMid!, user);
+      if (hasScoreHigh) saved = await setScoreThreshold(sheetId, 'score-high', f.scoreHigh!, user);
       if (hasPot) saved = await setPot(sheetId, f.pot!, user);
       if (hasAlertThreshold) saved = await setAlertThreshold(sheetId, f.alertThreshold!, user);
       if (hasProofKinds) saved = await setProofKinds(sheetId, f.proofKinds!, user);
@@ -179,6 +188,8 @@ function Settings({ sheetId }: { sheetId: string }) {
       setGrace((v) => (v === f.grace ? null : v));
       setEscalate((v) => (v === f.escalate ? null : v));
       setReviewSlaValue((v) => (v === f.reviewSla ? null : v));
+      setScoreMidValue((v) => (v === f.scoreMid ? null : v));
+      setScoreHighValue((v) => (v === f.scoreHigh ? null : v));
       setPotValue((v) => (v === f.pot ? null : v));
       setAlertThresholdValue((v) => (v === f.alertThreshold ? null : v));
       setProofKindsValue((v) => (v === f.proofKinds ? null : v));
@@ -211,7 +222,7 @@ function Settings({ sheetId }: { sheetId: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, rounding, numbering, entry, grace, escalate, reviewSla, pot, alertThreshold, proofKinds, defaultGrade, parent, fiscal, cap, proofThreshold, noteThreshold, reviewThreshold, gradeProof, gradeLimit, perms, from };
+          const f = { limit, floor, terms, gradeTerms, gradeGrace, latePct, policy, rounding, numbering, entry, grace, escalate, reviewSla, scoreMid, scoreHigh, pot, alertThreshold, proofKinds, defaultGrade, parent, fiscal, cap, proofThreshold, noteThreshold, reviewThreshold, gradeProof, gradeLimit, perms, from };
           const values = JSON.stringify(f);
           const prior = inFlight.current;
           if (prior && prior.values === values) return;
@@ -562,6 +573,42 @@ function Settings({ sheetId }: { sheetId: string }) {
         </label>{' '}
         <span>
           In force: <span data-testid="setting-review-sla-current">{(settings.data?.reviewSla == null ? '' : String(settings.data.reviewSla))}</span>
+        </span>{' '}
+        <label>
+          Score mid{' '}
+          <input
+            data-testid="setting-score-mid"
+            inputMode="numeric"
+            placeholder="whole number (blank: none)"
+            value={scoreMid ?? (settings.data?.scoreMid == null ? '' : String(settings.data.scoreMid))}
+            onChange={(e) => {
+              setScoreMidValue(e.target.value);
+              save.reset();
+            }}
+            // Entering the field takes it into the next save even when left as it shows: blank sets none.
+            onFocus={() => setScoreMidValue((was) => (was === null ? (settings.data?.scoreMid == null ? '' : String(settings.data.scoreMid)) : was))}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-score-mid-current">{settings.data?.scoreMid == null ? '' : String(settings.data.scoreMid)}</span>
+        </span>{' '}
+        <label>
+          Score high{' '}
+          <input
+            data-testid="setting-score-high"
+            inputMode="numeric"
+            placeholder="whole number (blank: none)"
+            value={scoreHigh ?? (settings.data?.scoreHigh == null ? '' : String(settings.data.scoreHigh))}
+            onChange={(e) => {
+              setScoreHighValue(e.target.value);
+              save.reset();
+            }}
+            // Entering the field takes it into the next save even when left as it shows: blank sets none.
+            onFocus={() => setScoreHighValue((was) => (was === null ? (settings.data?.scoreHigh == null ? '' : String(settings.data.scoreHigh)) : was))}
+          />
+        </label>{' '}
+        <span>
+          In force: <span data-testid="setting-score-high-current">{settings.data?.scoreHigh == null ? '' : String(settings.data.scoreHigh)}</span>
         </span>{' '}
         <label>
           Pot{' '}

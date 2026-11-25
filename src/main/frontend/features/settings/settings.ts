@@ -41,6 +41,10 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The review SLA: a REVIEW claim whose review day plus these many days is before the sheet's
    *  today is late; null when blank (none). Not dated. */
   reviewSla?: number | null;
+  /** The score thresholds: whole numbers; null when blank. While both are set each person shows a
+   *  band (see scoreBand). Not dated. */
+  scoreMid?: number | null;
+  scoreHigh?: number | null;
   /** The proof kinds: a comma separated list of receipt and photo; "" when none. While set, a claim
    *  above the proof threshold needs a proof of each before it is settled or approved. Not dated. */
   proofKinds?: string;
@@ -228,6 +232,23 @@ export function setGraceDays(sheetId: string, value: string, user: string): Prom
 export function setEscalateAfter(sheetId: string, value: string, user: string): Promise<Settings> {
   return putJson<Settings>(`${base(sheetId)}/settings/escalate-after`,
     { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
+}
+
+/** Sets a score threshold (score-mid or score-high; not dated); blank: none. */
+export function setScoreThreshold(sheetId: string, key: 'score-mid' | 'score-high', value: string, user: string): Promise<Settings> {
+  return putJson<Settings>(`${base(sheetId)}/settings/${key}`,
+    { value: value.trim() === '' ? null : Number(value.trim()) }, asUser(user));
+}
+
+/** A person's band from their score: HIGH at or above the high threshold, MID at or above the mid
+ *  one, else LOW; '' while either threshold is blank. */
+export function scoreBand(score: bigint, settings: Settings | undefined): string {
+  const mid = settings?.scoreMid;
+  const high = settings?.scoreHigh;
+  if (mid == null || high == null) return '';
+  if (score >= BigInt(high)) return 'HIGH';
+  if (score >= BigInt(mid)) return 'MID';
+  return 'LOW';
 }
 
 /** Sets the review SLA in days (not dated); blank: none. */

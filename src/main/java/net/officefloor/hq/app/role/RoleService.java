@@ -276,6 +276,18 @@ public class RoleService {
         return sheet;
     }
 
+    /** Sets one of the sheet's score thresholds (null: blank). Not dated: it replaces the value it had. */
+    @Transactional
+    public Sheet setScoreThreshold(String sheetId, String user, String key, Integer threshold) {
+        Sheet sheet = sheets.lock(sheetId, user);
+        String value = threshold == null ? null : Integer.toString(threshold);
+        sheet.forget(key);
+        sheet.record(key, Sheet.UNDATED, value);
+        audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + key
+                + " value=" + (value == null ? "" : value));
+        return sheet;
+    }
+
     /** Sets the sheet's review SLA in days (null: none). Not dated: it replaces the value it had. */
     @Transactional
     public Sheet setReviewSla(String sheetId, String user, Integer days) {

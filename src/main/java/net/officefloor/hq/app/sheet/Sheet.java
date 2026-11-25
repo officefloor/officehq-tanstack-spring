@@ -69,6 +69,9 @@ public class Sheet {
     public static final String GRACE_DAYS = "grace-days";
     public static final String ESCALATE_AFTER = "escalate-after";
     public static final String REVIEW_SLA = "review-sla";
+    /** The score thresholds (not dated): whole numbers; while both are set each person shows a band. */
+    public static final String SCORE_MID = "score-mid";
+    public static final String SCORE_HIGH = "score-high";
     public static final String POT = "pot";
     public static final String ALERT_THRESHOLD = "alert-threshold";
     public static final String PARENT = "parent";
@@ -154,6 +157,20 @@ public class Sheet {
      *  before the sheet's today escalates it; null: off. Undated: the value recorded last is in force. */
     public Integer getEscalateAfter() {
         java.util.List<SheetSetting> recorded = history(ESCALATE_AFTER);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The mid score threshold; null: blank. Undated: the value recorded last is in force. */
+    public Integer getScoreMid() {
+        java.util.List<SheetSetting> recorded = history(SCORE_MID);
+        String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The high score threshold; null: blank. Undated: the value recorded last is in force. */
+    public Integer getScoreHigh() {
+        java.util.List<SheetSetting> recorded = history(SCORE_HIGH);
         String v = recorded.isEmpty() ? null : recorded.get(recorded.size() - 1).getValue();
         return v == null ? null : Integer.valueOf(v);
     }
