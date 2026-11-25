@@ -83,6 +83,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** The number of the claim this one was split from; none unless it was split off another. */
+    @Column(name = "split_from")
+    private String splitFrom;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -179,6 +183,10 @@ public class Claim {
         // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
         return !(as.isOpen() && status.isOpen() && !bound && person.heldOn(date));
     }
+
+    public String getSplitFrom() { return splitFrom; }
+
+    public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
 
     public LocalDate getDeferredUntil() { return deferredUntil; }
 

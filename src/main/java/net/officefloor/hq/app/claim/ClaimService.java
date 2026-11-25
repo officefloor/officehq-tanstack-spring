@@ -330,6 +330,52 @@ public class ClaimService {
     }
 
     /**
+     * Splits {@code amount} (above 0.00, below the claim's amount) off an OPEN claim. The claim keeps
+     * the rest and loses any figure a statement bound it to; a new OPEN claim takes the split-off
+     * amount, the same date and note, the next number, is opened by {@code user}, has its due-by fixed
+     * now from the terms in force on the date, and names the original's number as split-from.
+     * Refused (409) for a claim that is not OPEN, a deferred one, one dated in a closed period or a
+     * bad amount, and (403) to a role that may not open a claim.
+     */
+    @Transactional
+    public Claim split(String sheetId, String user, Long id, BigDecimal amount) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        requireOpenPeriod(sheetId, claim.getDate());
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new SplitException("A " + claim.getStatus() + " claim cannot be split: only an OPEN one can");
+        }
+        if (claim.isDeferredOn(sheets.today(sheetId))) {
+            throw new SplitException("Claim " + id + " is deferred until " + claim.getDeferredUntil() + ": it cannot be split");
+        }
+        String by = user.strip();
+        roles.requireAllowed(sheetId, by, "open");
+        BigDecimal part = money(amount);
+        if (part.signum() <= 0 || part.compareTo(claim.getAmount()) >= 0) {
+            throw new SplitException("The amount split off must be above 0.00 and below the claim's " + claim.getAmount().toPlainString());
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.setAmount(claim.getAmount().subtract(part));
+        claim.unbind();
+        Claim fresh = new Claim(sheetId, claim.getPersonId(), part, claim.getDate(), claim.getNote());
+        fresh.setDueBy(claim.getDate().plusDays(sheets.get(sheetId).termsFor(person.gradeOn(claim.getDate()), claim.getDate())));
+        fresh.setListed(claims.nextListed());
+        fresh.setStatus(ClaimStatus.OPEN);
+        fresh.setNumber(nextNumber(sheetId, fresh));
+        fresh.setOpenedBy(by);
+        fresh.setSplitFrom(claim.getNumber());
+        Claim created = claims.saveAndFlush(fresh);
+        logStatus(created, by, person);
+        audit.recordOnCommit(record("CLAIM_SPLIT", sheetId, user, person, claim) + " into=" + created.getNumber());
+        audit.recordOnCommit(record("CLAIM_OPENED", sheetId, user, person, created));
+        rollup.recordChanges(sheetId, user, before);
+        return created;
+    }
+
+    /**
      * Raises a claim's proofs count by one. Refused (409) for a SETTLED or VOID claim, or one dated in
      * a closed period.
      */

@@ -63,16 +63,20 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
-                            LocalDate deferredUntil, int proofs) {
+                            LocalDate deferredUntil, int proofs, String splitFrom) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs());
+                    c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom());
         }
     }
+
+    /** Who splits a claim, and the amount (above 0.00, below the claim's) split off it. */
+    public record SplitForm(@NotBlank @Size(max = 100) String user,
+                            @NotNull @Digits(integer = 12, fraction = 2) BigDecimal amount) {}
 
     /** The claims selected to open (or settle) together, and who does it. */
     public record BulkOpenForm(@NotNull @Size(max = 1000) List<@NotNull Long> ids,
@@ -211,6 +215,18 @@ public class ClaimController {
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.addProof(sheetId, form.user(), id));
+    }
+
+    /**
+     * Splits an amount off an OPEN claim into a new OPEN claim; answers the new claim. Refused (409)
+     * for any other status, a deferred claim, one in a closed period or an amount not above 0.00 and
+     * below the claim's; (403) to a role that may not open a claim.
+     */
+    @PostMapping("/claims/{id}/split")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView split(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody SplitForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.split(sheetId, form.user(), id, form.amount()));
     }
 
     /** Voids a DRAFT, OPEN or PENDING claim; a SETTLED or VOID one is refused (409). */

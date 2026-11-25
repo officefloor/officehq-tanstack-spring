@@ -54,6 +54,8 @@ export type Claim = {
   deferredUntil: string | null;
   /** How many proofs the claim carries. */
   proofs: number;
+  /** The number of the claim it was split off; null unless it was split from another. */
+  splitFrom: string | null;
 };
 
 /**

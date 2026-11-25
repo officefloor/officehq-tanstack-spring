@@ -87,28 +87,42 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/defer`, { user, until }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // An OPEN claim splits an amount (above 0.00, below its own) off into a new OPEN claim.
+  const [splitAmount, setSplitAmount] = useState('');
+  const split = useMutation({
+    mutationFn: (amount: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/split`, { user, amount }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   const [editRefused, setEditRefused] = useState(false);
   const [reason, setReason] = useState('');
   const selected = useClaimSelection(sheetId).has(claim.id);
   const act = (action: StatusAction) => () => {
     setEditRefused(false);
     defer.reset();
-    move.reset();
+    move.reset(); split.reset();
     change.reset();
     change.mutate(action);
   };
   const deferClaim = () => {
     setEditRefused(false);
     change.reset();
-    move.reset();
+    move.reset(); split.reset();
     defer.reset();
     defer.mutate(deferUntil.trim());
+  };
+  const splitClaim = () => {
+    setEditRefused(false);
+    change.reset();
+    defer.reset();
+    move.reset(); split.reset();
+    split.mutate(splitAmount.trim());
   };
   const reassign = () => {
     setEditRefused(false);
     defer.reset();
     change.reset();
-    move.reset();
+    move.reset(); split.reset();
     const target = others.find((p) => String(p.id) === moveTo) ?? others[0];
     if (target !== undefined) move.mutate(target.id);
   };
@@ -136,6 +150,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>corrects #</span><span data-testid="claim-corrects">{claim.corrects ?? ''}</span>{' '}
       <span>deferred </span><span data-testid="claim-deferred">{deferred ? 'yes' : 'no'}</span>{' '}
       <span>until </span><span data-testid="claim-deferred-until">{claim.deferredUntil ?? ''}</span>{' '}
+      <span>split from #</span><span data-testid="claim-split-from">{claim.splitFrom ?? ''}</span>{' '}
       <span>proofs </span><span data-testid="claim-proofs">{claim.proofs}</span>{' '}
       <button type="button" data-testid="claim-proof" disabled={change.isPending} onClick={act('proof')}>Add proof</button>{' '}
       <ol data-testid="claim-log" aria-label="Status log">
@@ -158,15 +173,24 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         data-testid="claim-defer-date"
         aria-label="Defer until"
         value={deferUntil}
-        onChange={(e) => { change.reset(); move.reset(); defer.reset(); setEditRefused(false); setDeferUntil(e.target.value); }}
+        onChange={(e) => { change.reset(); move.reset(); split.reset(); defer.reset(); setEditRefused(false); setDeferUntil(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>Defer</button>{' '}
+      <input
+        data-testid="claim-split-amount"
+        aria-label="Amount to split off"
+        placeholder="split amount"
+        inputMode="decimal"
+        value={splitAmount}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); setEditRefused(false); setSplitAmount(e.target.value); }}
+      />{' '}
+      <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>Split</button>{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
       <select
         data-testid="claim-reassign-to"
         aria-label="Move claim to"
         value={moveTo}
-        onChange={(e) => { change.reset(); move.reset(); setEditRefused(false); setMoveTo(e.target.value); }}
+        onChange={(e) => { change.reset(); move.reset(); split.reset(); setEditRefused(false); setMoveTo(e.target.value); }}
       >
         {others.map((p) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
       </select>{' '}
@@ -174,14 +198,14 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         Move
       </button>{' '}
       {editing ? (
-        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); defer.reset(); setEditRefused(false); onCancel(); }}>
+        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); split.reset(); defer.reset(); setEditRefused(false); onCancel(); }}>
           Cancel
         </button>
       ) : (
         <button type="button" data-testid="claim-edit" onClick={() => {
           change.reset();
           defer.reset();
-          move.reset();
+          move.reset(); split.reset();
           if (claim.status !== 'DRAFT') {
             setEditRefused(true);
             return;
@@ -192,10 +216,14 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
           Edit
         </button>
       )}
-      {(change.isError || move.isError || defer.isError || editRefused) && (
+      {(change.isError || move.isError || defer.isError || split.isError || editRefused) && (
         <span role="alert" data-testid="claim-error">
           {' '}
-          {defer.isError
+          {split.isError
+            ? (split.error instanceof HttpError && split.error.status === 403
+              ? 'Your role is not allowed to open a claim, so it cannot split one (see the permissions).'
+              : 'Only an OPEN claim, not deferred nor dated in a closed period, can be split, by an amount above 0.00 and below its own.')
+            : defer.isError
             ? 'Only an OPEN claim can be deferred, to a date after the sheet\'s today, and not one dated in a closed period.'
             : move.isError
             ? (move.error instanceof HttpError && move.error.status === 403
