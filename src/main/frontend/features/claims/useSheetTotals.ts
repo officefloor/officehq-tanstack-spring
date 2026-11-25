@@ -41,8 +41,21 @@ export function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undef
 }
 
 /**
- * The sheet's due-total (everyone's due-total added up, skipping the people whose due-total is n/a) and its
- * overdue count and overdue-total (everyone's added up), in hundredths.
+ * The trimmed sum of the people's figures: when three or more people have a figure, the single highest
+ * and the single lowest are left out; otherwise they are all added up.
+ */
+export function trimmedSum(figures: bigint[]): bigint {
+  const sum = figures.reduce((s, f) => s + f, 0n);
+  if (figures.length < 3) return sum;
+  const max = figures.reduce((m, f) => (f > m ? f : m));
+  const min = figures.reduce((m, f) => (f < m ? f : m));
+  return sum - max - min;
+}
+
+/**
+ * The sheet's due-total (the people's due-totals trimmed and added up, skipping the people whose due-total is
+ * n/a), its overdue count (everyone's added up) and overdue-total (the people's overdue-totals trimmed and added
+ * up), in hundredths. See {@link trimmedSum}.
  */
 export function useSheetTotals(sheetId: string): { dueTotal: bigint; overdueCount: number; overdueTotal: bigint } {
   const all = useClaims(sheetId).data ?? [];
@@ -51,11 +64,13 @@ export function useSheetTotals(sheetId: string): { dueTotal: bigint; overdueCoun
   const today = useSheetToday(sheetId);
   const floor = useFloor(sheetId);
   const charges = useLate(sheetId, today);
-  const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, all, rates, today, floor, charges) ?? 0n), 0n);
+  const dueTotal = trimmedSum(people
+    .map((p) => dueTotalOf(p, all, rates, today, floor, charges))
+    .filter((d): d is bigint => d !== undefined && d !== null));
   const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
   return {
     dueTotal,
     overdueCount: late.reduce((n, o) => n + o.count, 0),
-    overdueTotal: late.reduce((sum, o) => sum + o.total, 0n),
+    overdueTotal: trimmedSum(late.map((o) => o.total)),
   };
 }

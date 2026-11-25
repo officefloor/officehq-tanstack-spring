@@ -75,9 +75,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 }
 
 /**
- * The sheet's claimed-total (everyone's OPEN, PENDING and SETTLED claims added up) and due-total (everyone's due-total added
- * up, skipping the people whose due-total is n/a), and its overdue count and overdue-total (everyone's
- * added up).
+ * The sheet's claimed-total (everyone's OPEN, PENDING and SETTLED claims added up), due-total (everyone's due-total
+ * trimmed and added up, skipping the people whose due-total is n/a), overdue count (everyone's added up) and
+ * overdue-total (everyone's trimmed and added up); see trimmedSum.
  */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId);

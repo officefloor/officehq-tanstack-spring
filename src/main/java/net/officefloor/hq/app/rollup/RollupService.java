@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  * so a change can audit the figures it moved: a change takes a {@link #snapshot} before it alters
  * anything and hands it to {@link #recordChanges} once done, which records (on commit) one ROLLUP
  * line per person whose figures moved, in the order they were added, then a TOTALS line when the
- * sheet's totals moved. The overdue-totals (the dues, late charge included, of each person's counting
+ * sheet's totals moved (its due-total and overdue-total trimmed: see {@link #trimmedSum}). The overdue-totals (the dues, late charge included, of each person's counting
  * OPEN or PENDING claims past their due-by, uncapped) are among the figures: a change of today that
  * moves a claim into or out of overdue moves them.
  */
@@ -95,8 +96,8 @@ public class RollupService {
         List<Claim> all = claims.findBySheetIdOrderByListedDescIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = money(BigDecimal.ZERO);
-        BigDecimal dueTotal = money(BigDecimal.ZERO);
-        BigDecimal overdueTotal = money(BigDecimal.ZERO);
+        List<BigDecimal> dues = new ArrayList<>();
+        List<BigDecimal> overdues = new ArrayList<>();
         for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counting = new ArrayList<>();
             for (Claim c : all) {
@@ -115,13 +116,28 @@ public class RollupService {
             }
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
-                dueTotal = dueTotal.add(due);
+                dues.add(due);
             }
-            overdueTotal = overdueTotal.add(overdue[0]);
+            overdues.add(overdue[0]);
             figures.put(person.getId(), new Figures(person.getName(), show(claimed),
                     due == null ? "n/a" : show(due), show(overdue[0])));
         }
-        return new Snapshot(figures, show(claimedTotal), show(dueTotal), show(overdueTotal));
+        return new Snapshot(figures, show(claimedTotal), show(trimmedSum(dues)), show(trimmedSum(overdues)));
+    }
+
+    /**
+     * The sheet-level sum of the people's figures: when three or more people have a figure, the single
+     * highest and the single lowest are left out; otherwise they are all added up.
+     */
+    static BigDecimal trimmedSum(List<BigDecimal> figures) {
+        BigDecimal sum = money(BigDecimal.ZERO);
+        for (BigDecimal f : figures) {
+            sum = sum.add(f);
+        }
+        if (figures.size() >= 3) {
+            sum = sum.subtract(Collections.max(figures)).subtract(Collections.min(figures));
+        }
+        return sum;
     }
 
     /**
