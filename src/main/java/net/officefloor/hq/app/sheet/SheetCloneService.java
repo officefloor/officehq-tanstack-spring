@@ -35,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * A steward clones a sheet to another id, one never used. The clone takes the sheet's today, its
  * settings, roles, rates, holidays, void reasons, templates, people (with their grades, terms,
- * contacts, aliases, holds, retirements and patrons), pools, periods (all open) and claims (their
+ * contacts, aliases, holds, retirements and patrons), pools, crews, periods (all open) and claims (their
  * status, frozen figures, dates, notes, tags and logs). The claims are numbered afresh by the
  * clone's own numbering, in the order the originals were opened. Statements are not copied (so no
  * claim of the clone is stated), nor are watches, delegations or the sheet's history.
@@ -119,6 +119,13 @@ public class SheetCloneService {
                         "PERSON_ID", r -> r.get("PERSON_ID") == null ? null : people.get(asLong(r.get("PERSON_ID"))),
                         "MEMBER_POOL_ID", r -> r.get("MEMBER_POOL_ID") == null ? null
                                 : pools.get(asLong(r.get("MEMBER_POOL_ID")))));
+
+        // Crews, their leads and members.
+        Map<Long, Long> crews = copy("CREW", "\"SHEET_ID\" = ?", new Object[] {sheetId}, true, Map.of(
+                "SHEET_ID", sheetCol, "LEAD_PERSON_ID", r -> people.get(asLong(r.get("LEAD_PERSON_ID")))));
+        copy("CREW_MEMBER", "\"CREW_ID\" IN (SELECT \"ID\" FROM \"CREW\" WHERE \"SHEET_ID\" = ?)",
+                new Object[] {sheetId}, true, Map.of(
+                        "CREW_ID", r -> crews.get(asLong(r.get("CREW_ID"))), "PERSON_ID", personCol));
 
         // Periods, every one open.
         copy("PERIOD", "\"SHEET_ID\" = ?", new Object[] {sheetId}, true, Map.of(
