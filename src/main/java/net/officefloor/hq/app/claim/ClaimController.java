@@ -126,7 +126,13 @@ public class ClaimController {
                                    @NotNull Long personId,
                                    @NotBlank @Size(max = 100) String user) {}
 
+    /** The claims selected to re-date together, the new date (blank: the sheet's today), and who does it. */
+    public record BulkRedateForm(@NotNull @Size(max = 1000) List<@NotNull Long> ids,
+                                 LocalDate date,
+                                 @NotBlank @Size(max = 100) String user) {}
+
     private final ClaimService service;
+    private final BulkRedateService bulkRedate;
     private final BulkReassignService bulkReassign;
     private final BulkOpenService bulkOpen;
     private final BulkSettleService bulkSettle;
@@ -134,7 +140,8 @@ public class ClaimController {
     private final RoleService roles;
 
     public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle,
-                           BulkReassignService bulkReassign, RoleService roles) {
+                           BulkReassignService bulkReassign, BulkRedateService bulkRedate, RoleService roles) {
+        this.bulkRedate = bulkRedate;
         this.bulkReassign = bulkReassign;
         this.roles = roles;
         this.service = service;
@@ -169,6 +176,16 @@ public class ClaimController {
     @PostMapping("/claims/reassign")
     public BulkReassignService.Result reassignSelected(@PathVariable String sheetId, @Valid @RequestBody BulkReassignForm form) {
         return bulkReassign.reassign(sheetId, form.user(), form.ids(), form.personId());
+    }
+
+    /**
+     * Re-dates the selected claims in list order (people in list order, newest claim first within a
+     * person), each by the rules of re-dating one; one that cannot be re-dated is left as it is.
+     * Answers how many were re-dated and refused.
+     */
+    @PostMapping("/claims/redate")
+    public BulkRedateService.Result redateSelected(@PathVariable String sheetId, @Valid @RequestBody BulkRedateForm form) {
+        return bulkRedate.redate(sheetId, form.user(), form.ids(), form.date());
     }
 
     /** Every tag ever used on the sheet's claims, in order: the sheet shows a due-total for each. */
