@@ -73,8 +73,14 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
     .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
 }
 
+/** A period's due-total, in hundredths: the sum of everyone's due-total for it. */
+export function periodDueHundredths(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
+                                    floor: FloorOn, late: Late): bigint {
+  return people.reduce((sum, p) => sum + personPeriodDue(period, p, claims, rates, floor, late), 0n);
+}
+
 /** A period's due-total, as shown: the sum of everyone's due-total for it. */
 export function periodDueTotal(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
                                floor: FloorOn, late: Late): string {
-  return showHundredths(people.reduce((sum, p) => sum + personPeriodDue(period, p, claims, rates, floor, late), 0n));
+  return showHundredths(periodDueHundredths(period, claims, people, rates, floor, late));
 }

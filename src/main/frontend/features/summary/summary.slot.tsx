@@ -4,7 +4,7 @@ import { counts, useClaims, useTags } from '../claims/useClaims';
 import { claimDue } from '../claims/figure';
 import { STATUSES, statusCounts } from '../claims/useSheetTotals';
 import { GRADES, gradeOn, usePeople } from '../people/usePeople';
-import { periodDueTotal, usePeriods } from '../periods/usePeriods';
+import { periodDueHundredths, usePeriods } from '../periods/usePeriods';
 import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
@@ -15,7 +15,8 @@ import { useVoidReasons } from '../voidReasons/useVoidReasons';
 /**
  * The sheet's summary, worked out from the same figures as the lists so it always agrees with them:
  * per grade, the people on it today (retired people left out) and their due-totals added up (an
- * n/a due-total adds nothing) and how many of them are active; per period, its due-total; per status, how many claims have it;
+ * n/a due-total adds nothing) and how many of them are active; per period, its due-total and its
+ * change from the period before it by start date (none for the earliest); per status, how many claims have it;
  * per tag ever used on the sheet, the due of the claims that count which carry it (a claim with two tags counts in both);
  * per calendar month (yyyy-mm) any claim on the sheet is dated in, the due of the claims dated in it that count;
  * per void reason on the sheet's list, how many VOID claims were voided with it.
@@ -37,6 +38,12 @@ function Summary({ sheetId }: { sheetId: string }) {
     const activeCount = on.filter((p) => isActive(p, claims, today)).length;
     return { grade, count: on.length, due, active: activeCount };
   });
+
+  // Each period's due-total, and its change from the one starting before it (the earliest has none).
+  const periodTotals = periods.map((p) => ({ period: p, due: periodDueHundredths(p, claims, people, rates, floor, late) }));
+  const byStart = [...periodTotals].sort((a, b) => a.period.from.localeCompare(b.period.from));
+  const periodChange = new Map<number, bigint | undefined>(
+    byStart.map((t, i) => [t.period.id, i === 0 ? undefined : t.due - byStart[i - 1].due]));
 
   const usedTags = useTags(sheetId).data ?? [];
   const byId = new Map(people.map((p) => [p.id, p]));
@@ -95,17 +102,22 @@ function Summary({ sheetId }: { sheetId: string }) {
           <tr>
             <th>Period</th>
             <th>Due total</th>
+            <th>Change</th>
           </tr>
         </thead>
         <tbody>
-          {periods.map((p) => (
-            <tr key={p.id}>
-              <td>{p.name}</td>
-              <td data-testid={`summary-period-${p.name}-due-total`}>
-                {periodDueTotal(p, claims, people, rates, floor, late)}
-              </td>
-            </tr>
-          ))}
+          {periodTotals.map(({ period: p, due }) => {
+            const change = periodChange.get(p.id);
+            return (
+              <tr key={p.id}>
+                <td>{p.name}</td>
+                <td data-testid={`summary-period-${p.name}-due-total`}>{showHundredths(due)}</td>
+                <td data-testid={`summary-period-${p.name}-change`}>
+                  {change === undefined ? '' : showHundredths(change)}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       <table data-testid="summary-statuses">
