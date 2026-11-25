@@ -169,13 +169,15 @@ public class Claim {
 
     /**
      * Whether the claim would count, by the live rules, had it the status {@code as} (a status it
-     * had earlier, as its log records it); null (it did not exist yet) never counts.
+     * had earlier, as its log records it); null (it did not exist yet) never counts. A hold excludes
+     * it only while it is open now as well.
      */
     public boolean countsAs(ClaimStatus as, Person person, LocalDate today) {
         if (as == null || !as.counts()) return false;
         if (as.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
         boolean bound = stated && as != ClaimStatus.PENDING;
-        return !(as.isOpen() && !bound && person.heldOn(date));
+        // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
+        return !(as.isOpen() && status.isOpen() && !bound && person.heldOn(date));
     }
 
     public LocalDate getDeferredUntil() { return deferredUntil; }

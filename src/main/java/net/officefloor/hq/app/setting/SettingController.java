@@ -42,6 +42,10 @@ public class SettingController {
     static final String TERMS_A = "terms-A";
     static final String TERMS_B = "terms-B";
     static final String TERMS_C = "terms-C";
+    /** A permission matrix entry: {@code perm-<action>}. */
+    static final String PERM = "perm-";
+    /** The roles an entry may list. */
+    static final Set<String> ROLES = Set.of("clerk", "steward");
     /** The keys whose values are dated (recorded from a from-date). */
     static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD);
 
@@ -51,7 +55,9 @@ public class SettingController {
      * with at most two decimals, or null for no limit; the floor is 0.00 or more with at most two
      * decimals, and required when saved; the terms are a whole number of days, 0 or more, and
      * required when saved. {@code from} gives a dated key's from-date (absent: the sheet's today);
-     * the policy date and period numbering from are not dated. Anything else is refused (400).
+     * the policy date and period numbering from are not dated. {@code permissions} gives, by action,
+     * each saved {@code perm-<action>} entry: blank (the standing rule) or a comma separated list of
+     * roles (clerk, steward); not dated. Anything else is refused (400).
      */
     public record SettingsForm(
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal clerkLimit,
@@ -67,6 +73,7 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal proofThreshold,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
+            Map<String, String> permissions,
             @NotBlank @Size(max = 100) String user) {
 
         Set<String> saved() {
@@ -75,8 +82,34 @@ public class SettingController {
 
         @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap and proof-threshold can be saved")
         public boolean isKnownKeys() {
-            return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE, PERIOD_NUMBERING_FROM,
-                    TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD).containsAll(saved());
+            Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
+                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD));
+            Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
+            return known.containsAll(saved());
+        }
+
+        /** Each saved permission entry, by action: its roles normalised (none: blank, the standing rule). */
+        Map<String, String> savedPermissions() {
+            Map<String, String> out = new LinkedHashMap<>();
+            for (String action : Sheet.PERMISSION_ACTIONS) {
+                if (saved().contains(PERM + action)) {
+                    out.put(action, normalisedRoles(permissions == null ? null : permissions.get(action)));
+                }
+            }
+            return out;
+        }
+
+        @AssertTrue(message = "a permission entry is blank or a comma separated list of the roles clerk and steward")
+        public boolean isPermissionsValid() {
+            for (String action : Sheet.PERMISSION_ACTIONS) {
+                if (!saved().contains(PERM + action)) continue;
+                String v = permissions == null ? null : permissions.get(action);
+                if (v == null || v.isBlank()) continue;
+                for (String part : v.split(",", -1)) {
+                    if (!ROLES.contains(part.strip())) return false;
+                }
+            }
+            return true;
         }
 
         /** The from-date given for each dated key (none: the sheet's today). */
@@ -93,6 +126,12 @@ public class SettingController {
         @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap and proof threshold take a from-date")
         public boolean isDatedFroms() {
             return DATED.containsAll(froms().keySet());
+        }
+
+        /** An entry's roles as stored: each trimmed, joined by commas; blank: none. */
+        private static String normalisedRoles(String v) {
+            if (v == null || v.isBlank()) return null;
+            return String.join(",", java.util.Arrays.stream(v.split(",")).map(String::strip).toList());
         }
 
         @AssertTrue(message = "a saved late percent needs a value")
@@ -121,7 +160,8 @@ public class SettingController {
      */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
                                LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
-                               String proofThreshold, Map<String, List<DatedValue>> dated) {
+                               String proofThreshold, Map<String, List<DatedValue>> dated,
+                               Map<String, String> permissions) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -133,7 +173,8 @@ public class SettingController {
                     gradeTermsOf(sheet),
                     sheet.getCap() == null ? null : sheet.getCap().toPlainString(),
                     sheet.getProofThreshold() == null ? null : sheet.getProofThreshold().toPlainString(),
-                    datedOf(sheet));
+                    datedOf(sheet),
+                    sheet.getPermissions());
         }
 
         private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
@@ -176,7 +217,8 @@ public class SettingController {
                 keys.contains(POLICY_DATE), form.policyDate(),
                 keys.contains(PERIOD_NUMBERING_FROM), form.periodNumberingFrom(),
                 gradeTerms(keys, form), keys.contains(CAP), form.cap(),
-                keys.contains(PROOF_THRESHOLD), form.proofThreshold(), form.froms())));
+                keys.contains(PROOF_THRESHOLD), form.proofThreshold(), form.froms(),
+                form.savedPermissions())));
     }
 
     /** The grades whose own terms the save names, each with its value (null: use the sheet's terms). */

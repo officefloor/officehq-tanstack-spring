@@ -24,7 +24,13 @@ export type Settings = {
   proofThreshold: string | null;
   /** Every recorded value of each dated key, by from-date. */
   dated: Partial<Record<DatedKey, DatedValue[]>>;
+  /** The permission matrix: each action's roles, comma separated; null: blank, the standing rule. */
+  permissions: Partial<Record<PermAction, string | null>>;
 };
+
+/** The actions the permission matrix covers, in the order they are shown. */
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+export type PermAction = (typeof PERM_ACTIONS)[number];
 
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
 

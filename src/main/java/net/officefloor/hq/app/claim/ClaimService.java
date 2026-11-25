@@ -128,6 +128,12 @@ public class ClaimService {
             throw new ClaimStatusChangeException(id, claim.getStatus(), next);
         }
         String by = user.strip();
+        roles.requireAllowed(sheetId, by, switch (next) {
+            case OPEN -> "open";
+            case SETTLED -> "settle";
+            case VOID -> "void";
+            default -> throw new IllegalStateException();
+        });
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
             throw new DeferException("Claim " + id + " is deferred until " + claim.getDeferredUntil()
                     + ": it cannot be settled before then");
@@ -236,9 +242,7 @@ public class ClaimService {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         String by = user.strip();
-        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
-            throw new ApprovalException(by + " is not a steward: only a steward can move a claim");
-        }
+        roles.requireAllowed(sheetId, by, "reassign");
         if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
             throw new ReassignException("A " + claim.getStatus() + " claim cannot move to another person");
         }

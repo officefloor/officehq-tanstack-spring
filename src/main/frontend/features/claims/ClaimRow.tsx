@@ -199,13 +199,15 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
             ? 'Only an OPEN claim can be deferred, to a date after the sheet\'s today, and not one dated in a closed period.'
             : move.isError
             ? (move.error instanceof HttpError && move.error.status === 403
-              ? 'Only a steward can move a claim to another person.'
+              ? 'Your role is not allowed to move a claim to another person (see the permissions).'
               : `A ${claim.status} claim cannot move to another person, nor one dated in a closed period.`)
             : editRefused
             ? `A ${claim.status} claim cannot be edited: only a DRAFT can. Void it and add a new one.`
             : change.error instanceof HttpError && change.error.status === 403
             ? (change.variables === 'settle'
-              ? 'The user who opened a claim cannot settle it.'
+              ? 'The user who opened a claim cannot settle it, nor a role the permissions do not allow to.'
+              : change.variables === 'open' || change.variables === 'void'
+              ? `Your role is not allowed to ${change.variables} a claim (see the permissions).`
               : change.variables === 'resettle'
               ? 'Only a steward can re-settle a claim.'
               : 'Only a steward can approve or reject a pending claim, and not one they opened.')

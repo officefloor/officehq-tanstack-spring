@@ -1,7 +1,11 @@
 package net.officefloor.hq.app.sheet;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Entity;
@@ -12,8 +16,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.hibernate.annotations.Fetch;
 import org.hibernate.annotations.FetchMode;
 
@@ -54,6 +64,24 @@ public class Sheet {
     /** Period numbering from this date: claims opened while the sheet's today is on or after it are numbered within their period (none: off). */
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
+
+    /**
+     * The permission matrix: for an action, the roles (codes, comma separated) that may take it. An
+     * action not in it keeps the standing rule ({@link #STANDING_PERMISSIONS}).
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "sheet_permission", joinColumns = @JoinColumn(name = "sheet_id"))
+    @MapKeyColumn(name = "perm_action")
+    @Column(name = "roles", nullable = false)
+    private Map<String, String> permissions = new HashMap<>();
+
+    /** The actions the permission matrix covers, in the order they are shown. */
+    public static final List<String> PERMISSION_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
+
+    /** The standing rule for each action, while the matrix has no entry for it. */
+    public static final Map<String, String> STANDING_PERMISSIONS = Map.of(
+            "open", "clerk,steward", "settle", "clerk,steward", "void", "clerk,steward",
+            "close", "clerk,steward", "reassign", "steward", "reopen", "steward");
 
     protected Sheet() {}
 
@@ -208,5 +236,29 @@ public class Sheet {
     public BigDecimal capped(BigDecimal dueTotal) {
         BigDecimal cap = getCap();
         return dueTotal == null || cap == null ? dueTotal : dueTotal.min(cap);
+    }
+
+    /** The roles set for an action (comma separated codes); none: the standing rule applies. */
+    public String getPermission(String action) { return permissions.get(action); }
+
+    /** Each action's roles as set (none: blank, the standing rule), in the matrix's order. */
+    public Map<String, String> getPermissions() {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (String action : PERMISSION_ACTIONS) out.put(action, permissions.get(action));
+        return out;
+    }
+
+    /** Sets the roles that may take an action; none (or blank) restores the standing rule. */
+    public void setPermission(String action, String roles) {
+        if (roles == null || roles.isBlank()) permissions.remove(action);
+        else permissions.put(action, roles);
+    }
+
+    /** Whether a role (its code) may take an action: by the matrix's entry, else the standing rule. */
+    public boolean allows(String action, String role) {
+        String roles = permissions.getOrDefault(action, STANDING_PERMISSIONS.get(action));
+        if (roles == null) return true;
+        Set<String> codes = Arrays.stream(roles.split(",")).map(String::strip).collect(Collectors.toSet());
+        return codes.contains(role);
     }
 }

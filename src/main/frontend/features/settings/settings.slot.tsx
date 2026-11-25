@@ -5,13 +5,24 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useSheetToday } from '../sheet/useSheet';
 import { settingsKey, useSettings, valueOn } from './useSettings';
-import type { DatedKey, Settings } from './useSettings';
+import { PERM_ACTIONS } from './useSettings';
+import type { DatedKey, PermAction, Settings } from './useSettings';
 
 type GradeKey = 'terms-A' | 'terms-B' | 'terms-C';
-type Key = DatedKey | 'policy-date' | 'period-numbering-from';
+type PermKey = `perm-${PermAction}`;
+type Key = DatedKey | 'policy-date' | 'period-numbering-from' | PermKey;
 
-/** Whether a key's value is dated (saved from a from-date); the policy date and period numbering from are not. */
-const isDated = (key: Key): key is DatedKey => key !== 'policy-date' && key !== 'period-numbering-from';
+const isPerm = (key: Key): key is PermKey => key.startsWith('perm-');
+const actionOf = (key: PermKey) => key.slice('perm-'.length) as PermAction;
+
+/** Whether a key's value is dated (saved from a from-date); the policy date, period numbering from and the permissions are not. */
+const isDated = (key: Key): key is DatedKey => key !== 'policy-date' && key !== 'period-numbering-from' && !isPerm(key);
+
+/** Who may take each action while its permission entry is blank. */
+const STANDING: Record<PermAction, string> = {
+  open: 'clerk,steward', settle: 'clerk,steward', void: 'clerk,steward', close: 'clerk,steward',
+  reassign: 'steward', reopen: 'steward',
+};
 
 /** The grades that may have terms of their own. */
 const GRADE_TERMS: { key: GradeKey; grade: 'A' | 'B' | 'C' }[] = [
@@ -23,7 +34,9 @@ type SaveBody = {
   policyDate: string | null; periodNumberingFrom: string | null;
   termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; keys: Key[];
   /** The from-date typed for each dated key saved (absent: the sheet's today). */
-  from: Partial<Record<DatedKey, string>>; user: string;
+  from: Partial<Record<DatedKey, string>>;
+  /** Each permission entry typed, by action (null: blank, the standing rule). */
+  permissions: Partial<Record<PermAction, string | null>>; user: string;
 };
 
 /**
@@ -49,6 +62,10 @@ type SaveBody = {
  *   it shows as their excess. Everything that adds up due-totals uses the capped figure.
  * - the proof threshold (blank: none): a claim whose due is above the one in force on its date
  *   cannot be settled or approved while it has no proof.
+ * - the permission matrix: for each of open, settle, void, reassign, close and reopen, the roles
+ *   that may take it, comma separated (clerk, steward). Blank keeps the standing rule: open, settle,
+ *   void and close by clerk and steward; reassign and reopen by steward. Not dated. An action a role
+ *   is not allowed is refused with its usual error.
  * The figures (all but the policy date and period numbering from) are dated: each has a from-date
  * field (blank: the sheet's today), and a save records the value from that date, keeping the values
  * recorded from other dates (one already recorded from the same date is replaced). A claim's floor,
@@ -122,6 +139,9 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     termsC: d['terms-C']?.trim() || null,
     cap: d.cap?.trim() || null,
     proofThreshold: d['proof-threshold']?.trim() || null,
+    permissions: Object.fromEntries((Object.keys(d) as Key[])
+      .filter((k): k is PermKey => d[k] !== undefined && isPerm(k))
+      .map((k) => [actionOf(k), d[k]!.trim() || null])),
     keys: (Object.keys(d) as Key[]).filter((k) => d[k] !== undefined),
     from: Object.fromEntries((Object.keys(d) as Key[])
       .filter((k): k is DatedKey => d[k] !== undefined && isDated(k) && !!fromsRef.current[k]?.trim())
@@ -143,6 +163,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'terms-C': inForce('terms-C'),
     cap: inForce('cap'),
     'proof-threshold': inForce('proof-threshold'),
+    ...(Object.fromEntries(PERM_ACTIONS.map((a) => [`perm-${a}`, settings.data?.permissions?.[a] ?? ''])) as Record<PermKey, string>),
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
     const value = e.currentTarget.value;
@@ -220,6 +241,15 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('cap', 'No cap')}{' '}
         Proof threshold: <strong data-testid="setting-proof-threshold-current">{current['proof-threshold']}</strong>{' '}
         {field('proof-threshold', 'None')}{' '}
+        <fieldset data-testid="settings-permissions">
+          <legend>Permissions (roles, comma separated; blank: the standing rule)</legend>
+          {PERM_ACTIONS.map((a) => (
+            <span key={a}>
+              {a[0].toUpperCase() + a.slice(1)}: <strong data-testid={`setting-perm-${a}-current`}>{current[`perm-${a}`]}</strong>{' '}
+              {field(`perm-${a}`, STANDING[a], 'text')}{' '}
+            </span>
+          ))}
+        </fieldset>
         <button type="submit" data-testid="settings-save">
           Save settings
         </button>
@@ -227,7 +257,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so is the proof threshold (blank: none).
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so is the proof threshold (blank: none). A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
           </p>
         )}
       </form>
@@ -238,6 +268,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
 
 /** The value a save sent for a setting, as typed (trimmed); '' when it sent none. */
 function sent(body: SaveBody, key: Key): string {
+  if (isPerm(key)) return body.permissions[actionOf(key)] ?? '';
   const v = {
     'clerk-limit': body.clerkLimit, floor: body.floor, terms: body.terms, 'late-pct': body.latePct,
     'policy-date': body.policyDate, 'period-numbering-from': body.periodNumberingFrom,

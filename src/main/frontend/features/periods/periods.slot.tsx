@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson } from '../../api/http';
+import { HttpError, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useClaims } from '../claims/useClaims';
@@ -120,8 +120,8 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
 
 /**
  * A period's closed yes/no and the buttons that close and reopen it. Closing fixes its due-total;
- * reopening (stewards only) makes it live again. Closing a closed period, reopening an open one, or
- * reopening by anyone but a steward is refused, which shows the period's error until the next
+ * reopening (stewards, unless the permissions say otherwise) makes it live again. Closing a closed
+ * period, reopening an open one, or either by a role the permissions do not allow, is refused, which shows the period's error until the next
  * action on it.
  */
 function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
@@ -148,7 +148,8 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
         {act.isError && (
           <span role="alert" data-testid="period-error">
             {' '}
-            The period could not be {act.variables === 'reopen' ? 'reopened' : 'closed'}.
+            The period could not be {act.variables === 'reopen' ? 'reopened' : 'closed'}
+            {act.error instanceof HttpError && act.error.status === 403 ? ': your role is not allowed to (see the permissions).' : '.'}
           </span>
         )}
       </td>

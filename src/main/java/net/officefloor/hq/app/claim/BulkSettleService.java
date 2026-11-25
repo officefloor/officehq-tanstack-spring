@@ -39,7 +39,7 @@ public class BulkSettleService {
                 settled++;
             } catch (ClaimStatusChangeException | SelfSettleException | ClosedPeriodException
                      | ClaimNotFoundException | PersonNotFoundException | DeferException
-                     | ProofRequiredException e) {
+                     | ProofRequiredException | net.officefloor.hq.app.role.PermissionDeniedException e) {
                 refused++;
             }
         }

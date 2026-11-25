@@ -13,7 +13,6 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
-import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
@@ -57,6 +56,7 @@ public class PeriodService {
         sheets.lock(sheetId);
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+        roles.requireAllowed(sheetId, user, "close");
         if (period.isClosed()) {
             throw new ClosedPeriodException("The period '" + period.getName() + "' is already closed");
         }
@@ -103,9 +103,7 @@ public class PeriodService {
         sheets.lock(sheetId);
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
-        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new NotStewardException("Only a steward may reopen the period '" + period.getName() + "'");
-        }
+        roles.requireAllowed(sheetId, user, "reopen");
         if (!period.isClosed()) {
             throw new OpenPeriodException("The period '" + period.getName() + "' is not closed");
         }

@@ -20,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
  * policy date (none: its today; a claim dated before it rounds half up, on or after it half to even)
  * and its cap (none: no cap; a person's due-total is at most it) and its proof threshold (none: no
  * threshold; a claim whose due is above the one in force on its date needs a proof to be settled).
+ * It also keeps the permission matrix (not dated): for each of open, settle, void, reassign, close
+ * and reopen, the roles that may take it (none: the standing rule, see {@link Sheet#STANDING_PERMISSIONS}).
  */
 @Service
 public class SettingService {
@@ -85,6 +87,10 @@ public class SettingService {
         if (change.proofThreshold()) {
             dated(sheet, prefix, Sheet.PROOF_THRESHOLD, money(change.proofThresholdValue()), change);
         }
+        change.permissions().forEach((action, roles) -> {
+            sheet.setPermission(action, roles);
+            audit.recordOnCommit(prefix + " key=perm-" + action + " value=" + (roles == null ? "" : roles));
+        });
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
@@ -104,7 +110,8 @@ public class SettingService {
 
     /**
      * Which settings to save, and their values (a clerk limit of null: no limit; a floor is never
-     * null), and the from-date given for each dated key saved (absent: the sheet's today).
+     * null), and the from-date given for each dated key saved (absent: the sheet's today), and the
+     * permission entries saved, by action (null: blank, the standing rule), in the matrix's order.
      */
     public record SettingsChange(boolean clerkLimit, BigDecimal clerkLimitValue, boolean floor, BigDecimal floorValue,
                                  boolean terms, Integer termsValue, boolean latePct, BigDecimal latePctValue,
@@ -113,5 +120,6 @@ public class SettingService {
                                  Map<String, Integer> gradeTerms,
                                  boolean cap, BigDecimal capValue,
                                  boolean proofThreshold, BigDecimal proofThresholdValue,
-                                 Map<String, LocalDate> from) {}
+                                 Map<String, LocalDate> from,
+                                 Map<String, String> permissions) {}
 }

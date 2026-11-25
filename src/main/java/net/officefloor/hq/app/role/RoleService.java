@@ -47,4 +47,16 @@ public class RoleService {
     public Role roleOf(String sheetId, String user) {
         return roles.findBySheetIdAndUser(sheetId, user.strip()).map(SheetRole::getRole).orElse(Role.CLERK);
     }
+
+    /**
+     * Refuses (403) an action the sheet's permission matrix does not allow the user's role to take
+     * (a blank entry: the standing rule).
+     */
+    @Transactional(readOnly = true)
+    public void requireAllowed(String sheetId, String user, String action) {
+        Role role = roleOf(sheetId, user);
+        if (!sheets.get(sheetId).allows(action, role.code())) {
+            throw new PermissionDeniedException("A " + role.code() + " may not " + action + " on sheet " + sheetId);
+        }
+    }
 }

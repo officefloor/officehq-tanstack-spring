@@ -40,7 +40,7 @@ public class BulkOpenService {
             try {
                 claimService.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
                 opened++;
-            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException e) {
+            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException | net.officefloor.hq.app.role.PermissionDeniedException e) {
                 refused++;
             }
         }

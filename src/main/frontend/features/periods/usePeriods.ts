@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
 import { claimDue } from '../claims/figure';
 import type { FloorOn, Late } from '../claims/figure';
 import type { Claim, ClaimStatus } from '../claims/useClaims';
-import { counts } from '../claims/useClaims';
+import { counts, isOpen } from '../claims/useClaims';
 import type { Person } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
 import { hundredths, showHundredths } from '../rates/useRates';
@@ -50,7 +50,9 @@ export function statusAt(claim: Claim, day: string): ClaimStatus | undefined {
  */
 function countsInPeriod(period: Period, claim: Claim, person: Person, today: string | undefined): boolean {
   const status = statusAt(claim, period.to);
-  return status !== undefined && counts({ ...claim, status }, person, today);
+  if (status === undefined) return false;
+  // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
+  return counts({ ...claim, status }, isOpen(claim) ? person : undefined, today);
 }
 
 /**
