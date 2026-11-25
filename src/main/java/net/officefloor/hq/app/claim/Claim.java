@@ -137,6 +137,30 @@ public class Claim {
         this.note = note;
     }
 
+    /**
+     * A copy of the claim for a person on another sheet: its amount, dates, note, status, frozen
+     * figure, terms, proofs, tags and who opened and edited it. It has no number (the caller gives
+     * it the other sheet's next), no figure a statement bound, no reference, no settle batch, no
+     * former numbers, and names no claim it corrects or was split from; it is listed as {@code listed}.
+     */
+    public Claim copyFor(String toSheetId, Long toPersonId, long listed) {
+        Claim c = new Claim(toSheetId, toPersonId, amount, date, note);
+        c.status = status;
+        c.settledDue = settledDue;
+        c.openedBy = openedBy;
+        c.editedBy = editedBy;
+        c.dueBy = dueBy;
+        c.terms = terms;
+        c.listed = listed;
+        c.deferredUntil = deferredUntil;
+        c.reminded = reminded;
+        c.proofs = proofs;
+        c.lateEntry = lateEntry;
+        c.tags = tags;
+        c.voidReason = voidReason;
+        return c;
+    }
+
     public Long getId() { return id; }
 
     public String getSheetId() { return sheetId; }

@@ -77,10 +77,12 @@ public class PersonController {
     private final RoleService roles;
     private final BulkGradeService bulkGrade;
     private final MergeService merges;
+    private final TransferService transfers;
 
     public PersonController(PersonService service, SheetService sheets, RoleService roles,
-                            BulkGradeService bulkGrade, MergeService merges) {
+                            BulkGradeService bulkGrade, MergeService merges, TransferService transfers) {
         this.merges = merges;
+        this.transfers = transfers;
         this.roles = roles;
         this.bulkGrade = bulkGrade;
         this.service = service;
@@ -167,6 +169,22 @@ public class PersonController {
     public PersonView merge(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody MergeForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, merges.merge(sheetId, form.user(), id, form.intoId()));
+    }
+
+    /** The id of the sheet to transfer the person to. */
+    public record TransferForm(@NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String toSheetId, @NotBlank @Size(max = 100) String user) {}
+
+    /**
+     * A steward transfers the person to another sheet: the person as they arrived there. Refused (403)
+     * to anyone else, and (409) for a retired person, this sheet's own id, or a name, alias or contact
+     * already on the other sheet.
+     */
+    @PostMapping("/{id}/transfer")
+    public PersonView transfer(@PathVariable String sheetId, @PathVariable Long id,
+                               @Valid @RequestBody TransferForm form) {
+        roles.requireEditor(sheetId, form.user());
+        Person arrived = transfers.transfer(sheetId, form.user(), id, form.toSheetId());
+        return PersonView.of(arrived, sheets.today(arrived.getSheetId()));
     }
 
     /** A save that lost a race for a name to another user is refused like any duplicate name. */

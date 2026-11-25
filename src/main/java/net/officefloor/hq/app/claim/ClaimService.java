@@ -904,7 +904,7 @@ public class ClaimService {
      * ({@code <period name>-<n>}, from 1 in each period), or {@code X-<n>} when no period does;
      * otherwise it takes the sheet's next sheet-wide number. The sheet is locked by the caller.
      */
-    private String nextNumber(String sheetId, Claim claim) {
+    public String nextNumber(String sheetId, Claim claim) {
         Sheet sheet = sheets.get(sheetId);
         if (!sheet.periodNumberingOn()) {
             return String.valueOf(sheets.takeClaimNumber(sheetId));
