@@ -1,0 +1,64 @@
+{
+  "checkpoint": 47,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp47_person-period-figures",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row shows, for every period on the sheet, the person's due-total for that period:\nthe due of their claims that count whose date falls in the period. Closing a period fixes these\nfigures too, at that moment, for every person on the sheet; a person added later shows 0.00 for\na closed period. Reopening makes them live again. The period's own due-total is always the sum of\nthe people's figures for it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row shows, for every period on the sheet, the person's due-total for that period:\nthe due of their claims that count whose date falls in the period. Closing a period fixes these\nfigures too, at that moment, for every person on the sheet; a person added later shows 0.00 for\na closed period. Reopening makes them live again. The period's own due-total is always the sum of\nthe people's figures for it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f6f1c8fe073694a034a520cc4d134833d901e8eb",
+  "reset_sha": "",
+  "preagent_sha": "968fd44274d95ed8a9d6d09a5e3c528aa860f706",
+  "prev_sha": "968fd44274d95ed8a9d6d09a5e3c528aa860f706",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.701937,
+    "input_tokens": 30,
+    "output_tokens": 7673,
+    "cache_read_tokens": 585385,
+    "cache_creation_tokens": 53910,
+    "num_turns": 15,
+    "duration_ms": 235714,
+    "duration_api_ms": 70125,
+    "model": "claude-opus-5-5",
+    "session_id": "8f4f24d7-f643-462d-a95b-a1d3fb1a3946",
+    "stop_reason": "success",
+    "result_text": "Each person's row now shows their due-total for every period on the sheet, and `bin/e2e` passes all 4 tests.\n\n- **What's stored:** a new table, added in migration `V35__period_person_total.sql`, keeps each person's due-total for a period. The period record holds these as a map from person id to amount.\n- **Closing a period:** `PeriodService.close` works out every person's total for that period at the moment of closing. It records 0.00 for people with no counting claims in it. The period's total is the sum of these, so the `PERIOD_CLOSED` audit line is the same as before.\n- **Reopening:** the stored per-person totals are deleted, so the figures go back to live.\n- **Server response:** each period now comes back with these per-person totals as well as `closedTotal`.\n- **Screen:** a new file, `features/periods/personPeriods.slot.tsx`, adds one column per period to the people table, showing `person-period-<name>-due-total`.\n  - For an open period, the figure is the person's counting claims dated in it, late charge included.\n  - For a closed period, it's the stored figure, or 0.00 for someone added after it closed.\n- **Period total on screen:** both the period list and the summary now show a period's due-total as the sum of the people's figures, rather than reading `closedTotal` directly.\n\n`closedTotal` is still stored and still returned by the server, but the screen no longer uses it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.701937,
+        "num_turns": 15,
+        "duration_ms": 235714,
+        "duration_api_ms": 70125,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp47.agent.jsonl",
+  "agent_diff_file": "cp47.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

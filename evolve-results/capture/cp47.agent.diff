@@ -1,0 +1,263 @@
+diff --git a/src/main/frontend/features/periods/personPeriods.slot.tsx b/src/main/frontend/features/periods/personPeriods.slot.tsx
+new file mode 100644
+index 00000000..a06ab4bf
+--- /dev/null
++++ b/src/main/frontend/features/periods/personPeriods.slot.tsx
+@@ -0,0 +1,45 @@
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import { useClaims } from '../claims/useClaims';
++import type { Person } from '../people/usePeople';
++import { showHundredths, useRates } from '../rates/useRates';
++import { useFloor, useLate } from '../settings/useSettings';
++import { useSheetToday } from '../sheet/useSheet';
++import { personPeriodDue, usePeriods } from './usePeriods';
++
++/** A header cell per period on the sheet. */
++function PeriodHeaders({ sheetId }: { sheetId: string }) {
++  const periods = usePeriods(sheetId).data ?? [];
++  return (
++    <>
++      {periods.map((p) => (
++        <th key={p.id}>{p.name} due</th>
++      ))}
++    </>
++  );
++}
++
++/**
++ * The person's due-total for every period on the sheet: live while the period is open, the figure
++ * fixed when it was closed otherwise (0.00 for someone added since).
++ */
++function PersonPeriods({ sheetId, person }: { sheetId: string; person: Person }) {
++  const periods = usePeriods(sheetId).data ?? [];
++  const claims = useClaims(sheetId).data ?? [];
++  const rates = useRates(sheetId).data;
++  const floor = useFloor(sheetId);
++  const late = useLate(sheetId, useSheetToday(sheetId));
++  return (
++    <>
++      {periods.map((p) => (
++        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
++          {showHundredths(personPeriodDue(p, person, claims, rates, floor, late))}
++        </td>
++      ))}
++    </>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 15, Component: PeriodHeaders }),
++  PersonCells.fill({ order: 15, Component: PersonPeriods }),
++];
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 9bc56aa0..1a504bf9 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -3,16 +3,18 @@ import { getJson } from '../../api/http';
+ import { claimDue } from '../claims/figure';
+ import type { Late } from '../claims/figure';
+ import type { Claim } from '../claims/useClaims';
+-import { counts, peopleById } from '../claims/useClaims';
++import { counts } from '../claims/useClaims';
+ import type { Person } from '../people/usePeople';
+ import type { Rate } from '../rates/useRates';
+-import { showHundredths } from '../rates/useRates';
++import { hundredths, showHundredths } from '../rates/useRates';
+ 
+ /**
+  * One of the sheet's periods: a name and a from and to date (yyyy-mm-dd), both inclusive. A closed
+- * period keeps the due-total fixed when it was closed (`closedTotal`, a two-decimal string).
++ * period keeps the due-total fixed when it was closed (`closedTotal`, a two-decimal string) and each
++ * person's due-total for it (`personTotals`, by person id).
+  */
+-export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null };
++export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
++  personTotals?: Record<string, string> };
+ 
+ export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
+ 
+@@ -30,20 +32,23 @@ export function periodOf(periods: Period[] | undefined, date: string): Period |
+ }
+ 
+ /**
+- * A period's due-total, as shown: the total fixed when it was closed, else the figures (late
+- * charge included) of the claims that count whose date falls in it, as their people's due-totals
+- * add them.
++ * A person's due-total for a period, in hundredths: while the period is closed, the figure fixed
++ * for them when it was closed (0 for someone added since); else the figures (late charge included)
++ * of their claims that count whose date falls in it.
+  */
++export function personPeriodDue(period: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
++                                floor: bigint, late: Late): bigint {
++  if (period.closed) {
++    const fixed = period.personTotals?.[String(person.id)];
++    return fixed === undefined ? 0n : hundredths(fixed);
++  }
++  return claims
++    .filter((c) => c.personId === person.id && counts(c, person) && period.from <= c.date && c.date <= period.to)
++    .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
++}
++
++/** A period's due-total, as shown: the sum of everyone's due-total for it. */
+ export function periodDueTotal(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
+                                floor: bigint, late: Late): string {
+-  if (period.closed && period.closedTotal !== null) return period.closedTotal;
+-  const byId = peopleById(people);
+-  const total = claims
+-    .filter((c) => counts(c, byId.get(c.personId)) && period.from <= c.date && c.date <= period.to)
+-    .reduce((sum, c) => {
+-      const person = people.find((x) => x.id === c.personId);
+-      const figure = person ? claimDue(c, person, rates, floor, late) : undefined;
+-      return figure === undefined ? sum : sum + figure;
+-    }, 0n);
+-  return showHundredths(total);
++  return showHundredths(people.reduce((sum, p) => sum + personPeriodDue(period, p, claims, rates, floor, late), 0n));
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index c4fa5da8..bb8f3d81 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -1,6 +1,11 @@
+ package net.officefloor.hq.app.period;
+ 
++import jakarta.persistence.CollectionTable;
+ import jakarta.persistence.Column;
++import jakarta.persistence.ElementCollection;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.MapKeyColumn;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+@@ -8,6 +13,8 @@ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
++import java.util.HashMap;
++import java.util.Map;
+ 
+ /** One of the sheet's periods: a name and a from and to date, both inclusive. */
+ @Entity
+@@ -38,6 +45,13 @@ public class Period {
+     @Column(name = "closed_total", precision = 16, scale = 2)
+     private BigDecimal closedTotal;
+ 
++    /** Each person's due-total for the period (by person id), fixed when it was closed; empty while open. */
++    @ElementCollection(fetch = FetchType.EAGER)
++    @CollectionTable(name = "period_person_total", joinColumns = @JoinColumn(name = "period_id"))
++    @MapKeyColumn(name = "person_id")
++    @Column(name = "total", precision = 16, scale = 2, nullable = false)
++    private Map<Long, BigDecimal> personTotals = new HashMap<>();
++
+     protected Period() {}
+ 
+     public Period(String sheetId, String name, LocalDate from, LocalDate to) {
+@@ -61,16 +75,21 @@ public class Period {
+ 
+     public BigDecimal getClosedTotal() { return closedTotal; }
+ 
+-    /** Closes the period, fixing its due-total. */
+-    public void close(BigDecimal total) {
++    public Map<Long, BigDecimal> getPersonTotals() { return personTotals; }
++
++    /** Closes the period, fixing its due-total and each person's (by person id). */
++    public void close(BigDecimal total, Map<Long, BigDecimal> perPerson) {
+         this.closed = true;
+         this.closedTotal = total;
++        this.personTotals.clear();
++        this.personTotals.putAll(perPerson);
+     }
+ 
+     /** Reopens the period: its due-total is live again. */
+     public void reopen() {
+         this.closed = false;
+         this.closedTotal = null;
++        this.personTotals.clear();
+     }
+ 
+     /** Whether the date falls in the period (both ends included). */
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 832322c9..10160650 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
+ import java.time.LocalDate;
+ import java.util.List;
++import java.util.Map;
++import java.util.TreeMap;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+@@ -35,11 +37,17 @@ public class PeriodController {
+     /** Who is closing a period. */
+     public record CloseForm(@NotBlank @Size(max = 100) String user) {}
+ 
+-    /** A period; {@code closedTotal} is the due-total fixed when it was closed (null while open). */
+-    public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal) {
++    /**
++     * A period; {@code closedTotal} is the due-total fixed when it was closed (null while open), and
++     * {@code personTotals} each person's due-total for it fixed then (by person id; empty while open).
++     */
++    public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
++                             Map<Long, String> personTotals) {
+         static PeriodView of(Period p) {
++            Map<Long, String> perPerson = new TreeMap<>();
++            p.getPersonTotals().forEach((person, total) -> perPerson.put(person, total.toPlainString()));
+             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(),
+-                    p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString());
++                    p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(), perPerson);
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index a8752299..3093cc34 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -46,7 +46,7 @@ public class PeriodService {
+ 
+     /**
+      * Closes a period, fixing its due-total as it stands now: the figures of the claims that count
+-     * (OPEN and SETTLED) dated inside it. Closing a closed period is refused.
++     * (OPEN and SETTLED) dated inside it, and each person's share of it. Closing a closed period is refused.
+      */
+     @Transactional
+     public Period close(String sheetId, String user, Long id) {
+@@ -58,8 +58,10 @@ public class PeriodService {
+             throw new ClosedPeriodException("The period '" + period.getName() + "' is already closed");
+         }
+         Map<Long, Person> byId = new HashMap<>();
++        Map<Long, BigDecimal> perPerson = new HashMap<>();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             byId.put(p.getId(), p);
++            perPerson.put(p.getId(), BigDecimal.ZERO.setScale(2));
+         }
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
+@@ -70,9 +72,10 @@ public class PeriodService {
+             BigDecimal figure = claimService.due(c, person);
+             if (figure != null) {
+                 total = total.add(figure);
++                perPerson.merge(person.getId(), figure, BigDecimal::add);
+             }
+         }
+-        period.close(total);
++        period.close(total, perPerson);
+         periods.flush();
+         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user.strip()
+                 + " period=" + period.getName() + " total=" + total.toPlainString());
+diff --git a/src/main/resources/db/migration/V35__period_person_total.sql b/src/main/resources/db/migration/V35__period_person_total.sql
+new file mode 100644
+index 00000000..74d504bb
+--- /dev/null
++++ b/src/main/resources/db/migration/V35__period_person_total.sql
+@@ -0,0 +1,9 @@
++-- Closing a period also fixes each person's due-total for it (the figures of their claims that
++-- count dated inside it), one row per person on the sheet at that moment. Reopening removes them.
++-- A person with no row for a closed period (added after it was closed) shows 0.00 for it.
++CREATE TABLE period_person_total (
++    period_id BIGINT         NOT NULL REFERENCES period (id),
++    person_id BIGINT         NOT NULL,
++    total     DECIMAL(16, 2) NOT NULL,
++    PRIMARY KEY (period_id, person_id)
++);
