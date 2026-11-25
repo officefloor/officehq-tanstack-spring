@@ -1,0 +1,311 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index cd740688..1389420d 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -33,7 +33,7 @@ const GRADE_TERMS: { key: GradeKey; grade: 'A' | 'B' | 'C' }[] = [
+ type SaveBody = {
+   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
+   policyDate: string | null; periodNumberingFrom: string | null;
+-  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; graceDays: string | null; keys: Key[];
++  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; keys: Key[];
+   /** The from-date typed for each dated key saved (absent: the sheet's today). */
+   from: Partial<Record<DatedKey, string>>;
+   /** Each permission entry typed, by action (null: blank, the standing rule). */
+@@ -63,6 +63,8 @@ type SaveBody = {
+  *   it shows as their excess. Everything that adds up due-totals uses the capped figure.
+  * - the proof threshold (blank: none): a claim whose due is above the one in force on its date
+  *   cannot be settled or approved while it has no proof.
++ * - the note threshold (blank: none): a claim whose due is above the one in force on its date
++ *   cannot be opened (alone or in bulk) while its note is empty.
+  * - the grace days (blank: off; not dated): when the sheet's today is changed, each open period
+  *   whose to-date plus them is before the new today is closed, as a close by hand would.
+  * - the permission matrix: for each of open, settle, void, reassign, close and reopen, the roles
+@@ -142,6 +144,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+     termsC: d['terms-C']?.trim() || null,
+     cap: d.cap?.trim() || null,
+     proofThreshold: d['proof-threshold']?.trim() || null,
++    noteThreshold: d['note-threshold']?.trim() || null,
+     graceDays: d['grace-days']?.trim() || null,
+     permissions: Object.fromEntries((Object.keys(d) as Key[])
+       .filter((k): k is PermKey => d[k] !== undefined && isPerm(k))
+@@ -167,6 +170,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+     'terms-C': inForce('terms-C'),
+     cap: inForce('cap'),
+     'proof-threshold': inForce('proof-threshold'),
++    'note-threshold': inForce('note-threshold'),
+     'grace-days': settings.data?.graceDays == null ? '' : String(settings.data.graceDays),
+     ...(Object.fromEntries(PERM_ACTIONS.map((a) => [`perm-${a}`, settings.data?.permissions?.[a] ?? ''])) as Record<PermKey, string>),
+   };
+@@ -246,6 +250,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+         {field('cap', 'No cap')}{' '}
+         Proof threshold: <strong data-testid="setting-proof-threshold-current">{current['proof-threshold']}</strong>{' '}
+         {field('proof-threshold', 'None')}{' '}
++        Note threshold: <strong data-testid="setting-note-threshold-current">{current['note-threshold']}</strong>{' '}
++        {field('note-threshold', 'None')}{' '}
+         Grace days: <strong data-testid="setting-grace-days-current">{current['grace-days']}</strong>{' '}
+         {field('grace-days', 'Off', 'numeric')}{' '}
+         <fieldset data-testid="settings-permissions">
+@@ -264,7 +270,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+           <p role="alert" data-testid="settings-error">
+             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
+             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
+-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so is the proof threshold (blank: none). The grace days are blank (off) or a whole number of days, 0 or more. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
++            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold and the note threshold (blank: none). The grace days are blank (off) or a whole number of days, 0 or more. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
+           </p>
+         )}
+       </form>
+@@ -279,7 +285,7 @@ function sent(body: SaveBody, key: Key): string {
+   const v = {
+     'clerk-limit': body.clerkLimit, floor: body.floor, terms: body.terms, 'late-pct': body.latePct,
+     'policy-date': body.policyDate, 'period-numbering-from': body.periodNumberingFrom,
+-    'terms-A': body.termsA, 'terms-B': body.termsB, 'terms-C': body.termsC, cap: body.cap, 'proof-threshold': body.proofThreshold,
++    'terms-A': body.termsA, 'terms-B': body.termsB, 'terms-C': body.termsC, cap: body.cap, 'proof-threshold': body.proofThreshold, 'note-threshold': body.noteThreshold,
+     'grace-days': body.graceDays,
+   }[key];
+   return v ?? '';
+diff --git a/src/main/frontend/features/settings/useSettings.ts b/src/main/frontend/features/settings/useSettings.ts
+index ce1ca9b8..ed1eb070 100644
+--- a/src/main/frontend/features/settings/useSettings.ts
++++ b/src/main/frontend/features/settings/useSettings.ts
+@@ -22,6 +22,8 @@ export type Settings = {
+   cap: string | null;
+   /** The proof threshold in force on the sheet's today, a two-decimal string; null: none. */
+   proofThreshold: string | null;
++  /** The note threshold in force on the sheet's today, a two-decimal string; null: none. */
++  noteThreshold: string | null;
+   /** Every recorded value of each dated key, by from-date. */
+   dated: Partial<Record<DatedKey, DatedValue[]>>;
+   /** The permission matrix: each action's roles, comma separated; null: blank, the standing rule. */
+@@ -47,7 +49,7 @@ export function useSettings(sheetId: string) {
+ export type DatedValue = { from: string; value: string | null };
+ 
+ /** The keys whose values are dated. */
+-export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap' | 'proof-threshold';
++export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap' | 'proof-threshold' | 'note-threshold';
+ 
+ /** The value each dated key starts with, before its first from-date (none for the others). */
+ const START: Partial<Record<DatedKey, string>> = { floor: '1.00', 'late-pct': '0.00', terms: '14' };
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+index 57e5cfcd..5ff495e6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkOpenService.java
+@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
+  * Opens a selection of claims together. They are opened one at a time, each in its own
+  * transaction, in list order: people in the order the sheet lists them, newest claim first within a
+  * person; so they are numbered in that order. A claim that cannot be opened (not a DRAFT, dated in a
+- * closed period, or not on the sheet) is left as it is and counted as refused.
++ * closed period, not on the sheet, or needing a note it lacks) is left as it is and counted as refused.
+  */
+ @Service
+ public class BulkOpenService {
+@@ -48,7 +48,7 @@ public class BulkOpenService {
+             try {
+                 claimService.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
+                 opened++;
+-            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException | net.officefloor.hq.app.role.PermissionDeniedException e) {
++            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException | NoteRequiredException | net.officefloor.hq.app.role.PermissionDeniedException e) {
+                 refused++;
+             }
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index f7a0d3c7..a7743bdd 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -208,6 +208,9 @@ public class ClaimService {
+         if (next == ClaimStatus.SETTLED) {
+             requireProof(sheetId, claim, person, "settled");
+         }
++        if (next == ClaimStatus.OPEN) {
++            requireNote(sheetId, claim, person);
++        }
+         if (next == ClaimStatus.SETTLED && aboveClerkLimit(sheetId, by, claim, person)) {
+             next = ClaimStatus.PENDING;
+         }
+@@ -521,6 +524,22 @@ public class ClaimService {
+         }
+     }
+ 
++    /**
++     * Refuses opening a claim with an empty note whose due is above the note threshold in force on
++     * the claim's date (no threshold, or a due of n/a: no note needed).
++     */
++    private void requireNote(String sheetId, Claim claim, Person person) {
++        if (claim.getNote() != null && !claim.getNote().isBlank()) {
++            return;
++        }
++        BigDecimal threshold = sheets.get(sheetId).noteThresholdOn(claim.getDate());
++        BigDecimal due = threshold == null ? null : due(claim, person);
++        if (due != null && due.compareTo(threshold) > 0) {
++            throw new NoteRequiredException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
++                    + ", above the note threshold " + threshold.toPlainString() + ": it needs a note to be opened");
++        }
++    }
++
+     /** The claim's status log, oldest first. */
+     @Transactional(readOnly = true)
+     public List<ClaimLogEntry> log(Long claimId) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/NoteRequiredException.java b/src/main/java/net/officefloor/hq/app/claim/NoteRequiredException.java
+new file mode 100644
+index 00000000..00580683
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/NoteRequiredException.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.claim;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** An open refused: the claim's due is above the note threshold on its date and its note is empty. */
++@ResponseStatus(HttpStatus.UNPROCESSABLE_CONTENT)
++public class NoteRequiredException extends RuntimeException {
++    public NoteRequiredException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingController.java b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+index 6a1ca2ec..dd86734f 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+@@ -39,6 +39,7 @@ public class SettingController {
+     static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
+     static final String CAP = "cap";
+     static final String PROOF_THRESHOLD = "proof-threshold";
++    static final String NOTE_THRESHOLD = "note-threshold";
+     /** Grace days: a whole number (blank: off); not dated. */
+     static final String GRACE_DAYS = "grace-days";
+     /** A grade's own terms: {@code terms-<grade>}. */
+@@ -50,7 +51,7 @@ public class SettingController {
+     /** The roles an entry may list. */
+     static final Set<String> ROLES = Set.of("clerk", "steward");
+     /** The keys whose values are dated (recorded from a from-date). */
+-    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD);
++    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD);
+ 
+     /**
+      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
+@@ -74,6 +75,7 @@ public class SettingController {
+             @Min(0) @Max(36500) Integer termsC,
+             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal cap,
+             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal proofThreshold,
++            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal noteThreshold,
+             @Min(0) @Max(36500) Integer graceDays,
+             Set<@NotBlank String> keys,
+             Map<String, LocalDate> from,
+@@ -84,10 +86,10 @@ public class SettingController {
+             return keys == null ? Set.of(CLERK_LIMIT) : keys;
+         }
+ 
+-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold and grace-days can be saved")
++        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold and grace-days can be saved")
+         public boolean isKnownKeys() {
+             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
+-                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, GRACE_DAYS));
++                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS));
+             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
+             return known.containsAll(saved());
+         }
+@@ -127,7 +129,7 @@ public class SettingController {
+             return out;
+         }
+ 
+-        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap and proof threshold take a from-date")
++        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold and note threshold take a from-date")
+         public boolean isDatedFroms() {
+             return DATED.containsAll(froms().keySet());
+         }
+@@ -157,14 +159,14 @@ public class SettingController {
+     /**
+      * The settings; {@code clerkLimit} is null when there is no limit, {@code policyDate} null when
+      * none is set (the sheet's today is the policy date); {@code gradeTerms} each grade's own terms
+-     * (null: the grade uses the sheet's terms); {@code cap} null when there is no cap; {@code proofThreshold} null when there is none. Each figure is
++     * (null: the grade uses the sheet's terms); {@code cap} null when there is no cap; {@code proofThreshold} and {@code noteThreshold} null when there is none. Each figure is
+      * the value in force on the sheet's today; {@code dated} lists every recorded value of each dated
+      * key, by from-date (before the first, the floor is 1.00, the late percent 0.00, the terms 14, the
+      * others none).
+      */
+     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
+                                LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
+-                               String proofThreshold, Map<String, List<DatedValue>> dated,
++                               String proofThreshold, String noteThreshold, Map<String, List<DatedValue>> dated,
+                                Map<String, String> permissions, Integer graceDays) {
+         static SettingsView of(Sheet sheet) {
+             return new SettingsView(
+@@ -177,6 +179,7 @@ public class SettingController {
+                     gradeTermsOf(sheet),
+                     sheet.getCap() == null ? null : sheet.getCap().toPlainString(),
+                     sheet.getProofThreshold() == null ? null : sheet.getProofThreshold().toPlainString(),
++                    sheet.getNoteThreshold() == null ? null : sheet.getNoteThreshold().toPlainString(),
+                     datedOf(sheet),
+                     sheet.getPermissions(),
+                     sheet.getGraceDays());
+@@ -226,7 +229,8 @@ public class SettingController {
+                 keys.contains(POLICY_DATE), form.policyDate(),
+                 keys.contains(PERIOD_NUMBERING_FROM), form.periodNumberingFrom(),
+                 gradeTerms(keys, form), keys.contains(CAP), form.cap(),
+-                keys.contains(PROOF_THRESHOLD), form.proofThreshold(), form.froms(),
++                keys.contains(PROOF_THRESHOLD), form.proofThreshold(),
++                keys.contains(NOTE_THRESHOLD), form.noteThreshold(), form.froms(),
+                 form.savedPermissions(), keys.contains(GRACE_DAYS), form.graceDays())));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingService.java b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+index c9e80f40..c39cf404 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+@@ -19,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
+  * percent (an overdue claim's due gains it, of its figure, per full 30 days overdue) and its
+  * policy date (none: its today; a claim dated before it rounds half up, on or after it half to even)
+  * and its cap (none: no cap; a person's due-total is at most it) and its proof threshold (none: no
+- * threshold; a claim whose due is above the one in force on its date needs a proof to be settled).
++ * threshold; a claim whose due is above the one in force on its date needs a proof to be settled)
++ * and its note threshold (none: no threshold; a claim whose due is above the one in force on its date
++ * cannot be opened with an empty note).
+  * It also keeps the permission matrix (not dated): for each of open, settle, void, reassign, close
+  * and reopen, the roles that may take it (none: the standing rule, see {@link Sheet#STANDING_PERMISSIONS}).
+  */
+@@ -87,6 +89,9 @@ public class SettingService {
+         if (change.proofThreshold()) {
+             dated(sheet, prefix, Sheet.PROOF_THRESHOLD, money(change.proofThresholdValue()), change);
+         }
++        if (change.noteThreshold()) {
++            dated(sheet, prefix, Sheet.NOTE_THRESHOLD, money(change.noteThresholdValue()), change);
++        }
+         change.permissions().forEach((action, roles) -> {
+             sheet.setPermission(action, roles);
+             audit.recordOnCommit(prefix + " key=perm-" + action + " value=" + (roles == null ? "" : roles));
+@@ -125,6 +130,7 @@ public class SettingService {
+                                  Map<String, Integer> gradeTerms,
+                                  boolean cap, BigDecimal capValue,
+                                  boolean proofThreshold, BigDecimal proofThresholdValue,
++                                 boolean noteThreshold, BigDecimal noteThresholdValue,
+                                  Map<String, LocalDate> from,
+                                  Map<String, String> permissions,
+                                  boolean graceDays, Integer graceDaysValue) {}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 66ec9646..da3b6ee4 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -144,6 +144,7 @@ public class Sheet {
+     public static final String CLERK_LIMIT = "clerk-limit";
+     public static final String CAP = "cap";
+     public static final String PROOF_THRESHOLD = "proof-threshold";
++    public static final String NOTE_THRESHOLD = "note-threshold";
+ 
+     /** The key of a grade's own terms. */
+     public static String gradeTermsKey(String grade) { return "terms-" + grade; }
+@@ -248,6 +249,15 @@ public class Sheet {
+     /** The proof threshold in force on the sheet's today; none: no threshold. */
+     public BigDecimal getProofThreshold() { return proofThresholdOn(today); }
+ 
++    /** The note threshold in force on a date (a claim whose due is above it cannot be opened with an empty note); none: no threshold. */
++    public BigDecimal noteThresholdOn(LocalDate date) {
++        String v = valueOn(NOTE_THRESHOLD, date);
++        return v == null ? null : new BigDecimal(v);
++    }
++
++    /** The note threshold in force on the sheet's today; none: no threshold. */
++    public BigDecimal getNoteThreshold() { return noteThresholdOn(today); }
++
+     /** A due-total held to the cap: at most the cap in force today when one is; none stays none. */
+     public BigDecimal capped(BigDecimal dueTotal) {
+         BigDecimal cap = getCap();
