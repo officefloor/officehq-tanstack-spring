@@ -10,9 +10,9 @@ import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
 import { claimFigure } from './figure';
-import { useFloor } from '../settings/useSettings';
+import { useFloor, useTerms } from '../settings/useSettings';
 import type { Claim } from './useClaims';
-import { claimedTotal, counts, fixedFigure, heldIds, useClaims } from './useClaims';
+import { claimedTotal, counts, dueBy, fixedFigure, heldIds, overdue, useClaims } from './useClaims';
 
 /**
  * A person's due-total in hundredths: the sum of the already-rounded figures of the claims that
@@ -29,6 +29,20 @@ function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, 
   return counting.reduce((sum, c) => sum + (claimFigure(c, person.grade, rates, floor) ?? 0n), 0n);
 }
 
+/**
+ * A person's overdue claims that count (OPEN, so not while the person is held, with their due-by
+ * before the sheet's today): how many, and the sum of their figures in hundredths (a claim with no
+ * figure adds nothing).
+ */
+function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+                   floor: bigint, terms: number): { count: number; total: bigint } {
+  const late = claims.filter((c) => c.personId === person.id && counts(c, person.held) && overdue(c, terms, today));
+  return {
+    count: late.length,
+    total: late.reduce((sum, c) => sum + (claimFigure(c, person.grade, rates, floor) ?? 0n), 0n),
+  };
+}
+
 /** A person's claims, newest first, with the form that adds or edits them. */
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const claims = (useClaims(sheetId).data ?? []).filter((c) => c.personId === person.id);
@@ -40,13 +54,18 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const floor = useFloor(sheetId);
   // Each claim's due is at the rate in force on the claim's date; the person's due-total adds up
   // those rounded figures.
-  const dueTotal = dueTotalOf(person, claims, rates, useSheetToday(sheetId), floor);
+  const today = useSheetToday(sheetId);
+  const terms = useTerms(sheetId);
+  const dueTotal = dueTotalOf(person, claims, rates, today, floor);
   const claimed = claimedTotal(claims, heldIds([person]));
+  const late = overdueOf(person, claims, rates, today, floor, terms);
 
   return (
     <>
       <td data-testid="person-claimed">{claimed}</td>
       <td data-testid="person-due-total">{dueTotal === undefined ? 'n/a' : showHundredths(dueTotal)}</td>
+      <td data-testid="person-overdue-count">{late.count}</td>
+      <td data-testid="person-overdue-total">{showHundredths(late.total)}</td>
       <td>
         <ul data-testid="claim-list">
           {claims.map((c) => (
@@ -58,6 +77,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               pct={rateOn(rates, person.grade, c.date)}
               floor={floor}
               period={periodOf(periods, c.date)?.name ?? ''}
+              dueBy={dueBy(c, terms)}
+              overdue={overdue(c, terms, today)}
               editing={editing?.id === c.id}
               onEdit={() => setEditId(String(c.id))}
               onCancel={() => setEditId(undefined)}
@@ -79,7 +100,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
 /**
  * The sheet's claimed-total (everyone's OPEN and SETTLED claims added up) and due-total (everyone's due-total added
- * up, skipping the people whose due-total is n/a).
+ * up, skipping the people whose due-total is n/a), and its overdue count and overdue-total (everyone's
+ * added up).
  */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId);
@@ -88,11 +110,17 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const today = useSheetToday(sheetId);
   const floor = useFloor(sheetId);
   const all = claims.data ?? [];
+  const terms = useTerms(sheetId);
   const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, all, rates, today, floor) ?? 0n), 0n);
+  const late = people.map((p) => overdueOf(p, all, rates, today, floor, terms));
+  const overdueCount = late.reduce((n, o) => n + o.count, 0);
+  const overdueTotal = late.reduce((sum, o) => sum + o.total, 0n);
   return (
     <p>
       Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, heldIds(people))}</strong>{' '}
-      Due total: <strong data-testid="rollup-due-total">{showHundredths(dueTotal)}</strong>
+      Due total: <strong data-testid="rollup-due-total">{showHundredths(dueTotal)}</strong>{' '}
+      Overdue: <strong data-testid="rollup-overdue-count">{overdueCount}</strong>{' '}
+      Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>
       {claims.isError && <span role="alert" data-testid="claims-error"> The claims could not be read.</span>}
     </p>
   );
@@ -105,6 +133,8 @@ export const contributions = [
       <>
         <th>Claimed</th>
         <th>Due</th>
+        <th>Overdue</th>
+        <th>Overdue total</th>
         <th>Claims</th>
       </>
     ),

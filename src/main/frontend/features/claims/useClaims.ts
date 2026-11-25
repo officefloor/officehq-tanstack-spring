@@ -42,6 +42,17 @@ export function counts(claim: Claim, held = false): boolean {
   return claim.status === 'SETTLED' || (!held && claim.status === 'OPEN');
 }
 
+/** A claim's due-by: its date (yyyy-mm-dd) plus the sheet's terms, in days. */
+export function dueBy(claim: Claim, terms: number): string {
+  const [y, m, d] = claim.date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + terms)).toISOString().slice(0, 10);
+}
+
+/** Whether a claim is overdue: OPEN, with its due-by before the sheet's today. */
+export function overdue(claim: Claim, terms: number, today: string | undefined): boolean {
+  return claim.status === 'OPEN' && today !== undefined && dueBy(claim, terms) < today;
+}
+
 /** The ids of the held people, to tell which people's OPEN claims count. */
 export function heldIds(people: { id: number; held: boolean }[] | undefined): Set<number> {
   return new Set((people ?? []).filter((p) => p.held).map((p) => p.id));

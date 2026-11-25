@@ -6,9 +6,9 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { settingsKey, useSettings } from './useSettings';
 import type { Settings } from './useSettings';
 
-type Key = 'clerk-limit' | 'floor';
+type Key = 'clerk-limit' | 'floor' | 'terms';
 
-type SaveBody = { clerkLimit: string | null; floor: string | null; keys: Key[]; user: string };
+type SaveBody = { clerkLimit: string | null; floor: string | null; terms: string | null; keys: Key[]; user: string };
 
 /**
  * The sheet's settings, each with the value in force and a field that edits it:
@@ -16,9 +16,12 @@ type SaveBody = { clerkLimit: string | null; floor: string | null; keys: Key[]; 
  *   a steward settles anything.
  * - the floor (starts at 1.00): a claim's live due is at least it. Figures already fixed (settled,
  *   bound by a statement, a closed period's total) are left as they are.
+ * - the terms (starts at 14): a claim's due-by is its date plus this many days; an OPEN claim
+ *   whose due-by is before the sheet's today is overdue.
  * Each field starts at the value in force; Save settings saves the fields that were typed in
  * (even when typed to the same value), and leaves the others as they are. A value below 0.00 or
- * with more than two decimals, or a blank floor, is refused (400).
+ * with more than two decimals, a blank floor, or terms that are not a whole number of days (0 or
+ * more), is refused (400).
  */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId);
@@ -37,17 +40,18 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const current: Record<Key, string> = {
     'clerk-limit': settings.data?.clerkLimit ?? '',
     floor: settings.data?.floor ?? '',
+    terms: settings.data === undefined ? '' : String(settings.data.terms),
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
     const value = e.currentTarget.value;
     setDrafts((d) => ({ ...d, [key]: value }));
     save.reset();
   };
-  const field = (key: Key, placeholder: string) => (
+  const field = (key: Key, placeholder: string, inputMode: 'decimal' | 'numeric' = 'decimal') => (
     <input
       data-testid={`setting-${key}`}
       placeholder={placeholder}
-      inputMode="decimal"
+      inputMode={inputMode}
       value={drafts[key] ?? current[key]}
       onChange={type(key)}
       // Typing a field's own value again (no change React reports) still marks it to be saved.
@@ -66,6 +70,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           submit({
             clerkLimit: drafts['clerk-limit']?.trim() || null,
             floor: drafts.floor?.trim() || null,
+            terms: drafts.terms?.trim() || null,
             keys,
             user,
           });
@@ -75,13 +80,16 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('clerk-limit', 'No limit')}{' '}
         Floor: <strong data-testid="setting-floor-current">{settings.data?.floor ?? ''}</strong>{' '}
         {field('floor', '1.00')}{' '}
+        Terms (days): <strong data-testid="setting-terms-current">{settings.data?.terms ?? ''}</strong>{' '}
+        {field('terms', '14', 'numeric')}{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor is an amount
-            of 0.00 or more; each with at most two decimals.
+            of 0.00 or more; each with at most two decimals. The terms are a whole number of days, 0
+            or more.
           </p>
         )}
       </form>

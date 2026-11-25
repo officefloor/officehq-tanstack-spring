@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps the sheet's settings: its clerk limit (none: no limit) and its floor (a claim's live due
- * is at least it).
+ * is at least it) and its terms (a claim's due-by is its date plus that many days).
  */
 @Service
 public class SettingService {
@@ -51,10 +51,15 @@ public class SettingService {
             sheet.setFloor(scaled);
             audit.recordOnCommit(prefix + " key=floor value=" + scaled.toPlainString());
         }
+        if (change.terms()) {
+            sheet.setTerms(change.termsValue());
+            audit.recordOnCommit(prefix + " key=terms value=" + change.termsValue());
+        }
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
 
     /** Which settings to save, and their values (a clerk limit of null: no limit; a floor is never null). */
-    public record SettingsChange(boolean clerkLimit, BigDecimal clerkLimitValue, boolean floor, BigDecimal floorValue) {}
+    public record SettingsChange(boolean clerkLimit, BigDecimal clerkLimitValue, boolean floor, BigDecimal floorValue,
+                                 boolean terms, Integer termsValue) {}
 }

@@ -24,7 +24,7 @@ type StatusAction = 'open' | 'settle' | 'void';
  * opened the claim (403), and to a clerk when the claim's due is above the clerk limit (422). Only a DRAFT claim can be edited:
  * pressing Edit on any other shows the claim's error instead of opening its editor.
  */
-export function ClaimRow({ sheetId, user, claim, pct, floor, period, editing, onEdit, onCancel }: {
+export function ClaimRow({ sheetId, user, claim, pct, floor, period, dueBy, overdue, editing, onEdit, onCancel }: {
   sheetId: string;
   user: string;
   claim: Claim;
@@ -33,6 +33,10 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, period, editing, on
   floor: bigint;
   /** The name of the period whose dates contain the claim's date; empty when none does. */
   period: string;
+  /** The claim's due-by: its date plus the sheet's terms. */
+  dueBy: string;
+  /** Whether the claim is OPEN with its due-by before the sheet's today. */
+  overdue: boolean;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
@@ -56,6 +60,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, period, editing, on
       <span data-testid="claim-date">{claim.date}</span>{' '}
       <span data-testid="claim-note">{claim.note}</span>{' '}
       <span>due </span><span data-testid="claim-due">{shownDue(claim, pct, floor)}</span>{' '}
+      <span>due by </span><span data-testid="claim-due-by">{dueBy}</span>{' '}
+      <span>overdue </span><span data-testid="claim-overdue">{overdue ? 'yes' : 'no'}</span>{' '}
       <span>period </span><span data-testid="claim-period">{period}</span>{' '}
       <span>#</span><span data-testid="claim-number">{claim.number ?? ''}</span>{' '}
       <span data-testid="claim-status">{claim.status}</span>{' '}
