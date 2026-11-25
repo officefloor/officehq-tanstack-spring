@@ -1,0 +1,145 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 8e9ca1b3..e5eeee65 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -12,8 +12,8 @@ import { periodDueTotal, periodsKey, usePeriods } from './usePeriods';
+ import type { Period } from './usePeriods';
+ 
+ /**
+- * The sheet's periods, each with its due-total (the figures of the claims that count whose date
+- * falls in it, as their people's due-totals add them), and the form that adds one.
++ * The sheet's periods, each with its due-total (the figures, as shown now, of the claims dated in it
++ * that counted by the status each had at the end of its last day), and the form that adds one.
+  */
+ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+   const periods = usePeriods(sheetId);
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 664a431c..734d9f14 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { claimDue } from '../claims/figure';
+ import type { FloorOn, Late } from '../claims/figure';
+-import type { Claim } from '../claims/useClaims';
++import type { Claim, ClaimStatus } from '../claims/useClaims';
+ import { counts } from '../claims/useClaims';
+ import type { Person } from '../people/usePeople';
+ import type { Rate } from '../rates/useRates';
+@@ -31,10 +31,33 @@ export function periodOf(periods: Period[] | undefined, date: string): Period |
+   return periods?.find((p) => p.from <= date && date <= p.to);
+ }
+ 
++/**
++ * The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it (each line
++ * dated the sheet's today when the change was made); undefined when it was added after that day.
++ */
++export function statusAt(claim: Claim, day: string): ClaimStatus | undefined {
++  let status: ClaimStatus | undefined;
++  for (const line of claim.log) {
++    const m = /^(\S+) by .* on (\d{4}-\d{2}-\d{2}) due=\S*$/.exec(line);
++    if (m && m[2] <= day) status = m[1] as ClaimStatus;
++  }
++  return status;
++}
++
++/**
++ * Whether a claim counts toward a period: by the live rules (deferral, holds), applied to the
++ * status it had at the end of the period's last day.
++ */
++function countsInPeriod(period: Period, claim: Claim, person: Person, today: string | undefined): boolean {
++  const status = statusAt(claim, period.to);
++  return status !== undefined && counts({ ...claim, status }, person, today);
++}
++
+ /**
+  * A person's due-total for a period, in hundredths: while the period is closed, the figure fixed
+- * for them when it was closed (0 for someone added since); else the figures (late charge included)
+- * of their claims that count whose date falls in it.
++ * for them when it was closed (0 for someone added since); else the figures as shown now (late
++ * charge included) of their claims dated in it that counted by the status each had at the end of
++ * the period's last day.
+  */
+ export function personPeriodDue(period: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
+                                 floor: FloorOn, late: Late): bigint {
+@@ -43,7 +66,7 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
+     return fixed === undefined ? 0n : hundredths(fixed);
+   }
+   return claims
+-    .filter((c) => c.personId === person.id && counts(c, person, late.today) && period.from <= c.date && c.date <= period.to)
++    .filter((c) => c.personId === person.id && countsInPeriod(period, c, person, late.today) && period.from <= c.date && c.date <= period.to)
+     .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
+ }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 638c50c8..874a3ff4 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -164,9 +164,18 @@ public class Claim {
+      * an open claim deferred past {@code today}.
+      */
+     public boolean countsFor(Person person, LocalDate today) {
+-        if (!status.counts()) return false;
+-        if (isDeferredOn(today)) return false;
+-        return !(status.isOpen() && !isBound() && person.heldOn(date));
++        return countsAs(status, person, today);
++    }
++
++    /**
++     * Whether the claim would count, by the live rules, had it the status {@code as} (a status it
++     * had earlier, as its log records it); null (it did not exist yet) never counts.
++     */
++    public boolean countsAs(ClaimStatus as, Person person, LocalDate today) {
++        if (as == null || !as.counts()) return false;
++        if (as.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
++        boolean bound = stated && as != ClaimStatus.PENDING;
++        return !(as.isOpen() && !bound && person.heldOn(date));
+     }
+ 
+     public LocalDate getDeferredUntil() { return deferredUntil; }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 2ff212c9..3e89f2f9 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -5,7 +5,9 @@ import java.time.LocalDate;
+ import java.util.HashMap;
+ import java.util.Map;
+ import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimLogEntry;
+ import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.claim.ClaimService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+@@ -45,8 +47,9 @@ public class PeriodService {
+     }
+ 
+     /**
+-     * Closes a period, fixing its due-total as it stands now: the figures of the claims that count
+-     * (OPEN and SETTLED) dated inside it, and each person's share of it. Closing a closed period is refused.
++     * Closes a period, fixing its due-total as it stands now: the figures (as they are now) of the
++     * claims dated inside it that counted by the status each had at the end of the period's last day
++     * (by its status log; a claim added after then does not count), and each person's share of it. Closing a closed period is refused.
+      */
+     @Transactional
+     public Period close(String sheetId, String user, Long id) {
+@@ -64,10 +67,18 @@ public class PeriodService {
+             byId.put(p.getId(), p);
+             perPerson.put(p.getId(), BigDecimal.ZERO.setScale(2));
+         }
++        // Each claim's status at the end of the period's last day, as its status log records it.
++        Map<Long, ClaimStatus> atEnd = new HashMap<>();
++        for (ClaimLogEntry e : claimService.sheetLog(sheetId)) {
++            if (!e.getOn().isAfter(period.getTo())) {
++                atEnd.put(e.getClaimId(), e.getStatus());
++            }
++        }
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
+             Person person = byId.get(c.getPersonId());
+-            if (person == null || !c.countsFor(person, today) || !period.contains(c.getDate())) {
++            if (person == null || !period.contains(c.getDate())
++                    || !c.countsAs(atEnd.get(c.getId()), person, today)) {
+                 continue;
+             }
+             BigDecimal figure = claimService.due(c, person);
