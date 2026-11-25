@@ -1,7 +1,5 @@
 package net.officefloor.hq.app.person;
 
-import net.officefloor.hq.app.role.RoleService;
-import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -12,6 +10,8 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -26,15 +26,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The people on a sheet: list them (in list order), add one, edit one. */
+/** The people on a sheet: list, add, edit, retire, hold, move, alias, merge and transfer them. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
 
     /**
-     * A person's fields as the form submits them. A blank name is refused (400); a name already in
-     * use on the sheet, ignoring case and surrounding spaces, is refused (409). An edit carries the
-     * version the editor loaded; when someone else has saved the person since, it is refused (412).
+     * The person form. {@code version} is the version of the person the editor loaded (none on an add).
      * An edit records the grade from {@code gradeFrom} (none: the sheet's today); an add gives the
      * person their first grade, in force from the beginning of time.
      */
@@ -44,8 +42,8 @@ public class PersonController {
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
             @Size(max = 200) String contact,
-            @NotBlank @Size(max = 100) String user,
-            Long version) {}
+            Long version,
+            @NotBlank @Size(max = 100) String user) {}
 
     /** Retire a person from a date; a missing date takes the sheet's today. */
     public record RetireForm(LocalDate date, @NotBlank @Size(max = 100) String user) {}
@@ -55,56 +53,56 @@ public class PersonController {
 
     /**
      * A person as shown; {@code grade} is the one in force on the sheet's today, {@code grades} all of
-     * them, earliest first. {@code version} is what an editor sends back when it saves.
+     * them, earliest first. {@code clashing}: their name or an alias is in use elsewhere in the tree.
      */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
-                             boolean retired, LocalDate retiredFrom, boolean held,
-                             List<HoldView> holds, Integer terms, String contact, List<String> aliases,
-                             boolean clashing, String originSheetId) {
-        static PersonView of(Person p, LocalDate today) {
-            return of(p, today, false);
-        }
-
-        /** {@code clashing}: the person's name or an alias is in use on another sheet of the tree. */
-        static PersonView of(Person p, LocalDate today, boolean clashing) {
+                             boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds,
+                             Integer terms, String contact, List<String> aliases, boolean clashing,
+                             String originSheetId) {
+        static PersonView of(Person p, LocalDate today, Set<String> treeNames) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
             p.getGradesFrom().forEach((from, grade) -> grades.add(new GradeView(from, grade)));
-            return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
+            return new PersonView(p.getId(), p.getName(), today != null ? p.gradeOn(today) : p.getFirstGrade(),
+                    grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
-                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(),
-                    p.getContact(), p.getAliases(), clashing, p.getOriginSheetId());
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
+                    p.getTerms(), p.getContact(), p.getAliases(), PersonService.clashes(p, treeNames),
+                    p.getOriginSheetId());
         }
     }
 
     private final PersonService service;
     private final SheetService sheets;
-
     private final RoleService roles;
     private final BulkGradeService bulkGrade;
+    private final BulkRetireService bulkRetire;
     private final MergeService merges;
     private final TransferService transfers;
 
     public PersonController(PersonService service, SheetService sheets, RoleService roles,
-                            BulkGradeService bulkGrade, MergeService merges, TransferService transfers) {
-        this.merges = merges;
-        this.transfers = transfers;
-        this.roles = roles;
-        this.bulkGrade = bulkGrade;
+                            BulkGradeService bulkGrade, BulkRetireService bulkRetire, MergeService merges,
+                            TransferService transfers) {
         this.service = service;
         this.sheets = sheets;
+        this.roles = roles;
+        this.bulkGrade = bulkGrade;
+        this.bulkRetire = bulkRetire;
+        this.merges = merges;
+        this.transfers = transfers;
     }
 
-    private PersonView view(String sheetId, Person p) {
-        return PersonView.of(p, sheets.today(sheetId), PersonService.clashes(p, service.treeNames(sheetId)));
+    private PersonView view(String sheetId, Person person) {
+        return PersonView.of(person, sheets.today(sheetId), service.treeNames(sheetId));
     }
 
+    /** The people on the sheet, in list order. */
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
         List<Person> people = service.list(sheetId);
         LocalDate today = sheets.today(sheetId);
-        java.util.Set<String> treeNames = service.treeNames(sheetId);
-        return people.stream().map(p -> PersonView.of(p, today, PersonService.clashes(p, treeNames))).toList();
+        Set<String> treeNames = service.treeNames(sheetId);
+        return people.stream().map(p -> PersonView.of(p, today, treeNames)).toList();
     }
 
     @PostMapping
@@ -141,34 +139,43 @@ public class PersonController {
         return bulkGrade.grade(sheetId, form.user(), form.ids(), form.grade(), form.from());
     }
 
+    /** The selected people to retire together, from {@code date} (none: the sheet's today). */
+    public record BulkRetireForm(@NotNull List<Long> ids, LocalDate date, @NotBlank @Size(max = 100) String user) {}
+
+    /** Retires the selected people, in list order, as the row's retire would: how many were retired. */
+    @PostMapping("/retire")
+    public BulkRetireService.Result retire(@PathVariable String sheetId, @Valid @RequestBody BulkRetireForm form) {
+        // A viewer (or anyone on an archived sheet) changes nothing: none retired, as the other bulk actions.
+        return bulkRetire.retire(sheetId, form.user(), form.ids(), form.date());
+    }
+
     /** One of a person's holds: from {@code from} to {@code to} (none: open-ended). */
     public record HoldView(LocalDate from, LocalDate to) {}
 
     /** A hold to add: from {@code from} (none: the sheet's today) to {@code to} (none: open-ended). */
     public record HoldForm(LocalDate from, LocalDate to, @NotBlank @Size(max = 100) String user) {}
 
-    /** Adds a hold to the person; one ending before it starts is refused (400). */
     @PostMapping("/{id}/hold")
-    public PersonView hold(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody HoldForm form) {
+    public PersonView hold(@PathVariable String sheetId, @PathVariable Long id,
+                           @Valid @RequestBody HoldForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.hold(sheetId, form.user(), id, form.from(), form.to()));
     }
 
-    /** Which way to move a person in the list: {@code up} or {@code down}. */
+    /** Move a person one place up or down the list. */
     public record MoveForm(@NotNull @Pattern(regexp = "up|down") String direction,
                            @NotBlank @Size(max = 100) String user) {}
 
-    /** Moves the person one place up or down the list; past the top or bottom is refused (409). */
     @PostMapping("/{id}/move")
-    public PersonView move(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody MoveForm form) {
+    public PersonView move(@PathVariable String sheetId, @PathVariable Long id,
+                           @Valid @RequestBody MoveForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.move(sheetId, form.user(), id, "up".equals(form.direction())));
     }
 
-    /** An alias to add to a person. */
+    /** An alias to add to a person (a blank one is refused). */
     public record AliasForm(@Size(max = 100) String alias, @NotBlank @Size(max = 100) String user) {}
 
-    /** Adds an alias; a blank one is refused (400), one in use as a name or alias on the sheet (409). */
     @PostMapping("/{id}/aliases")
     public PersonView addAlias(@PathVariable String sheetId, @PathVariable Long id,
                                @Valid @RequestBody AliasForm form) {
@@ -180,38 +187,38 @@ public class PersonController {
     public record MergeForm(@NotNull Long intoId, @NotBlank @Size(max = 100) String user) {}
 
     /**
-     * A steward merges the person into another: the other, as it stands after the merge. Refused (403)
+     * Merges the person into another (see {@link MergeService}). Refused (403) to anyone but a steward
      * to anyone else, and (409) into the same person or when either is retired.
      */
     @PostMapping("/{id}/merge")
-    public PersonView merge(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody MergeForm form) {
+    public PersonView merge(@PathVariable String sheetId, @PathVariable Long id,
+                            @Valid @RequestBody MergeForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, merges.merge(sheetId, form.user(), id, form.intoId()));
     }
 
-    /** The id of the sheet to transfer the person to. */
-    public record TransferForm(@NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String toSheetId, @NotBlank @Size(max = 100) String user) {}
+    /** The sheet to transfer the person to. */
+    public record TransferForm(@Size(max = 100) String toSheetId, @NotBlank @Size(max = 100) String user) {}
 
     /**
-     * A steward transfers the person to another sheet: the person as they arrived there. Refused (403)
-     * to anyone else, and (409) for a retired person, this sheet's own id, or a name, alias or contact
-     * already on the other sheet.
+     * Transfers the person to another sheet (see {@link TransferService}). Refused (403) to anyone but
+     * a steward, and (409) for a retired person, this sheet's own id, or a name, alias or contact
+     * already in use there.
      */
     @PostMapping("/{id}/transfer")
     public PersonView transfer(@PathVariable String sheetId, @PathVariable Long id,
                                @Valid @RequestBody TransferForm form) {
         roles.requireEditor(sheetId, form.user());
-        Person arrived = transfers.transfer(sheetId, form.user(), id, form.toSheetId());
-        return PersonView.of(arrived, sheets.today(arrived.getSheetId()));
+        return view(sheetId, transfers.transfer(sheetId, form.user(), id, form.toSheetId()));
     }
 
-    /** A save that lost a race for a name to another user is refused like any duplicate name. */
+    /** Two users adding the same name (or contact) at once: the second is refused like any repeat. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
-    public void nameTaken() {}
+    public void alreadyTaken() {}
 
-    /** A save that lost a race with another user's save of the same person (see {@link Person#getVersion()}). */
-    @ExceptionHandler({ObjectOptimisticLockingFailureException.class, OptimisticLockException.class})
+    /** Two users saving the same person at once: the second is refused as stale. */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     @ResponseStatus(HttpStatus.PRECONDITION_FAILED)
-    public void stale() {}
+    public void savedMeanwhile() {}
 }
