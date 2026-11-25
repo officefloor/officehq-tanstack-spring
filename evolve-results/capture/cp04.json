@@ -1,0 +1,68 @@
+{
+  "checkpoint": 4,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp04_name-uniqueness",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    3
+  ],
+  "replaced_tests": [
+    "cp03_people.spec.ts::people"
+  ],
+  "request": {
+    "spec": "A person's name must be unique on the sheet, comparing without regard to case and ignoring\nspaces before and after the name. Names are stored with those surrounding spaces removed and\nshown that way. Adding or editing a person to a name already in use is refused with an error on\nthe form, and nothing is saved.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person's name must be unique on the sheet, comparing without regard to case and ignoring\nspaces before and after the name. Names are stored with those surrounding spaces removed and\nshown that way. Adding or editing a person to a name already in use is refused with an error on\nthe form, and nothing is saved.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e89e339496444859a740d7fa033ba038645dbe35",
+  "reset_sha": "",
+  "preagent_sha": "15b8e37f655b57cca251a94bee60b01cb978a576",
+  "prev_sha": "15b8e37f655b57cca251a94bee60b01cb978a576",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.2769166,
+    "input_tokens": 12,
+    "output_tokens": 3973,
+    "cache_read_tokens": 141003,
+    "cache_creation_tokens": 21151,
+    "num_turns": 7,
+    "duration_ms": 100892,
+    "duration_api_ms": 33866,
+    "model": "claude-opus-5-5",
+    "session_id": "fafdd90a-ae7a-4f32-ae77-870d60e902f3",
+    "stop_reason": "success",
+    "result_text": "Names are now unique on each sheet, and `bin/e2e` passes.\n\n**What changed:**\n- **How it behaves:** names are stored with spaces before and after removed. Adding a person, or editing one, to a name already on the sheet (ignoring case) is refused. The server answers with a 409 conflict, nothing is saved, and the form shows \"That name is already in use on this sheet.\" A blank name still shows the old \"A person needs a name.\" message. A person can still be saved under their own name, for example to change only their grade.\n- **Database** (`V4__person_name_unique.sql`): trims any names already stored and adds a database rule that blocks a second person with the same lower-cased name on a sheet. This is a backstop: if two users save the same name at the same moment, the second save is refused the same way.\n- **Server:** `PersonService` trims the name and checks whether it's taken before adding or editing. Duplicate names go through a new `DuplicatePersonNameException`, and `PersonController` turns a collision caught by the database rule into the same 409.\n- **Front end:** `http.ts` now keeps the response status on a failed request, so `PersonForm.tsx` can tell which message to show. The error still uses the existing `person-form-error` test id.\n\nThe data is an in-memory H2 database, so the migration starts from a clean sheet each run. On a database that already held two people whose names differ only by case or spaces, the migration would fail to add the uniqueness rule.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.2769166,
+        "num_turns": 7,
+        "duration_ms": 100892,
+        "duration_api_ms": 33866,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp04.agent.jsonl",
+  "agent_diff_file": "cp04.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
