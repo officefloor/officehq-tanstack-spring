@@ -60,7 +60,7 @@ public class PersonController {
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held,
                              List<HoldView> holds, Integer terms, String contact, List<String> aliases,
-                             boolean clashing) {
+                             boolean clashing, String originSheetId) {
         static PersonView of(Person p, LocalDate today) {
             return of(p, today, false);
         }
@@ -73,7 +73,7 @@ public class PersonController {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms(),
-                    p.getContact(), p.getAliases(), clashing);
+                    p.getContact(), p.getAliases(), clashing, p.getOriginSheetId());
         }
     }
 

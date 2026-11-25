@@ -76,6 +76,10 @@ public class Person {
     @Column(name = "alias", nullable = false)
     private java.util.Set<String> aliases = new java.util.HashSet<>();
 
+    /** The sheet the person was transferred from; null for anyone not transferred in. */
+    @Column(name = "origin_sheet_id")
+    private String originSheetId;
+
     /** The person's place in the sheet's list, lowest first: only the order matters, not the value. */
     // Moving a person in the list is not an edit of them: an editor open on them may still save.
     @org.hibernate.annotations.OptimisticLock(excluded = true)
@@ -160,6 +164,11 @@ public class Person {
     public boolean hasAlias(String text) { return aliases.stream().anyMatch(a -> a.equalsIgnoreCase(text)); }
 
     public void addAlias(String alias) { aliases.add(alias); }
+
+    /** The sheet the person was transferred from; null for anyone not transferred in. */
+    public String getOriginSheetId() { return originSheetId; }
+
+    public void setOriginSheetId(String originSheetId) { this.originSheetId = originSheetId; }
 
     public long getVersion() { return version; }
 

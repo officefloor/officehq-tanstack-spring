@@ -1,7 +1,6 @@
 package net.officefloor.hq.app.audit;
 
 import java.util.List;
-import net.officefloor.hq.app.Audit;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,16 +12,19 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/audit")
 public class AuditController {
 
-    private final Audit audit;
+    private final AuditViewService audit;
 
-    public AuditController(Audit audit) {
+    public AuditController(AuditViewService audit) {
         this.audit = audit;
     }
 
-    /** Every line of the sheet, or with {@code person} only the lines about that person. */
+    /**
+     * Every line of the sheet, or with {@code person} only the lines about that person (then, for a
+     * person transferred in, the lines about them from the sheet they came from).
+     */
     @GetMapping
     public List<String> list(@PathVariable String sheetId,
             @RequestParam(name = "person", required = false) String person) {
-        return audit.read(sheetId, person);
+        return audit.list(sheetId, person);
     }
 }
