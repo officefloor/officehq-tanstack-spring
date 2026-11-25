@@ -11,7 +11,7 @@ import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
 import { claimFigure } from './figure';
 import type { Claim } from './useClaims';
-import { claimedTotal, counts, fixedFigure, useClaims } from './useClaims';
+import { claimedTotal, counts, fixedFigure, heldIds, useClaims } from './useClaims';
 
 /**
  * A person's due-total in hundredths: the sum of the already-rounded figures of the claims that
@@ -20,7 +20,7 @@ import { claimedTotal, counts, fixedFigure, useClaims } from './useClaims';
  * settled claim keeps a figure.
  */
 function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined): bigint | undefined {
-  const counting = claims.filter((c) => c.personId === person.id && counts(c));
+  const counting = claims.filter((c) => c.personId === person.id && counts(c, person.held));
   if (rateOn(rates, person.grade, today) === undefined && !counting.some((c) => fixedFigure(c) !== null)) {
     return undefined;
   }
@@ -38,7 +38,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   // Each claim's due is at the rate in force on the claim's date; the person's due-total adds up
   // those rounded figures.
   const dueTotal = dueTotalOf(person, claims, rates, useSheetToday(sheetId));
-  const claimed = claimedTotal(claims);
+  const claimed = claimedTotal(claims, heldIds([person]));
 
   return (
     <>
@@ -86,7 +86,7 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, all, rates, today) ?? 0n), 0n);
   return (
     <p>
-      Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all)}</strong>{' '}
+      Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, heldIds(people))}</strong>{' '}
       Due total: <strong data-testid="rollup-due-total">{showHundredths(dueTotal)}</strong>
       {claims.isError && <span role="alert" data-testid="claims-error"> The claims could not be read.</span>}
     </p>

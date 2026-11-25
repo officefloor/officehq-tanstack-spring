@@ -41,10 +41,11 @@ public class PersonController {
     public record RetireForm(LocalDate date, @NotBlank @Size(max = 100) String user) {}
 
     /** A person as shown; {@code version} is what an editor sends back when it saves. */
-    public record PersonView(Long id, String name, String grade, long version, boolean retired, LocalDate retiredFrom) {
+    public record PersonView(Long id, String name, String grade, long version, boolean retired, LocalDate retiredFrom,
+                             boolean held) {
         static PersonView of(Person p) {
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom());
+                    p.getRetiredFrom(), p.isHeld());
         }
     }
 
@@ -75,6 +76,15 @@ public class PersonController {
     public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
                              @Valid @RequestBody RetireForm form) {
         return PersonView.of(service.retire(sheetId, form.user(), id, form.date()));
+    }
+
+    /** Who puts a person on hold, or takes them off it. */
+    public record HoldForm(@NotBlank @Size(max = 100) String user) {}
+
+    /** Puts the person on hold, or takes them off hold when they are held. */
+    @PostMapping("/{id}/hold")
+    public PersonView hold(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody HoldForm form) {
+        return PersonView.of(service.toggleHold(sheetId, form.user(), id));
     }
 
     /** A save that lost a race for a name to another user is refused like any duplicate name. */

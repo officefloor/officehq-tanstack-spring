@@ -34,9 +34,17 @@ export function fixedFigure(claim: Claim): string | null {
   return claim.stated ? claim.statedDue : null;
 }
 
-/** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
-export function counts(claim: Claim): boolean {
-  return claim.status === 'OPEN' || claim.status === 'SETTLED';
+/**
+ * Only OPEN and SETTLED claims count toward claimed, due-total and every total; while its person
+ * is held, only SETTLED ones do.
+ */
+export function counts(claim: Claim, held = false): boolean {
+  return claim.status === 'SETTLED' || (!held && claim.status === 'OPEN');
+}
+
+/** The ids of the held people, to tell which people's OPEN claims count. */
+export function heldIds(people: { id: number; held: boolean }[] | undefined): Set<number> {
+  return new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
@@ -55,8 +63,11 @@ function cents(amount: string): number {
   return Number(whole) * 100 + Number((frac + '00').slice(0, 2));
 }
 
-/** The sum of the amounts of the claims that count (OPEN and SETTLED), shown with two decimals. */
-export function claimedTotal(claims: Claim[]): string {
-  const total = claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0);
+/**
+ * The sum of the amounts of the claims that count (OPEN and SETTLED; only SETTLED for a held
+ * person), shown with two decimals.
+ */
+export function claimedTotal(claims: Claim[], held: Set<number> = new Set()): string {
+  const total = claims.filter((c) => counts(c, held.has(c.personId))).reduce((sum, c) => sum + cents(c.amount), 0);
   return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
 }

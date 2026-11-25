@@ -6,9 +6,10 @@ export const GRADES: Grade[] = ['A', 'B', 'C'];
 
 /**
  * A person; `version` goes up with each save, and an editor sends back the one it loaded. A person
- * with a `retiredFrom` date is retired at once, whatever the date.
+ * with a `retiredFrom` date is retired at once, whatever the date. While `held`, their OPEN claims
+ * count in no live total.
  */
-export type Person = { id: number; name: string; grade: Grade; version: number; retired: boolean; retiredFrom: string | null };
+export type Person = { id: number; name: string; grade: Grade; version: number; retired: boolean; retiredFrom: string | null; held: boolean };
 
 export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as const;
 

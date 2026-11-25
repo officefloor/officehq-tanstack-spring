@@ -4,7 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { claimFigure } from '../claims/figure';
-import { counts, useClaims } from '../claims/useClaims';
+import { counts, heldIds, useClaims } from '../claims/useClaims';
 import { usePeople } from '../people/usePeople';
 import { showHundredths, useRates } from '../rates/useRates';
 import { periodsKey, usePeriods } from './usePeriods';
@@ -34,10 +34,11 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
     },
   });
 
+  const held = heldIds(people);
   const dueTotal = (p: Period): string => {
     if (p.closed && p.closedTotal !== null) return p.closedTotal;
     const total = claims
-      .filter((c) => counts(c) && p.from <= c.date && c.date <= p.to)
+      .filter((c) => counts(c, held.has(c.personId)) && p.from <= c.date && c.date <= p.to)
       .reduce((sum, c) => {
         const person = people.find((x) => x.id === c.personId);
         const figure = person ? claimFigure(c, person.grade, rates) : undefined;

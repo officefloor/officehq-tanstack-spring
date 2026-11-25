@@ -31,6 +31,10 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
+    /** On hold: while held, the person's OPEN claims count in no live total. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     /** Goes up by one on each save; an editor holding an older version may not save. */
     @Version
     @Column(name = "version", nullable = false)
@@ -61,6 +65,10 @@ public class Person {
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
 
     public boolean isRetired() { return retiredFrom != null; }
+
+    public boolean isHeld() { return held; }
+
+    public void setHeld(boolean held) { this.held = held; }
 
     public long getVersion() { return version; }
 }
