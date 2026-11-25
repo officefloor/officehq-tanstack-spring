@@ -40,4 +40,10 @@ public class Patron {
     public Long getPersonId() { return personId; }
 
     public Long getPatronId() { return patronId; }
+
+    /** Re-points this naming (a merge), keeping its place in the order patrons were named. */
+    public void moveTo(Long personId, Long patronId) {
+        this.personId = personId;
+        this.patronId = patronId;
+    }
 }

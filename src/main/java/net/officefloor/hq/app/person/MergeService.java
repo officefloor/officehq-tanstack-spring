@@ -101,15 +101,19 @@ public class MergeService {
                 kept.add(List.of(p.getPersonId(), p.getPatronId()));
             }
         }
-        patrons.deleteAll(involved);
-        patrons.flush();
+        // Moved in place, so each keeps its place in the order the patrons were named (shares follow it).
+        List<Patron> dropped = new ArrayList<>();
         for (Patron p : involved) {
             Long person = p.getPersonId().equals(from.getId()) ? into.getId() : p.getPersonId();
             Long patron = p.getPatronId().equals(from.getId()) ? into.getId() : p.getPatronId();
             if (!person.equals(patron) && kept.add(List.of(person, patron))) {
-                patrons.save(new Patron(sheetId, person, patron));
+                p.moveTo(person, patron);
+            } else {
+                dropped.add(p);
             }
         }
+        patrons.deleteAll(dropped);
+        patrons.flush();
 
         // Pools: the memberships move to the other, shares added where they are already a member.
         for (Pool pool : pools.findBySheetIdOrderByIdAsc(sheetId)) {
