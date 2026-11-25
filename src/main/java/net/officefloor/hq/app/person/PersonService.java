@@ -378,6 +378,19 @@ public class PersonService {
                 null, version);
     }
 
+    /** A grade merge made retroactive: every grade record of the person on {@code from} becomes
+     *  {@code into}, so every claim of theirs, whatever its date, takes the other grade. Writes no
+     *  audit line of its own. */
+    @Transactional
+    public Person regradeAll(String sheetId, long id, String from, String into) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (!person.regradeAll(from, into)) {
+            return person;
+        }
+        return save(person);
+    }
+
     /** Retires the person from a date (blank takes the sheet's today). From the day the sheet's
      *  today reaches it, their OPEN and PENDING claims not bound by a statement leave the live totals. */
     @Transactional

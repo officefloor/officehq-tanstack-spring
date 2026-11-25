@@ -206,6 +206,19 @@ public class Person {
         grades.add(new PersonGrade(grade, from, recordedOn));
     }
 
+    /** Every grade record on {@code from} becomes {@code into} (each keeps its from-date and the
+     *  day it was recorded); whether any changed. */
+    public boolean regradeAll(String from, String into) {
+        boolean changed = false;
+        for (PersonGrade g : grades) {
+            if (from.equals(g.getGrade())) {
+                g.setGrade(into);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     public Integer getTerms() { return terms; }
 
     public void setTerms(Integer terms) { this.terms = terms; }

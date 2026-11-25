@@ -15,7 +15,9 @@ import org.springframework.web.server.ResponseStatusException;
 /** A steward merges one grade into another: GRADE_MERGED is recorded, then every person whose grade
  *  in force on the sheet's today is the merged grade, in list order, is given the other grade from
  *  the sheet's today exactly as saving the person form would (name, terms and contact kept), each
- *  with its own PERSON_EDITED and rollup lines; then the rollup lines of the merge as a whole. Refused (409), writing nothing, for anyone but a
+ *  with its own PERSON_EDITED and rollup lines, and then every grade record of theirs on the merged
+ *  grade becomes the other (retroactive: all their claims, whatever their date, take the other
+ *  grade; frozen figures and those bound by a statement are kept); then the rollup lines of the merge as a whole. Refused (409), writing nothing, for anyone but a
  *  steward, for the same grade twice, for a retired grade to merge into, or on an archived sheet;
  *  (400) for a grade that is not one of the grades. */
 @Service
@@ -66,6 +68,8 @@ public class GradeMergeService {
         for (Person p : moving) {
             try {
                 people.update(sheetId, user, p.getId(), p.getName(), into, today, p.getTerms(), p.getContact(), null);
+                // Retroactive: every grade record of theirs on the merged grade becomes the other.
+                people.regradeAll(sheetId, p.getId(), from, into);
                 moved++;
             } catch (ResponseStatusException refused) {
                 // Left as it is.
