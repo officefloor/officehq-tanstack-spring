@@ -1,0 +1,149 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index 4abf7810..1edefc22 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -29,7 +29,7 @@ function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: La
+   return showHundredths(figure + lateCharge(claim, figure, late));
+ }
+ 
+-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
++type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+ 
+ /**
+  * One claim in a person's list: its values, its status and the buttons that move it on. A change
+@@ -37,7 +37,8 @@ type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+  * error goes as soon as the next action on the claim is taken. Settling is refused to the user who
+  * opened the claim (403); a clerk settling one whose due is above the clerk limit makes it PENDING.
+  * A steward approves a PENDING claim (not one they opened) or rejects it with a reason (403 for
+- * anyone else). Only a DRAFT claim can be edited:
++ * anyone else). A steward re-settles a SETTLED claim at the figure it would have today as an open
++ * claim bound by no statement (403 for anyone else). Only a DRAFT claim can be edited:
+  * pressing Edit on any other shows the claim's error instead of opening its editor.
+  */
+ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, editing, onEdit, onCancel }: {
+@@ -119,6 +120,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
+       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
+       <button type="button" data-testid="claim-approve" disabled={change.isPending} onClick={act('approve')}>Approve</button>{' '}
++      <button type="button" data-testid="claim-resettle" disabled={change.isPending} onClick={act('resettle')}>Re-settle</button>{' '}
+       <input
+         data-testid="claim-reject-reason"
+         aria-label="Reason to reject"
+@@ -169,6 +171,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+             : change.error instanceof HttpError && change.error.status === 403
+             ? (change.variables === 'settle'
+               ? 'The user who opened a claim cannot settle it.'
++              : change.variables === 'resettle'
++              ? 'Only a steward can re-settle a claim.'
+               : 'Only a steward can approve or reject a pending claim, and not one they opened.')
+             : change.error instanceof HttpError && change.error.status === 400
+             ? 'A rejection needs a reason.'
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index cf93ecc0..1f13a1a1 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -155,6 +155,12 @@ public class ClaimController {
+         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));
+     }
+ 
++    /** A steward re-settles a SETTLED claim at its figure today; refused to anyone else (403), or when not SETTLED or in a closed period (409). */
++    @PostMapping("/claims/{id}/resettle")
++    public ClaimView resettle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
++        return view(service.resettle(sheetId, form.user(), id));
++    }
++
+     /** A steward approves a PENDING claim (SETTLED); refused to a clerk or its opener (403), or when not PENDING (409). */
+     @PostMapping("/claims/{id}/approve")
+     public ClaimView approve(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 0e4b0a5d..e2d60345 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -255,6 +255,39 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /**
++     * A steward re-settles a SETTLED claim: its due is frozen again at the figure it would have
++     * today as an open claim bound by no statement (today's rates, grades, floor and late charge).
++     * Refused (403) to anyone but a steward, and (409) for any other status or a claim dated in a
++     * closed period.
++     */
++    @Transactional
++    public Claim resettle(String sheetId, String user, Long id) {
++        sheets.lock(sheetId);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
++        String by = user.strip();
++        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
++            throw new ApprovalException(by + " is not a steward: only a steward can re-settle a claim");
++        }
++        requireOpenPeriod(sheetId, claim.getDate());
++        if (claim.getStatus() != ClaimStatus.SETTLED) {
++            throw new ClaimStatusChangeException(id, claim.getStatus(), ClaimStatus.SETTLED);
++        }
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        String old = shownSettledDue(claim);
++        BigDecimal figure = liveFigure(claim, person);
++        claim.setSettledDue(LateCharge.withChargeAsOpen(claim, figure, sheets.get(sheetId)));
++        claims.flush();
++        logStatus(claim, by, person);
++        audit.recordOnCommit(record("CLAIM_RESETTLED", sheetId, user, person, claim)
++                + " old=" + old + " new=" + shownSettledDue(claim));
++        rollup.recordChanges(sheetId, user, before);
++        return claim;
++    }
++
+     /** The claim's status log, oldest first. */
+     @Transactional(readOnly = true)
+     public List<ClaimLogEntry> log(Long claimId) {
+@@ -310,6 +343,15 @@ public class ClaimService {
+         if (claim.isBound()) {
+             return claim.getStatedDue();
+         }
++        return liveFigure(claim, person);
++    }
++
++    /**
++     * The claim's live figure, bound by nothing: its due at the person's grade rate in force on its
++     * date (as the rates and grades stand now), raised to the sheet's floor (a correction has no
++     * floor). None when the grade has no rate.
++     */
++    private BigDecimal liveFigure(Claim claim, Person person) {
+         var sheet = sheets.get(claim.getSheetId());
+         BigDecimal floor = sheet.getFloor();
+         RoundingMode mode = Rounding.modeFor(sheet, Rounding.dateOf(claim, claims));
+diff --git a/src/main/java/net/officefloor/hq/app/claim/LateCharge.java b/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
+index b47cf6ab..886889eb 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
++++ b/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
+@@ -18,8 +18,16 @@ public final class LateCharge {
+ 
+     /** The charge on {@code claim} whose figure is {@code figure} (none: no charge). */
+     public static BigDecimal of(Claim claim, BigDecimal figure, Sheet sheet) {
++        if (!claim.getStatus().isOpen()) {
++            return BigDecimal.ZERO.setScale(2);
++        }
++        return ofAsOpen(claim, figure, sheet);
++    }
++
++    /** The charge {@code claim} would carry today were it OPEN, whatever its status. */
++    public static BigDecimal ofAsOpen(Claim claim, BigDecimal figure, Sheet sheet) {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+-        if (figure == null || sheet == null || !claim.getStatus().isOpen() || claim.isCorrection() || sheet.getToday() == null) {
++        if (figure == null || sheet == null || claim.isCorrection() || sheet.getToday() == null) {
+             return zero;
+         }
+         LocalDate dueBy = claim.getDueBy();
+@@ -36,4 +44,9 @@ public final class LateCharge {
+     public static BigDecimal withCharge(Claim claim, BigDecimal figure, Sheet sheet) {
+         return figure == null ? null : figure.add(of(claim, figure, sheet));
+     }
++
++    /** The figure with the charge it would carry were it OPEN on top; none stays none. */
++    public static BigDecimal withChargeAsOpen(Claim claim, BigDecimal figure, Sheet sheet) {
++        return figure == null ? null : figure.add(ofAsOpen(claim, figure, sheet));
++    }
+ }
