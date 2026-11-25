@@ -48,6 +48,12 @@ public class PersonController {
     /** Retire a person from a date; a missing date takes the sheet's today. */
     public record RetireForm(LocalDate date, @NotBlank @Size(max = 100) String user) {}
 
+    /** Unretire a person, on the sheet's today. */
+    public record UnretireForm(@NotBlank @Size(max = 100) String user) {}
+
+    /** One of a person's past retirements: from its from-date to the day they were unretired. */
+    public record RetirementView(LocalDate from, LocalDate to) {}
+
     /** One of a person's grades, in force from {@code from} (none: the beginning of time). */
     public record GradeView(LocalDate from, String grade) {}
 
@@ -58,7 +64,7 @@ public class PersonController {
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds,
                              Integer terms, String contact, List<String> aliases, boolean clashing,
-                             String originSheetId) {
+                             String originSheetId, List<RetirementView> retirements) {
         static PersonView of(Person p, LocalDate today, Set<String> treeNames) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
@@ -68,7 +74,8 @@ public class PersonController {
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
                     p.getTerms(), p.getContact(), p.getAliases(), PersonService.clashes(p, treeNames),
-                    p.getOriginSheetId());
+                    p.getOriginSheetId(),
+                    p.getRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList());
         }
     }
 
@@ -126,6 +133,14 @@ public class PersonController {
                              @Valid @RequestBody RetireForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.retire(sheetId, form.user(), id, form.date()));
+    }
+
+    /** Unretires a retired person on the sheet's today; (409) for anyone not retired. */
+    @PostMapping("/{id}/unretire")
+    public PersonView unretire(@PathVariable String sheetId, @PathVariable Long id,
+                               @Valid @RequestBody UnretireForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(sheetId, service.unretire(sheetId, form.user(), id));
     }
 
     /** A grade to give the selected people together, from {@code from} (none: the sheet's today). */

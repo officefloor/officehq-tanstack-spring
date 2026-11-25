@@ -70,6 +70,12 @@ public class Person {
     @OrderColumn(name = "idx")
     private List<Hold> holds = new ArrayList<>();
 
+    /** The person's past retirements, in the order they were unretired. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_retirement", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderColumn(name = "idx")
+    private List<Retirement> retirements = new ArrayList<>();
+
     /** The other names the person goes by; unique on the sheet with the names, ignoring case. */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "person_alias", joinColumns = @JoinColumn(name = "person_id"))
@@ -141,6 +147,24 @@ public class Person {
     /** Whether the person's retirement date has been reached on {@code today} (on or after it). */
     public boolean retiredOn(LocalDate today) {
         return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+    }
+
+    /** The person's past retirements, in the order they were unretired. */
+    public List<Retirement> getRetirements() { return List.copyOf(retirements); }
+
+    /** Ends the person's retirement on {@code on}, keeping it as a past one from its from-date to then. */
+    public void unretire(LocalDate on) {
+        retirements.add(new Retirement(retiredFrom, on));
+        retiredFrom = null;
+    }
+
+    /**
+     * Whether no claim dated {@code date} may be theirs: it is after their retirement date, or after
+     * the from-date and before the to-date of a past retirement.
+     */
+    public boolean retiredAt(LocalDate date) {
+        return (retiredFrom != null && date.isAfter(retiredFrom))
+                || retirements.stream().anyMatch(r -> r.bars(date));
     }
 
     /** Whether the person has any hold at all. */

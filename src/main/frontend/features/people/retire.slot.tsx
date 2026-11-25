@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { peopleKey } from './usePeople';
+import { poolsKey } from '../pools/usePools';
 import { useRowAction } from './useRowAction';
 import type { Person } from './usePeople';
 
@@ -11,7 +12,9 @@ import type { Person } from './usePeople';
  * Whether a person is retired and from when, and the date and button that retire them (a blank
  * date takes the sheet's today). A retired person drops out of the list unless "show retired" is
  * on; their claims keep counting. A refused retire shows the person's error, which goes as soon as
- * the date is changed or the next action on the row is taken.
+ * the date is changed or the next action on the row is taken. A retired person can be unretired
+ * (on the sheet's today); their past retirements are listed, one line each, from to the day
+ * unretired. Unretiring anyone not retired is refused with the person's error.
  */
 function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const [date, setDate] = useState('');
@@ -24,12 +27,32 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
       setDate('');
     },
   });
+  const [unretire, submitUnretire] = useSubmitOnce({
+    mutationFn: (body: { user: string }) =>
+      postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/unretire`, body),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) }),
+      ]);
+    },
+  });
   const taken = useRowAction(person.id, retire.reset);
+  const takenUnretire = useRowAction(person.id, unretire.reset);
 
   return (
     <>
       <td data-testid="person-retired">{person.retired ? 'yes' : 'no'}</td>
       <td data-testid="person-retired-from">{person.retiredFrom ?? ''}</td>
+      <td>
+        <ul>
+          {(person.retirements ?? []).map((r, i) => (
+            <li key={i} data-testid="person-retirement-line">
+              {r.from} to {r.to}
+            </li>
+          ))}
+        </ul>
+      </td>
       <td>
         <input
           type="date"
@@ -51,6 +74,20 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
         >
           Retire
         </button>
+        <button
+          type="button"
+          data-testid="person-unretire"
+          disabled={unretire.isPending}
+          onClick={() => {
+            takenUnretire();
+            submitUnretire({ user });
+          }}
+        >
+          Unretire
+        </button>
+        {unretire.isError && (
+          <span role="alert" data-testid="person-error"> The person could not be unretired.</span>
+        )}
         {retire.isError && (
           <span role="alert" data-testid="person-error"> The person could not be retired.</span>
         )}
@@ -66,6 +103,7 @@ export const contributions = [
       <>
         <th>Retired</th>
         <th>Retired from</th>
+        <th>Past retirements</th>
         <th />
       </>
     ),

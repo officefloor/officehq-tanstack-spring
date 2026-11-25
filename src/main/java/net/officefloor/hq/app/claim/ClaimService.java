@@ -501,8 +501,8 @@ public class ClaimService {
         if (!bulk && from.getId().equals(to.getId())) {
             throw new ReassignException("Claim " + id + " is already " + to.getName() + "'s");
         }
-        if (to.getRetiredFrom() != null && claim.getDate().isAfter(to.getRetiredFrom())) {
-            throw new ReassignException(to.getName() + " is retired from " + to.getRetiredFrom()
+        if (to.retiredAt(claim.getDate())) {
+            throw new ReassignException(to.getName() + " is retired"
                     + ": no claim dated " + claim.getDate() + " can move to them");
         }
         claim.moveTo(to.getId(), claims.nextListed());
@@ -575,8 +575,8 @@ public class ClaimService {
         requireOpenPeriod(sheetId, claim.getDueBy());
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
-        if (person.getRetiredFrom() != null && date.isAfter(person.getRetiredFrom())) {
-            throw new RedateException(person.getName() + " is retired from " + person.getRetiredFrom()
+        if (person.retiredAt(date)) {
+            throw new RedateException(person.getName() + " is retired"
                     + ": no claim of theirs can be re-dated to " + date);
         }
         LocalDate old = claim.getDate();
@@ -1023,10 +1023,10 @@ public class ClaimService {
         }
     }
 
-    /** Refuses a claim dated after its person's retirement date. */
+    /** Refuses a claim dated after its person's retirement date, or within a past retirement. */
     private static void requireNotRetired(Person person, LocalDate date) {
-        if (person.getRetiredFrom() != null && date.isAfter(person.getRetiredFrom())) {
-            throw new RetiredPersonException(person.getName() + " is retired from " + person.getRetiredFrom()
+        if (person.retiredAt(date)) {
+            throw new RetiredPersonException(person.getName() + " is retired"
                     + ": no claim dated " + date + " can be added");
         }
     }
