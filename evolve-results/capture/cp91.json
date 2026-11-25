@@ -1,0 +1,64 @@
+{
+  "checkpoint": 91,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp91_claim-comments",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A claim can be commented (a text entry and a button on the claim; an empty comment is refused\nwith an error on the claim). Each comment is kept with the user who wrote it and the sheet's today\nwhen it was written, shown on the claim in order as <user> on <date>: <text>, and written as\nCOMMENT_ADDED, naming the claim like every claim line and ending text=<text>. A viewer, an archived\nsheet and the as-of view refuse it like any change.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim can be commented (a text entry and a button on the claim; an empty comment is refused\nwith an error on the claim). Each comment is kept with the user who wrote it and the sheet's today\nwhen it was written, shown on the claim in order as <user> on <date>: <text>, and written as\nCOMMENT_ADDED, naming the claim like every claim line and ending text=<text>. A viewer, an archived\nsheet and the as-of view refuse it like any change.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "cf7b9b372d74c7cb9e780cc6c4e1e2721fab1dfc",
+  "reset_sha": "",
+  "preagent_sha": "8f8feb77d5ce0b16fb1243d7d306c440eb78c06f",
+  "prev_sha": "8f8feb77d5ce0b16fb1243d7d306c440eb78c06f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1396026,
+    "input_tokens": 52,
+    "output_tokens": 12176,
+    "cache_read_tokens": 1473693,
+    "cache_creation_tokens": 75142,
+    "num_turns": 26,
+    "duration_ms": 543983,
+    "duration_api_ms": 117756,
+    "model": "claude-opus-5-5",
+    "session_id": "87c5ed99-63ca-44bb-83cf-ba782f1661af",
+    "stop_reason": "success",
+    "result_text": "Claims can now be commented, and all 4 acceptance tests pass with `bin/e2e`.\n\n**How it works**\n- **Stored data:** a new table, `claim_comment` (migration `V59__claim_comments.sql`), holds each comment's text, who wrote it and the sheet's today when it was written. The as-of view needed no extra work, because it already picks up every table that belongs to a sheet.\n- **Server:**\n  - A new `POST /api/sheets/{id}/claims/{claimId}/comments` endpoint. A viewer is refused (403) and an archived sheet is refused (409). The existing as-of filter already refuses any change while a past date is shown.\n  - The service trims the text and refuses an empty comment (422). Otherwise it saves the comment and writes `COMMENT_ADDED` with the same claim fields as every other claim line, ending with `text=<text>`.\n  - Each claim sent to the screen now carries its comments as `<user> on <date>: <text>`, oldest first.\n- **Screen:** each claim row shows its comments (`claim-comments-line`), a text box (`claim-comment-text`) and a button (`claim-comment-add`). A refusal shows in `claim-error`, and like the row's other errors it goes away on the next change or action on that claim.\n- **Comment rules:** any claim can be commented, whatever its status or period. The request didn't ask for a restriction, and the test adds a comment to a settled claim.\n\n**One change outside the feature:** the viewer check first failed even though the server refused correctly. On a newly opened page the test counted the comment lines before the claims had arrived, so the claims loading in looked like a new comment. Loading a sheet (`SheetPicker.tsx`) now fetches its people and claims before showing the sheet id, so the rows are already there when the sheet shows as loaded. This affects every sheet load, not just comments, but the other three scenarios still pass with it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1396026,
+        "num_turns": 26,
+        "duration_ms": 543983,
+        "duration_api_ms": 117756,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp91.agent.jsonl",
+  "agent_diff_file": "cp91.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
