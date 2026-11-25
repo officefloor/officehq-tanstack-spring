@@ -1,6 +1,6 @@
 import { Fig } from '../locale/locale';
 import { HomeMain } from '../../slots/defs/homeMain';
-import { GRADES, gradeOn, isActive, liveClaims, usePeople } from '../people/people';
+import { gradeOn, isActive, liveClaims, usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
 import { useCapCents, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
@@ -9,6 +9,7 @@ import { STATUSES, statusCounts } from '../claims/totals';
 import { useVoidReasons } from '../voidreasons/voidreasons';
 import { personCutCents, usePools } from '../pools/pools';
 import { classicPeriodDueCents, periodDueCents, usePeriods } from '../periods/periods';
+import { useSheetGrades } from '../grades/grades';
 
 // The sheet's summary, computed from the same figures as the lists so it always agrees with them:
 // per grade, the people on it on the sheet's today (retired people left out) and their due-totals
@@ -17,6 +18,7 @@ import { classicPeriodDueCents, periodDueCents, usePeriods } from '../periods/pe
 // status, how many of the sheet's claims have it; per void reason on the list, how many VOID claims
 // were voided with it.
 function Summary({ sheetId }: { sheetId: string }) {
+  const sheetGrades = useSheetGrades(sheetId);
   const people = usePeople(sheetId).data ?? [];
   const allClaims = useClaims(sheetId).data ?? [];
   const periods = usePeriods(sheetId).data ?? [];
@@ -30,7 +32,7 @@ function Summary({ sheetId }: { sheetId: string }) {
 
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const byStatus = statusCounts(allClaims);
-  const byGrade = new Map<string, { count: number; cents: bigint; active: number }>(GRADES.map((g) => [g, { count: 0, cents: 0n, active: 0 }]));
+  const byGrade = new Map<string, { count: number; cents: bigint; active: number }>(sheetGrades.map((g) => [g, { count: 0, cents: 0n, active: 0 }]));
   const moves = shareMovesOf(liveClaims(allClaims, people, today), people, rates, floor, lateTerms);
   for (const p of people) {
     if (p.retired) continue;
@@ -68,7 +70,7 @@ function Summary({ sheetId }: { sheetId: string }) {
           <tr><th>Grade</th><th>People</th><th>Due total</th><th>Active</th></tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {sheetGrades.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`summary-grade-${g}-count`}>{byGrade.get(g)!.count}</td>

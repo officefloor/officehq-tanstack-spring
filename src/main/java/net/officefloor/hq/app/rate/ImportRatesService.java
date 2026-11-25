@@ -23,7 +23,11 @@ public class ImportRatesService {
     private final RateService rates;
     private final Validator validator;
 
-    public ImportRatesService(SheetService sheets, RateService rates, Validator validator) {
+    private final net.officefloor.hq.app.grade.GradeService grades;
+
+    public ImportRatesService(SheetService sheets, RateService rates, Validator validator,
+            net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.sheets = sheets;
         this.rates = rates;
         this.validator = validator;
@@ -43,7 +47,11 @@ public class ImportRatesService {
             if (raw.isBlank()) {
                 continue;
             }
-            lines.add(parse(number, raw));
+            Line line = parse(number, raw);
+            if (!grades.isGrade(sheetId, line.grade())) {
+                throw refused("line " + number + " has an unknown grade");
+            }
+            lines.add(line);
         }
         if (lines.isEmpty()) {
             throw refused("nothing to import");
@@ -61,7 +69,7 @@ public class ImportRatesService {
             throw refused("line " + number + " needs grade,rate,from,to");
         }
         String grade = f[0].strip();
-        if (!grade.matches("[ABC]")) {
+        if (!grade.matches("[A-Z]{1,3}")) {
             throw refused("line " + number + " has an unknown grade");
         }
         BigDecimal pct;

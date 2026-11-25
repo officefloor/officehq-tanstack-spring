@@ -103,6 +103,9 @@ public class SheetCloneService {
         }
         // The sheet it was cloned from: a grade with no rate in force here nor on its parents takes its.
         jdbc.update("INSERT INTO sheet_source (sheet_ref, source_ref) VALUES (?, ?)", to, from);
+        // Its added grades, in the order added.
+        jdbc.update("INSERT INTO grade_added (sheet_ref, grade) SELECT ?, grade FROM grade_added WHERE sheet_ref = ? ORDER BY id",
+                to, from);
 
         // What the sheet keeps on its own: settings, roles, rates, holidays, void reasons, templates, tags.
         for (String table : List.of("sheet_setting", "sheet_setting_log")) {

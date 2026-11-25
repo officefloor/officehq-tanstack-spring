@@ -90,7 +90,7 @@ public class RateController {
     @GetMapping("/{grade}/preview")
     public RatePreviewView preview(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
-            @PathVariable @Pattern(regexp = "[ABC]") String grade,
+            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestParam @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal pct) {
         ClaimService.RatePreview p = claims.previewRate(sheetId, user.trim(), grade, pct.setScale(2));
@@ -107,7 +107,7 @@ public class RateController {
     @PutMapping("/{grade}")
     public RateView set(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
-            @PathVariable @Pattern(regexp = "[ABC]") String grade,
+            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid RateRequest body) {
         return RateView.of(service.set(sheetId, user.trim(), grade, body.from(), body.to(), body.pct()));

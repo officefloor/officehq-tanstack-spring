@@ -4,15 +4,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { GRADES } from '../people/people';
 import { poolsKey } from '../pools/pools';
 import { sheetKey } from '../sheet/sheet';
 import { periodsKey } from '../periods/periods';
 import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setScoreLog, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setMaxOpen, setReviewSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+import { useSheetGrades } from '../grades/grades';
 
 // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
 // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
 function Settings({ sheetId }: { sheetId: string }) {
+  const sheetGrades = useSheetGrades(sheetId);
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const settings = useSettings(sheetId);
@@ -88,9 +89,9 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
       const hasFloor = f.floor.trim() !== '';
       const hasTerms = f.terms.trim() !== '';
-      const typedGradeTerms = GRADES.filter((g) => (f.gradeTerms[g] ?? '').trim() !== '');
+      const typedGradeTerms = sheetGrades.filter((g) => (f.gradeTerms[g] ?? '').trim() !== '');
       const hasGradeTerms = typedGradeTerms.length > 0;
-      const typedGradeGrace = GRADES.filter((g) => f.gradeGrace[g] !== undefined);
+      const typedGradeGrace = sheetGrades.filter((g) => f.gradeGrace[g] !== undefined);
       const hasGradeGrace = typedGradeGrace.length > 0;
       const hasLatePct = f.latePct.trim() !== '';
       const hasPolicy = f.policy !== null;
@@ -114,9 +115,9 @@ function Settings({ sheetId }: { sheetId: string }) {
       const hasProofThreshold = f.proofThreshold !== null;
       const hasNoteThreshold = f.noteThreshold !== null;
       const hasReviewThreshold = f.reviewThreshold !== null;
-      const typedGradeProof = GRADES.filter((g) => f.gradeProof[g] !== undefined);
+      const typedGradeProof = sheetGrades.filter((g) => f.gradeProof[g] !== undefined);
       const hasGradeProof = typedGradeProof.length > 0;
-      const typedGradeLimit = GRADES.filter((g) => f.gradeLimit[g] !== undefined);
+      const typedGradeLimit = sheetGrades.filter((g) => f.gradeLimit[g] !== undefined);
       const hasGradeLimit = typedGradeLimit.length > 0;
       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
       const hasPerms = typedPerms.length > 0;
@@ -139,7 +140,7 @@ function Settings({ sheetId }: { sheetId: string }) {
       if (hasScoreHigh && f.scoreHigh!.trim() !== '' && !/^-?\d{1,9}$/.test(f.scoreHigh!.trim())) throw new Error('a score threshold is blank or a whole number');
       if (hasPot && f.pot!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.pot!.trim())) throw new Error('a pot is blank or 0.00 or more with up to two decimals');
       if (hasProofKinds && !/^\s*$|^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/.test(f.proofKinds!)) throw new Error('proof kinds are blank or a comma separated list of receipt and photo');
-      if (hasDefaultGrade && !/^\s*$|^\s*[ABC]\s*$/.test(f.defaultGrade!)) throw new Error('a default grade is blank or one of the grades');
+      if (hasDefaultGrade && !(f.defaultGrade!.trim() === '' || sheetGrades.includes(f.defaultGrade!.trim()))) throw new Error('a default grade is blank or one of the grades');
       if (hasScoreLog && !/^\s*$|^\s*on\s*$/.test(f.scoreLog!)) throw new Error('the score log is on or blank');
       if (hasAlertThreshold && f.alertThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.alertThreshold!.trim())) throw new Error('an alert threshold is blank or 0.00 or more with up to two decimals');
       if (hasParent && !/^[A-Za-z0-9_.-]{0,100}$/.test(f.parent!.trim())) throw new Error('a parent is blank or a sheet id');
@@ -277,7 +278,7 @@ function Settings({ sheetId }: { sheetId: string }) {
             }}
           />
         </label>{' '}
-        {GRADES.map((g) => {
+        {sheetGrades.map((g) => {
           const inForce = settings.data?.gradeClerkLimit?.[g] ?? '';
           return (
             <span key={`clerk-limit-${g}`}>
@@ -371,7 +372,7 @@ function Settings({ sheetId }: { sheetId: string }) {
             }}
           />
         </label>{' '}
-        {GRADES.map((g) => (
+        {sheetGrades.map((g) => (
           <span key={g}>
             <label>
               Terms for grade {g} (days; blank: the sheet's){' '}
@@ -407,7 +408,7 @@ function Settings({ sheetId }: { sheetId: string }) {
             </label>{' '}
           </span>
         ))}
-        {GRADES.map((g) => {
+        {sheetGrades.map((g) => {
           const inForce = settings.data?.gradeGrace?.[g] == null ? '' : String(settings.data.gradeGrace[g]);
           return (
             <span key={`grace-${g}`}>
@@ -854,7 +855,7 @@ function Settings({ sheetId }: { sheetId: string }) {
             }}
           />
         </label>{' '}
-        {GRADES.map((g) => {
+        {sheetGrades.map((g) => {
           const inForce = settings.data?.gradeProofThreshold?.[g] ?? '';
           return (
             <span key={`proof-threshold-${g}`}>
@@ -967,7 +968,6 @@ function Settings({ sheetId }: { sheetId: string }) {
                   value={perms[a] ?? settings.data?.perms?.[a] ?? ''}
                   onChange={(e) => {
                     const value = e.target.value;
-                    setGradeProofValue((v) => Object.fromEntries(Object.entries(v).filter(([g, t]) => t !== f.gradeProof[g])));
       setPermsValue((v) => ({ ...v, [a]: value }));
                     save.reset();
                   }}

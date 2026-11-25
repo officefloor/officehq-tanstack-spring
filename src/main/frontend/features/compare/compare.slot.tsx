@@ -4,13 +4,14 @@ import { asUser, currentAsOf, getJsonNow } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import type { Sheet } from '../sheet/sheet';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, usePeople } from '../people/people';
+import { usePeople } from '../people/people';
 import { useClaims } from '../claims/claims';
 import { fromCents, useRates } from '../rates/rates';
 import { useSettings } from '../settings/settings';
 import { sheetFigures } from '../claims/totals';
 import { usePools } from '../pools/pools';
 import { figuresOf } from '../consolidated/consolidated';
+import { useSheetGrades } from '../grades/grades';
 
 const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 
@@ -28,6 +29,7 @@ async function otherGradeCents(other: string, user: string): Promise<Record<stri
 // `<grade> <this sheet's summary due-total> <the other sheet's>` (0.00 for a grade the other sheet
 // has no one on); a sheet that does not exist gives no lines.
 function SheetCompare({ sheetId }: { sheetId: string }) {
+  const sheetGrades = useSheetGrades(sheetId);
   const [user] = useCurrentUser();
   const people = usePeople(sheetId).data;
   const claims = useClaims(sheetId).data;
@@ -57,7 +59,7 @@ function SheetCompare({ sheetId }: { sheetId: string }) {
   const lines =
     result === null || own === undefined
       ? []
-      : GRADES.map((g) => `${g} ${fromCents(own[g] ?? 0n)} ${fromCents(result[g] ?? 0n)}`);
+      : sheetGrades.map((g) => `${g} ${fromCents(own[g] ?? 0n)} ${fromCents(result[g] ?? 0n)}`);
 
   return (
     <section data-testid="compare-panel">

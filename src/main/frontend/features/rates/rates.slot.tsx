@@ -4,9 +4,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { GRADES } from '../people/people';
 import { sheetKey, useSheetToday } from '../sheet/sheet';
 import { importRates, ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
+import { useSheetGrades } from '../grades/grades';
 
 type RateInput = { grade: string; pct: string; from: string; to: string };
 // The twelve months (YYYY-MM) of the calendar year of the given date.
@@ -22,6 +22,7 @@ const EMPTY: RateInput = { grade: 'A', pct: '', from: '', to: '' };
 // force on the sheet's today (n/a when none), another every rate the sheet holds, and a calendar
 // of each grade's rate in force on the first day of each month of today's calendar year.
 function Rates({ sheetId }: { sheetId: string }) {
+  const sheetGrades = useSheetGrades(sheetId);
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const rates = useRates(sheetId);
@@ -72,7 +73,7 @@ function Rates({ sheetId }: { sheetId: string }) {
         <label>
           Grade{' '}
           <select data-testid="rate-form-grade" value={form.grade} onChange={(e) => change({ grade: e.target.value })}>
-            {GRADES.map((g) => (
+            {sheetGrades.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -121,7 +122,7 @@ function Rates({ sheetId }: { sheetId: string }) {
             value={previewForm.grade}
             onChange={(e) => changePreview({ grade: e.target.value })}
           >
-            {GRADES.map((g) => (
+            {sheetGrades.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -162,7 +163,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {sheetGrades.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`rate-current-${g}`}><Fig v={rateOn(rates.data, g, today) ?? 'n/a'} /></td>
@@ -180,7 +181,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {sheetGrades.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               {calendarMonths(today).map((m) => (

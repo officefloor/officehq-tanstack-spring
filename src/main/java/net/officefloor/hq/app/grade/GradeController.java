@@ -16,16 +16,19 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The sheet's grades: listing them, retiring one and merging one into another. */
+/** The sheet's grades: listing them, adding one, retiring one and merging one into another. */
 @RestController
 @Validated
 @RequestMapping("/api/sheets/{sheetId}/grades")
 public class GradeController {
 
-    public record RetireRequest(@NotNull @Pattern(regexp = "[ABC]") String grade) {}
+    public record RetireRequest(@NotNull @Pattern(regexp = GradeService.CODE) String grade) {}
 
-    public record MergeRequest(@NotNull @Pattern(regexp = "[ABC]") String from,
-            @NotNull @Pattern(regexp = "[ABC]") String into) {}
+    /** A grade to add: checked by the service (one to three capital letters, not yet a grade). */
+    public record AddRequest(@NotNull @Size(max = 100) String grade) {}
+
+    public record MergeRequest(@NotNull @Pattern(regexp = GradeService.CODE) String from,
+            @NotNull @Pattern(regexp = GradeService.CODE) String into) {}
 
     private final GradeService service;
     private final GradeMergeService merges;
@@ -40,6 +43,15 @@ public class GradeController {
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
         return service.list(sheetId, user.trim());
+    }
+
+    /** Adds a grade; refused when not one to three capital letters (400) or already a grade (409). */
+    @PostMapping
+    public GradeService.GradeState add(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid AddRequest body) {
+        return service.add(sheetId, user.trim(), body.grade());
     }
 
     @PostMapping("/retire")

@@ -4,7 +4,6 @@ import { asUser, getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
-export const GRADES = ['A', 'B', 'C'] as const;
 
 /** A grade a person was given, in force from its from-date (YYYY-MM-DD; null: from the beginning of
  *  time) until their next later one. */

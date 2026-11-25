@@ -44,9 +44,8 @@ public class GradeMergeService {
     /** Not one transaction: each person is saved in its own (see PersonService.update), as the
      *  person form would. */
     public Result merge(String sheetId, String user, String from, String into) {
-        if (from == null || into == null || !Sheet.GRADES.contains(from) || !Sheet.GRADES.contains(into)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such grade");
-        }
+        grades.requireGrade(sheetId, from);
+        grades.requireGrade(sheetId, into);
         LocalDate today = sheets.load(sheetId, user).getToday();
         if (roles.isArchived(sheetId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet is archived");

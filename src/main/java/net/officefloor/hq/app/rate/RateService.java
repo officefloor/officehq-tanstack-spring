@@ -25,9 +25,12 @@ public class RateService {
     private final RateChain chain;
     private final RateVersionRepository versions;
     private final ClaimRepository claims;
+    private final net.officefloor.hq.app.grade.GradeService grades;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
-            RateLogRepository log, RateChain chain, RateVersionRepository versions, ClaimRepository claims) {
+            RateLogRepository log, RateChain chain, RateVersionRepository versions, ClaimRepository claims,
+            net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.claims = claims;
         this.versions = versions;
         this.chain = chain;
@@ -52,6 +55,7 @@ public class RateService {
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         LocalDate today = sheets.load(sheetId, user).getToday();
+        grades.requireGrade(sheetId, grade);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
         Rate rate = rates.findExact(sheetId, grade, from).orElse(null);

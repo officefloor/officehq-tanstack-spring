@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, postJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
@@ -15,6 +16,22 @@ const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}/gr
 /** Retires a grade; the server refuses a grade already retired. */
 export function retireGrade(sheetId: string, grade: string, user: string): Promise<GradeState> {
   return postJson<GradeState>(`${base(sheetId)}/retire`, { grade }, asUser(user));
+}
+
+/** Adds a grade (one to three capital letters, blanks around it ignored); the server refuses
+ *  anything else, and a code that is already a grade. */
+export function addGrade(sheetId: string, grade: string, user: string): Promise<GradeState> {
+  return postJson<GradeState>(base(sheetId), { grade }, asUser(user));
+}
+
+/** The grades every sheet starts with. */
+export const BASE_GRADES: readonly string[] = ['A', 'B', 'C'];
+
+/** The sheet's grade codes, in order: A, B and C, then those added, in the order added. Every
+ *  grade select, the summary, the rates and the rate calendar list these. */
+export function useSheetGrades(sheetId: string): readonly string[] {
+  const data = useGrades(sheetId).data;
+  return useMemo(() => (data === undefined ? BASE_GRADES : data.map((g) => g.grade)), [data]);
 }
 
 /** The grades, in order, each with whether it is retired. */

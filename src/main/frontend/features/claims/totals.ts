@@ -1,4 +1,4 @@
-import { GRADES, claimedClaims, gradeOn, liveClaims, usePeople } from '../people/people';
+import { claimedClaims, gradeOn, liveClaims, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
@@ -60,13 +60,13 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
   const lateTerms = lateTermsOf(data.settings, data.today);
   const cap = capCents(data.settings);
   const moves = shareMovesOf(claims, data.people, data.rates, floor, lateTerms);
-  const gradeCents = Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<string, bigint>;
+  const gradeCents: Record<string, bigint> = { A: 0n, B: 0n, C: 0n };
   for (const p of data.people) {
     if (p.retired) continue;
     const grade = data.today !== '' ? gradeOn(p.grades, data.today) : p.grade;
-    if (!(grade in gradeCents)) continue;
+    if (!grade) continue;
     const live = liveClaims(data.claims.filter((c) => c.personId === p.id), [p], data.today);
-    gradeCents[grade] += cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(data.pools, p.id)) ?? 0n;
+    gradeCents[grade] = (gradeCents[grade] ?? 0n) + (cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(data.pools, p.id)) ?? 0n);
   }
   // Each person's names (their name and aliases), so people can be matched across sheets.
   const names = data.people.map((p) => [p.name, ...(p.aliases ?? [])]);

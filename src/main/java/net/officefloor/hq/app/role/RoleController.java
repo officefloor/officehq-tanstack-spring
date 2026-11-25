@@ -52,7 +52,7 @@ public class RoleController {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
-            for (String g : List.of("A", "B", "C")) {
+            for (String g : s.settingGrades()) {
                 Integer own = s.gradeTermsOn(g, today);
                 if (own != null) {
                     gradeTerms.put(g, own);
@@ -81,7 +81,7 @@ public class RoleController {
         /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */
         private static java.util.Map<String, String> gradeClerkLimit(Sheet s) {
             java.util.Map<String, String> limits = new java.util.TreeMap<>();
-            for (String g : List.of("A", "B", "C")) {
+            for (String g : s.settingGrades()) {
                 BigDecimal own = s.gradeClerkLimit(g);
                 if (own != null) {
                     limits.put(g, own.setScale(2).toPlainString());
@@ -93,7 +93,7 @@ public class RoleController {
         /** Each grade's grace days in force on the date (a grade with none then is left out). */
         private static java.util.Map<String, Integer> gradeGrace(Sheet s, LocalDate date) {
             java.util.Map<String, Integer> grace = new java.util.TreeMap<>();
-            for (String g : List.of("A", "B", "C")) {
+            for (String g : s.settingGrades()) {
                 Integer own = s.gradeGraceOn(g, date);
                 if (own != null) {
                     grace.put(g, own);
@@ -105,7 +105,7 @@ public class RoleController {
         /** Each grade's own proof threshold in force on the date (a grade with none then is left out). */
         private static java.util.Map<String, String> gradeProofThreshold(Sheet s, LocalDate date) {
             java.util.Map<String, String> thresholds = new java.util.TreeMap<>();
-            for (String g : List.of("A", "B", "C")) {
+            for (String g : s.settingGrades()) {
                 BigDecimal own = s.gradeProofThresholdOn(g, date);
                 if (own != null) {
                     thresholds.put(g, own.setScale(2).toPlainString());
@@ -117,7 +117,7 @@ public class RoleController {
         /** Each grade's grace days recorded, by from-date (a null value: none from then). */
         private static java.util.Map<String, List<DatedValue>> gradeGraceFrom(Sheet s) {
             java.util.Map<String, List<DatedValue>> from = new java.util.TreeMap<>();
-            for (String g : List.of("A", "B", "C")) {
+            for (String g : s.settingGrades()) {
                 List<DatedValue> h = history(s, Sheet.gradeGraceKey(g));
                 if (!h.isEmpty()) {
                     from.put(g, h);
@@ -219,7 +219,7 @@ public class RoleController {
 
     /** The default grade: one of the grades; blank for A. */
     public record DefaultGradeRequest(@NotNull @Size(max = 10)
-            @Pattern(regexp = "\\s*|\\s*[ABC]\\s*") String value) {}
+            @Pattern(regexp = "\\s*|\\s*[A-Z]{1,3}\\s*") String value) {}
 
     public record RoleView(String user, String role) {
         static RoleView of(SheetRole r) {
@@ -312,7 +312,7 @@ public class RoleController {
     @PutMapping("/settings/terms/{grade}")
     public SettingsView setGradeTerms(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
-            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @PathVariable @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid TermsRequest body) {
         return SettingsView.of(service.setGradeTerms(sheetId, user.trim(), grade, body.value(), body.from()));
@@ -321,7 +321,7 @@ public class RoleController {
     @PutMapping("/settings/grace/{grade}")
     public SettingsView setGradeGrace(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
-            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @PathVariable @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid GradeGraceRequest body) {
         return SettingsView.of(service.setGradeGrace(sheetId, user.trim(), grade, body.value(), body.from()));
@@ -330,7 +330,7 @@ public class RoleController {
     @PutMapping("/settings/clerk-limit/{grade}")
     public SettingsView setGradeClerkLimit(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
-            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @PathVariable @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ClerkLimitRequest body) {
         return SettingsView.of(service.setGradeClerkLimit(sheetId, user.trim(), grade, body.value(), body.from()));
@@ -339,7 +339,7 @@ public class RoleController {
     @PutMapping("/settings/proof-threshold/{grade}")
     public SettingsView setGradeProofThreshold(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
-            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @PathVariable @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid ProofThresholdRequest body) {
         return SettingsView.of(service.setGradeProofThreshold(sheetId, user.trim(), grade, body.value(), body.from()));

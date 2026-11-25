@@ -25,10 +25,12 @@ public class RoleService {
     private final DelegationRepository delegationStore;
     private final Delegations delegations;
     private final net.officefloor.hq.app.rate.RateChain rateChain;
+    private final net.officefloor.hq.app.grade.GradeService grades;
 
     public RoleService(SheetRoleRepository roles, SheetService sheets, Audit audit, RollupService rollup,
             DelegationRepository delegationStore, Delegations delegations,
-            net.officefloor.hq.app.rate.RateChain rateChain) {
+            net.officefloor.hq.app.rate.RateChain rateChain, net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.rateChain = rateChain;
         this.rollup = rollup;
         this.delegationStore = delegationStore;
@@ -131,6 +133,7 @@ public class RoleService {
     /** Sets a grade's own clerk limit (null: none, the sheet's applies) from a date. */
     @Transactional
     public Sheet setGradeClerkLimit(String sheetId, String user, String grade, BigDecimal limit, LocalDate from) {
+        grades.requireGrade(sheetId, grade);
         return record(sheetId, user, Sheet.gradeClerkLimitKey(grade), amount(limit), from);
     }
 
@@ -158,6 +161,7 @@ public class RoleService {
      *  person's grade on the claim's date has one in force then needs a proof above it instead. */
     @Transactional
     public Sheet setGradeProofThreshold(String sheetId, String user, String grade, BigDecimal threshold, LocalDate from) {
+        grades.requireGrade(sheetId, grade);
         return record(sheetId, user, Sheet.gradeProofThresholdKey(grade), amount(threshold), from);
     }
 
@@ -187,6 +191,7 @@ public class RoleService {
      *  (on the claim's date) is due by its date plus the grade's terms in force on it. */
     @Transactional
     public Sheet setGradeTerms(String sheetId, String user, String grade, int terms, LocalDate from) {
+        grades.requireGrade(sheetId, grade);
         return record(sheetId, user, Sheet.gradeTermsKey(grade), Integer.toString(terms), from);
     }
 
@@ -195,6 +200,7 @@ public class RoleService {
      *  from its due-by plus them. Moves live figures, so it is followed by how it moved the rollup. */
     @Transactional
     public Sheet setGradeGrace(String sheetId, String user, String grade, Integer days, LocalDate from) {
+        grades.requireGrade(sheetId, grade);
         return record(sheetId, user, Sheet.gradeGraceKey(grade), days == null ? null : Integer.toString(days), from);
     }
 
@@ -418,7 +424,7 @@ public class RoleService {
     @Transactional
     public Sheet setDefaultGrade(String sheetId, String user, String grade) {
         String value = grade == null ? "" : grade.strip();
-        if (!value.isEmpty() && !Sheet.GRADES.contains(value)) {
+        if (!value.isEmpty() && !grades.isGrade(sheetId, value)) {
             throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "a default grade is blank or one of the grades");
         }

@@ -3,7 +3,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { fromCents } from '../rates/rates';
 import { useConsolidatedFigures } from './consolidated';
 import type { Figures } from './consolidated';
-import { GRADES } from '../people/people';
+import { useSheetGrades } from '../grades/grades';
 import { STATUSES, distinctPeople, trimmedSum } from '../claims/totals';
 
 // The consolidated figures over the sheet and all its descendants: the number of people, each
@@ -15,6 +15,9 @@ import { STATUSES, distinctPeople, trimmedSum } from '../claims/totals';
 // tree. A sheet with no children shows its own figures.
 function Consolidated({ sheetId }: { sheetId: string }) {
   const all = useConsolidatedFigures(sheetId).data;
+  const own = useSheetGrades(sheetId);
+  // The sheet's own grades, then any other a sheet of the tree has a figure for.
+  const grades = [...own, ...[...new Set((all ?? []).flatMap((x) => Object.keys(x.gradeCents)))].filter((g) => !own.includes(g))];
   const sum = (f: (x: Figures) => bigint) =>
     all === undefined ? undefined : all.reduce((a, x) => a + f(x), 0n);
   const count = all === undefined ? undefined : distinctPeople(all.flatMap((x) => x.names));
@@ -31,7 +34,7 @@ function Consolidated({ sheetId }: { sheetId: string }) {
           <tr><th>Grade</th><th>Due total</th></tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
+          {grades.map((g) => {
             const v = sum((x) => x.gradeCents[g] ?? 0n);
             return (
               <tr key={g}>

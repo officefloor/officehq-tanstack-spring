@@ -207,6 +207,24 @@ public class Sheet {
         return v == null ? null : Integer.valueOf(v);
     }
 
+    /** The grades the sheet's settings name: A, B and C, then any other grade with a setting of its
+     *  own (its terms, grace days, clerk limit or proof threshold), in code order. */
+    public java.util.List<String> settingGrades() {
+        java.util.Set<String> more = new java.util.TreeSet<>();
+        for (SheetSetting setting : settings) {
+            for (String prefix : java.util.List.of(gradeTermsKey(""), gradeGraceKey(""), gradeClerkLimitKey(""),
+                    gradeProofThresholdKey(""))) {
+                String key = setting.getKey();
+                if (key.startsWith(prefix) && key.substring(prefix.length()).matches("[A-Z]{1,3}")) {
+                    more.add(key.substring(prefix.length()));
+                }
+            }
+        }
+        java.util.List<String> all = new java.util.ArrayList<>(GRADES);
+        more.stream().filter(g -> !all.contains(g)).forEach(all::add);
+        return all;
+    }
+
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) {
         return TERMS + "-" + grade;

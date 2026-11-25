@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useRealToday, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+import { compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { scoreBand, useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
 import { useCrews } from '../crews/crews';
@@ -23,6 +23,7 @@ import { usePeopleDue } from './due';
 import { fromCents, showDue, useRates } from '../rates/rates';
 import { periodOf, personPeriodCarriedCents, personPeriodDueCents, usePeriods } from '../periods/periods';
 import { personCutCents, usePools } from '../pools/pools';
+import { useSheetGrades } from '../grades/grades';
 
 /** The row’s last action taken (hold, watch, retire or statement): only its error shows, so taking the
  *  next action on a row removes the error an earlier one left. */
@@ -60,6 +61,7 @@ const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', ter
 // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
 // changes. The list shows everyone by their position in it (a new person goes to the end).
 function People({ sheetId }: { sheetId: string }) {
+  const sheetGrades = useSheetGrades(sheetId);
   const shows = useShowsColumn();
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
@@ -274,7 +276,7 @@ function People({ sheetId }: { sheetId: string }) {
         <label>
           Grade{' '}
           <select data-testid="person-form-grade" value={form.grade} onChange={(e) => change({ grade: e.target.value })}>
-            {GRADES.map((g) => (
+            {sheetGrades.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -878,6 +880,7 @@ function BulkVoid({ sheetId, selected, onDone }: {
 // (blank: the sheet's today) exactly as the person form would. Shows how many were changed; the
 // count is cleared while it runs. A viewer changes nobody (0); a refusal (an archived sheet) shows the error.
 function BulkGrade({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
+  const sheetGrades = useSheetGrades(sheetId);
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const [grade, setGrade] = useState<string>('A');
@@ -906,7 +909,7 @@ function BulkGrade({ sheetId, selected, onDone }: { sheetId: string; selected: R
             apply.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {sheetGrades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -1417,6 +1420,7 @@ function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: s
 // the person form would. A refusal (a viewer, an archived sheet, a stale row) shows the row's error.
 function PersonInlineGrade({ sheetId, person: p, shown, lastAction, onAction }:
   { sheetId: string; person: Person; shown: string } & RowAction) {
+  const sheetGrades = useSheetGrades(sheetId);
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const [grade, setGrade] = useState<string | undefined>(undefined);
@@ -1439,7 +1443,7 @@ function PersonInlineGrade({ sheetId, person: p, shown, lastAction, onAction }:
           save.reset();
         }}
       >
-        {GRADES.map((g) => (
+        {sheetGrades.map((g) => (
           <option key={g} value={g}>{g}</option>
         ))}
       </select>{' '}

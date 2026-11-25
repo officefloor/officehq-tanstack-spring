@@ -4,20 +4,31 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
-import { gradesKey, mergeGrade, retireGrade, useGrades } from './grades';
+import { addGrade, gradesKey, mergeGrade, retireGrade, useGrades, useSheetGrades } from './grades';
 
-const GRADES = ['A', 'B', 'C'];
-
-// The grades: each with whether it is retired, and a select and button to retire one. A grade
+// The grades: each with whether it is retired, then an entry and button to add one (a code of one
+// to three capital letters not yet a grade; anything else is refused, with the error beside the
+// button), and a select and button to retire one. A grade
 // already retired is refused, with the error beside the button. Below, two selects and a button
 // for a steward to merge one grade into another (shown once done; refused for anyone else, or
 // the same grade twice).
 function Grades({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
-  const grades = useGrades(sheetId).data ?? GRADES.map((grade) => ({ grade, retired: false }));
+  const sheetGrades = useSheetGrades(sheetId);
+  const grades = useGrades(sheetId).data ?? sheetGrades.map((grade) => ({ grade, retired: false }));
   const [grade, setGrade] = useState('A');
   const submitOnce = useSubmitOnce();
+
+  const [code, setCode] = useState('');
+  const submitAddOnce = useSubmitOnce();
+  const add = useMutation({
+    mutationFn: (g: string) => addGrade(sheetId, g, user),
+    onSuccess: async () => {
+      setCode('');
+      await queryClient.invalidateQueries({ queryKey: gradesKey(sheetId) });
+    },
+  });
 
   const retire = useMutation({
     mutationFn: (g: string) => retireGrade(sheetId, g, user),
@@ -52,6 +63,37 @@ function Grades({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
       <form
+        data-testid="grade-add-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitAddOnce(() => {
+            add.reset();
+            return add.mutateAsync(code);
+          });
+        }}
+      >
+        <label>
+          New grade{' '}
+          <input
+            data-testid="grade-add-code"
+            value={code}
+            maxLength={100}
+            onChange={(e) => {
+              setCode(e.target.value);
+              add.reset();
+            }}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="grade-add" disabled={add.isPending}>
+          Add grade
+        </button>
+        {add.isError && (
+          <span data-testid="grade-error" role="alert">
+            A grade is one to three capital letters, not already a grade.
+          </span>
+        )}
+      </form>
+      <form
         data-testid="grade-retire-form"
         onSubmit={(e) => {
           e.preventDefault();
@@ -71,7 +113,7 @@ function Grades({ sheetId }: { sheetId: string }) {
               retire.reset();
             }}
           >
-            {GRADES.map((g) => (
+            {sheetGrades.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -107,7 +149,7 @@ function Grades({ sheetId }: { sheetId: string }) {
               merge.reset();
             }}
           >
-            {GRADES.map((g) => (
+            {sheetGrades.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -124,7 +166,7 @@ function Grades({ sheetId }: { sheetId: string }) {
               merge.reset();
             }}
           >
-            {GRADES.map((g) => (
+            {sheetGrades.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>

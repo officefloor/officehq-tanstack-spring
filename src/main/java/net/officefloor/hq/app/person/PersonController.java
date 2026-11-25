@@ -99,12 +99,12 @@ public class PersonController {
     /** The dates of a new hold: from (blank: the sheet's today) and to (blank: no end). */
     public record HoldRequest(LocalDate from, LocalDate to) {}
 
-    /** A name is required (blank is refused); the grade is one of A, B or C, given from the
+    /** A name is required (blank is refused); the grade is one of the sheet's grades, given from the
      *  from-date (blank: the sheet's today; ignored when adding: a first grade applies from the
      *  beginning of time). Terms are the person's own, a whole number of days (null: none). */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
             LocalDate termsFrom,
@@ -116,7 +116,7 @@ public class PersonController {
      *  (blank: the sheet's today). */
     public record BulkGradeRequest(
             @NotNull @Size(max = 10000) List<@NotNull Long> ids,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             LocalDate from) {}
 
     /** How many of the selected people a bulk grade changed. */
@@ -256,7 +256,7 @@ public class PersonController {
 
     /** The grade chosen on the person's row, recorded from the sheet's today, and the version of the
      *  person the row shows (null: any). */
-    public record GradeRequest(@NotNull @Pattern(regexp = "[ABC]") String grade, Long version) {}
+    public record GradeRequest(@NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade, Long version) {}
 
     /** Records the grade from the sheet's today as the person form would. */
     @PostMapping("/{id}/grade")
