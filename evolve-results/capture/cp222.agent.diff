@@ -1,0 +1,80 @@
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index 04af34d6..919f92b1 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -68,7 +68,11 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
+   }
+   // Each person's names (their name and aliases), so people can be matched across sheets.
+   const names = data.people.map((p) => [p.name, ...(p.aliases ?? [])]);
+-  return { peopleCount: data.people.length, dueCents, overdueCents, dueFigures, overdueFigures, names, gradeCents, statusCounts: statusCounts(data.claims) };
++  // How many overdue claims count, exactly as the sheet's own totals count them.
++  const grades = new Map(data.people.map((p) => [p.id, p.grades]));
++  const overdueCount = overdue(claims.filter((c) => grades.has(c.personId)), lateTerms, (c) => grades.get(c.personId) ?? [],
++    (c) => claimDueCents(c, data.rates, grades.get(c.personId) ?? [], floor, lateTerms)).count;
++  return { peopleCount: data.people.length, dueCents, overdueCents, dueFigures, overdueFigures, names, gradeCents, statusCounts: statusCounts(data.claims), overdueCount };
+ }
+ 
+ // The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),
+diff --git a/src/main/frontend/features/consolidated/consolidated.ts b/src/main/frontend/features/consolidated/consolidated.ts
+index f1b2ca0e..42726351 100644
+--- a/src/main/frontend/features/consolidated/consolidated.ts
++++ b/src/main/frontend/features/consolidated/consolidated.ts
+@@ -28,6 +28,8 @@ export type Figures = {
+   gradeCents: Record<string, bigint>;
+   /** Per status: how many of the sheet's claims have it. */
+   statusCounts: Record<string, number>;
++  /** How many overdue claims count, as the sheet's own totals count them. */
++  overdueCount: number;
+ };
+ 
+ /** The figures of one sheet as that sheet itself shows them now (at its own today); while an
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+index 76e91afd..2dd55c43 100644
+--- a/src/main/frontend/features/dashboard/dashboard.slot.tsx
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -1,21 +1,21 @@
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useCurrentUser } from '../session/session';
+ import { useActingRole } from '../settings/settings';
+-import { useClaims } from '../claims/claims';
+-import { statusCounts, useSheetTotals } from '../claims/totals';
++import { useConsolidatedFigures } from '../consolidated/consolidated';
+ 
+-// The steward's dashboard: over the sheet, how many claims are PENDING, how many are in REVIEW, and
+-// how many overdue claims count (the same count the sheet's totals show). It is shown to a user
+-// acting as a steward (by role or a delegation covering the sheet's today); anyone else sees the
+-// cells empty. Under an as-of date everything here is re-read as the sheet stood then, so the
+-// counts and the user's role are those of that date.
++// The steward's dashboard: over the sheet and all its descendants (each sheet as it itself shows
++// its figures, at its own today, as the store holds it now), how many claims are PENDING, how many
++// are in REVIEW, and how many overdue claims count (each sheet's count as its own totals show it),
++// added up over the tree. It is shown to a user acting as a steward of this sheet (by role or a
++// delegation covering the sheet's today); anyone else sees the cells empty. Under an as-of date
++// everything here is re-read as the tree stood then, so the counts and the user's role are those
++// of that date.
+ function Dashboard({ sheetId }: { sheetId: string }) {
+   const [user] = useCurrentUser();
+   const role = useActingRole(sheetId, user);
+-  const claims = useClaims(sheetId).data ?? [];
+-  const totals = useSheetTotals(sheetId);
+-  const steward = user !== '' && role === 'steward';
+-  const byStatus = statusCounts(claims);
++  const all = useConsolidatedFigures(sheetId).data;
++  const steward = user !== '' && role === 'steward' && all !== undefined;
++  const sum = (f: (x: NonNullable<typeof all>[number]) => number) => (all ?? []).reduce((a, x) => a + f(x), 0);
+ 
+   return (
+     <section data-testid="dashboard">
+@@ -26,9 +26,9 @@ function Dashboard({ sheetId }: { sheetId: string }) {
+         </thead>
+         <tbody>
+           <tr>
+-            <td data-testid="dash-pending-count">{steward ? byStatus.PENDING : ''}</td>
+-            <td data-testid="dash-review-count">{steward ? byStatus.REVIEW : ''}</td>
+-            <td data-testid="dash-overdue-count">{steward ? totals.overdueCount : ''}</td>
++            <td data-testid="dash-pending-count">{steward ? sum((x) => x.statusCounts.PENDING ?? 0) : ''}</td>
++            <td data-testid="dash-review-count">{steward ? sum((x) => x.statusCounts.REVIEW ?? 0) : ''}</td>
++            <td data-testid="dash-overdue-count">{steward ? sum((x) => x.overdueCount) : ''}</td>
+           </tr>
+         </tbody>
+       </table>
