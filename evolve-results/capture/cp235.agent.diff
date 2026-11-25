@@ -1,0 +1,243 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 8c76f1b0..994ad11a 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,8 +9,8 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useRealToday, useSheet, useSheetToday } from '../sheet/sheet';
+ import { downloadCsv } from '../../api/csv';
+-import { compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+-import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
++import { compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, bulkHoldPeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
++import type { BulkGradeResult, BulkHoldResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+ import { scoreBand, useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
+ import { useCrews } from '../crews/crews';
+ import type { Crew } from '../crews/crews';
+@@ -400,6 +400,7 @@ function People({ sheetId }: { sheetId: string }) {
+       <BulkVoid sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
+       <BulkGrade sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
+       <BulkRetire sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
++      <BulkHold sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
+       <ColumnChooser />
+       <table data-testid="people-list">
+         <thead>
+@@ -1037,6 +1038,80 @@ function BulkRetire({ sheetId, selected, onDone }: { sheetId: string; selected:
+   );
+ }
+ 
++// Holds the selected people together from a from-date (blank: the sheet's today) to a to-date
++// (blank: no end): each, in list order, is held exactly as the row's hold would. Shows how many were
++// held; the count is cleared while it runs. A viewer holds nobody (0); a refusal (an archived sheet)
++// shows the error.
++function BulkHold({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const apply = useMutation({
++    mutationFn: (v: { ids: number[]; from: string; to: string }) => bulkHoldPeople(sheetId, v.ids, v.from, v.to, user),
++    onSuccess: async () => {
++      onDone();
++      setFrom('');
++      setTo('');
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++      ]);
++    },
++  });
++  const result: BulkHoldResult | undefined = apply.isSuccess ? apply.data : undefined;
++  return (
++    <div data-testid="bulk-hold-bar">
++      <label>
++        Hold from{' '}
++        <input
++          type="date"
++          data-testid="bulk-hold-from"
++          value={from}
++          onChange={(e) => {
++            setFrom(e.target.value);
++            apply.reset();
++          }}
++        />
++      </label>{' '}
++      <label>
++        to{' '}
++        <input
++          type="date"
++          data-testid="bulk-hold-to"
++          value={to}
++          onChange={(e) => {
++            setTo(e.target.value);
++            apply.reset();
++          }}
++        />
++      </label>{' '}
++      <button
++        type="button"
++        data-testid="bulk-hold"
++        disabled={apply.isPending}
++        onClick={() => {
++          apply.reset();
++          apply.mutate({ ids: [...selected], from, to });
++        }}
++      >
++        Hold selected people
++      </button>
++      {result && (
++        <>
++          {' Held '}
++          <span data-testid="bulk-held">{result.held}</span>
++        </>
++      )}
++      {apply.isError && (
++        <span data-testid="person-error" role="alert">
++          The selected people could not be held.
++        </span>
++      )}
++    </div>
++  );
++}
++
+ const EMPTY_QUICK: QuickAddInput = { name: '', amount: '' };
+ 
+ // The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today for that person,
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index cc121e6f..760d7a3e 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -316,6 +316,16 @@ export function bulkRetirePeople(sheetId: string, ids: number[], date: string, u
+     { ids, date: date.trim() === '' ? null : date.trim() }, asUser(user));
+ }
+ 
++/** How many of the selected people a bulk hold held. */
++export type BulkHoldResult = { held: number };
++
++/** Holds each selected person from a date (blank: the sheet's today) to a date (blank: no end), in
++ *  list order, as the row's hold would. */
++export function bulkHoldPeople(sheetId: string, ids: number[], from: string, to: string, user: string): Promise<BulkHoldResult> {
++  return postJson<BulkHoldResult>(`${base(sheetId)}/hold`,
++    { ids, from: from.trim() === '' ? null : from.trim(), to: to.trim() === '' ? null : to.trim() }, asUser(user));
++}
++
+ /** How many people an import added. */
+ export type ImportResult = { added: number; updated: number };
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/BulkHoldService.java b/src/main/java/net/officefloor/hq/app/person/BulkHoldService.java
+new file mode 100644
+index 00000000..1a9f13b7
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/BulkHoldService.java
+@@ -0,0 +1,53 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import java.util.Collection;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.role.RoleService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/** Holds several people at once. Each selected person, in list order, gets a hold from the from-date
++ *  to the to-date exactly as the row's hold would, each in its own change with its own PERSON_HELD
++ *  and rollup lines; one that is refused is left as it is and the rest go on. */
++@Service
++public class BulkHoldService {
++
++    private final PersonService people;
++    private final RoleService roles;
++
++    public BulkHoldService(PersonService people, RoleService roles) {
++        this.people = people;
++        this.roles = roles;
++    }
++
++    /** Not one transaction: each person is held in its own (see PersonService.hold). Returns how
++     *  many people were held. */
++    public int hold(String sheetId, String user, Collection<Long> ids, LocalDate from, LocalDate to) {
++        if (roles.isArchived(sheetId)) {
++            // An archived sheet refuses every change.
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet is archived");
++        }
++        if (roles.isViewer(sheetId, user)) {
++            // A viewer changes nothing: every selected person is refused.
++            return 0;
++        }
++        Set<Long> wanted = new HashSet<>(ids);
++        List<Person> selected = people.list(sheetId, user).stream()
++                .filter(p -> wanted.contains(p.getId()))
++                .toList();
++        int held = 0;
++        for (Person p : selected) {
++            try {
++                people.hold(sheetId, user, p.getId(), from, to);
++                held++;
++            } catch (ResponseStatusException refused) {
++                // Left as it is.
++            }
++        }
++        return held;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 6f0a57ff..26ac8921 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -131,6 +131,16 @@ public class PersonController {
+     /** How many of the selected people a bulk retire retired. */
+     public record BulkRetireResult(int retired) {}
+ 
++    /** The people selected for a bulk hold, by id, and the hold's dates: from (blank: the sheet's
++     *  today) and to (blank: no end). */
++    public record BulkHoldRequest(
++            @NotNull @Size(max = 10000) List<@NotNull Long> ids,
++            LocalDate from,
++            LocalDate to) {}
++
++    /** How many of the selected people a bulk hold held. */
++    public record BulkHoldResult(int held) {}
++
+     /** The person to name as a patron. */
+     public record PatronRequest(@NotNull Long patronId) {}
+ 
+@@ -162,6 +172,7 @@ public class PersonController {
+     private final SheetService sheets;
+     private final BulkGradeService bulkGrade;
+     private final BulkRetireService bulkRetire;
++    private final BulkHoldService bulkHold;
+     private final PersonMergeService merges;
+     private final PersonTransferService transfers;
+     private final ImportPeopleService imports;
+@@ -171,8 +182,9 @@ public class PersonController {
+ 
+     public PersonController(PersonService service, SheetService sheets, BulkGradeService bulkGrade,
+             BulkRetireService bulkRetire, PersonMergeService merges, PersonTransferService transfers,
+-            ImportPeopleService imports) {
++            ImportPeopleService imports, BulkHoldService bulkHold) {
+         this.bulkRetire = bulkRetire;
++        this.bulkHold = bulkHold;
+         this.imports = imports;
+         this.transfers = transfers;
+         this.merges = merges;
+@@ -205,6 +217,18 @@ public class PersonController {
+         return new BulkRetireResult(bulkRetire.retire(sheetId, user.trim(), body.ids(), body.date()));
+     }
+ 
++    /** Holds each selected person from the from-date to the to-date, in list order, as the row's
++     *  hold would. A viewer goes through with nothing changed (every selected person refused);
++     *  anyone on an archived sheet is refused (409) with nothing changed. */
++    @net.officefloor.hq.app.role.ViewerPasses
++    @PostMapping("/hold")
++    public BulkHoldResult holdAll(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid BulkHoldRequest body) {
++        return new BulkHoldResult(bulkHold.hold(sheetId, user.trim(), body.ids(), body.from(), body.to()));
++    }
++
+     /** Adds a person per imported line, in order, as the person form would (or updates the person on
+      *  the sheet the line names), or changes none when any line is refused. */
+     @PostMapping("/import")
