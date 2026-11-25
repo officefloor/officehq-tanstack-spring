@@ -214,6 +214,8 @@ public class Sheet {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    /** The rounding mode: half-up or half-even (none: the policy date decides). */
+    public static final String ROUNDING = "rounding";
 
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) { return "terms-" + grade; }
@@ -298,6 +300,11 @@ public class Sheet {
     public Integer gradeGraceOn(String grade, LocalDate date) {
         String v = grade == null ? null : valueOn(gradeGraceKey(grade), date);
         return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The rounding mode in force on a date (half-up or half-even); none: the policy date decides. */
+    public String roundingOn(LocalDate date) {
+        return valueOn(ROUNDING, date);
     }
 
     /** The floor in force on the sheet's today. */

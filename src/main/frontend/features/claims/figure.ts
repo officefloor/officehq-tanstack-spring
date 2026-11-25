@@ -24,9 +24,13 @@ export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefi
 /**
  * How a claim rounds, by the date its rounding follows (`claim.roundsOn`: its own, or for a
  * correction the corrected claim's): half up when before the sheet's policy date (none set: its
- * today), half to even on or after it.
+ * today), half to even on or after it. A rounding mode in force on that date takes the policy
+ * date's place.
  */
 export function halfOf(roundsOn: string, late: Late): HalfRounding {
+  const mode = late.rounding?.(roundsOn);
+  if (mode === 'half-up') return 'up';
+  if (mode === 'half-even') return 'even';
   const policy = late.policyDate ?? late.today;
   return policy !== undefined && roundsOn < policy ? 'up' : 'even';
 }
@@ -43,6 +47,8 @@ export type Late = {
   today: string | undefined; pct: (date: string) => bigint; policyDate: string | undefined; cap?: bigint;
   /** A claim's grace days (its person's grade's, in force on its date); absent: none. */
   grace?: (claim: Claim) => number;
+  /** The rounding mode (half-up or half-even) in force on a date; null or absent: the policy date decides. */
+  rounding?: (date: string) => string | null;
 };
 
 /** The date a claim's lateness counts from: its due-by plus its grace days (the due-by shown is unchanged). */

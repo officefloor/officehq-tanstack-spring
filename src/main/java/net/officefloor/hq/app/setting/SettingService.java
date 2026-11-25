@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
  * and its cap (none: no cap; a person's due-total is at most it) and its proof threshold (none: no
  * threshold; a claim whose due is above the one in force on its date needs a proof to be settled)
  * and its note threshold (none: no threshold; a claim whose due is above the one in force on its date
- * cannot be opened with an empty note).
+ * cannot be opened with an empty note) and its rounding mode (none: the policy date decides; half-up
+ * or half-even: a claim with it in force on its date rounds its live figures that way).
  * It also keeps the permission matrix (not dated): for each of open, settle, void, reassign, close
  * and reopen, the roles that may take it (none: the standing rule, see {@link Sheet#STANDING_PERMISSIONS}).
  */
@@ -94,6 +95,9 @@ public class SettingService {
         }
         if (change.proofThreshold()) {
             dated(sheet, prefix, Sheet.PROOF_THRESHOLD, money(change.proofThresholdValue()), change);
+        }
+        if (change.rounding()) {
+            dated(sheet, prefix, Sheet.ROUNDING, change.roundingValue(), change);
         }
         if (change.noteThreshold()) {
             dated(sheet, prefix, Sheet.NOTE_THRESHOLD, money(change.noteThresholdValue()), change);
@@ -202,5 +206,6 @@ public class SettingService {
                                  boolean pot, BigDecimal potValue,
                                  boolean parent, String parentValue,
                                  boolean fiscalStartMonth, Integer fiscalStartMonthValue,
-                                 boolean alertThreshold, BigDecimal alertThresholdValue) {}
+                                 boolean alertThreshold, BigDecimal alertThresholdValue,
+                                 boolean rounding, String roundingValue) {}
 }

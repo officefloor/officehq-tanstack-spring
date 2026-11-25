@@ -40,6 +40,10 @@ public class SettingController {
     static final String CAP = "cap";
     static final String PROOF_THRESHOLD = "proof-threshold";
     static final String NOTE_THRESHOLD = "note-threshold";
+    /** The rounding mode: half-up or half-even (blank: none, the policy date decides); dated. */
+    static final String ROUNDING = "rounding";
+    /** The rounding modes a save may give. */
+    static final Set<String> ROUNDING_MODES = Set.of("half-up", "half-even");
     /** Grace days: a whole number (blank: off); not dated. */
     static final String GRACE_DAYS = "grace-days";
     /** The entry date: a date (blank: off); not dated. */
@@ -69,7 +73,7 @@ public class SettingController {
     /** The roles an entry may list. */
     static final Set<String> ROLES = Set.of("clerk", "steward");
     /** The keys whose values are dated (recorded from a from-date). */
-    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_A, GRACE_B, GRACE_C, PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C);
+    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_A, GRACE_B, GRACE_C, PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, ROUNDING);
 
     /**
      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
@@ -106,6 +110,7 @@ public class SettingController {
             @Size(max = 100) @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_.-]*") String parent,
             @Min(1) @Max(12) Integer fiscalStartMonth,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal alertThreshold,
+            String rounding,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             Map<String, String> permissions,
@@ -115,11 +120,11 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month and alert-threshold can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold and rounding can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
                     PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
-                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD));
+                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
         }
@@ -159,7 +164,7 @@ public class SettingController {
             return out;
         }
 
-        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold, note threshold, a grade's grace and a grade's proof threshold take a from-date")
+        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold, note threshold, a grade's grace, a grade's proof threshold and the rounding mode take a from-date")
         public boolean isDatedFroms() {
             return DATED.containsAll(froms().keySet());
         }
@@ -168,6 +173,17 @@ public class SettingController {
         private static String normalisedRoles(String v) {
             if (v == null || v.isBlank()) return null;
             return String.join(",", java.util.Arrays.stream(v.split(",")).map(String::strip).toList());
+        }
+
+        /** The rounding mode as stored: half-up or half-even; blank: none. */
+        String roundingValue() {
+            return rounding == null || rounding.isBlank() ? null : rounding.strip();
+        }
+
+        @AssertTrue(message = "a rounding mode is blank, half-up or half-even")
+        public boolean isRoundingValid() {
+            String v = roundingValue();
+            return v == null || ROUNDING_MODES.contains(v);
         }
 
         @AssertTrue(message = "a saved late percent needs a value")
@@ -272,7 +288,8 @@ public class SettingController {
                 gradeProofThreshold(keys, form), keys.contains(POT), form.pot(),
                 keys.contains(PARENT), form.parent() == null || form.parent().isBlank() ? null : form.parent().strip(),
                 keys.contains(FISCAL_START_MONTH), form.fiscalStartMonth(),
-                keys.contains(ALERT_THRESHOLD), form.alertThreshold())));
+                keys.contains(ALERT_THRESHOLD), form.alertThreshold(),
+                keys.contains(ROUNDING), form.roundingValue())));
     }
 
     /** The grades whose grace days the save names, each with its value (null: none). */

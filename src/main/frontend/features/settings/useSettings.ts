@@ -74,7 +74,7 @@ export type DatedValue = { from: string; value: string | null };
 
 /** The keys whose values are dated. */
 export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap' | 'proof-threshold' | 'note-threshold'
-  | 'grace-A' | 'grace-B' | 'grace-C' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C';
+  | 'grace-A' | 'grace-B' | 'grace-C' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'rounding';
 
 /** The value each dated key starts with, before its first from-date (none for the others). */
 const START: Partial<Record<DatedKey, string>> = { floor: '1.00', 'late-pct': '0.00', terms: '14' };
@@ -111,6 +111,12 @@ export function usePolicyDate(sheetId: string): string | undefined {
   return useSettings(sheetId).data?.policyDate ?? undefined;
 }
 
+/** The rounding mode (half-up or half-even) in force on a date; null: none, the policy date decides. */
+export function useRounding(sheetId: string): (date: string) => string | null {
+  const settings = useSettings(sheetId).data;
+  return useCallback((date: string) => valueOn(settings, 'rounding', date), [settings]);
+}
+
 /** The cap on a due-total in force on the sheet's today, in hundredths; undefined when there is none. */
 export function useCap(sheetId: string, today: string | undefined): bigint | undefined {
   const cap = valueOn(useSettings(sheetId).data, 'cap', today);
@@ -136,12 +142,13 @@ export function useGrace(sheetId: string): (claim: Claim) => number {
 
 /**
  * What a claim's late charge and rounding depend on: today, the late percent by date and the
- * policy date (a claim's due-by is its own); its grade's grace days; and the cap in force today a due-total is held to.
+ * policy date (a claim's due-by is its own), and the rounding mode by date (it takes the policy date's place); its grade's grace days; and the cap in force today a due-total is held to.
  */
 export function useLate(sheetId: string, today: string | undefined) {
   const pct = useLatePct(sheetId);
   const policyDate = usePolicyDate(sheetId);
   const cap = useCap(sheetId, today);
   const grace = useGrace(sheetId);
-  return useMemo(() => ({ today, pct, policyDate, cap, grace }), [today, pct, policyDate, cap, grace]);
+  const rounding = useRounding(sheetId);
+  return useMemo(() => ({ today, pct, policyDate, cap, grace, rounding }), [today, pct, policyDate, cap, grace, rounding]);
 }
