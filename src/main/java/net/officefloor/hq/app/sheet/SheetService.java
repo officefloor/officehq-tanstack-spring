@@ -71,13 +71,43 @@ public class SheetService {
     }
 
     /**
-     * Gives out the sheet's next claim number. The sheet stays locked until the calling transaction
-     * ends, so two claims opened at the same moment get consecutive numbers.
+     * Gives out the next claim number of the sheet's tree (its root and all the root's
+     * descendants), which share one sheet-wide sequence: the number after the last given on any
+     * sheet of the tree. The sheet and the tree's root stay locked until the calling transaction
+     * ends, so two claims opened at the same moment anywhere in the tree get consecutive numbers.
      */
     @Transactional
     public long takeClaimNumber(String id) {
         Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
-        return sheet.takeClaimNumber();
+        String root = root(id);
+        if (!root.equals(id)) {
+            sheets.findForUpdate(root).orElseThrow(() -> new SheetNotFoundException(root));
+        }
+        long last = 0;
+        for (String member : treeOf(root)) {
+            last = Math.max(last, member.equals(id) ? sheet.getLastClaimNumber()
+                    : sheets.findById(member).map(Sheet::getLastClaimNumber).orElse(0L));
+        }
+        return sheet.takeClaimNumberAfter(last);
+    }
+
+    /** The root of the sheet's tree: its parent's parent ... up to the sheet with none. */
+    private String root(String id) {
+        Set<String> seen = new LinkedHashSet<>();
+        String at = id;
+        while (seen.add(at)) {
+            String parent = sheets.findById(at).map(Sheet::getParentId).orElse(null);
+            if (parent == null || sheets.findById(parent).isEmpty()) break;
+            at = parent;
+        }
+        return at;
+    }
+
+    /** The root and all its descendants. */
+    private List<String> treeOf(String root) {
+        List<String> tree = new ArrayList<>(List.of(root));
+        tree.addAll(descendants(root));
+        return tree;
     }
 
     /**

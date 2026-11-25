@@ -133,8 +133,14 @@ public class Sheet {
 
     public void archive() { this.archived = true; }
 
-    /** Gives out the sheet's next claim number. */
-    public long takeClaimNumber() { return ++lastClaimNumber; }
+    /** The last claim number given out on this sheet (0 before the first). */
+    public long getLastClaimNumber() { return lastClaimNumber; }
+
+    /** Gives out the number after {@code last} (the last given anywhere in the sheet's tree). */
+    public long takeClaimNumberAfter(long last) {
+        lastClaimNumber = Math.max(lastClaimNumber, last) + 1;
+        return lastClaimNumber;
+    }
 
     public Integer getLastSettleBatch() { return lastSettleBatch; }
 
