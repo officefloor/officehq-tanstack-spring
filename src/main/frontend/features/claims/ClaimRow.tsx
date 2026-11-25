@@ -36,7 +36,7 @@ export function ClaimRow({ sheetId, user, claim, pct, editing, onEdit, onCancel 
       <span data-testid="claim-amount">{claim.amount}</span>{' '}
       <span data-testid="claim-date">{claim.date}</span>{' '}
       <span data-testid="claim-note">{claim.note}</span>{' '}
-      <span>due </span><span data-testid="claim-due">{due(claim.amount, pct)}</span>{' '}
+      <span>due </span><span data-testid="claim-due">{claim.settledDue ?? due(claim.amount, pct)}</span>{' '}
       <span>#</span><span data-testid="claim-number">{claim.number ?? ''}</span>{' '}
       <span data-testid="claim-status">{claim.status}</span>{' '}
       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}

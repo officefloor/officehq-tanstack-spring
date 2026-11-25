@@ -49,3 +49,4 @@ export function dueOf(amount: bigint, pct: bigint): bigint {
 export function due(amount: string, pct: string | undefined): string {
   return pct === undefined ? 'n/a' : showHundredths(dueOf(hundredths(amount), hundredths(pct)));
 }
+

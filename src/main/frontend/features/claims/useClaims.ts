@@ -4,8 +4,21 @@ import { getJson } from '../../api/http';
 /** Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT or OPEN -> VOID. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
-/** A claim; its amount comes from the server as a two-decimal string ("10.00"). */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null };
+/**
+ * A claim; its amount comes from the server as a two-decimal string ("10.00"). `settledDue` is the
+ * due fixed when it was settled (a two-decimal string), or null while its due is live: not yet
+ * settled, or settled when the person's grade had no rate.
+ */
+export type Claim = {
+  id: number;
+  personId: number;
+  amount: string;
+  date: string;
+  note: string;
+  status: ClaimStatus;
+  number: number | null;
+  settledDue: string | null;
+};
 
 /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
 export function counts(claim: Claim): boolean {

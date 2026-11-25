@@ -8,6 +8,8 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,12 +23,15 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
+    private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+                        Audit audit) {
         this.claims = claims;
         this.people = people;
+        this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -82,9 +87,16 @@ public class ClaimService {
         } else if (next == ClaimStatus.VOID) {
             claim.setNumber(null);
         }
-        claims.flush();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        if (next == ClaimStatus.SETTLED) {
+            // Settling fixes the due at the person's grade rate as it is now; with no rate it stays live.
+            claim.setSettledDue(rates.findBySheetIdAndGrade(sheetId, person.getGrade())
+                    .map(Rate::getPct)
+                    .map(pct -> due(claim.getAmount(), pct))
+                    .orElse(null));
+        }
+        claims.flush();
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
@@ -92,7 +104,10 @@ public class ClaimService {
             case DRAFT -> throw new IllegalStateException();
         };
         audit.recordOnCommit(record(event, sheetId, user, person, claim)
-                + (hadNumber != null && next == ClaimStatus.VOID ? " number=" + hadNumber : ""));
+                + (hadNumber != null && next == ClaimStatus.VOID ? " number=" + hadNumber : "")
+                + (next == ClaimStatus.SETTLED
+                        ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
+                        : ""));
         return claim;
     }
 
@@ -103,6 +118,11 @@ public class ClaimService {
                 + " amount=" + claim.getAmount().toPlainString()
                 + " date=" + claim.getDate()
                 + (claim.getNumber() != null ? " number=" + claim.getNumber() : "");
+    }
+
+    /** The amount times a percent rate, rounded half up to two decimals (as the screen works it out). */
+    private static BigDecimal due(BigDecimal amount, BigDecimal pct) {
+        return amount.multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
     }
 
     private LocalDate dateOrToday(String sheetId, LocalDate date) {

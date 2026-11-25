@@ -51,7 +51,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
 /**
  * The sheet's claimed-total (everyone's OPEN and SETTLED claims added up) and due-total (everyone's due-total added
- * up, skipping the people whose grade has no rate).
+ * up, skipping the people whose grade has no rate). These totals use the current rates; only a settled claim's own due is fixed.
  */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId);
