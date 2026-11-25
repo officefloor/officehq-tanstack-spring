@@ -1,0 +1,227 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 86e3c9f7..5b51c2c0 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -8,7 +8,7 @@ import { usePeople } from '../people/people';
+ import { fromCents, useRates } from '../rates/rates';
+ import { useFloorCents, useLateTerms } from '../settings/settings';
+ import { useClaims } from '../claims/claims';
+-import { importOpenings, addPeriod, generatePeriods, generateFiscalYear, generateQuarters, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
++import { importOpenings, rolloverYear, addPeriod, generatePeriods, generateFiscalYear, generateQuarters, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
+ import { useSheetToday } from '../sheet/sheet';
+ 
+ const EMPTY: PeriodInput = { name: '', from: '', to: '', cap: '' };
+@@ -201,6 +201,7 @@ function Periods({ sheetId }: { sheetId: string }) {
+         </tbody>
+       </table>
+       <ImportOpenings sheetId={sheetId} />
++      <Rollover sheetId={sheetId} />
+     </section>
+   );
+ }
+@@ -392,4 +393,56 @@ function ImportOpenings({ sheetId }: { sheetId: string }) {
+   );
+ }
+ 
++// The year-end rollover: a steward enters a fiscal year (the calendar year its first day falls in);
++// the next fiscal year's periods are generated and each person's open figure at the old year's end
++// is added to their carried figure for the new year's first period. Shows how many periods were
++// made; cleared while it runs. The server refuses anyone but a steward and a year with no periods.
++function Rollover({ sheetId }: { sheetId: string }) {
++  const [user] = useCurrentUser();
++  const queryClient = useQueryClient();
++  const [year, setYear] = useState('');
++  const run = useMutation({
++    mutationFn: (y: string) => rolloverYear(sheetId, y, user),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
++    },
++  });
++  const submitOnce = useSubmitOnce();
++  return (
++    <form
++      data-testid="rollover-form"
++      onSubmit={(e) => {
++        e.preventDefault();
++        submitOnce(() => {
++          run.reset();
++          return run.mutateAsync(year);
++        });
++      }}
++    >
++      <label>
++        Roll over fiscal year{' '}
++        <input
++          data-testid="rollover-year"
++          inputMode="numeric"
++          placeholder="yyyy"
++          value={year}
++          onChange={(e) => {
++            setYear(e.target.value);
++            run.reset();
++          }}
++        />
++      </label>{' '}
++      <button type="submit" data-testid="rollover" disabled={run.isPending}>
++        Roll year over
++      </button>{' '}
++      Periods made: <span data-testid="rollover-made">{run.isSuccess ? String(run.data.made) : ''}</span>
++      {run.isError && (
++        <span data-testid="rollover-error" role="alert">
++          Only a steward may roll a year over, and the year must be a year like 2026 with periods on the sheet.
++        </span>
++      )}
++    </form>
++  );
++}
++
+ export const contribution = HomeMain.fill({ order: 6, Component: Periods });
+diff --git a/src/main/frontend/features/periods/periods.ts b/src/main/frontend/features/periods/periods.ts
+index d39ed4c1..a001e0fa 100644
+--- a/src/main/frontend/features/periods/periods.ts
++++ b/src/main/frontend/features/periods/periods.ts
+@@ -204,3 +204,15 @@ export type OpeningsResult = { added: number };
+ export function importOpenings(sheetId: string, text: string, user: string): Promise<OpeningsResult> {
+   return postJson<OpeningsResult>(`${base(sheetId)}/openings`, { text }, asUser(user));
+ }
++
++/** How many periods a rollover made. */
++export type RolloverResult = { made: number };
++
++/** Rolls fiscal year FY<year> over: generates the next fiscal year's periods and carries each
++ *  person's open figure into its first period; the year is a whole number, else refused before
++ *  anything is sent. The server refuses anyone but a steward and a year with no periods. */
++export function rolloverYear(sheetId: string, year: string, user: string): Promise<RolloverResult> {
++  const y = year.trim();
++  if (!/^\d{1,4}$/.test(y) || Number(y) < 1) return Promise.reject(new Error('a year is a whole number like 2026'));
++  return postJson<RolloverResult>(`${base(sheetId)}/rollover`, { year: Number(y) }, asUser(user));
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 93d9fdbc..91360dd7 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -53,10 +53,26 @@ public class PeriodController {
+ 
+     private final PeriodService service;
+     private final OpeningService openings;
++    private final RolloverService rollovers;
+ 
+-    public PeriodController(PeriodService service, OpeningService openings) {
++    public PeriodController(PeriodService service, OpeningService openings, RolloverService rollovers) {
+         this.service = service;
+         this.openings = openings;
++        this.rollovers = rollovers;
++    }
++
++    /** The rollover form: the fiscal year (the calendar year its first day falls in) to roll over. */
++    public record RolloverRequest(@NotNull @jakarta.validation.constraints.Min(1)
++            @jakarta.validation.constraints.Max(9997) Integer year) {}
++
++    /** Rolls the fiscal year over into the next; refused (409) for anyone but a steward, and (400)
++     *  when the year has no periods. */
++    @PostMapping("/rollover")
++    public RolloverService.Result rollover(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid RolloverRequest body) {
++        return rollovers.rollover(sheetId, user.trim(), body.year());
+     }
+ 
+     /** The openings paste box: lines of name,period,amount. */
+diff --git a/src/main/java/net/officefloor/hq/app/period/RolloverService.java b/src/main/java/net/officefloor/hq/app/period/RolloverService.java
+new file mode 100644
+index 00000000..fd072c1a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/RolloverService.java
+@@ -0,0 +1,91 @@
++package net.officefloor.hq.app.period;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.role.RoleService;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The year-end rollover: a steward rolls fiscal year FY{@code year} over into the next. The next
++ *  fiscal year's twelve periods are generated exactly as the fiscal year generator does; then each
++ *  person's open figure at the end of the old year's last period (the due of their claims that
++ *  count, belonging to a period of the old year, OPEN or PENDING at that period's end) is added to
++ *  their opening balance for the new year's first period (an OPENING_SET line each, a person whose
++ *  figure is 0.00 skipped); then ROLLOVER is written. Refused when the old year has no periods,
++ *  for anyone but a steward, or for a bad year; a refusal writes nothing. */
++@Service
++public class RolloverService {
++
++    /** How many periods were made. */
++    public record Result(int made) {}
++
++    private final SheetService sheets;
++    private final RoleService roles;
++    private final PeriodService periodService;
++    private final PeriodRepository periods;
++    private final PersonRepository people;
++    private final RollupService rollup;
++    private final Audit audit;
++
++    public RolloverService(SheetService sheets, RoleService roles, PeriodService periodService,
++            PeriodRepository periods, PersonRepository people, RollupService rollup, Audit audit) {
++        this.sheets = sheets;
++        this.roles = roles;
++        this.periodService = periodService;
++        this.periods = periods;
++        this.people = people;
++        this.rollup = rollup;
++        this.audit = audit;
++    }
++
++    @Transactional
++    public Result rollover(String sheetId, String user, int year) {
++        Sheet sheet = sheets.lock(sheetId, user);
++        if (!roles.isSteward(sheetId, user)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may roll the year over");
++        }
++        if (year < 1 || year > 9997) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a year is a year like 2026");
++        }
++        int startMonth = sheet.getFiscalStartMonth();
++        List<Period> old = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
++                .filter(p -> Sheet.fiscalYearOf(p.getFromDate(), startMonth) == year).toList();
++        if (old.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
++                    String.format("fiscal year FY%04d has no periods", year));
++        }
++        Period last = old.stream().max(Comparator.comparing(Period::getToDate)).orElseThrow();
++        Map<Long, BigDecimal> open = rollup.carriedByPerson(sheetId, last.getToDate(),
++                dueBy -> old.stream().anyMatch(p -> p.contains(dueBy)));
++
++        List<Period> made = periodService.generateFiscalYear(sheetId, user, year + 1);
++
++        LocalDate newFirst = LocalDate.of(year + 1, startMonth, 1);
++        Period first = periods.periodOn(sheetId, newFirst).orElseThrow(() -> new ResponseStatusException(
++                HttpStatus.CONFLICT, "no period holds the first day of the new fiscal year"));
++        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++            BigDecimal amount = open.get(person.getId());
++            if (amount == null || amount.signum() == 0) {
++                continue;
++            }
++            first.addOpening(person.getId(), amount);
++            audit.recordChange("OPENING_SET sheet=" + sheetId + " by=" + user + " name=" + person.getName()
++                    + " period=" + first.getName() + " amount=" + amount.setScale(2).toPlainString());
++        }
++        periods.saveAndFlush(first);
++        audit.recordChange("ROLLOVER sheet=" + sheetId + " by=" + user
++                + String.format(" fy=FY%04d", year) + " periods=" + made.size());
++        return new Result(made.size());
++    }
++}
