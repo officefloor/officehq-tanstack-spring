@@ -46,6 +46,10 @@ public class Sheet {
     private LocalDate today;
 
     /** The last claim number given out on this sheet (0 before the first). */
+    /** Whether a steward has archived the sheet: it stays visible and refuses every change. */
+    @Column(name = "archived", nullable = false)
+    private boolean archived;
+
     @Column(name = "last_claim_number", nullable = false)
     private long lastClaimNumber;
 
@@ -105,6 +109,10 @@ public class Sheet {
     public LocalDate getToday() { return today; }
 
     public void setToday(LocalDate today) { this.today = today; }
+
+    public boolean isArchived() { return archived; }
+
+    public void archive() { this.archived = true; }
 
     /** Gives out the sheet's next claim number. */
     public long takeClaimNumber() { return ++lastClaimNumber; }

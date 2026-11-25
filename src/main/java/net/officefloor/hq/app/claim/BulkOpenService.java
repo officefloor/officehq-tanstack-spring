@@ -37,8 +37,9 @@ public class BulkOpenService {
 
     public Result open(String sheetId, String user, Collection<Long> ids) {
         Set<Long> selected = Set.copyOf(ids);
-        if (roles.isViewer(sheetId, user)) {
-            return new Result(0, selected.size()); // a viewer changes nothing: every one refused
+        if (roles.isReadOnlyFor(sheetId, user)) {
+            // a viewer, or anyone on an archived sheet, changes nothing: every one refused
+            return new Result(0, selected.size());
         }
         List<Long> ordered = inListOrder(sheetId, selected);
         int opened = 0;

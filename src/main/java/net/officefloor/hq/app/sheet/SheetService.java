@@ -56,6 +56,14 @@ public class SheetService {
         return sheet.takeClaimNumber();
     }
 
+    /** Refuses (409) any change to an archived sheet. */
+    @Transactional(readOnly = true)
+    public void requireNotArchived(String id) {
+        if (get(id).isArchived()) {
+            throw new SheetArchivedException(id);
+        }
+    }
+
     /** Locks the sheet until the calling transaction ends. */
     @Transactional
     public void lock(String id) {

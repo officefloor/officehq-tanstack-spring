@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-export type SheetView = { id: string; today: string };
+export type SheetView = { id: string; today: string; archived: boolean };
 
 /** The loaded sheet itself, its today included. Every date-dependent feature reads today here. */
 export function useSheet(sheetId: string) {

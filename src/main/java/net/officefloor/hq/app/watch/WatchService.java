@@ -45,6 +45,7 @@ public class WatchService {
     @Transactional
     public void watch(String sheetId, String user, Long personId, boolean on) {
         sheets.lock(sheetId);
+        sheets.requireNotArchived(sheetId);
         String by = user.strip();
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));

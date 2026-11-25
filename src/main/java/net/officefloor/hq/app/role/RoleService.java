@@ -109,6 +109,7 @@ public class RoleService {
     @Transactional
     public Delegation delegate(String sheetId, String by, String user, LocalDate from, LocalDate to) {
         sheets.lock(sheetId);
+        sheets.requireNotArchived(sheetId);
         String delegator = by.strip();
         if (heldRoleOf(sheetId, delegator) != Role.STEWARD) {
             throw new PermissionDeniedException(delegator + " is not a steward: only a steward may delegate");
@@ -144,11 +145,37 @@ public class RoleService {
         return user != null && roleOf(sheetId, user) == Role.VIEWER;
     }
 
-    /** Refuses (403) any change by a viewer: a viewer sees every screen and may change nothing. */
+    /**
+     * Refuses any change by a viewer (403: a viewer sees every screen and may change nothing), and
+     * any change at all to an archived sheet (409).
+     */
     @Transactional(readOnly = true)
     public void requireEditor(String sheetId, String user) {
         if (isViewer(sheetId, user)) {
             throw new PermissionDeniedException("A viewer may not change sheet " + sheetId);
         }
+        sheets.requireNotArchived(sheetId);
+    }
+
+    /** Whether the user may change nothing on the sheet: a viewer, or anyone on an archived sheet. */
+    @Transactional(readOnly = true)
+    public boolean isReadOnlyFor(String sheetId, String user) {
+        return isViewer(sheetId, user) || sheets.get(sheetId).isArchived();
+    }
+
+    /**
+     * A steward archives the sheet: it stays visible and refuses every change from then on. Refused
+     * (403) to anyone but a steward, and (409) when the sheet is already archived.
+     */
+    @Transactional
+    public void archive(String sheetId, String by) {
+        sheets.lock(sheetId);
+        String name = by.strip();
+        if (roleOf(sheetId, name) != Role.STEWARD) {
+            throw new PermissionDeniedException(name + " is not a steward: only a steward may archive the sheet");
+        }
+        sheets.requireNotArchived(sheetId);
+        sheets.get(sheetId).archive();
+        audit.recordOnCommit("SHEET_ARCHIVED sheet=" + sheetId + " by=" + name);
     }
 }

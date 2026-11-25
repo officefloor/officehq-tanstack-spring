@@ -26,9 +26,11 @@ public class SheetController {
 
     public record SetToday(@NotNull LocalDate today, @NotBlank @Size(max = 100) String user) {}
 
-    public record SheetView(String id, LocalDate today) {
+    public record Archive(@NotBlank @Size(max = 100) String user) {}
+
+    public record SheetView(String id, LocalDate today, boolean archived) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
         }
     }
 
@@ -58,5 +60,12 @@ public class SheetController {
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
         roles.requireEditor(id, request.user());
         return SheetView.of(todayService.setToday(id, request.user().trim(), request.today()));
+    }
+
+    /** A steward archives the sheet (see {@link RoleService#archive}). */
+    @PostMapping("/{id}/archive")
+    public SheetView archive(@PathVariable String id, @Valid @RequestBody Archive request) {
+        roles.archive(id, request.user());
+        return SheetView.of(service.get(id));
     }
 }

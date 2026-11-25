@@ -33,8 +33,9 @@ public class BulkSettleService {
 
     public Result settle(String sheetId, String user, Collection<Long> ids) {
         Set<Long> selected = Set.copyOf(ids);
-        if (roles.isViewer(sheetId, user)) {
-            return new Result(0, selected.size()); // a viewer changes nothing: every one refused
+        if (roles.isReadOnlyFor(sheetId, user)) {
+            // a viewer, or anyone on an archived sheet, changes nothing: every one refused
+            return new Result(0, selected.size());
         }
         List<Long> ordered = bulkOpen.inListOrder(sheetId, selected);
         int settled = 0;
