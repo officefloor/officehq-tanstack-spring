@@ -1,21 +1,29 @@
 package net.officefloor.hq.app.role;
 
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.sheet.SheetNotFoundException;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Keeps the roles on a sheet: lists them, sets a user's role, and tells the role of any name. */
+/**
+ * Keeps the roles on a sheet: lists them, sets a user's role, and tells the role of any name. A
+ * steward may delegate the steward role to a user for a range of dates: while the sheet's today is
+ * inside it, the user acts as a steward in every rule, for the steward who delegated.
+ */
 @Service
 public class RoleService {
 
     private final SheetRoleRepository roles;
     private final SheetService sheets;
+    private final DelegationRepository delegations;
     private final Audit audit;
 
-    public RoleService(SheetRoleRepository roles, SheetService sheets, Audit audit) {
+    public RoleService(SheetRoleRepository roles, DelegationRepository delegations, SheetService sheets, Audit audit) {
         this.roles = roles;
+        this.delegations = delegations;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -42,10 +50,80 @@ public class RoleService {
         return held;
     }
 
-    /** The role a name holds on the sheet: clerk unless it has been given another. */
+    /**
+     * The role a name holds on the sheet: clerk unless it has been given another, and steward while
+     * a delegation to it covers the sheet's today.
+     */
     @Transactional(readOnly = true)
     public Role roleOf(String sheetId, String user) {
+        Role held = heldRoleOf(sheetId, user);
+        if (held != Role.STEWARD && delegatorOf(sheetId, user) != null) {
+            return Role.STEWARD;
+        }
+        return held;
+    }
+
+    /** The role a name has been given on the sheet (clerk when none), leaving delegations aside. */
+    @Transactional(readOnly = true)
+    public Role heldRoleOf(String sheetId, String user) {
         return roles.findBySheetIdAndUser(sheetId, user.strip()).map(SheetRole::getRole).orElse(Role.CLERK);
+    }
+
+    /**
+     * The steward a name acts for on the sheet today: the delegator of the latest delegation to it
+     * that covers the sheet's today, or null when none does or the name is itself a steward.
+     */
+    @Transactional(readOnly = true)
+    public String delegatorOf(String sheetId, String user) {
+        String name = user.strip();
+        List<Delegation> given = delegations.findBySheetIdAndUserOrderByIdAsc(sheetId, name);
+        if (given.isEmpty() || heldRoleOf(sheetId, name) == Role.STEWARD) {
+            return null;
+        }
+        LocalDate today;
+        try {
+            today = sheets.today(sheetId);
+        } catch (SheetNotFoundException e) {
+            return null;
+        }
+        String delegator = null;
+        for (Delegation d : given) {
+            if (d.covers(today)) {
+                delegator = d.getDelegator();
+            }
+        }
+        return delegator;
+    }
+
+    @Transactional(readOnly = true)
+    public List<Delegation> delegations(String sheetId) {
+        sheets.get(sheetId);
+        return delegations.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /**
+     * A steward delegates the steward role to a user from the from-date to the to-date, inclusive
+     * (either blank: the sheet's today). Refused (403) to anyone not given the steward role
+     * themselves, and (400) for a to-date before the from-date.
+     */
+    @Transactional
+    public Delegation delegate(String sheetId, String by, String user, LocalDate from, LocalDate to) {
+        sheets.lock(sheetId);
+        String delegator = by.strip();
+        if (heldRoleOf(sheetId, delegator) != Role.STEWARD) {
+            throw new PermissionDeniedException(delegator + " is not a steward: only a steward may delegate");
+        }
+        LocalDate today = sheets.today(sheetId);
+        LocalDate start = from == null ? today : from;
+        LocalDate end = to == null ? today : to;
+        if (end.isBefore(start)) {
+            throw new BadDelegationException("A delegation's to-date must be on or after its from-date");
+        }
+        String name = user.strip();
+        Delegation d = delegations.saveAndFlush(new Delegation(sheetId, name, delegator, start, end));
+        audit.recordOnCommit("DELEGATED sheet=" + sheetId + " by=" + delegator
+                + " user=" + name + " from=" + start + " to=" + end);
+        return d;
     }
 
     /**
