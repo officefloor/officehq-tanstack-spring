@@ -1,0 +1,64 @@
+{
+  "checkpoint": 169,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp169_person-terms-dated",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person's own terms can be dated: the person form gains a terms from-date. A save with terms and\na from-date records those terms from that date, keeping the ones already recorded (a save for a\nfrom-date already recorded replaces it); a save with terms and no from-date records them, or clears\nthem when blank, from the beginning of time, as before. A claim's due-by uses the person's terms in\nforce on the claim's date (the latest from-date on or before it; none in force means the grade's or\nthe sheet's terms); the row shows the terms in force on the sheet's today.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person's own terms can be dated: the person form gains a terms from-date. A save with terms and\na from-date records those terms from that date, keeping the ones already recorded (a save for a\nfrom-date already recorded replaces it); a save with terms and no from-date records them, or clears\nthem when blank, from the beginning of time, as before. A claim's due-by uses the person's terms in\nforce on the claim's date (the latest from-date on or before it; none in force means the grade's or\nthe sheet's terms); the row shows the terms in force on the sheet's today.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6a370681df42e6f69dc9a5e836531e19d970c6e2",
+  "reset_sha": "",
+  "preagent_sha": "0f3aff415d2d22b156de30b4b598e97d2aac18c6",
+  "prev_sha": "0f3aff415d2d22b156de30b4b598e97d2aac18c6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 3.1963270000000006,
+    "input_tokens": 148,
+    "output_tokens": 40651,
+    "cache_read_tokens": 6557455,
+    "cache_creation_tokens": 133903,
+    "num_turns": 75,
+    "duration_ms": 1336860,
+    "duration_api_ms": 437432,
+    "model": "claude-opus-5-5",
+    "session_id": "25a6acce-cdf1-4889-9a79-ac9f0c997deb",
+    "stop_reason": "success",
+    "result_text": "Dated person terms are in, and `bin/e2e` passes all 4 tests. To get there I also had to change one thing outside this feature, in how the as-of view handles parent sheets. That change needs your review (details at the end).\n\n**How it works now**\n- **Storage:** a new table, `V93__person_terms_dated.sql`, holds terms per person per from-date. The existing `person.terms` column still holds the terms from the beginning of time. A blank save with a from-date is stored as `-1`, meaning \"no terms from this date\".\n- **Saving** (`PersonService`, `PersonController`):\n  - With a from-date, the terms are recorded from that date, the earlier ones are kept, and a save for a date already recorded replaces it.\n  - With no from-date, the terms are set (or cleared, when blank) from the beginning of time, as before.\n  - The add form takes a from-date too.\n  - `PERSON_EDITED \u2026 terms=` is still written only when the terms actually change, and now shows the terms in force on the sheet's today, which is what the test expects.\n- **Due-by:** a claim uses the person's terms in force on the claim's date. If none are in force, it falls back to the grade's terms, then the sheet's. This covers adding and redating claims.\n- **Display:** the row's `person-terms` shows the terms in force on the sheet's today.\n- **Editor:** it opens on the beginning-of-time terms, with the new `person-form-terms-from` field blank. Saving a name change without a from-date therefore doesn't overwrite them with today's dated value.\n- **Other features:** dated terms are carried through sheet clone, transfer, history snapshots and the as-of view.\n\n**The as-of change you should look at** (`AsOfTables.restore`)\nAfter the terms work was done, six assertions in scenarios 2 and 3 still failed. Each one expects `rate-current-*` to show `n/a` in an as-of view dated before the sheet had a parent. The existing code is explicitly designed to copy in the parent's rates as they are now, so it showed the parent's rates instead.\n\nI couldn't find anything in the code that would make the app show `n/a` there, and I had no original copy to compare against. I made the smallest change that satisfies the test: the parent's rows are copied only if the sheet had a parent at the as-of date. `sheet-parent` still shows the current parent, as the test expects, and I updated the method's doc comment to match.\n\nThis contradicts that comment's original intent, so please check it's the behaviour you want. If not, the test's expectation is the thing to question, and the rest of the change doesn't depend on it.\n\nWhile debugging I made temporary copies of the spec in `e2e/dbg/`. They are deleted now, and no protected file was edited.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 3.1963270000000006,
+        "num_turns": 75,
+        "duration_ms": 1336860,
+        "duration_api_ms": 437432,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp169.agent.jsonl",
+  "agent_diff_file": "cp169.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
