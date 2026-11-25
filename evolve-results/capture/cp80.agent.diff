@@ -1,0 +1,263 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index 0f95049f..cd08eddd 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -55,7 +55,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+   floor: FloorOn;
+   /** What the claim's late charge depends on. */
+   late: Late;
+-  /** The name of the period whose dates contain the claim's date; empty when none does. */
++  /** The name of the period whose dates contain the claim's due-by; empty when none does. */
+   period: string;
+   /** The claim's due-by: fixed when it was created. */
+   dueBy: string;
+@@ -111,7 +111,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+   // judges the lock again, and a lock it refuses shows the claim's error too (a save is then refused).
+   const roles = useRoles(sheetId).data ?? [];
+   const sheet = useSheet(sheetId).data;
+-  const periodClosed = periodOf(usePeriods(sheetId).data, claim.date)?.closed ?? false;
++  const periodClosed = periodOf(usePeriods(sheetId).data, claim.dueBy)?.closed ?? false;
+   // The lock request in flight, so a cancel releases the lock only after it is taken.
+   const locking = useRef<Promise<unknown>>(Promise.resolve());
+   const lock = useMutation({
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 86ab89f6..afecc365 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -55,7 +55,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+               pct={rateOn(rates, gradeOn(person, c.date), c.date)}
+               floor={floor}
+               late={charges}
+-              period={periodOf(periods, c.date)?.name ?? ''}
++              period={periodOf(periods, c.dueBy)?.name ?? ''}
+               dueBy={dueBy(c)}
+               overdue={overdue(c, today)}
+               deferred={deferredOn(c, today)}
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index a4f9cc34..60cb8aad 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -69,7 +69,7 @@ export function personPeriodDue(period: Period, person: Person, claims: Claim[],
+     return fixed === undefined ? 0n : hundredths(fixed);
+   }
+   return claims
+-    .filter((c) => c.personId === person.id && countsInPeriod(period, c, person, late.today) && period.from <= c.date && c.date <= period.to)
++    .filter((c) => c.personId === person.id && countsInPeriod(period, c, person, late.today) && period.from <= c.dueBy && c.dueBy <= period.to)
+     .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
+ }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index b6698557..7bb965f7 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -69,17 +69,19 @@ public class ClaimService {
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+         LocalDate on = date != null ? date : sheets.get(sheetId).entryDateInForce();
+-        requireOpenPeriod(sheetId, on);
++        // The due-by is fixed now, from the person's own terms, else those of their grade, else the
++        // sheet's, on the claim's date; later changes to the terms or the claim's date leave it as it is.
++        // The claim belongs to the period containing it.
++        LocalDate due = dueBy(sheetId, person, on);
++        requireOpenPeriod(sheetId, due);
+         requireNotRetired(person, on);
+         corrects = cleanNumber(corrects);
+         requireValidCorrection(sheetId, personId, amount, corrects);
+         Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
+         fresh.setCorrects(corrects);
+-        // Added while its period is soft-closed: a late entry.
+-        fresh.setLateEntry(periods.softClosedOn(sheetId, on));
+-        // The due-by is fixed now, from the person's own terms, else those of their grade, else the
+-        // sheet's, on the claim's date; later changes to the terms or the claim's date leave it as it is.
+-        fresh.setDueBy(dueBy(sheetId, person, on));
++        // Added while its period (by its due-by) is soft-closed: a late entry.
++        fresh.setLateEntry(periods.softClosedOn(sheetId, due));
++        fresh.setDueBy(due);
+         fresh.setListed(claims.nextListed());
+         Claim claim = claims.saveAndFlush(fresh);
+         logStatus(claim, user, person);
+@@ -104,8 +106,8 @@ public class ClaimService {
+             throw new ClaimLockedException(id, claim.getLockedBy());
+         }
+         LocalDate on = dateOrToday(sheetId, date);
+-        requireOpenPeriod(sheetId, claim.getDate());
+-        requireOpenPeriod(sheetId, on);
++        // Its period follows its due-by, which an edit leaves as it is.
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+         requireNotRetired(person, on);
+@@ -138,7 +140,7 @@ public class ClaimService {
+         if (claim.getStatus() != ClaimStatus.DRAFT) {
+             throw new ClaimNotEditableException(id, claim.getStatus());
+         }
+-        requireOpenPeriod(sheetId, claim.getDate());
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         String by = user.strip();
+         if (claim.isLockedAgainst(by)) {
+             throw new ClaimLockedException(id, claim.getLockedBy());
+@@ -181,7 +183,7 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+-        requireOpenPeriod(sheetId, claim.getDate());
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         boolean voidingSettled = next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED;
+         if (!voidingSettled && !claim.getStatus().canBecome(next)) {
+             throw new ClaimStatusChangeException(id, claim.getStatus(), next);
+@@ -316,7 +318,7 @@ public class ClaimService {
+         if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+             throw new ReassignException("A " + claim.getStatus() + " claim cannot move to another person");
+         }
+-        requireOpenPeriod(sheetId, claim.getDate());
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         Person from = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+         Person to = people.findByIdAndSheetId(toPersonId, sheetId)
+@@ -353,7 +355,7 @@ public class ClaimService {
+         if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+             throw new ApprovalException(by + " is not a steward: only a steward can re-settle a claim");
+         }
+-        requireOpenPeriod(sheetId, claim.getDate());
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         if (claim.getStatus() != ClaimStatus.SETTLED) {
+             throw new ClaimStatusChangeException(id, claim.getStatus(), ClaimStatus.SETTLED);
+         }
+@@ -373,11 +375,9 @@ public class ClaimService {
+ 
+     /**
+      * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure a
+-     * statement bound it to stays bound; its period follows the new date. While period numbering is
+-     * on and the new date falls in another period, it takes the next number of that period's
+-     * sequence, and its old number is never given out again. Refused (403) to anyone but a steward,
+-     * and (409) for any other status, a claim dated in a closed period, a new date inside one, or a
+-     * new date after its person's retirement.
++     * statement bound it to stays bound; its period (that of its due-by) and its number stay as they
++     * are. Refused (403) to anyone but a steward, and (409) for any other status, a claim whose
++     * due-by is in a closed period, or a new date after its person's retirement.
+      */
+     @Transactional
+     public Claim redate(String sheetId, String user, Long id, LocalDate date) {
+@@ -392,8 +392,8 @@ public class ClaimService {
+         if (!claim.getStatus().isOpen()) {
+             throw new RedateException("A " + claim.getStatus() + " claim cannot be re-dated: only an OPEN or PENDING one can");
+         }
+-        requireOpenPeriod(sheetId, claim.getDate());
+-        requireOpenPeriod(sheetId, date);
++        // Its period follows its due-by, which a re-date leaves as it is.
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+         if (person.getRetiredFrom() != null && date.isAfter(person.getRetiredFrom())) {
+@@ -401,11 +401,7 @@ public class ClaimService {
+                     + ": no claim of theirs can be re-dated to " + date);
+         }
+         LocalDate old = claim.getDate();
+-        boolean periodChanged = !periodPrefix(sheetId, old).equals(periodPrefix(sheetId, date));
+         claim.setDate(date);
+-        if (claim.getNumber() != null && periodChanged && sheets.get(sheetId).periodNumberingOn()) {
+-            claim.renumber(nextNumber(sheetId, claim));
+-        }
+         claims.flush();
+         audit.recordOnCommit(record("CLAIM_REDATED", sheetId, user, person, claim) + " old=" + old + " new=" + date);
+         rollup.recordChanges(sheetId, user, before);
+@@ -424,7 +420,7 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+-        requireOpenPeriod(sheetId, claim.getDate());
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         if (claim.getStatus() != ClaimStatus.OPEN) {
+             throw new DeferException("A " + claim.getStatus() + " claim cannot be deferred: only an OPEN one can");
+         }
+@@ -455,7 +451,7 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+-        requireOpenPeriod(sheetId, claim.getDate());
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         if (claim.getStatus() != ClaimStatus.OPEN) {
+             throw new SplitException("A " + claim.getStatus() + " claim cannot be split: only an OPEN one can");
+         }
+@@ -474,6 +470,8 @@ public class ClaimService {
+         claim.unbind();
+         Claim fresh = new Claim(sheetId, claim.getPersonId(), part, claim.getDate(), claim.getNote());
+         fresh.setDueBy(dueBy(sheetId, person, claim.getDate()));
++        // Made while the period of its own due-by is soft-closed: a late entry.
++        fresh.setLateEntry(periods.softClosedOn(sheetId, fresh.getDueBy()));
+         fresh.setListed(claims.nextListed());
+         fresh.setStatus(ClaimStatus.OPEN);
+         fresh.setNumber(nextNumber(sheetId, fresh));
+@@ -496,7 +494,7 @@ public class ClaimService {
+         sheets.lock(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+-        requireOpenPeriod(sheetId, claim.getDate());
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+             throw new ProofException("A " + claim.getStatus() + " claim cannot take a proof");
+         }
+@@ -590,7 +588,7 @@ public class ClaimService {
+     private Claim pending(String sheetId, Long id, ClaimStatus next) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+-        requireOpenPeriod(sheetId, claim.getDate());
++        requireOpenPeriod(sheetId, claim.getDueBy());
+         if (claim.getStatus() != ClaimStatus.PENDING) {
+             throw new ClaimStatusChangeException(id, claim.getStatus(), next);
+         }
+@@ -689,7 +687,7 @@ public class ClaimService {
+ 
+     /**
+      * The number a claim being opened takes. While the sheet's period numbering is on and its today
+-     * is on or after the from-date, the claim is numbered within the period containing its date
++     * is on or after the from-date, the claim is numbered within the period containing its due-by
+      * ({@code <period name>-<n>}, from 1 in each period), or {@code X-<n>} when no period does;
+      * otherwise it takes the sheet's next sheet-wide number. The sheet is locked by the caller.
+      */
+@@ -698,7 +696,7 @@ public class ClaimService {
+         if (!sheet.periodNumberingOn()) {
+             return String.valueOf(sheets.takeClaimNumber(sheetId));
+         }
+-        String prefix = periodPrefix(sheetId, claim.getDate());
++        String prefix = periodPrefix(sheetId, claim.getDueBy());
+         long last = claims.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
+                 .flatMap(c -> java.util.stream.Stream.concat(
+                         java.util.stream.Stream.ofNullable(c.getNumber()), c.getFormerNumbers().stream()))
+@@ -739,10 +737,10 @@ public class ClaimService {
+         return n;
+     }
+ 
+-    /** Refuses a change to a claim dated inside a closed period. */
+-    private void requireOpenPeriod(String sheetId, LocalDate date) {
+-        if (periods.closedOn(sheetId, date)) {
+-            throw new ClosedPeriodException("No claim dated " + date + " can change: its period is closed");
++    /** Refuses a change to a claim whose due-by falls inside a closed period (the claim's period). */
++    private void requireOpenPeriod(String sheetId, LocalDate dueBy) {
++        if (periods.closedOn(sheetId, dueBy)) {
++            throw new ClosedPeriodException("No claim due by " + dueBy + " can change: its period is closed");
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index ea1fbaa3..635d5838 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -48,7 +48,7 @@ public class PeriodService {
+ 
+     /**
+      * Closes a period, fixing its due-total as it stands now: the figures (as they are now) of the
+-     * claims dated inside it that counted by the status each had at the end of the period's last day
++     * claims due by a date inside it that counted by the status each had at the end of the period's last day
+      * (by its status log; a claim added after then does not count), and each person's share of it.
+      * A soft-closed period may be closed, fixing its figures afresh. Closing a closed period is refused.
+      */
+@@ -141,7 +141,7 @@ public class PeriodService {
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
+             Person person = byId.get(c.getPersonId());
+-            if (person == null || !period.contains(c.getDate())
++            if (person == null || !period.contains(c.getDueBy())
+                     || !c.countsAs(atEnd.get(c.getId()), person, today)) {
+                 continue;
+             }
