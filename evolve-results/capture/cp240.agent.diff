@@ -1,0 +1,171 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 2aa62f34..f9ca193d 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -465,6 +465,18 @@ export function sharePartCents(dueCents: bigint, share: string): bigint {
+   return q;
+ }
+ 
++/** A holder's part in cents of a live claim: its amount times the share ÷ 100, times the rate of the
++ *  holder's own grade ÷ 100, rounded like the claim (half up when `halfUp`, else half to even). */
++export function holderPartCents(amount: string, share: string, pct: string, halfUp: boolean): bigint {
++  const n = hundredths(amount) * hundredths(share) * hundredths(pct);
++  const d = 100000000n;
++  const abs = n < 0n ? -n : n;
++  let q = abs / d;
++  const r = abs % d;
++  if (2n * r > d || (2n * r === d && (halfUp || q % 2n === 1n))) q += 1n;
++  return n < 0n ? -q : q;
++}
++
+ /** How shares move a person's figures, in cents: the parts they hold of others' claims less the
+  *  parts others hold of theirs, split into settled and open; `holds` when they hold a part of a
+  *  claim with a figure (their due-total then is no longer n/a). */
+@@ -489,7 +501,17 @@ export function shareMoves(claims: Claim[], gradesOf: (personId: number) => Grad
+     if (due === undefined) continue;
+     const key = c.status === 'SETTLED' ? 'settled' : 'open';
+     for (const s of c.shares) {
+-      const part = sharePartCents(due, s.share);
++      let part: bigint;
++      if (c.settledDue != null) {
++        // A settled claim keeps its parts as frozen: of its frozen due.
++        part = sharePartCents(due, s.share);
++      } else {
++        const holderGrades = gradesOf(s.personId);
++        const pct = holderGrades ? rateOn(rates, gradeOn(holderGrades, c.date), c.date, c.addedSeq ?? c.id) : undefined;
++        // 0.00 when the holder's grade has no rate: nothing moves, and it is not a held part.
++        if (pct === undefined) continue;
++        part = holderPartCents(c.amount, s.share, pct, roundsHalfUp(c, late));
++      }
+       const holder = move(s.personId);
+       holder[key] += part;
+       holder.holds = true;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java b/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java
+index 531d0cb3..e75c892b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java
+@@ -54,4 +54,14 @@ public class ClaimShare {
+     public BigDecimal partOf(BigDecimal due) {
+         return due.multiply(share).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+     }
++
++    /** The holder's part of a live (not settled) claim: the claim's amount times the share divided by
++     *  100, times the rate of the holder's own grade in force on the claim's date ({@code pct}) divided
++     *  by 100, rounded like the claim; 0.00 when their grade has no rate ({@code pct} null). */
++    public BigDecimal partAt(BigDecimal amount, BigDecimal pct, RoundingMode rounding) {
++        if (pct == null) {
++            return BigDecimal.ZERO.setScale(2);
++        }
++        return amount.multiply(share).multiply(pct).movePointLeft(4).setScale(2, rounding);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimShareService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimShareService.java
+index 61e71bad..477eef10 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimShareService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimShareService.java
+@@ -15,8 +15,10 @@ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+-/** Sharing a claim with other people on the sheet: each holder holds a share percent of the claim's
+- *  due, which counts in their due-, settled- and open-totals instead of the claim's own person's. */
++/** Sharing a claim with other people on the sheet: each holder holds a share percent of the claim.
++ *  Their part (the amount times the share ÷ 100, times the rate of their own grade in force on the
++ *  claim's date ÷ 100, rounded like the claim; 0.00 without a rate; of the frozen due once settled)
++ *  counts in their due-, settled- and open-totals instead of the claim's own person's. */
+ @Service
+ public class ClaimShareService {
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 64f522b8..f3b21a04 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -112,8 +112,8 @@ public class RollupService {
+         Optional<LocalDate> today = sheet.map(Sheet::getToday);
+         List<Rate> sheetRates = rates.ratesFor(sheetId);
+         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+-        // Each counted claim's holders: their parts (the claim's due times their share, rounded half
+-        // to even) count in their due-, settled- and open-totals instead of the claim's own person's.
++        // Each counted claim's holders: their parts (see ClaimShare#partAt; of the frozen due once
++        // settled) count in their due-, settled- and open-totals instead of the claim's own person's.
+         Map<Long, List<ClaimShare>> sharesByClaim = new java.util.HashMap<>();
+         for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
+             sharesByClaim.computeIfAbsent(s.getClaimId(), k -> new ArrayList<>()).add(s);
+@@ -121,6 +121,8 @@ public class RollupService {
+         Map<Long, BigDecimal> heldDue = new java.util.HashMap<>();
+         Map<Long, BigDecimal> heldSettled = new java.util.HashMap<>();
+         List<Person> sheetPeople = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
++        Map<Long, Person> peopleById = new java.util.HashMap<>();
++        sheetPeople.forEach(p -> peopleById.put(p.getId(), p));
+         record Own(Person person, BigDecimal claimed, BigDecimal due, BigDecimal overdue, BigDecimal settled,
+                 BigDecimal scoreSettled, int overdueCount, boolean anyFigure) {}
+         List<Own> owns = new ArrayList<>();
+@@ -160,7 +162,21 @@ public class RollupService {
+                     BigDecimal kept = figure;
+                     if (claim.getStatus().counts()) {
+                         for (ClaimShare s : sharesByClaim.getOrDefault(claim.getId(), List.of())) {
+-                            BigDecimal part = s.partOf(figure);
++                            // A settled claim keeps its parts as frozen: of its frozen due. Otherwise
++                            // each holder's part is at the rate of their own grade on the claim's date.
++                            BigDecimal part;
++                            if (claim.getSettledDue() != null) {
++                                part = s.partOf(figure);
++                            } else {
++                                Person holder = peopleById.get(s.getPersonId());
++                                BigDecimal pct = holder == null ? null
++                                        : rateOn(sheetRates, holder.gradeOn(claim.getDate()), claim.getDate(),
++                                                claim.getAddedSeq());
++                                part = s.partAt(claim.getAmount(), pct, rounding(sheet.orElse(null), claim, sheetClaims));
++                                if (pct == null) {
++                                    continue;
++                                }
++                            }
+                             kept = kept.subtract(part);
+                             heldDue.merge(s.getPersonId(), part, BigDecimal::add);
+                             if (claim.getStatus() == ClaimStatus.SETTLED) {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index d3f31a0b..54a79cac 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -125,7 +125,7 @@ public class StatementService {
+             // As on screen: the holders' parts of the claim count in their totals instead of this person's.
+             if (due.isPresent() && claim.getStatus().counts()) {
+                 for (ClaimShare s : sharesByClaim.getOrDefault(claim.getId(), List.of())) {
+-                    total = total.subtract(s.partOf(due.get()));
++                    total = total.subtract(partOf(sheetId, s, claim, due.get(), rounding).orElse(BigDecimal.ZERO));
+                 }
+             }
+             claim.setStated(true);
+@@ -155,9 +155,10 @@ public class StatementService {
+                         : sheet.liveDue(f, claim.getDate(),
+                                 sheet.lateFrom(o.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), claim.bearsLateCharge(),
+                                 claim.isCorrection(), rounding));
+-                if (due.isPresent()) {
++                Optional<BigDecimal> part = due.flatMap(d -> partOf(sheetId, s, claim, d, rounding));
++                if (part.isPresent()) {
+                     anyHeld = true;
+-                    total = total.add(s.partOf(due.get()));
++                    total = total.add(part.get());
+                 }
+             }
+         }
+@@ -328,6 +329,19 @@ public class StatementService {
+ 
+     /** A claim's figure now: fixed when settled, the bound due when stated, else live at its grade's rate in
+      *  force on its date (empty: n/a). */
++    /** A holder's part of a claim with this due, as on screen: of the frozen due when settled, else at
++     *  the rate of the holder's own grade in force on the claim's date (empty: their grade has no rate,
++     *  so the part is 0.00 and does not count as held). */
++    private Optional<BigDecimal> partOf(String sheetId, ClaimShare s, Claim claim, BigDecimal due,
++            RoundingMode rounding) {
++        if (claim.getSettledDue() != null) {
++            return Optional.of(s.partOf(due));
++        }
++        return people.findByIdAndSheetId(s.getPersonId(), sheetId)
++                .flatMap(h -> rateChain.inForce(sheetId, h.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq()))
++                .map(pct -> s.partAt(claim.getAmount(), pct, rounding));
++    }
++
+     private Optional<BigDecimal> figure(String sheetId, Person person, Claim claim,
+             RoundingMode rounding) {
+         if (claim.getSettledDue() != null) {
