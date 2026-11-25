@@ -1,0 +1,64 @@
+{
+  "checkpoint": 246,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp246_claim-counts-per-person",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person the count of their OPEN claims and of their SETTLED claims.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person the count of their OPEN claims and of their SETTLED claims.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7eae7fa198ef8755865b8664bf2c5906c5159b95",
+  "reset_sha": "",
+  "preagent_sha": "2155e82921ee67cd67e6d5c9450bfb45f2bec629",
+  "prev_sha": "2155e82921ee67cd67e6d5c9450bfb45f2bec629",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.38987459999999996,
+    "input_tokens": 24,
+    "output_tokens": 3141,
+    "cache_read_tokens": 323393,
+    "cache_creation_tokens": 32785,
+    "num_turns": 13,
+    "duration_ms": 227452,
+    "duration_api_ms": 32361,
+    "model": "claude-opus-5-5",
+    "session_id": "526b3082-564e-4952-8e0d-8961709cde3b",
+    "stop_reason": "success",
+    "result_text": "Each person's row now shows how many of their claims are OPEN and how many are SETTLED, and all 4 tests in `bin/e2e` pass.\n\nThe change is front end only, in `src/main/frontend/features/people/people.slot.tsx`:\n- **New columns:** \"Open claims\" (`person-claims-OPEN-count`) and \"Settled claims\" (`person-claims-SETTLED-count`).\n- **How they're counted:** they reuse `statusCounts`, the function the header's per-status counts already use, applied to that person's claims. So a person's row and the header always count the same way.\n- **What's included:** every claim the person has is counted. A hold on the person doesn't change the numbers, voided claims count in neither column, and deleted claims are gone.\n\nThe server and stored data didn't need to change, because each claim's status already comes down with the sheet's claims. Nothing new is written to the audit file.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.38987459999999996,
+        "num_turns": 13,
+        "duration_ms": 227452,
+        "duration_api_ms": 32361,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp246.agent.jsonl",
+  "agent_diff_file": "cp246.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
