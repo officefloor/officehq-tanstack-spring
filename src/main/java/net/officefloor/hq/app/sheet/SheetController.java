@@ -61,6 +61,12 @@ public class SheetController {
         return SheetView.of(service.get(id));
     }
 
+    /** The ids of the sheet's descendants (children, their children, ...); see {@link SheetService#descendants}. */
+    @GetMapping("/{id}/descendants")
+    public java.util.List<String> descendants(@PathVariable String id) {
+        return service.descendants(id);
+    }
+
     @PutMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
         roles.requireEditor(id, request.user());

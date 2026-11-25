@@ -1,6 +1,10 @@
 package net.officefloor.hq.app.sheet;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -44,6 +48,26 @@ public class SheetService {
     @Transactional(readOnly = true)
     public Sheet get(String id) {
         return sheets.findById(id).orElseThrow(() -> new SheetNotFoundException(id));
+    }
+
+    /**
+     * The sheet's descendants: its children (the sheets naming it as their parent), their children,
+     * and so on, each once, breadth first. Empty when it has none.
+     */
+    @Transactional(readOnly = true)
+    public List<String> descendants(String id) {
+        Set<String> seen = new LinkedHashSet<>();
+        List<String> frontier = new ArrayList<>(List.of(id));
+        while (!frontier.isEmpty()) {
+            List<String> next = new ArrayList<>();
+            for (String at : frontier) {
+                for (String child : sheets.childIdsOf(at)) {
+                    if (!child.equals(id) && seen.add(child)) next.add(child);
+                }
+            }
+            frontier = next;
+        }
+        return List.copyOf(seen);
     }
 
     /**
