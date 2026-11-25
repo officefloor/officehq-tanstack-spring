@@ -1,0 +1,64 @@
+{
+  "checkpoint": 39,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp39_claim-log",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each claim its status log: one line per status it has had, oldest first, as\n<STATUS> by <user> on <date> due=<due>, where the date is the sheet's today when the change was\nmade and the due is the claim's due as it was computed at that moment (including the DRAFT line\nwritten when the claim was added).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each claim its status log: one line per status it has had, oldest first, as\n<STATUS> by <user> on <date> due=<due>, where the date is the sheet's today when the change was\nmade and the due is the claim's due as it was computed at that moment (including the DRAFT line\nwritten when the claim was added).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "638570c0b886d6019b46d10c5f9f55117300858e",
+  "reset_sha": "",
+  "preagent_sha": "a7c162ffe4b3748cf82d7a0723849f9b172100d7",
+  "prev_sha": "a7c162ffe4b3748cf82d7a0723849f9b172100d7",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7571960000000001,
+    "input_tokens": 30,
+    "output_tokens": 8783,
+    "cache_read_tokens": 639520,
+    "cache_creation_tokens": 56689,
+    "num_turns": 16,
+    "duration_ms": 278060,
+    "duration_api_ms": 78203,
+    "model": "claude-opus-5-5",
+    "session_id": "0425960a-4ee2-41b3-9075-81b779edf18b",
+    "stop_reason": "success",
+    "result_text": "I added the status log to each claim, and all 4 tests in the spec pass under `bin/e2e`.\n\n**What it does:** each claim now shows a list of lines, oldest first, in the form `<STATUS> by <user> on <date> due=<due>`. Each line has the test id `claim-log-line`, inside a `claim-log` list in the claim's row. A line is written:\n- as DRAFT when a claim is added, including through quick-add;\n- on open, settle and void, including claims opened in bulk;\n- when a settle turns into PENDING;\n- on approve (SETTLED) and on reject (back to OPEN).\n\nEditing a draft or moving a claim to another person doesn't add a line, which is what the test expects. A refused action writes nothing, because the line is saved in the same transaction as the change.\n\n**How it's built:**\n- **Stored data:** a new `claim_log` table in migration `V31__claim_log.sql`, with an entity `ClaimLogEntry` and a repository `ClaimLogRepository`.\n- **Server:** `ClaimService` writes a line after each status change. The date is the sheet's today, and the due is the claim's due at that moment (`n/a` if it has none). `ClaimView` now carries a `log` field. When listing a sheet's claims, the log is read once for the whole sheet rather than once per claim. `QuickAddController` returns the log too.\n- **Front end:** `ClaimRow.tsx` shows the lines, and the `Claim` type in `useClaims.ts` has the new `log` field.\n\n**Decisions for you:**\n- **When the due is taken:** I record the due just *after* the status changes, so it's what the claim shows in its new status. The one case where that differs from taking it just before is voiding an overdue claim: the VOID line leaves out the late charge, because a VOID claim no longer carries one. The tests don't cover that case; if you'd rather the VOID line show the due including the late charge, it's a small change.\n- **Existing claims:** claims created before this change have an empty log. Nothing is filled in for them.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7571960000000001,
+        "num_turns": 16,
+        "duration_ms": 278060,
+        "duration_api_ms": 78203,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp39.agent.jsonl",
+  "agent_diff_file": "cp39.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
