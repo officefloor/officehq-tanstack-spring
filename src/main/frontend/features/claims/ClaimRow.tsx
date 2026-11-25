@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson } from '../../api/http';
+import { HttpError, postJson } from '../../api/http';
 import { due } from '../rates/useRates';
 import type { Claim } from './useClaims';
 import { claimsKey } from './useClaims';
@@ -39,6 +39,7 @@ export function ClaimRow({ sheetId, user, claim, pct, editing, onEdit, onCancel 
       <span>due </span><span data-testid="claim-due">{claim.settledDue ?? due(claim.amount, pct)}</span>{' '}
       <span>#</span><span data-testid="claim-number">{claim.number ?? ''}</span>{' '}
       <span data-testid="claim-status">{claim.status}</span>{' '}
+      <span>opened by </span><span data-testid="claim-opened-by">{claim.openedBy ?? ''}</span>{' '}
       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
       <button type="button" data-testid="claim-void" disabled={change.isPending} onClick={act('void')}>Void</button>{' '}
@@ -53,7 +54,10 @@ export function ClaimRow({ sheetId, user, claim, pct, editing, onEdit, onCancel 
       )}
       {change.isError && (
         <span role="alert" data-testid="claim-error">
-          {' '}A {claim.status} claim cannot be changed that way.
+          {' '}
+          {change.error instanceof HttpError && change.error.status === 403
+            ? 'The user who opened a claim cannot settle it.'
+            : `A ${claim.status} claim cannot be changed that way.`}
         </span>
       )}
     </li>

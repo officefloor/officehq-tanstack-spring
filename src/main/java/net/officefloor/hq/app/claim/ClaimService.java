@@ -80,10 +80,15 @@ public class ClaimService {
         if (!claim.getStatus().canBecome(next)) {
             throw new ClaimStatusChangeException(id, claim.getStatus(), next);
         }
+        String by = user.strip();
+        if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
+            throw new SelfSettleException(id, by);
+        }
         Long hadNumber = claim.getNumber();
         claim.setStatus(next);
         if (next == ClaimStatus.OPEN) {
             claim.setNumber(sheets.takeClaimNumber(sheetId));
+            claim.setOpenedBy(by);
         } else if (next == ClaimStatus.VOID) {
             claim.setNumber(null);
         }

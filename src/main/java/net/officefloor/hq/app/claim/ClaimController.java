@@ -39,11 +39,12 @@ public class ClaimController {
 
     /** A claim; {@code settledDue} is the due fixed when it was settled (null when not fixed). */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
-                            Long number, String settledDue) {
+                            Long number, String settledDue, String openedBy) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
-                    c.getSettledDue() == null ? null : c.getSettledDue().toPlainString());
+                    c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
+                    c.getOpenedBy());
         }
     }
 
@@ -77,7 +78,7 @@ public class ClaimController {
         return ClaimView.of(service.changeStatus(sheetId, form.user(), id, ClaimStatus.OPEN));
     }
 
-    /** Settles an OPEN claim; any other status is refused (409). */
+    /** Settles an OPEN claim; any other status is refused (409), as is the user who opened it (403). */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
         return ClaimView.of(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));

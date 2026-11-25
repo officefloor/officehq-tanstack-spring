@@ -18,6 +18,8 @@ export type Claim = {
   status: ClaimStatus;
   number: number | null;
   settledDue: string | null;
+  /** The user who opened the claim; null while it is a draft. */
+  openedBy: string | null;
 };
 
 /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */

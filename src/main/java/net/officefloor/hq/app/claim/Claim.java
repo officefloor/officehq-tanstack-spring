@@ -47,6 +47,10 @@ public class Claim {
     @Column(name = "settled_due", precision = 14, scale = 2)
     private BigDecimal settledDue;
 
+    /** The user who opened the claim; none while DRAFT. */
+    @Column(name = "opened_by", length = 100)
+    private String openedBy;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -86,4 +90,8 @@ public class Claim {
     public BigDecimal getSettledDue() { return settledDue; }
 
     public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
+
+    public String getOpenedBy() { return openedBy; }
+
+    public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
 }
