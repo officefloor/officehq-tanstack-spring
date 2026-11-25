@@ -14,6 +14,9 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewMember;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -41,6 +44,11 @@ import org.springframework.transaction.annotation.Transactional;
  * A membership may carry a from-date and a to-date (both optional, both days included; a to-date
  * before the from-date is refused). A member whose dates do not include the sheet's today is left out
  * entirely: its share is not in the total, and it has no cut (null) and takes no part in the sharing.
+ * <p>
+ * Each crew is also a pool, listed after the pools (in the order the crews were added) under its
+ * name: its lead and members (in the order added) are its members at equal shares, 100.00 split as
+ * patrons' shares are (the remainder on the lead). Its pot is the sheet's pot. A pool's name is never
+ * a crew's.
  */
 @Service
 public class PoolService {
@@ -57,16 +65,20 @@ public class PoolService {
     public record MemberLine(Long personId, Long poolId, String name, BigDecimal share, boolean retired,
                              BigDecimal cut, LocalDate from, LocalDate to, boolean inForce) {}
 
-    /** A pool as shown: its members, total share and whether it is balanced. */
-    public record PoolLine(Long id, String name, List<MemberLine> members, BigDecimal total, boolean balanced) {}
+    /** A pool as shown: its members, total share and whether it is balanced; {@code crew}: a crew's pool. */
+    public record PoolLine(Long id, String name, List<MemberLine> members, BigDecimal total, boolean balanced,
+                           boolean crew) {}
 
     private final PoolRepository pools;
+    private final CrewRepository crews;
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
 
-    public PoolService(PoolRepository pools, PersonRepository people, SheetService sheets, Audit audit) {
+    public PoolService(PoolRepository pools, CrewRepository crews, PersonRepository people, SheetService sheets,
+                       Audit audit) {
         this.pools = pools;
+        this.crews = crews;
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
@@ -90,7 +102,25 @@ public class PoolService {
         for (Pool p : all) {
             lineOf(p, byId, poolsById, parentOf, pot, today, done, new HashSet<>());
         }
-        return all.stream().map(p -> done.get(p.getId())).toList();
+        List<PoolLine> result = new ArrayList<>(all.stream().map(p -> done.get(p.getId())).toList());
+        for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            result.add(line(crew.getId(), crew.getName(), crewMembers(crew), true, byId, poolsById, pot, today));
+        }
+        return result;
+    }
+
+    /** A crew's pool members: its lead, then its members, at equal shares, the remainder on the lead. */
+    private static List<PoolMember> crewMembers(Crew crew) {
+        List<Long> ids = new ArrayList<>();
+        ids.add(crew.getLeadId());
+        crew.getMembers().stream().map(CrewMember::getPersonId).forEach(ids::add);
+        long each = 10000L / ids.size();
+        List<PoolMember> members = new ArrayList<>();
+        for (int i = 0; i < ids.size(); i++) {
+            long hundredths = i == 0 ? 10000L - each * (ids.size() - 1) : each;
+            members.add(new PoolMember(ids.get(i), BigDecimal.valueOf(hundredths, 2)));
+        }
+        return members;
     }
 
     /** The line of a pool, its pot taken from the pool above (worked out first), or the sheet's. */
@@ -110,7 +140,7 @@ public class PoolService {
                         .map(MemberLine::cut).filter(Objects::nonNull).findFirst().orElse(null);
             }
         }
-        PoolLine line = line(pool, byId, poolsById, pot, today);
+        PoolLine line = line(pool.getId(), pool.getName(), pool.getMembers(), false, byId, poolsById, pot, today);
         done.put(pool.getId(), line);
         return line;
     }
@@ -131,10 +161,9 @@ public class PoolService {
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
     }
 
-    private static PoolLine line(Pool pool, Map<Long, Person> byId, Map<Long, Pool> poolsById, BigDecimal pot,
-                                 LocalDate today) {
+    private static PoolLine line(Long id, String name, List<PoolMember> all, boolean crew, Map<Long, Person> byId,
+                                 Map<Long, Pool> poolsById, BigDecimal pot, LocalDate today) {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
-        List<PoolMember> all = pool.getMembers();
         boolean[] retired = new boolean[all.size()];
         boolean[] held = new boolean[all.size()];
         boolean[] out = new boolean[all.size()];
@@ -167,7 +196,7 @@ public class PoolService {
                         m.getShare(), retired[i], cuts[i], m.getFrom(), m.getTo(), !out[i]));
             }
         }
-        return new PoolLine(pool.getId(), pool.getName(), members, total, balanced);
+        return new PoolLine(id, name, members, total, balanced, crew);
     }
     /**
      * Each member's cut of the pot (members in the order added): the pot times their share over the
@@ -213,13 +242,16 @@ public class PoolService {
         return cuts;
     }
 
-    /** Adds a pool (name trimmed); a name already on the sheet is refused. */
+    /** Adds a pool (name trimmed); a name already on the sheet, as a pool or a crew, is refused. */
     @Transactional
     public PoolLine add(String sheetId, String user, String name) {
         sheets.lock(sheetId);
         String key = name.strip();
         if (pools.existsBySheetIdAndName(sheetId, key)) {
             throw new DuplicatePoolException(key + " is already a pool");
+        }
+        if (crews.existsBySheetIdAndName(sheetId, key)) {
+            throw new DuplicatePoolException(key + " is already a crew");
         }
         Pool saved = pools.saveAndFlush(new Pool(sheetId, key));
         audit.recordOnCommit("POOL_ADDED sheet=" + sheetId + " by=" + user.strip() + " name=" + key);
@@ -313,6 +345,6 @@ public class PoolService {
     }
 
     private PoolLine lineNamed(String sheetId, Long poolId) {
-        return lines(sheetId).stream().filter(l -> l.id().equals(poolId)).findFirst().orElseThrow();
+        return lines(sheetId).stream().filter(l -> !l.crew() && l.id().equals(poolId)).findFirst().orElseThrow();
     }
 }

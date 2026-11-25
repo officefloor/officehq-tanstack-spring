@@ -21,8 +21,12 @@ export type PoolMember = {
   inForce: boolean;
 };
 
-/** One of the sheet's pools; balanced when `totalShare` is exactly "100.00". */
-export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean };
+/**
+ * One of the sheet's pools; balanced when `totalShare` is exactly "100.00". A crew is also a pool
+ * (`crew` true, listed after the pools): its lead and members at equal shares (100.00 split as
+ * patrons' shares are, the remainder on the lead); its members are changed through the crew.
+ */
+export type Pool = { id: number; name: string; members: PoolMember[]; totalShare: string; balanced: boolean; crew: boolean };
 
 export const poolsKey = (sheetId: string) => ['sheet', sheetId, 'pools'] as const;
 

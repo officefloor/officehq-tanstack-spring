@@ -44,7 +44,9 @@ public class PoolController {
     public record MemberView(Long personId, String poolName, String name, String share, boolean retired, String cut,
                              LocalDate from, LocalDate to, boolean inForce) {}
 
-    public record PoolView(Long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
+    /** A pool as shown; {@code crew}: a crew's pool, whose members are the crew's. */
+    public record PoolView(Long id, String name, List<MemberView> members, String totalShare, boolean balanced,
+                           boolean crew) {
         static PoolView of(PoolService.PoolLine p) {
             return new PoolView(p.id(), p.name(),
                     p.members().stream().map(m -> new MemberView(m.personId(),
@@ -52,7 +54,7 @@ public class PoolController {
                             m.share().toPlainString(), m.retired(),
                             m.cut() == null ? null : m.cut().toPlainString(),
                             m.from(), m.to(), m.inForce())).toList(),
-                    p.total().toPlainString(), p.balanced());
+                    p.total().toPlainString(), p.balanced(), p.crew());
         }
     }
 

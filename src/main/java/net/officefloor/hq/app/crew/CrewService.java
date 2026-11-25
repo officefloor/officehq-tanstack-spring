@@ -8,6 +8,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
  * Keeps the sheet's crews, each (trimmed) name at most once, with a lead chosen from the sheet's
  * people, and their members: a person at most once per crew, never its lead. A crew's due-total
  * (its lead's and members' due-totals added up) is worked out where the due-totals are, on screen.
+ * Each crew is also a pool (see {@code PoolService}), so no crew takes a pool's name.
  */
 @Service
 public class CrewService {
@@ -27,12 +29,15 @@ public class CrewService {
     public record CrewLine(Long id, String name, PersonLine lead, List<PersonLine> members) {}
 
     private final CrewRepository crews;
+    private final PoolRepository pools;
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
 
-    public CrewService(CrewRepository crews, PersonRepository people, SheetService sheets, Audit audit) {
+    public CrewService(CrewRepository crews, PoolRepository pools, PersonRepository people, SheetService sheets,
+                       Audit audit) {
         this.crews = crews;
+        this.pools = pools;
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
@@ -56,7 +61,7 @@ public class CrewService {
         return new PersonLine(id, p == null ? "" : p.getName());
     }
 
-    /** Adds a crew (name trimmed) led by the person; a name already on the sheet is refused. */
+    /** Adds a crew (name trimmed) led by the person; a name already on the sheet, as a crew or a pool, is refused. */
     @Transactional
     public CrewLine add(String sheetId, String user, String name, Long leadId) {
         sheets.lock(sheetId);
@@ -64,6 +69,9 @@ public class CrewService {
         Person lead = person(sheetId, leadId);
         if (crews.existsBySheetIdAndName(sheetId, key)) {
             throw new DuplicateCrewException(key + " is already a crew");
+        }
+        if (pools.existsBySheetIdAndName(sheetId, key)) {
+            throw new DuplicateCrewException(key + " is already a pool");
         }
         Crew saved = crews.saveAndFlush(new Crew(sheetId, key, leadId));
         audit.recordOnCommit("CREW_ADDED sheet=" + sheetId + " by=" + user.strip() + " name=" + key

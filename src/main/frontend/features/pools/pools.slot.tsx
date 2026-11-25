@@ -18,7 +18,8 @@ import { ExportPools } from './ExportPools';
  * at most 100.00 with two decimals, a to-date before the from-date (both optional: the membership's
  * dates; a member out of them on the sheet's today is left out of the pool entirely),
  * or a user who may not edit is refused with the pool's error,
- * which goes as soon as the entry is changed or submitted again.
+ * which goes as soon as the entry is changed or submitted again. A crew's pool has no entry: its
+ * members are the crew's.
  */
 function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string; pool: Pool; pools: Pool[] }) {
   const fig = useFigure();
@@ -79,82 +80,86 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
         </ul>
       </td>
       <td>
-        <select
-          data-testid="pool-member-select"
-          aria-label={`Member for ${pool.name}`}
-          value={chosen}
-          onChange={(e) => {
-            add.reset();
-            setChosen(e.target.value);
-          }}
-        >
-          <option value="">Choose a person or pool</option>
-          {people.map((p) => (
-            <option key={p.id} value={String(p.id)}>
-              {p.name}
-            </option>
-          ))}
-          {pools.map((p) => (
-            <option key={`pool-${p.id}`} value={`pool:${p.name}`}>
-              {`pool:${p.name}`}
-            </option>
-          ))}
-        </select>{' '}
-        <input
-          data-testid="pool-member-share"
-          aria-label={`Share in ${pool.name}`}
-          placeholder="Share %"
-          inputMode="decimal"
-          value={share}
-          onChange={(e) => {
-            add.reset();
-            setShare(e.target.value);
-          }}
-        />{' '}
-        <input
-          type="date"
-          data-testid="pool-member-from"
-          aria-label={`Member of ${pool.name} from`}
-          value={from}
-          onChange={(e) => {
-            add.reset();
-            setFrom(e.target.value);
-          }}
-        />{' '}
-        <input
-          type="date"
-          data-testid="pool-member-to"
-          aria-label={`Member of ${pool.name} to`}
-          value={to}
-          onChange={(e) => {
-            add.reset();
-            setTo(e.target.value);
-          }}
-        />{' '}
-        <button
-          type="button"
-          data-testid="pool-member-add"
-          disabled={add.isPending}
-          onClick={() =>
-            submit({
-              personId: chosen === '' || chosen.startsWith('pool:') ? null : Number(chosen),
-              poolName: chosen.startsWith('pool:') ? chosen.slice('pool:'.length) : null,
-              share: share.trim(),
-              from: from.trim() || null,
-              to: to.trim() || null,
-              user,
-            })
-          }
-        >
-          Add member
-        </button>
-        {add.isError && (
-          <span role="alert" data-testid="pool-error">
-            {' '}
-            The member could not be added: choose a person not already in the pool, or a pool not already in a
-            pool that does not contain this one and keeps a chain of pools at most three deep, with a share
-            above 0.00 and at most 100.00 (two decimals), and a to-date not before the from-date.
-          </span>
+        {!pool.crew && (
+          <>
+            <select
+              data-testid="pool-member-select"
+              aria-label={`Member for ${pool.name}`}
+              value={chosen}
+              onChange={(e) => {
+                add.reset();
+                setChosen(e.target.value);
+              }}
+            >
+              <option value="">Choose a person or pool</option>
+              {people.map((p) => (
+                <option key={p.id} value={String(p.id)}>
+                  {p.name}
+                </option>
+              ))}
+              {pools.filter((p) => !p.crew).map((p) => (
+                <option key={`pool-${p.id}`} value={`pool:${p.name}`}>
+                  {`pool:${p.name}`}
+                </option>
+              ))}
+            </select>{' '}
+            <input
+              data-testid="pool-member-share"
+              aria-label={`Share in ${pool.name}`}
+              placeholder="Share %"
+              inputMode="decimal"
+              value={share}
+              onChange={(e) => {
+                add.reset();
+                setShare(e.target.value);
+              }}
+            />{' '}
+            <input
+              type="date"
+              data-testid="pool-member-from"
+              aria-label={`Member of ${pool.name} from`}
+              value={from}
+              onChange={(e) => {
+                add.reset();
+                setFrom(e.target.value);
+              }}
+            />{' '}
+            <input
+              type="date"
+              data-testid="pool-member-to"
+              aria-label={`Member of ${pool.name} to`}
+              value={to}
+              onChange={(e) => {
+                add.reset();
+                setTo(e.target.value);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="pool-member-add"
+              disabled={add.isPending}
+              onClick={() =>
+                submit({
+                  personId: chosen === '' || chosen.startsWith('pool:') ? null : Number(chosen),
+                  poolName: chosen.startsWith('pool:') ? chosen.slice('pool:'.length) : null,
+                  share: share.trim(),
+                  from: from.trim() || null,
+                  to: to.trim() || null,
+                  user,
+                })
+              }
+            >
+              Add member
+            </button>
+            {add.isError && (
+              <span role="alert" data-testid="pool-error">
+                {' '}
+                The member could not be added: choose a person not already in the pool, or a pool not already in a
+                pool that does not contain this one and keeps a chain of pools at most three deep, with a share
+                above 0.00 and at most 100.00 (two decimals), and a to-date not before the from-date.
+              </span>
+            )}
+          </>
         )}
       </td>
     </tr>
@@ -186,7 +191,7 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
       <table>
         <tbody>
           {(list.data ?? []).map((p) => (
-            <PoolRow key={p.id} sheetId={sheetId} user={user} pool={p} pools={list.data ?? []} />
+            <PoolRow key={`${p.crew ? 'crew' : 'pool'}-${p.id}`} sheetId={sheetId} user={user} pool={p} pools={list.data ?? []} />
           ))}
         </tbody>
       </table>
@@ -212,7 +217,7 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
         {save.isError && (
           <span role="alert" data-testid="pool-form-error">
             {' '}
-            The pool could not be added: it needs a name not already on the sheet.
+            The pool could not be added: it needs a name not already on the sheet as a pool or a crew.
           </span>
         )}
       </form>

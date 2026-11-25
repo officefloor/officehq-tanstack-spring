@@ -5,6 +5,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople } from '../people/usePeople';
+import { poolsKey } from '../pools/usePools';
 import { crewDueTotalOf } from './crewDueTotal';
 import { useClaims } from '../claims/useClaims';
 import { showHundredths, useRates } from '../rates/useRates';
@@ -39,7 +40,10 @@ function CrewRow({ sheetId, user, crew }: { sheetId: string; user: string; crew:
     mutationFn: (body: { personId: number | null; user: string }) =>
       postJson(`/api/sheets/${encodeURIComponent(sheetId)}/crews/${encodeURIComponent(crew.name)}/members`, body),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) }),
+      ]);
       setChosen('');
     },
   });
@@ -109,7 +113,10 @@ function Crews({ sheetId, user }: { sheetId: string; user: string }) {
     mutationFn: (body: { name: string; leadId: number | null; user: string }) =>
       postJson<Crew>(`/api/sheets/${encodeURIComponent(sheetId)}/crews`, body),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) }),
+      ]);
       setName('');
       setLead('');
     },
@@ -172,7 +179,7 @@ function Crews({ sheetId, user }: { sheetId: string; user: string }) {
         {save.isError && (
           <span role="alert" data-testid="crew-form-error">
             {' '}
-            The crew could not be added: it needs a name not already on the sheet and a lead.
+            The crew could not be added: it needs a name not already on the sheet as a crew or a pool, and a lead.
           </span>
         )}
       </form>
