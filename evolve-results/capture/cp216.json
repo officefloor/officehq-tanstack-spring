@@ -1,0 +1,74 @@
+{
+  "checkpoint": 216,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp216_cuts-frozen-at-close",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    187,
+    191,
+    201,
+    213
+  ],
+  "replaced_tests": [
+    "cp187_cut-history.spec.ts::cut history",
+    "cp191_clerk-limit-per-grade.spec.ts::clerk limit per grade scenario 2",
+    "cp201_consolidated-grades.spec.ts::consolidated grades scenario 3",
+    "cp213_parent-plans.spec.ts::parent plans scenario 3"
+  ],
+  "request": {
+    "spec": "Closing or soft-closing a period now fixes every pool member's cut for that period as it stood at\nthat moment (the per-period cut cell shows the fixed figure from then on, even when the period\nclosed after its to-date), and reopening makes it live again.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClosing or soft-closing a period now fixes every pool member's cut for that period as it stood at\nthat moment (the per-period cut cell shows the fixed figure from then on, even when the period\nclosed after its to-date), and reopening makes it live again.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b463fb7eeb205d21dcc257923e4264f420c3539e",
+  "reset_sha": "",
+  "preagent_sha": "4a86afd5c8d4c39eb82dd838a00ae13197131964",
+  "prev_sha": "4a86afd5c8d4c39eb82dd838a00ae13197131964",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.750378,
+    "input_tokens": 36,
+    "output_tokens": 7930,
+    "cache_read_tokens": 779970,
+    "cache_creation_tokens": 54455,
+    "num_turns": 19,
+    "duration_ms": 325742,
+    "duration_api_ms": 83314,
+    "model": "claude-opus-5-5",
+    "session_id": "6ac1c533-4b26-4bf7-a0d4-62584aeb29d0",
+    "stop_reason": "success",
+    "result_text": "Closing or soft-closing a period now saves every pool member's cut as it stands at that moment. From then on the per-period cut cell (`pool-cut-<period>`) shows that saved figure, and reopening clears it so the cell is live again. `bin/e2e` passes all 4 tests in the spec.\n\n**What changed:**\n- **Stored data:** a new migration, `V106__period_pool_cut.sql`, adds a `period_pool_cut` table holding one row per period, pool and member. The pool and member ids aren't foreign keys because crew pools use negated ids. The as-of rebuild and sheet copy pick the table up automatically because it references `period`.\n- **New `PoolCutFreezer` service:** `freeze` takes the current cuts (today's date, current pot, holds and so on) and stores them for the period; `clear` deletes them.\n- **`PeriodService`:** freezes the cuts on a manual close, on a soft-close and on the automatic grace-days close, and clears them on reopen.\n- **`PoolService.listWithHistory`:** for a closed or soft-closed period it reads the saved cuts. Open periods are still rebuilt as of their to-date, as before.\n\nIn the first test, P1 closes on 03-15 with a pot of 20.00, so each member's P1 cut is fixed at 10.00, not the 5.00 it was as of the 03-10 to-date. It stays at 10.00 after the pot changes to 30.00 and Ben is put on hold.\n\n**Two limits you should know about:**\n- A period's column still only appears once its to-date is on or before the sheet's today. A period closed early keeps its saved cuts, but they don't show until then.\n- Merging two people doesn't update the saved cuts. For crew pools the member id comes from the person's id, so a closed period's saved crew cut won't follow a merged person. The spec doesn't test this.\n\nThe front end needed no changes because the cell was already filled from the server's figures.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.750378,
+        "num_turns": 19,
+        "duration_ms": 325742,
+        "duration_api_ms": 83314,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp216.agent.jsonl",
+  "agent_diff_file": "cp216.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
