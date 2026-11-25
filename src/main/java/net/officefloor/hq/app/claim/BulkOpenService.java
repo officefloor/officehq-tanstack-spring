@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
  * Opens a selection of claims together. They are opened one at a time, each in its own
  * transaction, in list order: people in the order the sheet lists them, newest claim first within a
  * person; so they are numbered in that order. A claim that cannot be opened (not a DRAFT, dated in a
- * closed period, or not on the sheet) is left as it is and counted as refused.
+ * closed period, not on the sheet, or needing a note it lacks) is left as it is and counted as refused.
  */
 @Service
 public class BulkOpenService {
@@ -48,7 +48,7 @@ public class BulkOpenService {
             try {
                 claimService.changeStatus(sheetId, user, id, ClaimStatus.OPEN);
                 opened++;
-            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException | net.officefloor.hq.app.role.PermissionDeniedException e) {
+            } catch (ClaimStatusChangeException | ClosedPeriodException | ClaimNotFoundException | NoteRequiredException | net.officefloor.hq.app.role.PermissionDeniedException e) {
                 refused++;
             }
         }

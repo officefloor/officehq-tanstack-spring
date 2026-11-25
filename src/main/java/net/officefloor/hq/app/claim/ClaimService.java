@@ -208,6 +208,9 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             requireProof(sheetId, claim, person, "settled");
         }
+        if (next == ClaimStatus.OPEN) {
+            requireNote(sheetId, claim, person);
+        }
         if (next == ClaimStatus.SETTLED && aboveClerkLimit(sheetId, by, claim, person)) {
             next = ClaimStatus.PENDING;
         }
@@ -518,6 +521,22 @@ public class ClaimService {
         if (due != null && due.compareTo(threshold) > 0) {
             throw new ProofRequiredException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
                     + ", above the proof threshold " + threshold.toPlainString() + ": it needs a proof to be " + action);
+        }
+    }
+
+    /**
+     * Refuses opening a claim with an empty note whose due is above the note threshold in force on
+     * the claim's date (no threshold, or a due of n/a: no note needed).
+     */
+    private void requireNote(String sheetId, Claim claim, Person person) {
+        if (claim.getNote() != null && !claim.getNote().isBlank()) {
+            return;
+        }
+        BigDecimal threshold = sheets.get(sheetId).noteThresholdOn(claim.getDate());
+        BigDecimal due = threshold == null ? null : due(claim, person);
+        if (due != null && due.compareTo(threshold) > 0) {
+            throw new NoteRequiredException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
+                    + ", above the note threshold " + threshold.toPlainString() + ": it needs a note to be opened");
         }
     }
 

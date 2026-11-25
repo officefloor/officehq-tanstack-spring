@@ -19,7 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
  * percent (an overdue claim's due gains it, of its figure, per full 30 days overdue) and its
  * policy date (none: its today; a claim dated before it rounds half up, on or after it half to even)
  * and its cap (none: no cap; a person's due-total is at most it) and its proof threshold (none: no
- * threshold; a claim whose due is above the one in force on its date needs a proof to be settled).
+ * threshold; a claim whose due is above the one in force on its date needs a proof to be settled)
+ * and its note threshold (none: no threshold; a claim whose due is above the one in force on its date
+ * cannot be opened with an empty note).
  * It also keeps the permission matrix (not dated): for each of open, settle, void, reassign, close
  * and reopen, the roles that may take it (none: the standing rule, see {@link Sheet#STANDING_PERMISSIONS}).
  */
@@ -87,6 +89,9 @@ public class SettingService {
         if (change.proofThreshold()) {
             dated(sheet, prefix, Sheet.PROOF_THRESHOLD, money(change.proofThresholdValue()), change);
         }
+        if (change.noteThreshold()) {
+            dated(sheet, prefix, Sheet.NOTE_THRESHOLD, money(change.noteThresholdValue()), change);
+        }
         change.permissions().forEach((action, roles) -> {
             sheet.setPermission(action, roles);
             audit.recordOnCommit(prefix + " key=perm-" + action + " value=" + (roles == null ? "" : roles));
@@ -125,6 +130,7 @@ public class SettingService {
                                  Map<String, Integer> gradeTerms,
                                  boolean cap, BigDecimal capValue,
                                  boolean proofThreshold, BigDecimal proofThresholdValue,
+                                 boolean noteThreshold, BigDecimal noteThresholdValue,
                                  Map<String, LocalDate> from,
                                  Map<String, String> permissions,
                                  boolean graceDays, Integer graceDaysValue) {}
