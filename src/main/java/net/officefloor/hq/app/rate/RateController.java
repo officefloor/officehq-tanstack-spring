@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.rate;
 
+import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.role.RoleService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -51,7 +53,10 @@ public class RateController {
 
     private final RoleService roles;
 
-    public RateController(RateService service, RoleService roles) {
+    private final ClaimService claims;
+
+    public RateController(RateService service, RoleService roles, ClaimService claims) {
+        this.claims = claims;
         this.roles = roles;
         this.service = service;
     }
@@ -70,6 +75,38 @@ public class RateController {
             throw new UnknownGradeException(grade);
         }
         return RateView.of(service.set(sheetId, form.user(), grade, form.from(), form.to(), form.pct()));
+    }
+
+    /** A candidate rate's preview: how many claims would show a different due, and the sum of the differences. */
+    public record PreviewView(int count, String diff) {}
+
+    /**
+     * Previews a candidate percent (0.00 or more, at most two decimals, else 400) as the grade's
+     * rate on every date. Nothing is saved, nothing audited.
+     */
+    @GetMapping("/{grade}/preview")
+    public PreviewView preview(@PathVariable String sheetId, @PathVariable String grade, @RequestParam String pct) {
+        if (!grade.matches("[ABC]")) {
+            throw new UnknownGradeException(grade);
+        }
+        BigDecimal candidate;
+        try {
+            candidate = new BigDecimal(pct.strip());
+        } catch (NumberFormatException e) {
+            throw new BadPreviewException();
+        }
+        if (candidate.signum() < 0 || candidate.scale() > 2 || candidate.precision() - candidate.scale() > 5) {
+            throw new BadPreviewException();
+        }
+        ClaimService.RatePreview p = claims.previewRate(sheetId, grade, candidate);
+        return new PreviewView(p.count(), p.diff().toPlainString());
+    }
+
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    static class BadPreviewException extends RuntimeException {
+        BadPreviewException() {
+            super("A candidate rate is a percent of 0.00 or more with at most two decimals");
+        }
     }
 
     /** Two users setting a grade's first rate for a from-date at once: the loser is refused. */

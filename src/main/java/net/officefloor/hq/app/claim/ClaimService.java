@@ -774,6 +774,44 @@ public class ClaimService {
                 .orElse(null);
     }
 
+    /** What applying a candidate rate to a grade would change: how many claims, and by how much in all. */
+    public record RatePreview(int count, BigDecimal diff) {}
+
+    /**
+     * Previews {@code pct} as {@code grade}'s rate on every date: of the sheet's OPEN and PENDING
+     * claims whose person is on that grade on the claim's date, how many would show a different due,
+     * and the sum of the differences (new due minus current due). A claim bound by a statement does
+     * not change; a settled one is not counted. Nothing is saved.
+     */
+    @Transactional(readOnly = true)
+    public RatePreview previewRate(String sheetId, String grade, BigDecimal pct) {
+        Sheet sheet = sheets.get(sheetId);
+        java.util.Map<Long, Person> byId = new java.util.HashMap<>();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            byId.put(p.getId(), p);
+        }
+        int count = 0;
+        BigDecimal diff = BigDecimal.ZERO.setScale(2);
+        for (Claim claim : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
+            if (!claim.getStatus().isOpen() || claim.getSettledDue() != null || claim.isBound()) {
+                continue;
+            }
+            Person person = byId.get(claim.getPersonId());
+            if (person == null || !grade.equals(person.gradeOn(claim.getDate()))) {
+                continue;
+            }
+            BigDecimal current = due(claim, person);
+            RoundingMode mode = Rounding.modeFor(sheet, Rounding.dateOf(claim, claims));
+            BigDecimal figure = Rounding.due(claim.getAmount(), pct, mode);
+            BigDecimal next = LateCharge.withCharge(claim, figure, sheet, grade);
+            if (current == null || next.compareTo(current) != 0) {
+                count++;
+                diff = diff.add(next.subtract(current == null ? BigDecimal.ZERO : current));
+            }
+        }
+        return new RatePreview(count, diff.setScale(2, RoundingMode.UNNECESSARY));
+    }
+
     /** The date a claim's rounding follows: its own, or for a correction the corrected claim's. */
     @Transactional(readOnly = true)
     public LocalDate roundsOn(Claim claim) {
