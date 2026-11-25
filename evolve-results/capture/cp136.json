@@ -1,0 +1,74 @@
+{
+  "checkpoint": 136,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp136_bindings-follow",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    107,
+    108,
+    111,
+    128
+  ],
+  "replaced_tests": [
+    "cp107_merge-people.spec.ts::merge people",
+    "cp108_patron-shares.spec.ts::patron shares scenario 1",
+    "cp111_transfer-person.spec.ts::transfer person",
+    "cp128_transfer-merges.spec.ts::transfer merges"
+  ],
+  "request": {
+    "spec": "Claims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClaims that move with a merge or a transfer now keep the figure a statement bound them to, and\nthe receiving person's statement count becomes their own plus the other's; the receiving person's\nlast statement stays theirs (or, having none, becomes the other's).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "97613c7c667ec1b6bbc7df8169c397a1ee8885d7",
+  "reset_sha": "",
+  "preagent_sha": "5fffedce4418af228eeed5b29aea1f7838b0ba43",
+  "prev_sha": "5fffedce4418af228eeed5b29aea1f7838b0ba43",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7956696,
+    "input_tokens": 40,
+    "output_tokens": 11013,
+    "cache_read_tokens": 853728,
+    "cache_creation_tokens": 50563,
+    "num_turns": 22,
+    "duration_ms": 939139,
+    "duration_api_ms": 108318,
+    "model": "claude-opus-5-5",
+    "session_id": "5b7db215-d3fa-4e15-aa14-2e89063ee557",
+    "stop_reason": "success",
+    "result_text": "Merged and transferred claims now keep the figure their statement bound them to, and statements move with the person. `bin/e2e` passes all 4 tests in the spec after the final cleanup.\n\n**What changed (server only; the screen needed no change):**\n- **New migration** `V77__statement_inherited.sql` adds an `inherited` flag to statements. A statement brought in from the other person counts in the receiver's statement count, but is never shown as their last statement while they have one of their own.\n- **`StatementService`**:\n  - A new `handOver` method gives the other person's statements to the receiving person. If the receiver already has statements, the incoming ones are marked inherited. If the receiver has none, the incoming ones keep their standing, so the other person's last statement becomes the receiver's.\n  - The per-person count is now all of the person's statements, and the last statement is their own last one, or failing that the last one they took in.\n  - Cancelling the last statement now picks the same statement the screen shows as last.\n- **`MergeService`**: the merged person's claims no longer lose their statement binding, and their statements are handed over instead of deleted.\n- **`TransferService` and `Claim.copyFor`**: the copied claims keep their statement binding (it used to be dropped), and the person's statements are handed over instead of deleted.\n\n**Choice for you:** a transfer to a sheet where nobody matches the name now carries the person's statements too, not only a transfer that merges into someone already there. Since their claims arrive still bound to statement figures, I thought the statements should come with them. The test passes either way, so tell me if you'd rather a plain transfer keep dropping them.\n\nI also updated the Javadoc on the merge, transfer and claim-copy code, which still said bound figures and statements were lost.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7956696,
+        "num_turns": 22,
+        "duration_ms": 939139,
+        "duration_api_ms": 108318,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp136.agent.jsonl",
+  "agent_diff_file": "cp136.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
