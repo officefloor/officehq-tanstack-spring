@@ -1,0 +1,96 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 1ec483a0..4a5ab0e9 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -451,3 +451,17 @@ export function settledOpenCents(claims: Claim[], dueOf: (c: Claim) => bigint |
+   }
+   return { settled, open };
+ }
++
++/** A person's score: their settled-total (see settledOpenCents) divided by 100, minus 5 for every
++ *  overdue claim of theirs that counts, rounded half to even to a whole number. Exact: worked in
++ *  cents, so 1 point is 10000 cents. */
++export function personScore(settledCents: bigint, overdueCount: number): bigint {
++  const n = settledCents - 50000n * BigInt(overdueCount);
++  const d = 10000n;
++  let q = n / d; // truncates toward zero
++  const r = n - q * d;
++  const twice = 2n * (r < 0n ? -r : r);
++  const step = n < 0n ? -1n : 1n;
++  if (twice > d || (twice === d && q % 2n !== 0n)) q += step;
++  return q;
++}
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index bca595bf..3a2b473c 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -14,7 +14,7 @@ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInp
+ import { useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles } from '../settings/settings';
+ import { useCrews } from '../crews/crews';
+ import type { Crew } from '../crews/crews';
+-import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
++import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, personScore, settledOpenCents, useClaims } from '../claims/claims';
+ import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, BulkVoidResult, PasteResult, QuickAddInput } from '../claims/claims';
+ import { PersonClaims } from '../claims/PersonClaims';
+ import { useVoidReasons } from '../voidreasons/voidreasons';
+@@ -70,7 +70,13 @@ function People({ sheetId }: { sheetId: string }) {
+   const rolesRead = useRoles(sheetId).isSuccess;
+   const role = useActingRole(sheetId, user);
+   const crews = useCrews(sheetId).data;
+-  const restrictedTo = role === 'restricted' ? restrictedView(people.data ?? [], crews ?? [], user) : undefined;
++  // The people this user quick-added on this load of the sheet stay on their list until it is re-loaded.
++  const [quickAdded, setQuickAdded] = useState<{ sheetId: string; ids: Set<number> }>({ sheetId, ids: new Set() });
++  // Loading another sheet (or re-loading this one through another) forgets them.
++  if (quickAdded.sheetId !== sheetId) setQuickAdded({ sheetId, ids: new Set() });
++  const addedHere = quickAdded.sheetId === sheetId ? quickAdded.ids : new Set<number>();
++  const restrictedTo = role === 'restricted'
++    ? new Set([...restrictedView(people.data ?? [], crews ?? [], user), ...addedHere]) : undefined;
+   const listed = (p: Person) => rolesRead && (restrictedTo === undefined || restrictedTo.has(p.id));
+   const rates = useRates(sheetId).data;
+   const floor = useFloorCents(sheetId);
+@@ -326,7 +332,10 @@ function People({ sheetId }: { sheetId: string }) {
+           </span>
+         )}
+       </form>
+-      <QuickAdd sheetId={sheetId} />
++      <QuickAdd
++        sheetId={sheetId}
++        onAdded={(personId) => setQuickAdded({ sheetId, ids: new Set([...addedHere, personId]) })}
++      />
+       <PasteClaims sheetId={sheetId} />
+       <ImportPeople sheetId={sheetId} />
+       <label>
+@@ -386,6 +395,7 @@ function People({ sheetId }: { sheetId: string }) {
+             ))}
+             <th>Cut total</th>
+             <th>Settled total</th>
++            <th>Score</th>
+             <th>Open total</th>
+             {shows('excess') && <th>Excess</th>}
+             <th>Aged 0–30</th>
+@@ -462,6 +472,7 @@ function People({ sheetId }: { sheetId: string }) {
+               ))}
+               <td data-testid="person-cut-total"><Fig v={fromCents(personCutCents(pools, p.id))} /></td>
+               <td data-testid="person-settled-total"><Fig v={fromCents(split.settled)} /></td>
++              <td data-testid="person-score">{personScore(split.settled, late.count).toString()}</td>
+               <td data-testid="person-open-total"><Fig v={fromCents(split.open)} /></td>
+               {shows('excess') && <td data-testid="person-excess"><Fig v={fromCents(excessById.get(p.id) ?? 0n)} /></td>}
+               <td data-testid="person-aged-0-30"><Fig v={fromCents(aged[0])} /></td>
+@@ -999,14 +1010,15 @@ const EMPTY_QUICK: QuickAddInput = { name: '', amount: '' };
+ // The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today for that person,
+ // who is added with the sheet’s default grade (A when blank) when the name is not on the sheet. The server refuses it as one change
+ // (a blank name, a bad amount, a closed period, ...), showing the bar's error.
+-function QuickAdd({ sheetId }: { sheetId: string }) {
++function QuickAdd({ sheetId, onAdded }: { sheetId: string; onAdded: (personId: number) => void }) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const [form, setForm] = useState<QuickAddInput>(EMPTY_QUICK);
+   const add = useMutation({
+     mutationFn: (q: QuickAddInput) => quickAddClaim(sheetId, q, user),
+-    onSuccess: async () => {
++    onSuccess: async (claim) => {
+       setForm(EMPTY_QUICK);
++      onAdded(claim.personId);
+       await Promise.all([
+         queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
