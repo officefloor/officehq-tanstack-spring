@@ -1,0 +1,136 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 3c04ee2b..bca595bf 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -11,7 +11,9 @@ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+ import { downloadCsv } from '../../api/csv';
+ import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+-import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
++import { useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles } from '../settings/settings';
++import { useCrews } from '../crews/crews';
++import type { Crew } from '../crews/crews';
+ import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
+ import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, BulkVoidResult, PasteResult, QuickAddInput } from '../claims/claims';
+ import { PersonClaims } from '../claims/PersonClaims';
+@@ -41,6 +43,18 @@ type SortKey = (typeof SORT_KEYS)[number];
+ const asSortKey = (raw: unknown): SortKey =>
+   (SORT_KEYS as readonly unknown[]).includes(raw) ? (raw as SortKey) : 'added';
+ 
++/** Whom a restricted user sees on the people list: the people with the user's name and everyone in a
++ *  crew one of them leads or belongs to. */
++function restrictedView(people: Person[], crews: Crew[], user: string): Set<number> {
++  const own = new Set(people.filter((p) => p.name.trim() === user.trim()).map((p) => p.id));
++  const seen = new Set(own);
++  for (const crew of crews) {
++    const ids = [...(crew.lead ? [crew.lead.id] : []), ...crew.members.map((m) => m.id)];
++    if (ids.some((id) => own.has(id))) for (const id of ids) seen.add(id);
++  }
++  return seen;
++}
++
+ const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', termsFrom: '', contact: '', tags: '' };
+ 
+ // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
+@@ -51,6 +65,13 @@ function People({ sheetId }: { sheetId: string }) {
+   const queryClient = useQueryClient();
+   const people = usePeople(sheetId);
+   const claims = useClaims(sheetId);
++  // A restricted user's list shows only their crews' people and themselves (every figure is still
++  // over everyone); until the roles are read, no row shows, and until the crews are, only themselves.
++  const rolesRead = useRoles(sheetId).isSuccess;
++  const role = useActingRole(sheetId, user);
++  const crews = useCrews(sheetId).data;
++  const restrictedTo = role === 'restricted' ? restrictedView(people.data ?? [], crews ?? [], user) : undefined;
++  const listed = (p: Person) => rolesRead && (restrictedTo === undefined || restrictedTo.has(p.id));
+   const rates = useRates(sheetId).data;
+   const floor = useFloorCents(sheetId);
+   const cap = useCapCents(sheetId);
+@@ -394,7 +415,7 @@ function People({ sheetId }: { sheetId: string }) {
+         <tbody>
+           {(() => {
+             const byId = new Map((people.data ?? []).map((q) => [q.id, q]));
+-            return sortedPeople((people.data ?? []).filter((p) => showRetired || !p.retired)).map((p) => {
++            return sortedPeople((people.data ?? []).filter((p) => (showRetired || !p.retired) && listed(p))).map((p) => {
+             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
+             // A hold takes nothing out of the person's totals.
+             const live = liveClaims(own, [p], today);
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 7b732528..a777631e 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -962,6 +962,8 @@ function Roles({ sheetId }: { sheetId: string }) {
+           <datalist id="role-options">
+             <option value="clerk" />
+             <option value="steward" />
++            <option value="viewer" />
++            <option value="restricted" />
+           </datalist>
+         </label>{' '}
+         <button type="submit" data-testid="role-form-submit" disabled={save.isPending}>
+@@ -969,7 +971,7 @@ function Roles({ sheetId }: { sheetId: string }) {
+         </button>
+         {save.isError && (
+           <span data-testid="role-form-error" role="alert">
+-            A role needs a user name and a role of clerk or steward.
++            A role needs a user name and a role of clerk, steward, viewer or restricted.
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 5e8cfd0c..edf4c581 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -122,7 +122,7 @@ export const DEFAULT_FLOOR = '1.00';
+ /** The role a user name has on the sheet. A name with no role set is a clerk. */
+ export type Role = { user: string; role: string };
+ 
+-export const ROLES = ['clerk', 'steward'] as const;
++export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
+ 
+ /** Under the sheet's key, so loading the sheet re-reads them. */
+ export const settingsKey = (sheetId: string) => [...sheetKey(sheetId), 'settings'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index 4d856c70..3611acb5 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -216,7 +216,7 @@ public class RoleController {
+         }
+     }
+ 
+-    public record RoleRequest(@NotNull @Pattern(regexp = "clerk|steward|viewer") String role) {}
++    public record RoleRequest(@NotNull @Pattern(regexp = "clerk|steward|viewer|restricted") String role) {}
+ 
+     public record DelegationView(String steward, String user, LocalDate from, LocalDate to) {
+         static DelegationView of(Delegation d) {
+diff --git a/src/main/java/net/officefloor/hq/app/role/SheetRole.java b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+index 68e64aca..1914a3cc 100644
+--- a/src/main/java/net/officefloor/hq/app/role/SheetRole.java
++++ b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+@@ -7,7 +7,7 @@ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ 
+-/** The role a user name has on a sheet: clerk, steward or viewer. A name with no role set is a clerk. */
++/** The role a user name has on a sheet: clerk, steward, viewer or restricted. A name with no role set is a clerk. */
+ @Entity
+ @Table(name = "sheet_role")
+ public class SheetRole {
+@@ -16,6 +16,8 @@ public class SheetRole {
+     public static final String STEWARD = "steward";
+     /** Sees everything, changes nothing. */
+     public static final String VIEWER = "viewer";
++    /** Sees on the people list only the people of the crews they lead or belong to and themselves. */
++    public static final String RESTRICTED = "restricted";
+ 
+     @Id
+     @GeneratedValue(strategy = GenerationType.IDENTITY)
+diff --git a/src/main/resources/db/migration/V104__role_restricted.sql b/src/main/resources/db/migration/V104__role_restricted.sql
+new file mode 100644
+index 00000000..6dcc463b
+--- /dev/null
++++ b/src/main/resources/db/migration/V104__role_restricted.sql
+@@ -0,0 +1,3 @@
++-- A fourth role, restricted: sees on the people list only their crews' people and themselves.
++ALTER TABLE sheet_role DROP CONSTRAINT sheet_role_role;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_role CHECK (role IN ('clerk', 'steward', 'viewer', 'restricted'));
