@@ -25,6 +25,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * back, so it writes nothing to the store and nothing to the audit file;</li>
  * <li>every change is refused (409) before anything is written.</li>
  * </ul>
+ * A read carrying the {@code X-Preview} header (and no as-of date) is answered over the sheet's
+ * current records as if its today were that date (see {@link AsOfView#preview}); a change carrying
+ * it is handled as without it, on the sheet's real today.
  * Every change that goes through (without the header) keeps a snapshot of the sheet afterwards,
  * stamped with the sheet's today; loading a sheet keeps one, undated, the first time.
  */
@@ -32,6 +35,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class AsOfFilter extends OncePerRequestFilter {
 
     public static final String HEADER = "X-As-Of";
+
+    /** The preview date (YYYY-MM-DD) of the screen making the request; see {@link AsOfView#preview}. */
+    public static final String PREVIEW_HEADER = "X-Preview";
 
     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
 
@@ -66,6 +72,27 @@ public class AsOfFilter extends OncePerRequestFilter {
         String header = request.getHeader(HEADER);
 
         if (header == null || header.isBlank()) {
+            String preview = request.getHeader(PREVIEW_HEADER);
+            if (read && preview != null && !preview.isBlank()) {
+                // A read made under a preview date: the sheet's current records, with the date
+                // standing in for its today; nothing is written. A change ignores the preview.
+                LocalDate date;
+                try {
+                    date = LocalDate.parse(preview.trim());
+                } catch (DateTimeParseException e) {
+                    refuse(response, HttpStatus.BAD_REQUEST, "the preview date is not a date");
+                    return;
+                }
+                view.preview(sheetId, date, () -> {
+                    try {
+                        chain.doFilter(request, response);
+                    } catch (IOException | ServletException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    return null;
+                });
+                return;
+            }
             chain.doFilter(request, response);
             if (response.getStatus() < 400 && !read) {
                 if (load) {

@@ -28,6 +28,25 @@ public class AsOfView {
         this.rolledBack = new TransactionTemplate(transactions);
     }
 
+    /**
+     * The work's answer on the sheet's current records as if its today were the preview date: inside
+     * a transaction that only sets the sheet's today (none of what a change of today does happens)
+     * and is always rolled back, so nothing is written to the store or the audit file.
+     */
+    public <T> T preview(String sheetId, LocalDate date, Supplier<T> work) {
+        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
+        lock.lock();
+        try {
+            return rolledBack.execute(status -> {
+                status.setRollbackOnly();
+                history.previewToday(sheetId, date);
+                return work.get();
+            });
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** The work's answer on the sheet as of the date; nothing it (or the rebuild) writes is kept. */
     public <T> T as(String sheetId, LocalDate asOf, Supplier<T> work) {
         ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());

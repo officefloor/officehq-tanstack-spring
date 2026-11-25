@@ -35,8 +35,24 @@ export function archiveSheet(id: string, user: string): Promise<Sheet> {
   return postJson<Sheet>(`/api/sheets/${encodeURIComponent(id)}/archive`, {}, asUser(user));
 }
 
-/** The active sheet's today ('' when no sheet is loaded). Use this for every default date. */
+/** The preview date set on this screen ('' when none; an as-of date takes its place). */
+export function usePreviewDate(): string {
+  const [preview] = useSearchParam('preview', asString);
+  const [asOf] = useSearchParam('asof', asString);
+  return asOf === '' ? preview : '';
+}
+
+/** The today every figure on the screen is worked out at ('' when no sheet is loaded): the
+ *  sheet's today, or the preview date while one is set on this screen. */
 export function useSheetToday(): string {
+  const real = useRealToday();
+  const preview = usePreviewDate();
+  return real !== '' && preview !== '' ? preview : real;
+}
+
+/** The active sheet's own today ('' when no sheet is loaded), whatever preview date is set. Use
+ *  this for every default date a change is made with. */
+export function useRealToday(): string {
   return useSheet().data?.today ?? '';
 }
 

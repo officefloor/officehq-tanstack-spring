@@ -15,6 +15,16 @@ export function currentAsOf(): string {
   return raw.replace(/^"(.*)"$/, '$1');
 }
 
+/** The preview date this screen shows the sheet's figures at ('' when none). It lives in the URL, as
+ *  `preview` (see features/preview), so it belongs to this user's screen only. */
+export function currentPreview(): string {
+  const raw = new URLSearchParams(window.location.search).get('preview') ?? '';
+  return raw.replace(/^"(.*)"$/, '$1');
+}
+
+/** The header a read carries to be answered as if the sheet's today were the preview date. */
+export const PREVIEW_HEADER = 'X-Preview';
+
 async function send<T>(path: string, init?: RequestInit, now = false): Promise<T> {
   // While an as-of date is set, every request says so: the server answers a read as the sheet
   // stood at the end of that date, and refuses every change. A read made `now` (a panel that always
@@ -22,6 +32,12 @@ async function send<T>(path: string, init?: RequestInit, now = false): Promise<T
   const asOf = now ? '' : currentAsOf();
   if (asOf !== '') {
     init = { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), 'X-As-Of': asOf } };
+  }
+  // While a preview date is set (and no as-of date), every read says so: the server answers it over
+  // the sheet's current records as if its today were that date. A change is made on the real today.
+  const preview = now ? '' : currentPreview();
+  if (asOf === '' && preview !== '' && (init?.method ?? 'GET') === 'GET') {
+    init = { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), [PREVIEW_HEADER]: preview } };
   }
   const res = await fetch(path, init);
   if (!res.ok) {

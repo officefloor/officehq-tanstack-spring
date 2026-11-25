@@ -7,7 +7,7 @@ import { useSubmitOnce } from '../../api/once';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
-import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
+import { sheetKey, useRealToday, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
 import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
@@ -83,6 +83,7 @@ function People({ sheetId }: { sheetId: string }) {
   const cap = useCapCents(sheetId);
   const settingsData = useSettings(sheetId).data;
   const today = useSheetToday();
+  const realToday = useRealToday();
   const lateTerms = useLateTerms(sheetId);
   const periods = usePeriods(sheetId).data ?? [];
   const pools = usePools(sheetId).data ?? [];
@@ -141,7 +142,7 @@ function People({ sheetId }: { sheetId: string }) {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
       const now = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((x) => x.id === editingId);
       if (now && p.version !== undefined) {
-        setForm({ name: now.name, grade: gradeOn(now.grades, today), gradeFrom: '', terms: showTerms(now), termsFrom: '', contact: showContact(now), tags: showTags(now), version: now.version });
+        setForm({ name: now.name, grade: gradeOn(now.grades, realToday), gradeFrom: '', terms: showTerms(now), termsFrom: '', contact: showContact(now), tags: showTags(now), version: now.version });
       }
     },
   });
@@ -155,7 +156,7 @@ function People({ sheetId }: { sheetId: string }) {
   const openEditor = (p: Person) => {
     save.reset();
     // The grade as the row shows it, and no from-date: saving it unchanged records no grade.
-    setForm({ name: p.name, grade: gradeOn(p.grades, today), gradeFrom: '', terms: showTerms(p), termsFrom: '', contact: showContact(p), tags: showTags(p), version: p.version });
+    setForm({ name: p.name, grade: gradeOn(p.grades, realToday), gradeFrom: '', terms: showTerms(p), termsFrom: '', contact: showContact(p), tags: showTags(p), version: p.version });
     setEditingId(p.id);
   };
 

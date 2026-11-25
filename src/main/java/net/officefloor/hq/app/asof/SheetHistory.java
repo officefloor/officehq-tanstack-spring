@@ -101,6 +101,11 @@ public class SheetHistory {
         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", asOf, sheetId);
     }
 
+    /** Sets only the sheet's today (to be rolled back): its records are left as they stand. */
+    public void previewToday(String sheetId, LocalDate date) {
+        jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", date, sheetId);
+    }
+
     private Map<String, List<Object[]>> read(String sheetId) {
         Schema s = schema();
         Map<String, List<Object[]>> rows = new LinkedHashMap<>();

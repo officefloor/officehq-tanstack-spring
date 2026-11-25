@@ -15,6 +15,8 @@ import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimLog;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
+import net.officefloor.hq.app.claim.ClaimShare;
+import net.officefloor.hq.app.claim.ClaimShareRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
@@ -48,12 +50,14 @@ public class StatementService {
     private final RateLogRepository rateLog;
     private final ClaimLogRepository claimLog;
     private final PoolCuts poolCuts;
+    private final ClaimShareRepository shares;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
             RateRepository rates, RateChain rateChain, SheetService sheets, Audit audit, RollupService rollup, RoleService roles,
             StatementBindingRepository bindings, RateLogRepository rateLog, ClaimLogRepository claimLog,
-            PoolCuts poolCuts) {
+            PoolCuts poolCuts, ClaimShareRepository shares) {
         this.poolCuts = poolCuts;
+        this.shares = shares;
         this.roles = roles;
         this.bindings = bindings;
         this.rateLog = rateLog;
@@ -90,6 +94,10 @@ public class StatementService {
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> own = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
+        Map<Long, List<ClaimShare>> sharesByClaim = new LinkedHashMap<>();
+        for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
+            sharesByClaim.computeIfAbsent(s.getClaimId(), k -> new ArrayList<>()).add(s);
+        }
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFigure = false;
         int count = 0;
@@ -113,12 +121,47 @@ public class StatementService {
                             sheet.lateFrom(person.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), claim.bearsLateCharge(),
                             claim.isCorrection(), rounding));
             total = total.add(due.orElse(BigDecimal.ZERO));
+            // As on screen: the holders' parts of the claim count in their totals instead of this person's.
+            if (due.isPresent() && claim.getStatus().counts()) {
+                for (ClaimShare s : sharesByClaim.getOrDefault(claim.getId(), List.of())) {
+                    total = total.subtract(s.partOf(due.get()));
+                }
+            }
             claim.setStated(true);
             claim.setStatedDue(due.orElse(null));
             count++;
         }
+        // As on screen: the person's parts of the counted claims of others they hold a share of.
+        boolean anyHeld = false;
+        for (Map.Entry<Long, List<ClaimShare>> e : sharesByClaim.entrySet()) {
+            for (ClaimShare s : e.getValue()) {
+                if (!s.getPersonId().equals(personId)) {
+                    continue;
+                }
+                Optional<Claim> held = claims.findById(e.getKey());
+                if (held.isEmpty() || held.get().getPersonId().equals(personId) || !held.get().getStatus().counts()) {
+                    continue;
+                }
+                Claim claim = held.get();
+                Optional<Person> owner = people.findByIdAndSheetId(claim.getPersonId(), sheetId);
+                if (owner.isEmpty() || !owner.get().countsLive(claim, today) || claim.isDeferredOn(today)) {
+                    continue;
+                }
+                List<Claim> theirs = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, claim.getPersonId());
+                RoundingMode rounding = sheet.roundingFor(Claim.roundingDate(claim, theirs));
+                Person o = owner.get();
+                Optional<BigDecimal> due = figure(sheetId, o, claim, rounding).map(f -> claim.getSettledDue() != null || claim.isStated() ? f
+                        : sheet.liveDue(f, claim.getDate(),
+                                sheet.lateFrom(o.gradeOn(claim.getDate()), claim.getDate(), claim.getDueBy()), claim.bearsLateCharge(),
+                                claim.isCorrection(), rounding));
+                if (due.isPresent()) {
+                    anyHeld = true;
+                    total = total.add(s.partOf(due.get()));
+                }
+            }
+        }
         // As on screen: n/a when the grade in force today has no rate today, unless a counted claim has a figure.
-        BigDecimal dueTotal = anyFigure || rateChain.inForce(sheetId, person.gradeOn(today), today).isPresent()
+        BigDecimal dueTotal = anyFigure || anyHeld || rateChain.inForce(sheetId, person.gradeOn(today), today).isPresent()
                 ? sheet.capped(total, poolCuts.cutTotals(sheet).get(person.getId())) : null;
         claims.saveAllAndFlush(own);
         bind(sheetId, person, today, own);
