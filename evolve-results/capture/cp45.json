@@ -1,0 +1,64 @@
+{
+  "checkpoint": 45,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp45_bulk-settle",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Selected claims can be settled together with one button, each in list order (people as added,\nnewest claim first within a person) by exactly the rules of settling one claim, by the signed-in\nuser: a claim that goes to PENDING counts as settled by the button, a claim that cannot be settled\nis left as it is. Show how many were settled and how many were refused. Each claim that went\nthrough writes its own lines as a single settle would.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nSelected claims can be settled together with one button, each in list order (people as added,\nnewest claim first within a person) by exactly the rules of settling one claim, by the signed-in\nuser: a claim that goes to PENDING counts as settled by the button, a claim that cannot be settled\nis left as it is. Show how many were settled and how many were refused. Each claim that went\nthrough writes its own lines as a single settle would.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "1c246f71eb865e6b0a0af1e591b9da7c775597a9",
+  "reset_sha": "",
+  "preagent_sha": "d8c2e639be655cc91014ff5ec18d012db879f532",
+  "prev_sha": "d8c2e639be655cc91014ff5ec18d012db879f532",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6117372,
+    "input_tokens": 30,
+    "output_tokens": 6899,
+    "cache_read_tokens": 558706,
+    "cache_creation_tokens": 45237,
+    "num_turns": 16,
+    "duration_ms": 260557,
+    "duration_api_ms": 64602,
+    "model": "claude-opus-5-5",
+    "session_id": "7f70437b-f5a4-48b4-855b-60bcb2f14e7a",
+    "stop_reason": "success",
+    "result_text": "You can now tick several claims and settle them all with one \"Settle selected claims\" button. It shows how many were settled and how many were refused. All 4 tests in the spec pass under `bin/e2e`.\n\n**How it behaves**\n- Claims are settled in list order: people in the order they were added, newest claim first within each person.\n- Each claim goes through the same code as settling one claim on its own, as the signed-in user. Each one is saved separately, so a refused claim doesn't undo the others.\n- A claim that goes to PENDING (a clerk settling above the clerk limit) counts as settled.\n- A claim that can't be settled is left as it is and counted as refused. That covers a claim that isn't OPEN, one the same user opened, one dated in a closed period, and an id that isn't on the sheet.\n- Each claim that went through writes the same audit lines as a single settle, in list order. Refused claims write nothing.\n\n**What changed**\n- **Server:** a new `BulkSettleService.java` and a `POST /api/sheets/{sheetId}/claims/settle` endpoint in `ClaimController.java`. The endpoint takes the same request body as bulk open. I moved bulk open's list-ordering code into a shared method in `BulkOpenService.java` so both actions sort claims the same way. Bulk open's behaviour is unchanged.\n- **Front end:** a new `bulkSettle.slot.tsx`, placed right after the bulk-open button and modelled on it. It shows the counts in `bulk-settled` and `bulk-settle-refused` and any request failure in `bulk-settle-error`. The counts disappear while a press is running, and the ticked claims are cleared once it finishes.\n\nNo change to the stored data or its schema was needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6117372,
+        "num_turns": 16,
+        "duration_ms": 260557,
+        "duration_api_ms": 64602,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp45.agent.jsonl",
+  "agent_diff_file": "cp45.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
