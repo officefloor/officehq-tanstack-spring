@@ -71,7 +71,7 @@ export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, o
           {' '}
           {change.error instanceof HttpError && change.error.status === 403
             ? 'The user who opened a claim cannot settle it.'
-            : `A ${claim.status} claim cannot be changed that way.`}
+            : `A ${claim.status} claim cannot be changed that way, nor one dated in a closed period.`}
         </span>
       )}
     </li>

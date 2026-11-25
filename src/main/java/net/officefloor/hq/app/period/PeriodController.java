@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The sheet's periods: list them (earliest first) and add one. */
+/** The sheet's periods: list them (earliest first), add one and close one. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/periods")
 public class PeriodController {
@@ -32,9 +32,14 @@ public class PeriodController {
             @NotNull LocalDate to,
             @NotBlank @Size(max = 100) String user) {}
 
-    public record PeriodView(Long id, String name, LocalDate from, LocalDate to) {
+    /** Who is closing a period. */
+    public record CloseForm(@NotBlank @Size(max = 100) String user) {}
+
+    /** A period; {@code closedTotal} is the due-total fixed when it was closed (null while open). */
+    public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo());
+            return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(),
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString());
         }
     }
 
@@ -53,6 +58,12 @@ public class PeriodController {
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodForm form) {
         return PeriodView.of(service.add(sheetId, form.user(), form.name(), form.from(), form.to()));
+    }
+
+    /** Closes a period, fixing its due-total; closing a closed one is refused (409). */
+    @PostMapping("/{id}/close")
+    public PeriodView close(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
+        return PeriodView.of(service.close(sheetId, form.user(), id));
     }
 
     /** A name taken by a racing add is refused like any duplicate. */

@@ -1,6 +1,14 @@
 package net.officefloor.hq.app.period;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -8,7 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Keeps the sheet's periods: lists them and adds one. A period's name is unique on the sheet
+ * Keeps the sheet's periods: lists them, adds one and closes one. A period's name is unique on the sheet
  * (ignoring case and surrounding spaces), its from-date is on or before its to-date, and it
  * overlaps no other period on the sheet.
  */
@@ -18,11 +26,53 @@ public class PeriodService {
     private final PeriodRepository periods;
     private final SheetService sheets;
     private final Audit audit;
+    private final ClaimRepository claims;
+    private final PersonRepository people;
+    private final ClaimService claimService;
 
-    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit) {
+    public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit, ClaimRepository claims,
+                         PersonRepository people, ClaimService claimService) {
         this.periods = periods;
         this.sheets = sheets;
         this.audit = audit;
+        this.claims = claims;
+        this.people = people;
+        this.claimService = claimService;
+    }
+
+    /**
+     * Closes a period, fixing its due-total as it stands now: the figures of the claims that count
+     * (OPEN and SETTLED) dated inside it. Closing a closed period is refused.
+     */
+    @Transactional
+    public Period close(String sheetId, String user, Long id) {
+        // Locked, so no claim changes while the total is taken.
+        sheets.lock(sheetId);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+        if (period.isClosed()) {
+            throw new ClosedPeriodException("The period '" + period.getName() + "' is already closed");
+        }
+        Map<Long, Person> byId = new HashMap<>();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            byId.put(p.getId(), p);
+        }
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            Person person = byId.get(c.getPersonId());
+            if (person == null || !c.getStatus().counts() || !period.contains(c.getDate())) {
+                continue;
+            }
+            BigDecimal figure = claimService.figure(c, person);
+            if (figure != null) {
+                total = total.add(figure);
+            }
+        }
+        period.close(total);
+        periods.flush();
+        audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user.strip()
+                + " period=" + period.getName() + " total=" + total.toPlainString());
+        return period;
     }
 
     @Transactional(readOnly = true)

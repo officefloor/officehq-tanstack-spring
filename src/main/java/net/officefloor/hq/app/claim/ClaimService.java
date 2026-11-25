@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.period.ClosedPeriodException;
+import net.officefloor.hq.app.period.PeriodRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
@@ -28,9 +30,11 @@ public class ClaimService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final PeriodRepository periods;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-                        Audit audit, RollupService rollup) {
+                        Audit audit, RollupService rollup, PeriodRepository periods) {
+        this.periods = periods;
         this.claims = claims;
         this.people = people;
         this.rates = rates;
@@ -50,8 +54,9 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
-        Claim claim = claims.saveAndFlush(
-                new Claim(sheetId, personId, money(amount), dateOrToday(sheetId, date), clean(note)));
+        LocalDate on = dateOrToday(sheetId, date);
+        requireOpenPeriod(sheetId, on);
+        Claim claim = claims.saveAndFlush(new Claim(sheetId, personId, money(amount), on, clean(note)));
         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
         rollup.recordChanges(sheetId, user, before);
         return claim;
@@ -62,8 +67,11 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        LocalDate on = dateOrToday(sheetId, date);
+        requireOpenPeriod(sheetId, claim.getDate());
+        requireOpenPeriod(sheetId, on);
         claim.setAmount(money(amount));
-        claim.setDate(dateOrToday(sheetId, date));
+        claim.setDate(on);
         claim.setNote(clean(note));
         claims.flush();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
@@ -85,6 +93,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        requireOpenPeriod(sheetId, claim.getDate());
         if (!claim.getStatus().canBecome(next)) {
             throw new ClaimStatusChangeException(id, claim.getStatus(), next);
         }
@@ -140,6 +149,13 @@ public class ClaimService {
                 .map(Rate::getPct)
                 .map(pct -> due(claim.getAmount(), pct))
                 .orElse(null);
+    }
+
+    /** Refuses a change to a claim dated inside a closed period. */
+    private void requireOpenPeriod(String sheetId, LocalDate date) {
+        if (periods.closedOn(sheetId, date)) {
+            throw new ClosedPeriodException("No claim dated " + date + " can change: its period is closed");
+        }
     }
 
     /** An audit line: the amount as the screen shows it (two decimals), the date as yyyy-mm-dd. */

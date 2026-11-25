@@ -1,8 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** One of the sheet's periods: a name and a from and to date (yyyy-mm-dd), both inclusive. */
-export type Period = { id: number; name: string; from: string; to: string };
+/**
+ * One of the sheet's periods: a name and a from and to date (yyyy-mm-dd), both inclusive. A closed
+ * period keeps the due-total fixed when it was closed (`closedTotal`, a two-decimal string).
+ */
+export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
 

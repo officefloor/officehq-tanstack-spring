@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
@@ -35,6 +35,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   });
 
   const dueTotal = (p: Period): string => {
+    if (p.closed && p.closedTotal !== null) return p.closedTotal;
     const total = claims
       .filter((c) => counts(c) && p.from <= c.date && c.date <= p.to)
       .reduce((sum, c) => {
@@ -104,6 +105,8 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>From</th>
             <th>To</th>
             <th>Due total</th>
+            <th>Closed</th>
+            <th />
           </tr>
         </thead>
         <tbody>
@@ -113,11 +116,49 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">{dueTotal(p)}</td>
+              <PeriodClose sheetId={sheetId} user={user} period={p} />
             </tr>
           ))}
         </tbody>
       </table>
     </section>
+  );
+}
+
+/**
+ * A period's closed yes/no and the button that closes it. Closing fixes its due-total; closing a
+ * closed period is refused (409), which shows the period's error until the next action on it.
+ */
+function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
+  const queryClient = useQueryClient();
+  const close = useMutation({
+    mutationFn: () =>
+      postJson<Period>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/${period.id}/close`, { user }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
+  });
+  return (
+    <>
+      <td data-testid="period-closed">{period.closed ? 'yes' : 'no'}</td>
+      <td>
+        <button
+          type="button"
+          data-testid="period-close"
+          disabled={close.isPending}
+          onClick={() => {
+            close.reset();
+            close.mutate();
+          }}
+        >
+          Close
+        </button>
+        {close.isError && (
+          <span role="alert" data-testid="period-error">
+            {' '}
+            The period could not be closed.
+          </span>
+        )}
+      </td>
+    </>
   );
 }
 
