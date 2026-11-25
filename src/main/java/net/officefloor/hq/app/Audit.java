@@ -6,6 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -92,6 +96,48 @@ public class Audit {
         } else {
             record(entry);
         }
+    }
+
+    /** A {@code name=} or {@code person=} field; its value runs to the next field or the line's end. */
+    private static final Pattern PERSON_FIELD =
+            Pattern.compile(" (?:name|person)=(.*?)(?= [A-Za-z][\\w-]*=|$)");
+
+    /**
+     * The sheet's lines exactly as the file holds them, newest first. With a non-blank person name,
+     * only the lines carrying {@code name=} or {@code person=} that name (case and surrounding spaces
+     * ignored). Reading writes nothing.
+     */
+    public synchronized List<String> read(String sheetId, String person) {
+        List<String> all;
+        try {
+            all = Files.exists(file) ? Files.readAllLines(file, StandardCharsets.UTF_8) : List.of();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        String wanted = person == null ? "" : person.strip().toLowerCase(Locale.ROOT);
+        List<String> out = new ArrayList<>();
+        for (String line : all) {
+            Matcher head = HEAD.matcher(line);
+            if (!head.find() || !head.group(2).equals(sheetId)) {
+                continue;
+            }
+            if (!wanted.isEmpty() && !isAbout(line.substring(head.end()), wanted)) {
+                continue;
+            }
+            out.add(line);
+        }
+        Collections.reverse(out);
+        return out;
+    }
+
+    private static boolean isAbout(String fields, String wanted) {
+        Matcher m = PERSON_FIELD.matcher(fields);
+        while (m.find()) {
+            if (m.group(1).strip().toLowerCase(Locale.ROOT).equals(wanted)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Remove the audit file. */

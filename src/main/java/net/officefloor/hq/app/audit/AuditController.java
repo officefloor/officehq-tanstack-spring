@@ -1,0 +1,28 @@
+package net.officefloor.hq.app.audit;
+
+import java.util.List;
+import net.officefloor.hq.app.Audit;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The audit viewer: the sheet's audit lines as the file holds them, newest first. */
+@RestController
+@RequestMapping("/api/sheets/{sheetId}/audit")
+public class AuditController {
+
+    private final Audit audit;
+
+    public AuditController(Audit audit) {
+        this.audit = audit;
+    }
+
+    /** Every line of the sheet, or with {@code person} only the lines about that person. */
+    @GetMapping
+    public List<String> list(@PathVariable String sheetId,
+            @RequestParam(name = "person", required = false) String person) {
+        return audit.read(sheetId, person);
+    }
+}
