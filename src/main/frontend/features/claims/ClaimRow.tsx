@@ -55,7 +55,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   floor: FloorOn;
   /** What the claim's late charge depends on. */
   late: Late;
-  /** The name of the period whose dates contain the claim's date; empty when none does. */
+  /** The name of the period whose dates contain the claim's due-by; empty when none does. */
   period: string;
   /** The claim's due-by: fixed when it was created. */
   dueBy: string;
@@ -111,7 +111,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   // judges the lock again, and a lock it refuses shows the claim's error too (a save is then refused).
   const roles = useRoles(sheetId).data ?? [];
   const sheet = useSheet(sheetId).data;
-  const periodClosed = periodOf(usePeriods(sheetId).data, claim.date)?.closed ?? false;
+  const periodClosed = periodOf(usePeriods(sheetId).data, claim.dueBy)?.closed ?? false;
   // The lock request in flight, so a cancel releases the lock only after it is taken.
   const locking = useRef<Promise<unknown>>(Promise.resolve());
   const lock = useMutation({

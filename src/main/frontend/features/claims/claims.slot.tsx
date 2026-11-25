@@ -55,7 +55,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               pct={rateOn(rates, gradeOn(person, c.date), c.date)}
               floor={floor}
               late={charges}
-              period={periodOf(periods, c.date)?.name ?? ''}
+              period={periodOf(periods, c.dueBy)?.name ?? ''}
               dueBy={dueBy(c)}
               overdue={overdue(c, today)}
               deferred={deferredOn(c, today)}

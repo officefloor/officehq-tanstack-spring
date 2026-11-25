@@ -48,7 +48,7 @@ public class PeriodService {
 
     /**
      * Closes a period, fixing its due-total as it stands now: the figures (as they are now) of the
-     * claims dated inside it that counted by the status each had at the end of the period's last day
+     * claims due by a date inside it that counted by the status each had at the end of the period's last day
      * (by its status log; a claim added after then does not count), and each person's share of it.
      * A soft-closed period may be closed, fixing its figures afresh. Closing a closed period is refused.
      */
@@ -141,7 +141,7 @@ public class PeriodService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
-            if (person == null || !period.contains(c.getDate())
+            if (person == null || !period.contains(c.getDueBy())
                     || !c.countsAs(atEnd.get(c.getId()), person, today)) {
                 continue;
             }
