@@ -13,6 +13,8 @@ import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,9 +34,11 @@ public class ClaimService {
     private final Audit audit;
     private final RollupService rollup;
     private final PeriodRepository periods;
+    private final RoleService roles;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-                        Audit audit, RollupService rollup, PeriodRepository periods) {
+                        Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles) {
+        this.roles = roles;
         this.periods = periods;
         this.claims = claims;
         this.people = people;
@@ -107,13 +111,16 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new SelfSettleException(id, by);
         }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        if (next == ClaimStatus.SETTLED) {
+            requireWithinClerkLimit(sheetId, by, claim, person);
+        }
         claim.setStatus(next);
         if (next == ClaimStatus.OPEN) {
             claim.setNumber(sheets.takeClaimNumber(sheetId));
             claim.setOpenedBy(by);
         }
-        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
-                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         if (next == ClaimStatus.SETTLED) {
             // Settling fixes the due the claim shows now: the figure its person's last statement bound
             // it to, else its due at the person's grade rate in force on the claim's date; with
@@ -151,6 +158,21 @@ public class ClaimService {
                 .map(Rate::getPct)
                 .map(pct -> due(claim.getAmount(), pct))
                 .orElse(null);
+    }
+
+    /**
+     * Refuses a clerk settling a claim whose due is above the sheet's clerk limit. A steward
+     * settles anything; with no limit, or a claim whose due is n/a, a clerk may settle it.
+     */
+    private void requireWithinClerkLimit(String sheetId, String user, Claim claim, Person person) {
+        BigDecimal limit = sheets.get(sheetId).getClerkLimit();
+        if (limit == null || roles.roleOf(sheetId, user) == Role.STEWARD) {
+            return;
+        }
+        BigDecimal due = figure(claim, person);
+        if (due != null && due.compareTo(limit) > 0) {
+            throw new ClerkLimitException(claim.getId(), user, due, limit);
+        }
     }
 
     /** Refuses a change to a claim dated inside a closed period. */

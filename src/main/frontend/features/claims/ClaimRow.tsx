@@ -20,7 +20,8 @@ type StatusAction = 'open' | 'settle' | 'void';
 /**
  * One claim in a person's list: its values, its status and the buttons that move it on. A change
  * its status does not allow is refused by the server (409), which shows the claim's error; the
- * error goes as soon as the next action on the claim is taken. Only a DRAFT claim can be edited:
+ * error goes as soon as the next action on the claim is taken. Settling is refused to the user who
+ * opened the claim (403), and to a clerk when the claim's due is above the clerk limit (422). Only a DRAFT claim can be edited:
  * pressing Edit on any other shows the claim's error instead of opening its editor.
  */
 export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, onCancel }: {
@@ -85,6 +86,8 @@ export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, o
             ? `A ${claim.status} claim cannot be edited: only a DRAFT can. Void it and add a new one.`
             : change.error instanceof HttpError && change.error.status === 403
             ? 'The user who opened a claim cannot settle it.'
+            : change.error instanceof HttpError && change.error.status === 422
+            ? 'A clerk cannot settle a claim whose due is above the clerk limit.'
             : `A ${claim.status} claim cannot be changed that way, nor one dated in a closed period.`}
         </span>
       )}
