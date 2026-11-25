@@ -1,0 +1,156 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
+import { SheetBody } from '../../slots/defs/sheetBody';
+import { usePeople } from '../people/usePeople';
+import type { Pool } from './usePools';
+import { poolsKey, usePools } from './usePools';
+
+/**
+ * One pool's row: its total share and whether it is balanced, its members (each with their share),
+ * and the entry that adds a member. A person already in the pool, a share that is not above 0.00 and
+ * at most 100.00 with two decimals, or a user who may not edit is refused with the pool's error,
+ * which goes as soon as the entry is changed or submitted again.
+ */
+function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool: Pool }) {
+  const people = usePeople(sheetId).data ?? [];
+  const queryClient = useQueryClient();
+  const [chosen, setChosen] = useState('');
+  const [share, setShare] = useState('');
+  const [add, submit] = useSubmitOnce({
+    mutationFn: (body: { personId: number | null; share: string; user: string }) =>
+      postJson(
+        `/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`,
+        body,
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+      setChosen('');
+      setShare('');
+    },
+  });
+
+  return (
+    <tr data-testid={`pool-row-${pool.name}`}>
+      <td data-testid="pool-name">{pool.name}</td>
+      <td data-testid="pool-total-share">{pool.totalShare}</td>
+      <td data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</td>
+      <td>
+        <ul>
+          {pool.members.map((m) => (
+            <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
+              <span data-testid="pool-member-name">{m.name}</span>{' '}
+              <span data-testid="pool-share">{m.share}</span>
+              {m.retired && ' (retired)'}
+            </li>
+          ))}
+        </ul>
+      </td>
+      <td>
+        <select
+          data-testid="pool-member-select"
+          aria-label={`Member for ${pool.name}`}
+          value={chosen}
+          onChange={(e) => {
+            add.reset();
+            setChosen(e.target.value);
+          }}
+        >
+          <option value="">Choose a person</option>
+          {people.map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.name}
+            </option>
+          ))}
+        </select>{' '}
+        <input
+          data-testid="pool-member-share"
+          aria-label={`Share in ${pool.name}`}
+          placeholder="Share %"
+          inputMode="decimal"
+          value={share}
+          onChange={(e) => {
+            add.reset();
+            setShare(e.target.value);
+          }}
+        />{' '}
+        <button
+          type="button"
+          data-testid="pool-member-add"
+          disabled={add.isPending}
+          onClick={() => submit({ personId: chosen === '' ? null : Number(chosen), share: share.trim(), user })}
+        >
+          Add member
+        </button>
+        {add.isError && (
+          <span role="alert" data-testid="pool-error">
+            {' '}
+            The member could not be added: choose a person not already in the pool, with a share above 0.00
+            and at most 100.00 (two decimals).
+          </span>
+        )}
+      </td>
+    </tr>
+  );
+}
+
+/**
+ * The sheet's pools (one row each, in the order added) and the form that adds one. A blank name, one
+ * already on the sheet (after trimming) or a user who may not edit is refused with the form's error,
+ * which goes as soon as the form is changed or submitted again.
+ */
+function Pools({ sheetId, user }: { sheetId: string; user: string }) {
+  const list = usePools(sheetId);
+  const [name, setName] = useState('');
+  const queryClient = useQueryClient();
+  const [save, submit] = useSubmitOnce({
+    mutationFn: (body: { name: string; user: string }) =>
+      postJson<Pool>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`, body),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+      setName('');
+    },
+  });
+
+  return (
+    <section>
+      <h2>Pools</h2>
+      <table>
+        <tbody>
+          {(list.data ?? []).map((p) => (
+            <PoolRow key={p.id} sheetId={sheetId} user={user} pool={p} />
+          ))}
+        </tbody>
+      </table>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit({ name: name.trim(), user });
+        }}
+      >
+        <input
+          data-testid="pool-form-name"
+          aria-label="Pool name"
+          placeholder="Pool name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            save.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="pool-form-submit" disabled={save.isPending}>
+          Add pool
+        </button>
+        {save.isError && (
+          <span role="alert" data-testid="pool-form-error">
+            {' '}
+            The pool could not be added: it needs a name not already on the sheet.
+          </span>
+        )}
+      </form>
+    </section>
+  );
+}
+
+export const contribution = SheetBody.fill({ order: 9.6, Component: Pools });
