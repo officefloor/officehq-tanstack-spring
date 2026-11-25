@@ -4,7 +4,7 @@ import type { Person } from '../people/usePeople';
 import { heldOn } from '../people/usePeople';
 
 /**
- * Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID. A clerk
+ * Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID (and SETTLED -> VOID by a steward within 7 days of settling). A clerk
  * settling above the clerk limit makes it PENDING; a steward approves it (SETTLED) or rejects it (OPEN).
  */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';

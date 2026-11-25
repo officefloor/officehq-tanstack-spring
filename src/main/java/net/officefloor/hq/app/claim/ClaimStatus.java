@@ -2,7 +2,7 @@ package net.officefloor.hq.app.claim;
 
 /**
  * Where a claim is in its life: DRAFT, then OPEN, then SETTLED; a DRAFT, OPEN or PENDING claim may be
- * VOID. A clerk settling a claim above the clerk limit makes it PENDING instead: a steward then
+ * VOID, and a steward may void a SETTLED one within 7 days of its settlement. A clerk settling a claim above the clerk limit makes it PENDING instead: a steward then
  * approves it (SETTLED) or rejects it (back to OPEN).
  */
 public enum ClaimStatus {
