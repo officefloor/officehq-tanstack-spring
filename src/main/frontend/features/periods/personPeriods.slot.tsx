@@ -26,7 +26,7 @@ function PeriodHeaders({ sheetId }: { sheetId: string }) {
 /**
  * The person's due-total for every period on the sheet: live while the period is open, the figure
  * fixed when it was closed otherwise (0.00 for someone added since); and beside it, what is carried
- * into the period from earlier periods (always live).
+ * into the period from earlier periods (likewise live while open, fixed while closed or soft-closed).
  */
 function PersonPeriods({ sheetId, person }: { sheetId: string; person: Person }) {
   const fig = useFigure();

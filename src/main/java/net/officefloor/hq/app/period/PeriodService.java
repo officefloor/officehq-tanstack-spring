@@ -105,6 +105,7 @@ public class PeriodService {
         Map<Long, BigDecimal> perPerson = new HashMap<>();
         BigDecimal total = figures(sheetId, period, perPerson);
         period.softClose(total, perPerson);
+        period.fixCarried(carried(sheetId, period));
         periods.flush();
         audit.recordOnCommit("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user.strip()
                 + " period=" + period.getName() + " total=" + total.toPlainString());
@@ -116,6 +117,7 @@ public class PeriodService {
         Map<Long, BigDecimal> perPerson = new HashMap<>();
         BigDecimal total = figures(sheetId, period, perPerson);
         period.close(total, perPerson);
+        period.fixCarried(carried(sheetId, period));
         periods.flush();
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user.strip()
                 + " period=" + period.getName() + " total=" + total.toPlainString() + suffix);
@@ -152,6 +154,45 @@ public class PeriodService {
             }
         }
         return total;
+    }
+
+    /**
+     * Each person's carried figure for the period as it stands now (by person id): the figures (late
+     * charge included) of their claims that count which are due by a date inside a period ending
+     * before this one starts and were still OPEN or PENDING at the end of this period's last day.
+     */
+    private Map<Long, BigDecimal> carried(String sheetId, Period period) {
+        LocalDate today = sheets.today(sheetId);
+        Map<Long, BigDecimal> perPerson = new HashMap<>();
+        Map<Long, Person> byId = new HashMap<>();
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            byId.put(p.getId(), p);
+            perPerson.put(p.getId(), BigDecimal.ZERO.setScale(2));
+        }
+        List<Period> earlier = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(q -> q.getTo().isBefore(period.getFrom()))
+                .toList();
+        Map<Long, ClaimStatus> atEnd = new HashMap<>();
+        for (ClaimLogEntry e : claimService.sheetLog(sheetId)) {
+            if (!e.getOn().isAfter(period.getTo())) {
+                atEnd.put(e.getClaimId(), e.getStatus());
+            }
+        }
+        for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
+            Person person = byId.get(c.getPersonId());
+            if (person == null || earlier.stream().noneMatch(q -> q.contains(c.getDueBy()))) {
+                continue;
+            }
+            ClaimStatus status = atEnd.get(c.getId());
+            if (status == null || !status.isOpen() || !c.countsAs(status, person, today)) {
+                continue;
+            }
+            BigDecimal figure = claimService.due(c, person);
+            if (figure != null) {
+                perPerson.merge(person.getId(), figure, BigDecimal::add);
+            }
+        }
+        return perPerson;
     }
 
     /**

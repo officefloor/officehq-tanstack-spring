@@ -59,6 +59,13 @@ public class Period {
     @Column(name = "total", precision = 16, scale = 2, nullable = false)
     private Map<Long, BigDecimal> personTotals = new HashMap<>();
 
+    /** Each person's carried figure for the period (by person id), fixed when it was closed or soft-closed; empty while open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_carried", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "carried", precision = 16, scale = 2, nullable = false)
+    private Map<Long, BigDecimal> personCarried = new HashMap<>();
+
     /** The most open (OPEN or PENDING) claims a person may have in the period; null for no cap. */
     @Column(name = "claim_cap")
     private Integer cap;
@@ -100,6 +107,14 @@ public class Period {
 
     public Map<Long, BigDecimal> getPersonTotals() { return personTotals; }
 
+    public Map<Long, BigDecimal> getPersonCarried() { return personCarried; }
+
+    /** Fixes each person's carried figure for the period (by person id). */
+    public void fixCarried(Map<Long, BigDecimal> carried) {
+        this.personCarried.clear();
+        this.personCarried.putAll(carried);
+    }
+
     /** Closes the period, fixing its due-total and each person's (by person id). */
     public void close(BigDecimal total, Map<Long, BigDecimal> perPerson) {
         this.closed = true;
@@ -124,6 +139,7 @@ public class Period {
         this.softClosed = false;
         this.closedTotal = null;
         this.personTotals.clear();
+        this.personCarried.clear();
     }
 
     /** Whether the date falls in the period (both ends included). */

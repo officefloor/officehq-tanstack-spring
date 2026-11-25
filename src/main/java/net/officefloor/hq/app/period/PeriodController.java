@@ -43,16 +43,20 @@ public class PeriodController {
     /**
      * A period; {@code closedTotal} is the due-total fixed when it was closed or soft-closed (null while
      * open), {@code personTotals} each person's due-total for it fixed then (by person id; empty while
-     * open), and {@code softClosed} whether it is soft-closed (figures fixed, claims still changeable).
+     * open), {@code softClosed} whether it is soft-closed (figures fixed, claims still changeable), and
+     * {@code personCarried} each person's carried figure for it fixed then (by person id; empty while open).
      */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
-                             Map<Long, String> personTotals, boolean softClosed, Integer cap) {
+                             Map<Long, String> personTotals, boolean softClosed, Integer cap,
+                             Map<Long, String> personCarried) {
         static PeriodView of(Period p) {
             Map<Long, String> perPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> perPerson.put(person, total.toPlainString()));
+            Map<Long, String> carried = new TreeMap<>();
+            p.getPersonCarried().forEach((person, c) -> carried.put(person, c.toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(), perPerson,
-                    p.isSoftClosed(), p.getCap());
+                    p.isSoftClosed(), p.getCap(), carried);
         }
     }
 

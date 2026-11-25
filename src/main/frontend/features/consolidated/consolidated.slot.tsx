@@ -8,7 +8,6 @@ import { useSettings } from '../settings/useSettings';
 import { useSheet } from '../sheet/useSheet';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useDescendants } from './useDescendants';
-import { LiveReads } from '../../api/liveReads';
 
 /** One sheet's own figures, as its header shows them (hundredths for the totals). */
 type Figures = { people: number; dueTotal: bigint; overdueTotal: bigint };
@@ -78,13 +77,8 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
   );
 }
 
-/** The consolidated figures are always of the sheets as they stand now, whatever the as-of date. */
-function Consolidated({ sheetId }: { sheetId: string }) {
-  return (
-    <LiveReads.Provider value={true}>
-      <ConsolidatedFigures sheetId={sheetId} />
-    </LiveReads.Provider>
-  );
-}
-
-export const contribution = SheetBody.fill({ order: -9, Component: Consolidated });
+/**
+ * The consolidated figures follow the screen's as-of date: with one set, every sheet of the tree is
+ * read as it stood at the end of that date, with the date as its today.
+ */
+export const contribution = SheetBody.fill({ order: -9, Component: ConsolidatedFigures });
