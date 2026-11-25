@@ -25,15 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
  * Keeps the sheet's pools, each (trimmed) name at most once, and their members: a person at most
  * once per pool, or another pool, each with a share percent. A pool is a member of at most one pool,
  * never contains itself through any chain, and a chain of pools is at most three deep. A pool's total
- * counts a retired member's share (one with a retirement date set, whatever the date) as 0.00; it is
+ * counts a retired member's share (one with a retirement date set, whatever the date) as given; it is
  * balanced when the total is exactly 100.00.
  * <p>
  * A pool's pot is the sheet's pot when it is a member of no pool, and otherwise its cut in the pool
  * above (none when that pool is unbalanced or has no pot). Each member of a balanced pool with a pot
  * has a cut: the pot times their share over the shares of the members with a cut added up, rounded
  * half to even to two decimals. A retired member's cut is 0.00, and so is that of a person with a
- * hold in force on the sheet's today (their share still counts in the total); when no member is
- * left with a cut, each is 0.00. The remainder (the pot less the cuts) goes to the member with the largest share,
+ * hold in force on the sheet's today (their share still counts in the total), so their share is
+ * spread over the others in proportion to their shares; when no member is left with a cut, each is
+ * 0.00, except that when every member (in its dates) is retired, none has a cut (null). The remainder (the pot less the cuts) goes to the member with the largest share,
  * the earliest added on a tie, so the cuts total exactly the pot.
  * <p>
  * A membership may carry a from-date and a to-date (both optional, both days included; a to-date
@@ -146,7 +147,7 @@ public class PoolService {
                 held[i] = person != null && person.heldOn(today);
             }
             out[i] = !m.inForceOn(today);
-            if (!retired[i] && !out[i]) {
+            if (!out[i]) {
                 total = total.add(m.getShare());
             }
         }
@@ -171,8 +172,8 @@ public class PoolService {
      * Each member's cut of the pot (members in the order added): the pot times their share over the
      * shares of the members with a cut (neither retired nor held today) added up, half to even to two
      * decimals, a retired or held member's 0.00; the remainder goes to the member with a cut with the
-     * largest share, the earliest added on a tie. With no member left with a cut, each is 0.00. A member
-     * out of its dates today has no cut (null).
+     * largest share, the earliest added on a tie. With no member left with a cut, each is 0.00, unless
+     * every member is retired, when none has a cut (null). A member out of its dates today has no cut (null).
      */
     private static BigDecimal[] cuts(List<PoolMember> all, boolean[] retired, boolean[] held, boolean[] out,
                                      BigDecimal pot) {
@@ -182,6 +183,11 @@ public class PoolService {
         for (int i = 0; i < all.size(); i++) {
             if (!out[i] && !retired[i] && !held[i]) shares = shares.add(all.get(i).getShare());
         }
+        boolean anyActive = false;
+        for (int i = 0; i < all.size(); i++) {
+            if (!out[i] && !retired[i]) anyActive = true;
+        }
+        if (!anyActive) return cuts;
         int largest = -1;
         for (int i = 0; i < all.size(); i++) {
             if (out[i]) continue;

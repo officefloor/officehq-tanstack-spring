@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
 
 /**
  * A pool's member: a person (`personId`), or another pool (`poolName`, `personId` null);
- * `share` is a two-decimal string ("50.00"). A retired member's share counts as 0.00.
+ * `share` is a two-decimal string ("50.00"). A retired member's share counts in the total as given, but they get no cut.
  * `cut` is their two-decimal cut of the pool's pot (the sheet's pot, or for a pool that is a member of
  * another, its cut there); null when the pool is unbalanced or has no pot, or the member is out of its dates.
  * `from`/`to` are the membership's optional dates (both days included); `inForce` is false when they do
