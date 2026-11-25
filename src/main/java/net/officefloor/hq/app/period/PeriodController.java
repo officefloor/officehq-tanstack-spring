@@ -53,10 +53,26 @@ public class PeriodController {
 
     private final PeriodService service;
     private final OpeningService openings;
+    private final RolloverService rollovers;
 
-    public PeriodController(PeriodService service, OpeningService openings) {
+    public PeriodController(PeriodService service, OpeningService openings, RolloverService rollovers) {
         this.service = service;
         this.openings = openings;
+        this.rollovers = rollovers;
+    }
+
+    /** The rollover form: the fiscal year (the calendar year its first day falls in) to roll over. */
+    public record RolloverRequest(@NotNull @jakarta.validation.constraints.Min(1)
+            @jakarta.validation.constraints.Max(9997) Integer year) {}
+
+    /** Rolls the fiscal year over into the next; refused (409) for anyone but a steward, and (400)
+     *  when the year has no periods. */
+    @PostMapping("/rollover")
+    public RolloverService.Result rollover(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid RolloverRequest body) {
+        return rollovers.rollover(sheetId, user.trim(), body.year());
     }
 
     /** The openings paste box: lines of name,period,amount. */

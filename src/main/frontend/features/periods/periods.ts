@@ -204,3 +204,15 @@ export type OpeningsResult = { added: number };
 export function importOpenings(sheetId: string, text: string, user: string): Promise<OpeningsResult> {
   return postJson<OpeningsResult>(`${base(sheetId)}/openings`, { text }, asUser(user));
 }
+
+/** How many periods a rollover made. */
+export type RolloverResult = { made: number };
+
+/** Rolls fiscal year FY<year> over: generates the next fiscal year's periods and carries each
+ *  person's open figure into its first period; the year is a whole number, else refused before
+ *  anything is sent. The server refuses anyone but a steward and a year with no periods. */
+export function rolloverYear(sheetId: string, year: string, user: string): Promise<RolloverResult> {
+  const y = year.trim();
+  if (!/^\d{1,4}$/.test(y) || Number(y) < 1) return Promise.reject(new Error('a year is a whole number like 2026'));
+  return postJson<RolloverResult>(`${base(sheetId)}/rollover`, { year: Number(y) }, asUser(user));
+}

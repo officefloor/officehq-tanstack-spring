@@ -8,7 +8,7 @@ import { usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { useClaims } from '../claims/claims';
-import { importOpenings, addPeriod, generatePeriods, generateFiscalYear, generateQuarters, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
+import { importOpenings, rolloverYear, addPeriod, generatePeriods, generateFiscalYear, generateQuarters, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
 import { useSheetToday } from '../sheet/sheet';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '', cap: '' };
@@ -201,6 +201,7 @@ function Periods({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
       <ImportOpenings sheetId={sheetId} />
+      <Rollover sheetId={sheetId} />
     </section>
   );
 }
@@ -386,6 +387,58 @@ function ImportOpenings({ sheetId }: { sheetId: string }) {
         <span data-testid="opening-error" role="alert">
           Nothing was pasted: every line needs a person on the sheet (by name or alias), a period on
           the sheet and an amount of two decimals, 0.00 or more.
+        </span>
+      )}
+    </form>
+  );
+}
+
+// The year-end rollover: a steward enters a fiscal year (the calendar year its first day falls in);
+// the next fiscal year's periods are generated and each person's open figure at the old year's end
+// is added to their carried figure for the new year's first period. Shows how many periods were
+// made; cleared while it runs. The server refuses anyone but a steward and a year with no periods.
+function Rollover({ sheetId }: { sheetId: string }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [year, setYear] = useState('');
+  const run = useMutation({
+    mutationFn: (y: string) => rolloverYear(sheetId, y, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+  const submitOnce = useSubmitOnce();
+  return (
+    <form
+      data-testid="rollover-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitOnce(() => {
+          run.reset();
+          return run.mutateAsync(year);
+        });
+      }}
+    >
+      <label>
+        Roll over fiscal year{' '}
+        <input
+          data-testid="rollover-year"
+          inputMode="numeric"
+          placeholder="yyyy"
+          value={year}
+          onChange={(e) => {
+            setYear(e.target.value);
+            run.reset();
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="rollover" disabled={run.isPending}>
+        Roll year over
+      </button>{' '}
+      Periods made: <span data-testid="rollover-made">{run.isSuccess ? String(run.data.made) : ''}</span>
+      {run.isError && (
+        <span data-testid="rollover-error" role="alert">
+          Only a steward may roll a year over, and the year must be a year like 2026 with periods on the sheet.
         </span>
       )}
     </form>
