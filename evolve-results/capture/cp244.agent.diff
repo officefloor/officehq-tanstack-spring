@@ -1,0 +1,118 @@
+diff --git a/src/main/frontend/features/claims/rollup.slot.tsx b/src/main/frontend/features/claims/rollup.slot.tsx
+index 3a5702e3..bf65a0c1 100644
+--- a/src/main/frontend/features/claims/rollup.slot.tsx
++++ b/src/main/frontend/features/claims/rollup.slot.tsx
+@@ -2,7 +2,7 @@ import { Fig } from '../locale/locale';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { fromCents } from '../rates/rates';
+ import { claimed } from './claims';
+-import { useSheetTotals } from './totals';
++import { trimmedSum, useSheetTotals } from './totals';
+ import { usePeople } from '../people/people';
+ import { personCutCents, usePools } from '../pools/pools';
+ 
+@@ -10,9 +10,9 @@ import { personCutCents, usePools } from '../pools/pools';
+ // due-total is n/a is skipped), and everyone's cut total added up.
+ function ClaimsRollup({ sheetId }: { sheetId: string }) {
+   const totals = useSheetTotals(sheetId);
+-  // Everyone's cut totals added up.
++  // Everyone's cut totals added up, trimmed (see trimmedSum).
+   const pools = usePools(sheetId).data ?? [];
+-  const cutCents = (usePeople(sheetId).data ?? []).reduce((sum, p) => sum + personCutCents(pools, p.id), 0n);
++  const cutCents = trimmedSum((usePeople(sheetId).data ?? []).map((p) => personCutCents(pools, p.id)));
+   return (
+     <section data-testid="rollup">
+       <p>
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index 5a146338..31013e5c 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -74,7 +74,18 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
+   const grades = new Map(data.people.map((p) => [p.id, p.grades]));
+   const overdueCount = overdue(claims.filter((c) => grades.has(c.personId)), lateTerms, (c) => grades.get(c.personId) ?? [],
+     (c) => claimDueCents(c, data.rates, grades.get(c.personId) ?? [], floor, lateTerms)).count;
+-  return { peopleCount: data.people.length, dueCents, overdueCents, dueFigures, overdueFigures, names, gradeCents, statusCounts: statusCounts(data.claims), overdueCount };
++  // Each person's settled-, open- and cut total, untrimmed (as their row shows them).
++  const settledFigures: bigint[] = [];
++  const openFigures: bigint[] = [];
++  const cutFigures: bigint[] = [];
++  for (const p of data.people) {
++    const own = claims.filter((c) => c.personId === p.id);
++    const split = settledOpenCents(own, (c: Claim) => claimDueCents(c, data.rates, p.grades, floor, lateTerms), moves.get(p.id));
++    settledFigures.push(split.settled);
++    openFigures.push(split.open);
++    cutFigures.push(personCutCents(data.pools, p.id));
++  }
++  return { peopleCount: data.people.length, dueCents, overdueCents, dueFigures, overdueFigures, settledFigures, openFigures, cutFigures, names, gradeCents, statusCounts: statusCounts(data.claims), overdueCount };
+ }
+ 
+ // The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),
+@@ -96,9 +107,9 @@ export function useSheetTotals(sheetId: string) {
+   const grades = new Map(people.map((p) => [p.id, p.grades]));
+   const late = overdue(claims.filter((c) => grades.has(c.personId)), lateTerms, (c) => grades.get(c.personId) ?? [],
+     (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
+-  // Everyone's settled- and open-totals simply added up (not trimmed).
+-  let settledCents = 0n;
+-  let openCents = 0n;
++  // Everyone's settled- and open-totals added up, each trimmed (see trimmedSum).
++  const settledFigures: bigint[] = [];
++  const openFigures: bigint[] = [];
+   // Everyone's age buckets (0–30, 31–60, 61+ days) simply added up (not trimmed).
+   const agedCents: [bigint, bigint, bigint] = [0n, 0n, 0n];
+   const moves = shareMovesOf(claims, people, rates, floor, lateTerms);
+@@ -106,11 +117,13 @@ export function useSheetTotals(sheetId: string) {
+     const own = claims.filter((c) => c.personId === p.id);
+     const dueOf = (c: Claim) => claimDueCents(c, rates, p.grades, floor, lateTerms);
+     const split = settledOpenCents(own, dueOf, moves.get(p.id));
+-    settledCents += split.settled;
+-    openCents += split.open;
++    settledFigures.push(split.settled);
++    openFigures.push(split.open);
+     const aged = agedDueCents(own, today, dueOf);
+     for (let i = 0; i < 3; i++) agedCents[i] += aged[i];
+   }
++  const settledCents = trimmedSum(settledFigures);
++  const openCents = trimmedSum(openFigures);
+   // Per tag ever used on the sheet: the dues of the claims that count which carry it, or whose
+   // person carries it (once each; a claim with several tags counts in each); a claim with no figure
+   // is skipped.
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 3cceb584..185b4d6f 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -23,12 +23,18 @@ function Consolidated({ sheetId }: { sheetId: string }) {
+   const count = all === undefined ? undefined : distinctPeople(all.flatMap((x) => x.names));
+   const due = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.dueFigures));
+   const late = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.overdueFigures));
++  const settled = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.settledFigures));
++  const open = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.openFigures));
++  const cut = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.cutFigures));
+   return (
+     <section data-testid="consolidated">
+       Consolidated (this sheet and its descendants): people{' '}
+       <strong data-testid="consolidated-people-count">{count === undefined ? '' : count.toString()}</strong>
+       {' · '}Due: <strong data-testid="consolidated-due-total"><Fig v={due === undefined ? '' : fromCents(due)} /></strong>
+       {' · '}Overdue: <strong data-testid="consolidated-overdue-total"><Fig v={late === undefined ? '' : fromCents(late)} /></strong>
++      {' · '}Settled: <strong data-testid="consolidated-settled-total"><Fig v={settled === undefined ? '' : fromCents(settled)} /></strong>
++      {' · '}Open: <strong data-testid="consolidated-open-total"><Fig v={open === undefined ? '' : fromCents(open)} /></strong>
++      {' · '}Cut: <strong data-testid="consolidated-cut-total"><Fig v={cut === undefined ? '' : fromCents(cut)} /></strong>
+       <table data-testid="consolidated-grades">
+         <thead>
+           <tr><th>Grade</th><th>Due total</th></tr>
+diff --git a/src/main/frontend/features/consolidated/consolidated.ts b/src/main/frontend/features/consolidated/consolidated.ts
+index 78688a3e..ecd0b10f 100644
+--- a/src/main/frontend/features/consolidated/consolidated.ts
++++ b/src/main/frontend/features/consolidated/consolidated.ts
+@@ -23,6 +23,12 @@ export type Figures = {
+   dueFigures: bigint[];
+   /** Each person's overdue-total, untrimmed. */
+   overdueFigures: bigint[];
++  /** Each person's settled-total, untrimmed. */
++  settledFigures: bigint[];
++  /** Each person's open-total, untrimmed. */
++  openFigures: bigint[];
++  /** Each person's cut total, untrimmed. */
++  cutFigures: bigint[];
+   /** Each person's name and aliases. */
+   names: string[][];
+   /** Per grade: the due-totals of the people on it (retired people left out), added up. */
