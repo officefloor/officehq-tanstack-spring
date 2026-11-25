@@ -18,6 +18,7 @@ import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.watch.WatchService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,10 +39,12 @@ public class ClaimService {
     private final PeriodRepository periods;
     private final RoleService roles;
     private final ClaimLogRepository log;
+    private final WatchService watches;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
                         Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles,
-                        ClaimLogRepository log) {
+                        ClaimLogRepository log, WatchService watches) {
+        this.watches = watches;
         this.log = log;
         this.roles = roles;
         this.periods = periods;
@@ -173,6 +176,9 @@ public class ClaimService {
         };
         audit.recordOnCommit(record(event, sheetId, user, person, claim)
                 + (next == ClaimStatus.SETTLED ? " due=" + shownSettledDue(claim) : ""));
+        if (next == ClaimStatus.SETTLED) {
+            watches.notifyWatchers(sheetId, by, person, claim.getNumber());
+        }
         rollup.recordChanges(sheetId, user, before);
         return claim;
     }
@@ -202,6 +208,7 @@ public class ClaimService {
         logStatus(claim, by, person);
         audit.recordOnCommit(record("CLAIM_APPROVED", sheetId, user, person, claim)
                 + " due=" + shownSettledDue(claim));
+        watches.notifyWatchers(sheetId, by, person, claim.getNumber());
         rollup.recordChanges(sheetId, user, before);
         return claim;
     }
@@ -296,6 +303,7 @@ public class ClaimService {
         logStatus(claim, by, person);
         audit.recordOnCommit(record("CLAIM_RESETTLED", sheetId, user, person, claim)
                 + " old=" + old + " new=" + shownSettledDue(claim));
+        watches.notifyWatchers(sheetId, by, person, claim.getNumber());
         rollup.recordChanges(sheetId, user, before);
         return claim;
     }
