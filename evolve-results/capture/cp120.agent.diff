@@ -1,0 +1,151 @@
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index 3eaceed5..e85b2436 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { peopleKey } from './usePeople';
++import { poolsKey } from '../pools/usePools';
+ import { useRowAction } from './useRowAction';
+ import type { Person } from './usePeople';
+ 
+@@ -22,7 +23,10 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string;
+     mutationFn: (body: { from: string | null; to: string | null; user: string }) =>
+       postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/hold`, body),
+     onSuccess: async () => {
+-      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) }),
++      ]);
+       setFrom('');
+       setTo('');
+     },
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index efcafda9..95534839 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.pool;
+ 
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
++import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+ import java.util.HashSet;
+@@ -29,8 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
+  * <p>
+  * A pool's pot is the sheet's pot when it is a member of no pool, and otherwise its cut in the pool
+  * above (none when that pool is unbalanced or has no pot). Each member of a balanced pool with a pot
+- * has a cut: the pot times their share over 100, rounded half to even to two decimals (a retired
+- * member's is 0.00). The remainder (the pot less the cuts) goes to the member with the largest share,
++ * has a cut: the pot times their share over the shares of the members with a cut added up, rounded
++ * half to even to two decimals. A retired member's cut is 0.00, and so is that of a person with a
++ * hold in force on the sheet's today (their share still counts in the total); when no member is
++ * left with a cut, each is 0.00. The remainder (the pot less the cuts) goes to the member with the largest share,
+  * the earliest added on a tie, so the cuts total exactly the pot.
+  */
+ @Service
+@@ -72,20 +75,22 @@ public class PoolService {
+     private List<PoolLine> lines(String sheetId) {
+         Map<Long, Person> byId = peopleOf(sheetId);
+         BigDecimal pot = sheets.get(sheetId).getPot();
++        LocalDate today = sheets.today(sheetId);
+         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
+         Map<Long, Pool> poolsById = new LinkedHashMap<>();
+         all.forEach(p -> poolsById.put(p.getId(), p));
+         Map<Long, Pool> parentOf = parents(all);
+         Map<Long, PoolLine> done = new HashMap<>();
+         for (Pool p : all) {
+-            lineOf(p, byId, poolsById, parentOf, pot, done, new HashSet<>());
++            lineOf(p, byId, poolsById, parentOf, pot, today, done, new HashSet<>());
+         }
+         return all.stream().map(p -> done.get(p.getId())).toList();
+     }
+ 
+     /** The line of a pool, its pot taken from the pool above (worked out first), or the sheet's. */
+     private static PoolLine lineOf(Pool pool, Map<Long, Person> byId, Map<Long, Pool> poolsById,
+-                                   Map<Long, Pool> parentOf, BigDecimal sheetPot, Map<Long, PoolLine> done,
++                                   Map<Long, Pool> parentOf, BigDecimal sheetPot, LocalDate today,
++                                   Map<Long, PoolLine> done,
+                                    Set<Long> visiting) {
+         PoolLine known = done.get(pool.getId());
+         if (known != null) return known;
+@@ -94,12 +99,12 @@ public class PoolService {
+         if (parent != null) {
+             pot = null;
+             if (visiting.add(pool.getId())) {
+-                PoolLine above = lineOf(parent, byId, poolsById, parentOf, sheetPot, done, visiting);
++                PoolLine above = lineOf(parent, byId, poolsById, parentOf, sheetPot, today, done, visiting);
+                 pot = above.members().stream().filter(m -> pool.getId().equals(m.poolId()))
+                         .map(MemberLine::cut).filter(Objects::nonNull).findFirst().orElse(null);
+             }
+         }
+-        PoolLine line = line(pool, byId, poolsById, pot);
++        PoolLine line = line(pool, byId, poolsById, pot, today);
+         done.put(pool.getId(), line);
+         return line;
+     }
+@@ -120,10 +125,12 @@ public class PoolService {
+                 .collect(Collectors.toMap(Person::getId, Function.identity()));
+     }
+ 
+-    private static PoolLine line(Pool pool, Map<Long, Person> byId, Map<Long, Pool> poolsById, BigDecimal pot) {
++    private static PoolLine line(Pool pool, Map<Long, Person> byId, Map<Long, Pool> poolsById, BigDecimal pot,
++                                 LocalDate today) {
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+         List<PoolMember> all = pool.getMembers();
+         boolean[] retired = new boolean[all.size()];
++        boolean[] held = new boolean[all.size()];
+         for (int i = 0; i < all.size(); i++) {
+             PoolMember m = all.get(i);
+             if (m.getMemberPoolId() != null) {
+@@ -131,13 +138,14 @@ public class PoolService {
+             } else {
+                 Person person = byId.get(m.getPersonId());
+                 retired[i] = person == null || person.isRetired();
++                held[i] = person != null && person.heldOn(today);
+             }
+             if (!retired[i]) {
+                 total = total.add(m.getShare());
+             }
+         }
+         boolean balanced = total.compareTo(FULL) == 0;
+-        BigDecimal[] cuts = balanced && pot != null ? cuts(all, retired, pot) : new BigDecimal[all.size()];
++        BigDecimal[] cuts = balanced && pot != null ? cuts(all, retired, held, pot) : new BigDecimal[all.size()];
+         List<MemberLine> members = new ArrayList<>();
+         for (int i = 0; i < all.size(); i++) {
+             PoolMember m = all.get(i);
+@@ -154,20 +162,25 @@ public class PoolService {
+         return new PoolLine(pool.getId(), pool.getName(), members, total, balanced);
+     }
+     /**
+-     * Each member's cut of the pot (members in the order added): the pot times their share over 100,
+-     * half to even to two decimals, a retired member's 0.00; the remainder goes to the (not retired)
+-     * member with the largest share, the earliest added on a tie.
++     * Each member's cut of the pot (members in the order added): the pot times their share over the
++     * shares of the members with a cut (neither retired nor held today) added up, half to even to two
++     * decimals, a retired or held member's 0.00; the remainder goes to the member with a cut with the
++     * largest share, the earliest added on a tie. With no member left with a cut, each is 0.00.
+      */
+-    private static BigDecimal[] cuts(List<PoolMember> all, boolean[] retired, BigDecimal pot) {
++    private static BigDecimal[] cuts(List<PoolMember> all, boolean[] retired, boolean[] held, BigDecimal pot) {
+         BigDecimal[] cuts = new BigDecimal[all.size()];
+         BigDecimal sum = BigDecimal.ZERO.setScale(2);
++        BigDecimal shares = BigDecimal.ZERO;
++        for (int i = 0; i < all.size(); i++) {
++            if (!retired[i] && !held[i]) shares = shares.add(all.get(i).getShare());
++        }
+         int largest = -1;
+         for (int i = 0; i < all.size(); i++) {
+             BigDecimal share = all.get(i).getShare();
+-            if (retired[i]) {
++            if (retired[i] || held[i] || shares.signum() == 0) {
+                 cuts[i] = BigDecimal.ZERO.setScale(2);
+             } else {
+-                cuts[i] = pot.multiply(share).divide(FULL.setScale(0), 2, RoundingMode.HALF_EVEN);
++                cuts[i] = pot.multiply(share).divide(shares, 2, RoundingMode.HALF_EVEN);
+                 if (largest < 0 || share.compareTo(all.get(largest).getShare()) > 0) {
+                     largest = i;
+                 }
