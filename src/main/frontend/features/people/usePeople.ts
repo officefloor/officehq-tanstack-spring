@@ -15,7 +15,10 @@ export type DatedGrade = { from: string | null; grade: Grade };
  * hold; their OPEN claims dated within one of their `holds` (and not bound by a statement) count in
  * no live total.
  */
-export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; tags?: string[]; aliases: string[]; clashing?: boolean; originSheetId?: string | null; retirements?: Retirement[] };
+export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; contact: string | null; tags?: string[]; aliases: string[]; clashing?: boolean; originSheetId?: string | null; retirements?: Retirement[]; snapshots?: PersonSnapshot[] };
+
+/** One SNAPSHOT written for a person when the sheet's today changed: the day being left and their due-total then. */
+export type PersonSnapshot = { day: string; dueTotal: string };
 
 /** One of a person's holds: from `from` to `to` (null: open-ended), both days included. */
 export type Hold = { from: string; to: string | null };

@@ -52,12 +52,14 @@ public class TransferService {
     private final SheetService sheets;
     private final RollupService rollup;
     private final Audit audit;
+    private final PersonSnapshotRepository snapshots;
 
     public TransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository logs,
                            ClaimCommentRepository comments, ClaimLineRepository lines, SheetTagRepository sheetTags,
                            ClaimService claimService, PatronRepository patrons, PoolRepository pools,
                            StatementService statementService,
-                           WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup, Audit audit) {
+                           WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup, Audit audit, PersonSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
         this.people = people;
         this.claims = claims;
         this.logs = logs;
@@ -227,6 +229,7 @@ public class TransferService {
         claims.deleteAll(theirs);
         claims.flush();
         people.flush();
+        snapshots.deleteAll(snapshots.findByPersonIdOrderByIdAsc(from.getId()));
         people.delete(from);
         people.flush();
 

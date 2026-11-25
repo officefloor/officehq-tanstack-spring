@@ -25,9 +25,12 @@ public class PersonService {
     private final RollupService rollup;
     private final SheetRepository sheetRepository;
     private final SheetTagRepository sheetTags;
+    private final PersonSnapshotRepository snapshots;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager,
-                         RollupService rollup, SheetRepository sheetRepository, SheetTagRepository sheetTags) {
+                         RollupService rollup, SheetRepository sheetRepository, SheetTagRepository sheetTags,
+                         PersonSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
         this.sheetTags = sheetTags;
         this.sheetRepository = sheetRepository;
         this.people = people;
@@ -41,6 +44,16 @@ public class PersonService {
     public List<Person> list(String sheetId) {
         sheets.get(sheetId);
         return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+    }
+
+    /** The sheet's snapshot lines by person id, each person's oldest first. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, List<PersonSnapshot>> snapshots(String sheetId) {
+        java.util.Map<Long, List<PersonSnapshot>> out = new java.util.HashMap<>();
+        for (PersonSnapshot s : snapshots.findBySheetIdOrderByIdAsc(sheetId)) {
+            out.computeIfAbsent(s.getPersonId(), k -> new java.util.ArrayList<>()).add(s);
+        }
+        return out;
     }
 
     @Transactional

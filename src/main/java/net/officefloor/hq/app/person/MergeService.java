@@ -37,10 +37,12 @@ public class MergeService {
     private final RoleService roles;
     private final RollupService rollup;
     private final Audit audit;
+    private final PersonSnapshotRepository snapshots;
 
     public MergeService(PersonRepository people, ClaimRepository claims, PatronRepository patrons,
                         PoolRepository pools, StatementService statements, WatchRepository watches,
-                        RoleService roles, RollupService rollup, Audit audit) {
+                        RoleService roles, RollupService rollup, Audit audit, PersonSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
         this.people = people;
         this.claims = claims;
         this.patrons = patrons;
@@ -136,6 +138,7 @@ public class MergeService {
         statements.handOver(sheetId, from.getId(), sheetId, into.getId());
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         people.flush();
+        snapshots.deleteAll(snapshots.findByPersonIdOrderByIdAsc(from.getId()));
         people.delete(from);
         people.flush();
 

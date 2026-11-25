@@ -5,6 +5,8 @@ import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.history.HistoryService;
+import net.officefloor.hq.app.person.PersonSnapshot;
+import net.officefloor.hq.app.person.PersonSnapshotRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -13,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Changes the sheet's today: records one SNAPSHOT line per person (in list order) with the
- * due-total as it stood on the day being left, then sets it, then closes the periods the grace days have run out on
+ * due-total as it stood on the day being left (kept on the person as a snapshot line), then sets it, then closes the periods the grace days have run out on
  * (see {@link PeriodService#autoClose}), then records the figures the change moved. A new today
  * releases every claim lock on the sheet: the editors opened before it no longer hold their claims.
  */
@@ -26,9 +28,11 @@ public class TodayService {
     private final ClaimRepository claims;
     private final HistoryService history;
     private final Audit audit;
+    private final PersonSnapshotRepository snapshots;
 
     public TodayService(SheetService sheets, PeriodService periods, RollupService rollup, ClaimRepository claims,
-                        HistoryService history, Audit audit) {
+                        HistoryService history, Audit audit, PersonSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
         this.audit = audit;
         this.history = history;
         this.claims = claims;
@@ -45,9 +49,15 @@ public class TodayService {
             // The changes made under the old today are done: keep the state they left (see HistoryService).
             history.recordEndOfToday(id);
             // One SNAPSHOT line per person, in list order, with the due-total of the day being left.
+            // Each is kept on the person too, with the day being left (none before a today was first set).
+            LocalDate leaving = sheets.today(id);
             String prefix = " sheet=" + id + " by=" + user.strip();
-            for (RollupService.Figures f : before.people().values()) {
+            for (var e : before.people().entrySet()) {
+                RollupService.Figures f = e.getValue();
                 audit.recordOnCommit("SNAPSHOT" + prefix + " name=" + f.name() + " due-total=" + f.dueTotal());
+                if (leaving != null) {
+                    snapshots.save(new PersonSnapshot(id, e.getKey(), leaving, f.dueTotal()));
+                }
             }
         }
         Sheet sheet = sheets.setTodayOnly(id, today);

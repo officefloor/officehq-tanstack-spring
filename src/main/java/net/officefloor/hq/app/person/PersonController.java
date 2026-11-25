@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.role.RoleService;
@@ -56,6 +57,9 @@ public class PersonController {
     /** One of a person's past retirements: from its from-date to the day they were unretired. */
     public record RetirementView(LocalDate from, LocalDate to) {}
 
+    /** One SNAPSHOT written for a person: the day being left and their due-total on it. */
+    public record SnapshotView(LocalDate day, String dueTotal) {}
+
     /** One of a person's grades, in force from {@code from} (none: the beginning of time). */
     public record GradeView(LocalDate from, String grade) {}
 
@@ -66,8 +70,8 @@ public class PersonController {
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds,
                              Integer terms, String contact, List<String> tags, List<String> aliases, boolean clashing,
-                             String originSheetId, List<RetirementView> retirements) {
-        static PersonView of(Person p, LocalDate today, Set<String> treeNames) {
+                             String originSheetId, List<RetirementView> retirements, List<SnapshotView> snapshots) {
+        static PersonView of(Person p, LocalDate today, Set<String> treeNames, List<PersonSnapshot> snapshots) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
             p.getGradesFrom().forEach((from, grade) -> grades.add(new GradeView(from, grade)));
@@ -77,7 +81,8 @@ public class PersonController {
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
                     p.getTerms(), p.getContact(), p.getTags(), p.getAliases(), PersonService.clashes(p, treeNames),
                     p.getOriginSheetId(),
-                    p.getRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList());
+                    p.getRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
+                    snapshots.stream().map(s -> new SnapshotView(s.getDay(), s.getDueTotal())).toList());
         }
     }
 
@@ -102,7 +107,8 @@ public class PersonController {
     }
 
     private PersonView view(String sheetId, Person person) {
-        return PersonView.of(person, sheets.today(sheetId), service.treeNames(sheetId));
+        return PersonView.of(person, sheets.today(sheetId), service.treeNames(sheetId),
+                service.snapshots(sheetId).getOrDefault(person.getId(), List.of()));
     }
 
     /** The people on the sheet, in list order. */
@@ -111,7 +117,9 @@ public class PersonController {
         List<Person> people = service.list(sheetId);
         LocalDate today = sheets.today(sheetId);
         Set<String> treeNames = service.treeNames(sheetId);
-        return people.stream().map(p -> PersonView.of(p, today, treeNames)).toList();
+        Map<Long, List<PersonSnapshot>> snapshots = service.snapshots(sheetId);
+        return people.stream().map(p -> PersonView.of(p, today, treeNames,
+                snapshots.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping
