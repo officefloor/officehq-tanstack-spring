@@ -1,0 +1,248 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index c8b541de..9ea97bf1 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -35,11 +35,17 @@ const GRADE_GRACE: { key: 'grace-A' | 'grace-B' | 'grace-C'; grade: 'A' | 'B' |
+   { key: 'grace-A', grade: 'A' }, { key: 'grace-B', grade: 'B' }, { key: 'grace-C', grade: 'C' },
+ ];
+ 
++/** The grades that may have a proof threshold of their own. */
++const GRADE_PROOF: { key: 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C'; grade: 'A' | 'B' | 'C' }[] = [
++  { key: 'proof-threshold-A', grade: 'A' }, { key: 'proof-threshold-B', grade: 'B' }, { key: 'proof-threshold-C', grade: 'C' },
++];
++
+ type SaveBody = {
+   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
+   policyDate: string | null; periodNumberingFrom: string | null;
+   termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null;
+-  graceA: string | null; graceB: string | null; graceC: string | null; keys: Key[];
++  graceA: string | null; graceB: string | null; graceC: string | null;
++  proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; keys: Key[];
+   /** The from-date typed for each dated key saved (absent: the sheet's today). */
+   from: Partial<Record<DatedKey, string>>;
+   /** Each permission entry typed, by action (null: blank, the standing rule). */
+@@ -70,6 +76,8 @@ type SaveBody = {
+  *   it shows as their excess. Everything that adds up due-totals uses the capped figure.
+  * - the proof threshold (blank: none): a claim whose due is above the one in force on its date
+  *   cannot be settled or approved while it has no proof.
++ * - the proof threshold of each grade (blank: none; dated): for a claim whose person has that grade
++ *   on the claim's date, the one in force on the claim's date takes the sheet's proof threshold's place.
+  * - the note threshold (blank: none): a claim whose due is above the one in force on its date
+  *   cannot be opened (alone or in bulk) while its note is empty.
+  * - the grace days (blank: off; not dated): when the sheet's today is changed, each open period
+@@ -163,6 +171,9 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+     graceA: d['grace-A']?.trim() || null,
+     graceB: d['grace-B']?.trim() || null,
+     graceC: d['grace-C']?.trim() || null,
++    proofThresholdA: d['proof-threshold-A']?.trim() || null,
++    proofThresholdB: d['proof-threshold-B']?.trim() || null,
++    proofThresholdC: d['proof-threshold-C']?.trim() || null,
+     permissions: Object.fromEntries((Object.keys(d) as Key[])
+       .filter((k): k is PermKey => d[k] !== undefined && isPerm(k))
+       .map((k) => [actionOf(k), d[k]!.trim() || null])),
+@@ -193,6 +204,9 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+     'grace-A': inForce('grace-A'),
+     'grace-B': inForce('grace-B'),
+     'grace-C': inForce('grace-C'),
++    'proof-threshold-A': inForce('proof-threshold-A'),
++    'proof-threshold-B': inForce('proof-threshold-B'),
++    'proof-threshold-C': inForce('proof-threshold-C'),
+     ...(Object.fromEntries(PERM_ACTIONS.map((a) => [`perm-${a}`, settings.data?.permissions?.[a] ?? ''])) as Record<PermKey, string>),
+   };
+   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
+@@ -271,6 +285,12 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+         {field('cap', 'No cap')}{' '}
+         Proof threshold: <strong data-testid="setting-proof-threshold-current">{current['proof-threshold']}</strong>{' '}
+         {field('proof-threshold', 'None')}{' '}
++        {GRADE_PROOF.map(({ key, grade }) => (
++          <span key={key}>
++            Proof threshold grade {grade}: <strong data-testid={`setting-${key}-current`}>{current[key]}</strong>{' '}
++            {field(key, 'Sheet threshold')}{' '}
++          </span>
++        ))}
+         Note threshold: <strong data-testid="setting-note-threshold-current">{current['note-threshold']}</strong>{' '}
+         {field('note-threshold', 'None')}{' '}
+         Grace days: <strong data-testid="setting-grace-days-current">{current['grace-days']}</strong>{' '}
+@@ -299,7 +319,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+           <p role="alert" data-testid="settings-error">
+             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
+             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
+-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
++            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
+           </p>
+         )}
+       </form>
+@@ -318,6 +338,7 @@ function sent(body: SaveBody, key: Key): string {
+     'grace-days': body.graceDays,
+     'entry-date': body.entryDate,
+     'grace-A': body.graceA, 'grace-B': body.graceB, 'grace-C': body.graceC,
++    'proof-threshold-A': body.proofThresholdA, 'proof-threshold-B': body.proofThresholdB, 'proof-threshold-C': body.proofThresholdC,
+   }[key];
+   return v ?? '';
+ }
+diff --git a/src/main/frontend/features/settings/useSettings.ts b/src/main/frontend/features/settings/useSettings.ts
+index d709462c..ebb65e2d 100644
+--- a/src/main/frontend/features/settings/useSettings.ts
++++ b/src/main/frontend/features/settings/useSettings.ts
+@@ -54,7 +54,7 @@ export type DatedValue = { from: string; value: string | null };
+ 
+ /** The keys whose values are dated. */
+ export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap' | 'proof-threshold' | 'note-threshold'
+-  | 'grace-A' | 'grace-B' | 'grace-C';
++  | 'grace-A' | 'grace-B' | 'grace-C' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C';
+ 
+ /** The value each dated key starts with, before its first from-date (none for the others). */
+ const START: Partial<Record<DatedKey, string>> = { floor: '1.00', 'late-pct': '0.00', terms: '14' };
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 49c2c02e..2de23d00 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -615,13 +615,14 @@ public class ClaimService {
+ 
+     /**
+      * Refuses settling or approving a claim with no proof whose due is above the proof threshold in
+-     * force on the claim's date (no threshold, or a due of n/a: no proof needed).
++     * force on the claim's date for its person's grade on that date (the grade's own when set, else the
++     * sheet's; no threshold, or a due of n/a: no proof needed).
+      */
+     private void requireProof(String sheetId, Claim claim, Person person, String action) {
+         if (claim.getProofs() > 0) {
+             return;
+         }
+-        BigDecimal threshold = sheets.get(sheetId).proofThresholdOn(claim.getDate());
++        BigDecimal threshold = sheets.get(sheetId).proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
+         BigDecimal due = threshold == null ? null : due(claim, person);
+         if (due != null && due.compareTo(threshold) > 0) {
+             throw new ProofRequiredException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingController.java b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+index 41025afe..fbf2249f 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+@@ -52,12 +52,16 @@ public class SettingController {
+     static final String GRACE_A = "grace-A";
+     static final String GRACE_B = "grace-B";
+     static final String GRACE_C = "grace-C";
++    /** A grade's proof threshold: {@code proof-threshold-<grade>} (blank: none, the sheet's); dated. */
++    static final String PROOF_THRESHOLD_A = "proof-threshold-A";
++    static final String PROOF_THRESHOLD_B = "proof-threshold-B";
++    static final String PROOF_THRESHOLD_C = "proof-threshold-C";
+     /** A permission matrix entry: {@code perm-<action>}. */
+     static final String PERM = "perm-";
+     /** The roles an entry may list. */
+     static final Set<String> ROLES = Set.of("clerk", "steward");
+     /** The keys whose values are dated (recorded from a from-date). */
+-    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_A, GRACE_B, GRACE_C);
++    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_A, GRACE_B, GRACE_C, PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C);
+ 
+     /**
+      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
+@@ -87,6 +91,9 @@ public class SettingController {
+             @Min(0) @Max(36500) Integer graceA,
+             @Min(0) @Max(36500) Integer graceB,
+             @Min(0) @Max(36500) Integer graceC,
++            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal proofThresholdA,
++            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal proofThresholdB,
++            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal proofThresholdC,
+             Set<@NotBlank String> keys,
+             Map<String, LocalDate> from,
+             Map<String, String> permissions,
+@@ -96,10 +103,11 @@ public class SettingController {
+             return keys == null ? Set.of(CLERK_LIMIT) : keys;
+         }
+ 
+-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade> and entry-date can be saved")
++        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade>, proof-threshold-<grade> and entry-date can be saved")
+         public boolean isKnownKeys() {
+             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
+-                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C));
++                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
++                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C));
+             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
+             return known.containsAll(saved());
+         }
+@@ -139,7 +147,7 @@ public class SettingController {
+             return out;
+         }
+ 
+-        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold, note threshold and a grade's grace take a from-date")
++        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold, note threshold, a grade's grace and a grade's proof threshold take a from-date")
+         public boolean isDatedFroms() {
+             return DATED.containsAll(froms().keySet());
+         }
+@@ -243,7 +251,8 @@ public class SettingController {
+                 keys.contains(PROOF_THRESHOLD), form.proofThreshold(),
+                 keys.contains(NOTE_THRESHOLD), form.noteThreshold(), form.froms(),
+                 form.savedPermissions(), keys.contains(GRACE_DAYS), form.graceDays(),
+-                keys.contains(ENTRY_DATE), form.entryDate(), gradeGrace(keys, form))));
++                keys.contains(ENTRY_DATE), form.entryDate(), gradeGrace(keys, form),
++                gradeProofThreshold(keys, form))));
+     }
+ 
+     /** The grades whose grace days the save names, each with its value (null: none). */
+@@ -255,6 +264,15 @@ public class SettingController {
+         return out;
+     }
+ 
++    /** The grades whose proof threshold the save names, each with its value (null: none, the sheet's). */
++    private static Map<String, BigDecimal> gradeProofThreshold(Set<String> keys, SettingsForm form) {
++        Map<String, BigDecimal> out = new LinkedHashMap<>();
++        if (keys.contains(PROOF_THRESHOLD_A)) out.put("A", form.proofThresholdA());
++        if (keys.contains(PROOF_THRESHOLD_B)) out.put("B", form.proofThresholdB());
++        if (keys.contains(PROOF_THRESHOLD_C)) out.put("C", form.proofThresholdC());
++        return out;
++    }
++
+     /** The grades whose own terms the save names, each with its value (null: use the sheet's terms). */
+     private static Map<String, Integer> gradeTerms(Set<String> keys, SettingsForm form) {
+         Map<String, Integer> out = new LinkedHashMap<>();
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingService.java b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+index 3fd0aab4..6185bf5e 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+@@ -92,6 +92,8 @@ public class SettingService {
+         if (change.noteThreshold()) {
+             dated(sheet, prefix, Sheet.NOTE_THRESHOLD, money(change.noteThresholdValue()), change);
+         }
++        change.gradeProofThreshold().forEach((grade, value) ->
++                dated(sheet, prefix, Sheet.gradeProofThresholdKey(grade), money(value), change));
+         change.permissions().forEach((action, roles) -> {
+             sheet.setPermission(action, roles);
+             audit.recordOnCommit(prefix + " key=perm-" + action + " value=" + (roles == null ? "" : roles));
+@@ -142,5 +144,6 @@ public class SettingService {
+                                  Map<String, String> permissions,
+                                  boolean graceDays, Integer graceDaysValue,
+                                  boolean entryDate, LocalDate entryDateValue,
+-                                 Map<String, Integer> gradeGrace) {}
++                                 Map<String, Integer> gradeGrace,
++                                 Map<String, BigDecimal> gradeProofThreshold) {}
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index b35358a7..b98a7fab 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -160,6 +160,9 @@ public class Sheet {
+     /** The key of a grade's own terms. */
+     public static String gradeTermsKey(String grade) { return "terms-" + grade; }
+ 
++    /** The key of a grade's own proof threshold. */
++    public static String gradeProofThresholdKey(String grade) { return "proof-threshold-" + grade; }
++
+     /** The key of a grade's grace days. */
+     public static String gradeGraceKey(String grade) { return "grace-" + grade; }
+ 
+@@ -269,6 +272,15 @@ public class Sheet {
+         return v == null ? null : new BigDecimal(v);
+     }
+ 
++    /**
++     * The proof threshold for a claim of a grade dated on a date: the grade's own in force on that
++     * date when one is set, else the sheet's in force on that date; none: no threshold.
++     */
++    public BigDecimal proofThresholdFor(String grade, LocalDate date) {
++        String own = grade == null ? null : valueOn(gradeProofThresholdKey(grade), date);
++        return own != null ? new BigDecimal(own) : proofThresholdOn(date);
++    }
++
+     /** The proof threshold in force on the sheet's today; none: no threshold. */
+     public BigDecimal getProofThreshold() { return proofThresholdOn(today); }
+ 
