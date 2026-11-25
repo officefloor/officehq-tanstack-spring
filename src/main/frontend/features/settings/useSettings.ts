@@ -54,7 +54,7 @@ export type DatedValue = { from: string; value: string | null };
 
 /** The keys whose values are dated. */
 export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap' | 'proof-threshold' | 'note-threshold'
-  | 'grace-A' | 'grace-B' | 'grace-C';
+  | 'grace-A' | 'grace-B' | 'grace-C' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C';
 
 /** The value each dated key starts with, before its first from-date (none for the others). */
 const START: Partial<Record<DatedKey, string>> = { floor: '1.00', 'late-pct': '0.00', terms: '14' };

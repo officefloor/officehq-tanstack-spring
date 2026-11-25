@@ -615,13 +615,14 @@ public class ClaimService {
 
     /**
      * Refuses settling or approving a claim with no proof whose due is above the proof threshold in
-     * force on the claim's date (no threshold, or a due of n/a: no proof needed).
+     * force on the claim's date for its person's grade on that date (the grade's own when set, else the
+     * sheet's; no threshold, or a due of n/a: no proof needed).
      */
     private void requireProof(String sheetId, Claim claim, Person person, String action) {
         if (claim.getProofs() > 0) {
             return;
         }
-        BigDecimal threshold = sheets.get(sheetId).proofThresholdOn(claim.getDate());
+        BigDecimal threshold = sheets.get(sheetId).proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
         BigDecimal due = threshold == null ? null : due(claim, person);
         if (due != null && due.compareTo(threshold) > 0) {
             throw new ProofRequiredException("Claim " + claim.getId() + " has a due of " + due.toPlainString()

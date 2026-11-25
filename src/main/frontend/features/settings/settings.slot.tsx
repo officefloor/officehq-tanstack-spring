@@ -35,11 +35,17 @@ const GRADE_GRACE: { key: 'grace-A' | 'grace-B' | 'grace-C'; grade: 'A' | 'B' | 
   { key: 'grace-A', grade: 'A' }, { key: 'grace-B', grade: 'B' }, { key: 'grace-C', grade: 'C' },
 ];
 
+/** The grades that may have a proof threshold of their own. */
+const GRADE_PROOF: { key: 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C'; grade: 'A' | 'B' | 'C' }[] = [
+  { key: 'proof-threshold-A', grade: 'A' }, { key: 'proof-threshold-B', grade: 'B' }, { key: 'proof-threshold-C', grade: 'C' },
+];
+
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
   policyDate: string | null; periodNumberingFrom: string | null;
   termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; entryDate: string | null;
-  graceA: string | null; graceB: string | null; graceC: string | null; keys: Key[];
+  graceA: string | null; graceB: string | null; graceC: string | null;
+  proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; keys: Key[];
   /** The from-date typed for each dated key saved (absent: the sheet's today). */
   from: Partial<Record<DatedKey, string>>;
   /** Each permission entry typed, by action (null: blank, the standing rule). */
@@ -70,6 +76,8 @@ type SaveBody = {
  *   it shows as their excess. Everything that adds up due-totals uses the capped figure.
  * - the proof threshold (blank: none): a claim whose due is above the one in force on its date
  *   cannot be settled or approved while it has no proof.
+ * - the proof threshold of each grade (blank: none; dated): for a claim whose person has that grade
+ *   on the claim's date, the one in force on the claim's date takes the sheet's proof threshold's place.
  * - the note threshold (blank: none): a claim whose due is above the one in force on its date
  *   cannot be opened (alone or in bulk) while its note is empty.
  * - the grace days (blank: off; not dated): when the sheet's today is changed, each open period
@@ -163,6 +171,9 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     graceA: d['grace-A']?.trim() || null,
     graceB: d['grace-B']?.trim() || null,
     graceC: d['grace-C']?.trim() || null,
+    proofThresholdA: d['proof-threshold-A']?.trim() || null,
+    proofThresholdB: d['proof-threshold-B']?.trim() || null,
+    proofThresholdC: d['proof-threshold-C']?.trim() || null,
     permissions: Object.fromEntries((Object.keys(d) as Key[])
       .filter((k): k is PermKey => d[k] !== undefined && isPerm(k))
       .map((k) => [actionOf(k), d[k]!.trim() || null])),
@@ -193,6 +204,9 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'grace-A': inForce('grace-A'),
     'grace-B': inForce('grace-B'),
     'grace-C': inForce('grace-C'),
+    'proof-threshold-A': inForce('proof-threshold-A'),
+    'proof-threshold-B': inForce('proof-threshold-B'),
+    'proof-threshold-C': inForce('proof-threshold-C'),
     ...(Object.fromEntries(PERM_ACTIONS.map((a) => [`perm-${a}`, settings.data?.permissions?.[a] ?? ''])) as Record<PermKey, string>),
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
@@ -271,6 +285,12 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('cap', 'No cap')}{' '}
         Proof threshold: <strong data-testid="setting-proof-threshold-current">{current['proof-threshold']}</strong>{' '}
         {field('proof-threshold', 'None')}{' '}
+        {GRADE_PROOF.map(({ key, grade }) => (
+          <span key={key}>
+            Proof threshold grade {grade}: <strong data-testid={`setting-${key}-current`}>{current[key]}</strong>{' '}
+            {field(key, 'Sheet threshold')}{' '}
+          </span>
+        ))}
         Note threshold: <strong data-testid="setting-note-threshold-current">{current['note-threshold']}</strong>{' '}
         {field('note-threshold', 'None')}{' '}
         Grace days: <strong data-testid="setting-grace-days-current">{current['grace-days']}</strong>{' '}
@@ -299,7 +319,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold and the note threshold (blank: none). The grace days, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
           </p>
         )}
       </form>
@@ -318,6 +338,7 @@ function sent(body: SaveBody, key: Key): string {
     'grace-days': body.graceDays,
     'entry-date': body.entryDate,
     'grace-A': body.graceA, 'grace-B': body.graceB, 'grace-C': body.graceC,
+    'proof-threshold-A': body.proofThresholdA, 'proof-threshold-B': body.proofThresholdB, 'proof-threshold-C': body.proofThresholdC,
   }[key];
   return v ?? '';
 }

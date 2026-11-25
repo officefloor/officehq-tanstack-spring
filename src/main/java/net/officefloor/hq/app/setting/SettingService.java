@@ -92,6 +92,8 @@ public class SettingService {
         if (change.noteThreshold()) {
             dated(sheet, prefix, Sheet.NOTE_THRESHOLD, money(change.noteThresholdValue()), change);
         }
+        change.gradeProofThreshold().forEach((grade, value) ->
+                dated(sheet, prefix, Sheet.gradeProofThresholdKey(grade), money(value), change));
         change.permissions().forEach((action, roles) -> {
             sheet.setPermission(action, roles);
             audit.recordOnCommit(prefix + " key=perm-" + action + " value=" + (roles == null ? "" : roles));
@@ -142,5 +144,6 @@ public class SettingService {
                                  Map<String, String> permissions,
                                  boolean graceDays, Integer graceDaysValue,
                                  boolean entryDate, LocalDate entryDateValue,
-                                 Map<String, Integer> gradeGrace) {}
+                                 Map<String, Integer> gradeGrace,
+                                 Map<String, BigDecimal> gradeProofThreshold) {}
 }

@@ -160,6 +160,9 @@ public class Sheet {
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) { return "terms-" + grade; }
 
+    /** The key of a grade's own proof threshold. */
+    public static String gradeProofThresholdKey(String grade) { return "proof-threshold-" + grade; }
+
     /** The key of a grade's grace days. */
     public static String gradeGraceKey(String grade) { return "grace-" + grade; }
 
@@ -267,6 +270,15 @@ public class Sheet {
     public BigDecimal proofThresholdOn(LocalDate date) {
         String v = valueOn(PROOF_THRESHOLD, date);
         return v == null ? null : new BigDecimal(v);
+    }
+
+    /**
+     * The proof threshold for a claim of a grade dated on a date: the grade's own in force on that
+     * date when one is set, else the sheet's in force on that date; none: no threshold.
+     */
+    public BigDecimal proofThresholdFor(String grade, LocalDate date) {
+        String own = grade == null ? null : valueOn(gradeProofThresholdKey(grade), date);
+        return own != null ? new BigDecimal(own) : proofThresholdOn(date);
     }
 
     /** The proof threshold in force on the sheet's today; none: no threshold. */
