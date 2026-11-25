@@ -2,6 +2,8 @@ package net.officefloor.hq.app.history;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
+import net.officefloor.hq.app.asof.AsOfTables;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateRepository;
@@ -27,10 +29,12 @@ public class HistoryService {
     private final PersonRepository people;
     private final ClaimRepository claims;
     private final RateRepository rates;
+    private final AsOfTables tables;
     private final JsonMapper json = JsonMapper.builder().build();
 
     public HistoryService(SheetHistoryRepository history, SheetRepository sheets, PersonRepository people,
-                          ClaimRepository claims, RateRepository rates) {
+                          ClaimRepository claims, RateRepository rates, AsOfTables tables) {
+        this.tables = tables;
         this.history = history;
         this.sheets = sheets;
         this.people = people;
@@ -42,7 +46,29 @@ public class HistoryService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordEndOfToday(String sheetId) {
         Sheet sheet = sheets.findById(sheetId).orElseThrow(() -> new SheetNotFoundException(sheetId));
-        history.save(new SheetHistory(sheetId, sheet.getToday(), json.writeValueAsString(current(sheetId))));
+        String state = json.writeValueAsString(current(sheetId));
+        history.save(new SheetHistory(sheetId, sheet.getToday(), state, tables.dump(sheetId)));
+    }
+
+    /**
+     * Every row the sheet kept as it stood at the end of {@code date} (see {@link AsOfTables}), by the
+     * same rule as {@link #asOf}: the rows now for the sheet's today or later, else those left at the
+     * end of the last today on or before it, else the sheet as it was made. None for no such sheet.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> tablesAsOf(String sheetId, LocalDate date) {
+        Optional<Sheet> found = sheets.findById(sheetId);
+        if (found.isEmpty()) {
+            return Optional.empty();
+        }
+        Sheet sheet = found.get();
+        if (sheet.getToday() == null || !date.isBefore(sheet.getToday())) {
+            return Optional.of(tables.dump(sheetId));
+        }
+        return Optional.of(history.findFirstBySheetIdAndTodayLessThanEqualOrderByIdDesc(sheetId, date)
+                .map(SheetHistory::getTablesState)
+                .filter(rows -> rows != null)
+                .orElseGet(() -> tables.empty(sheetId)));
     }
 
     /** The state as it stood at the end of {@code date}. */

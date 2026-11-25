@@ -29,12 +29,18 @@ public class SheetHistory {
     @Column(name = "state", nullable = false)
     private String state;
 
+    /** Every row the sheet kept, table by table (see {@code AsOfTables}); none on rows taken before it was kept. */
+    @Lob
+    @Column(name = "tables_state")
+    private String tablesState;
+
     protected SheetHistory() {}
 
-    public SheetHistory(String sheetId, LocalDate today, String state) {
+    public SheetHistory(String sheetId, LocalDate today, String state, String tablesState) {
         this.sheetId = sheetId;
         this.today = today;
         this.state = state;
+        this.tablesState = tablesState;
     }
 
     public Long getId() { return id; }
@@ -44,4 +50,6 @@ public class SheetHistory {
     public LocalDate getToday() { return today; }
 
     public String getState() { return state; }
+
+    public String getTablesState() { return tablesState; }
 }

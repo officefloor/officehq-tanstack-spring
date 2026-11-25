@@ -9,6 +9,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.officefloor.hq.app.asof.AsOfContext;
 import net.officefloor.hq.app.role.RoleService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -57,6 +58,9 @@ public class Audit {
 
     /** Append one audit record. Tests assert the exact line(s) in the file. */
     public synchronized void record(String entry) {
+        if (AsOfContext.active()) {
+            return;
+        }
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {
@@ -74,6 +78,9 @@ public class Audit {
      * rolled back writes nothing. Outside a transaction the record is written at once.
      */
     public void recordOnCommit(String line) {
+        if (AsOfContext.active()) {
+            return;   // reading the sheet as of a date changes nothing, the audit file included
+        }
         String entry = withDelegator(line);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {

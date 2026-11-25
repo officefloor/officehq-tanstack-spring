@@ -27,8 +27,9 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
       ]);
-      setAsOf('');
     },
+    // The date was for that statement alone, taken or refused: the next one starts blank (now).
+    onSettled: () => setAsOf(''),
   });
   const taken = useRowAction(person.id, take.reset);
   const cancel = useMutation({
