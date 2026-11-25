@@ -1,0 +1,64 @@
+{
+  "checkpoint": 18,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp18_close-period",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A period can be closed. Closing fixes its due-total at that moment: later changes to rates do not\nalter it. No claim dated inside a closed period can be added, edited, opened, settled or voided;\neach is refused with an error. Show closed yes/no on the period. Closing writes PERIOD_CLOSED\nperiod=<name> total=<due-total>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA period can be closed. Closing fixes its due-total at that moment: later changes to rates do not\nalter it. No claim dated inside a closed period can be added, edited, opened, settled or voided;\neach is refused with an error. Show closed yes/no on the period. Closing writes PERIOD_CLOSED\nperiod=<name> total=<due-total>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b9b2cc89e161b6c1a9aea625109a1e56fee911f7",
+  "reset_sha": "",
+  "preagent_sha": "80a6dc1a7fb4f26587d89f32374ae3c335cfb05f",
+  "prev_sha": "80a6dc1a7fb4f26587d89f32374ae3c335cfb05f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7625386,
+    "input_tokens": 28,
+    "output_tokens": 9026,
+    "cache_read_tokens": 597173,
+    "cache_creation_tokens": 57809,
+    "num_turns": 14,
+    "duration_ms": 210806,
+    "duration_api_ms": 79978,
+    "model": "claude-opus-5-5",
+    "session_id": "8b17fb0d-52b2-41fb-af6c-b2a9f23ec906",
+    "stop_reason": "success",
+    "result_text": "Periods can now be closed, and all 4 acceptance tests pass on `bin/e2e`.\n\n**What closing does:**\n- Closing a period works out its due-total at that moment, stores it, and writes `PERIOD_CLOSED sheet=\u2026 by=\u2026 period=<name> total=<due-total>` to the audit file. The total is taken the same way the screen does it: the figures of the open and settled claims dated inside the period. Later rate changes don't move it.\n- The server refuses to add, edit, open, settle or void a claim dated inside a closed period, and the screen shows the usual claim error. An edit is refused if either the claim's current date or its new date is in a closed period. A claim with no date takes the sheet's today, and that date is what gets checked.\n- Closing a period that is already closed is refused and shows `period-error`.\n\n**Where the changes are:**\n- **Stored data:** a new migration, `V15__period_closed.sql`, adds a `closed` flag and a `closed_total` column to the period table.\n- **Server:**\n  - `PeriodService.close` and a new `POST \u2026/periods/{id}/close` endpoint do the closing.\n  - Two new error types cover a closed period and a period that doesn't exist.\n  - The period response now includes `closed` and `closedTotal`.\n  - `ClaimService` checks for a closed period before any claim change.\n- **Front end:** each period row now shows a `period-closed` cell (yes/no) and a `period-close` button. A closed period shows its stored total instead of working it out again. I also added a mention of closed periods to the claim error messages.\n\nStatements can still be issued for claims in a closed period, because the request doesn't list them among the refused actions. Tell me if they should be blocked too.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7625386,
+        "num_turns": 14,
+        "duration_ms": 210806,
+        "duration_api_ms": 79978,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp18.agent.jsonl",
+  "agent_diff_file": "cp18.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
