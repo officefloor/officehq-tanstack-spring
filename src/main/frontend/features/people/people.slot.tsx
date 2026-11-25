@@ -9,8 +9,8 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useRealToday, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
-import { compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
-import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+import { compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, bulkHoldPeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+import type { BulkGradeResult, BulkHoldResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
 import { scoreBand, useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
 import { useCrews } from '../crews/crews';
 import type { Crew } from '../crews/crews';
@@ -400,6 +400,7 @@ function People({ sheetId }: { sheetId: string }) {
       <BulkVoid sheetId={sheetId} selected={selectedClaims} onDone={() => setSelectedClaims(new Set())} />
       <BulkGrade sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
       <BulkRetire sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
+      <BulkHold sheetId={sheetId} selected={selectedPeople} onDone={() => setSelectedPeople(new Set())} />
       <ColumnChooser />
       <table data-testid="people-list">
         <thead>
@@ -1031,6 +1032,80 @@ function BulkRetire({ sheetId, selected, onDone }: { sheetId: string; selected: 
       {apply.isError && (
         <span data-testid="person-error" role="alert">
           The selected people could not be retired.
+        </span>
+      )}
+    </div>
+  );
+}
+
+// Holds the selected people together from a from-date (blank: the sheet's today) to a to-date
+// (blank: no end): each, in list order, is held exactly as the row's hold would. Shows how many were
+// held; the count is cleared while it runs. A viewer holds nobody (0); a refusal (an archived sheet)
+// shows the error.
+function BulkHold({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
+  const [user] = useCurrentUser();
+  const queryClient = useQueryClient();
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const apply = useMutation({
+    mutationFn: (v: { ids: number[]; from: string; to: string }) => bulkHoldPeople(sheetId, v.ids, v.from, v.to, user),
+    onSuccess: async () => {
+      onDone();
+      setFrom('');
+      setTo('');
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]);
+    },
+  });
+  const result: BulkHoldResult | undefined = apply.isSuccess ? apply.data : undefined;
+  return (
+    <div data-testid="bulk-hold-bar">
+      <label>
+        Hold from{' '}
+        <input
+          type="date"
+          data-testid="bulk-hold-from"
+          value={from}
+          onChange={(e) => {
+            setFrom(e.target.value);
+            apply.reset();
+          }}
+        />
+      </label>{' '}
+      <label>
+        to{' '}
+        <input
+          type="date"
+          data-testid="bulk-hold-to"
+          value={to}
+          onChange={(e) => {
+            setTo(e.target.value);
+            apply.reset();
+          }}
+        />
+      </label>{' '}
+      <button
+        type="button"
+        data-testid="bulk-hold"
+        disabled={apply.isPending}
+        onClick={() => {
+          apply.reset();
+          apply.mutate({ ids: [...selected], from, to });
+        }}
+      >
+        Hold selected people
+      </button>
+      {result && (
+        <>
+          {' Held '}
+          <span data-testid="bulk-held">{result.held}</span>
+        </>
+      )}
+      {apply.isError && (
+        <span data-testid="person-error" role="alert">
+          The selected people could not be held.
         </span>
       )}
     </div>

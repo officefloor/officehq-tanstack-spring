@@ -316,6 +316,16 @@ export function bulkRetirePeople(sheetId: string, ids: number[], date: string, u
     { ids, date: date.trim() === '' ? null : date.trim() }, asUser(user));
 }
 
+/** How many of the selected people a bulk hold held. */
+export type BulkHoldResult = { held: number };
+
+/** Holds each selected person from a date (blank: the sheet's today) to a date (blank: no end), in
+ *  list order, as the row's hold would. */
+export function bulkHoldPeople(sheetId: string, ids: number[], from: string, to: string, user: string): Promise<BulkHoldResult> {
+  return postJson<BulkHoldResult>(`${base(sheetId)}/hold`,
+    { ids, from: from.trim() === '' ? null : from.trim(), to: to.trim() === '' ? null : to.trim() }, asUser(user));
+}
+
 /** How many people an import added. */
 export type ImportResult = { added: number; updated: number };
 

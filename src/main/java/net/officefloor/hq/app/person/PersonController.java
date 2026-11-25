@@ -131,6 +131,16 @@ public class PersonController {
     /** How many of the selected people a bulk retire retired. */
     public record BulkRetireResult(int retired) {}
 
+    /** The people selected for a bulk hold, by id, and the hold's dates: from (blank: the sheet's
+     *  today) and to (blank: no end). */
+    public record BulkHoldRequest(
+            @NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            LocalDate from,
+            LocalDate to) {}
+
+    /** How many of the selected people a bulk hold held. */
+    public record BulkHoldResult(int held) {}
+
     /** The person to name as a patron. */
     public record PatronRequest(@NotNull Long patronId) {}
 
@@ -162,6 +172,7 @@ public class PersonController {
     private final SheetService sheets;
     private final BulkGradeService bulkGrade;
     private final BulkRetireService bulkRetire;
+    private final BulkHoldService bulkHold;
     private final PersonMergeService merges;
     private final PersonTransferService transfers;
     private final ImportPeopleService imports;
@@ -171,8 +182,9 @@ public class PersonController {
 
     public PersonController(PersonService service, SheetService sheets, BulkGradeService bulkGrade,
             BulkRetireService bulkRetire, PersonMergeService merges, PersonTransferService transfers,
-            ImportPeopleService imports) {
+            ImportPeopleService imports, BulkHoldService bulkHold) {
         this.bulkRetire = bulkRetire;
+        this.bulkHold = bulkHold;
         this.imports = imports;
         this.transfers = transfers;
         this.merges = merges;
@@ -203,6 +215,18 @@ public class PersonController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid BulkRetireRequest body) {
         return new BulkRetireResult(bulkRetire.retire(sheetId, user.trim(), body.ids(), body.date()));
+    }
+
+    /** Holds each selected person from the from-date to the to-date, in list order, as the row's
+     *  hold would. A viewer goes through with nothing changed (every selected person refused);
+     *  anyone on an archived sheet is refused (409) with nothing changed. */
+    @net.officefloor.hq.app.role.ViewerPasses
+    @PostMapping("/hold")
+    public BulkHoldResult holdAll(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid BulkHoldRequest body) {
+        return new BulkHoldResult(bulkHold.hold(sheetId, user.trim(), body.ids(), body.from(), body.to()));
     }
 
     /** Adds a person per imported line, in order, as the person form would (or updates the person on
