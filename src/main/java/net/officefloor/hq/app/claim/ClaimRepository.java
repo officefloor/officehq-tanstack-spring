@@ -31,6 +31,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** Whether a claim on the sheet carries the reference, ignoring case. */
     boolean existsBySheetIdAndRefIgnoreCase(String sheetId, String ref);
 
+    /** Whether any of the sheet's claims, in any status, is due by a day from..to (both inclusive):
+     *  whether a claim belongs to the period of those dates. */
+    boolean existsBySheetIdAndDueByBetween(String sheetId, java.time.LocalDate from, java.time.LocalDate to);
+
     /** Whether a claim on the sheet other than {@code id} carries the reference, ignoring case. */
     boolean existsBySheetIdAndRefIgnoreCaseAndIdNot(String sheetId, String ref, Long id);
 

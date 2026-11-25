@@ -90,6 +90,9 @@ public class PeriodService {
     @Transactional
     public List<Period> generate(String sheetId, String user, LocalDate from, LocalDate to) {
         sheets.lock(sheetId, user);
+        if (viewerOrArchived(sheetId, user)) {
+            return List.of();
+        }
         LocalDate start = from != null ? from : sheets.today(sheetId, user);
         if (to.isBefore(start)) {
             throw refused("the to-date must be on or after the from-date");
@@ -109,6 +112,11 @@ public class PeriodService {
             made.add(saved);
         }
         return made;
+    }
+
+    /** A viewer, or anyone on an archived sheet, generates nothing: a generate reports 0 made. */
+    private boolean viewerOrArchived(String sheetId, String user) {
+        return roles.isViewer(sheetId, user) || roles.isArchived(sheetId);
     }
 
     /** The sheet's fiscal year start month (1 to 12). */
@@ -135,6 +143,9 @@ public class PeriodService {
     public List<Period> generateQuarters(String sheetId, String user, int year) {
         sheets.lock(sheetId, user);
         List<Period> made = new java.util.ArrayList<>();
+        if (viewerOrArchived(sheetId, user)) {
+            return made;
+        }
         for (int q = 1; q <= 4; q++) {
             String name = String.format("%04d-Q%d", year, q);
             LocalDate first = LocalDate.of(year, 3 * q - 2, 1);

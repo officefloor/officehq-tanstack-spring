@@ -8,7 +8,7 @@ import { usePeople } from '../people/people';
 import { fromCents, useRates } from '../rates/rates';
 import { useFloorCents, useLateTerms } from '../settings/settings';
 import { useClaims } from '../claims/claims';
-import { importOpenings, rolloverYear, addPeriod, generatePeriods, generateFiscalYear, generateQuarters, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
+import { importOpenings, rolloverYear, undoRollover, addPeriod, generatePeriods, generateFiscalYear, generateQuarters, closePeriod, softClosePeriod, reopenPeriod, lockPeriod, periodDueCents, periodsKey, usePeriods, type Period, type PeriodInput, type GenerateInput, type OpeningsResult } from './periods';
 import { useSheetToday } from '../sheet/sheet';
 
 const EMPTY: PeriodInput = { name: '', from: '', to: '', cap: '' };
@@ -397,12 +397,21 @@ function ImportOpenings({ sheetId }: { sheetId: string }) {
 // the next fiscal year's periods are generated and each person's open figure at the old year's end
 // is added to their carried figure for the new year's first period. Shows how many periods were
 // made; cleared while it runs. The server refuses anyone but a steward and a year with no periods.
+// The undo button takes back the sheet's last rollover (its periods and the openings it set); the
+// server refuses anyone but the steward who made it, a later sheet-today, and a rollover a claim
+// now belongs to. Either refusal shows in the one error.
 function Rollover({ sheetId }: { sheetId: string }) {
   const [user] = useCurrentUser();
   const queryClient = useQueryClient();
   const [year, setYear] = useState('');
   const run = useMutation({
     mutationFn: (y: string) => rolloverYear(sheetId, y, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+  const undo = useMutation({
+    mutationFn: () => undoRollover(sheetId, user),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
@@ -415,6 +424,7 @@ function Rollover({ sheetId }: { sheetId: string }) {
         e.preventDefault();
         submitOnce(() => {
           run.reset();
+          undo.reset();
           return run.mutateAsync(year);
         });
       }}
@@ -429,16 +439,35 @@ function Rollover({ sheetId }: { sheetId: string }) {
           onChange={(e) => {
             setYear(e.target.value);
             run.reset();
+            undo.reset();
           }}
         />
       </label>{' '}
       <button type="submit" data-testid="rollover" disabled={run.isPending}>
         Roll year over
       </button>{' '}
+      <button
+        type="button"
+        data-testid="rollover-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          run.reset();
+          undo.reset();
+          undo.mutate();
+        }}
+      >
+        Undo last rollover
+      </button>{' '}
       Periods made: <span data-testid="rollover-made">{run.isSuccess ? String(run.data.made) : ''}</span>
       {run.isError && (
         <span data-testid="rollover-error" role="alert">
           Only a steward may roll a year over, and the year must be a year like 2026 with periods on the sheet.
+        </span>
+      )}
+      {undo.isError && (
+        <span data-testid="rollover-error" role="alert">
+          Only the steward who made the last rollover may undo it, on the same day, while no claim belongs to a
+          period it made.
         </span>
       )}
     </form>

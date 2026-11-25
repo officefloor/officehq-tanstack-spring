@@ -216,3 +216,10 @@ export function rolloverYear(sheetId: string, year: string, user: string): Promi
   if (!/^\d{1,4}$/.test(y) || Number(y) < 1) return Promise.reject(new Error('a year is a whole number like 2026'));
   return postJson<RolloverResult>(`${base(sheetId)}/rollover`, { year: Number(y) }, asUser(user));
 }
+
+/** Undoes the sheet's last rollover: removes the periods it generated and takes back the opening
+ *  balances it set. The server refuses anyone but the steward who made it, a later sheet-today, and
+ *  a rollover with a claim now in one of its periods. */
+export function undoRollover(sheetId: string, user: string): Promise<void> {
+  return postJson<void>(`${base(sheetId)}/rollover/undo`, {}, asUser(user));
+}

@@ -75,6 +75,16 @@ public class PeriodController {
         return rollovers.rollover(sheetId, user.trim(), body.year());
     }
 
+    /** Undoes the sheet's last rollover; refused (409) for anyone but the steward who made it, on a
+     *  later sheet-today, when there is none, or when a claim belongs to a period it generated. */
+    @PostMapping("/rollover/undo")
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    public void undoRollover(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        rollovers.undo(sheetId, user.trim());
+    }
+
     /** The openings paste box: lines of name,period,amount. */
     public record OpeningsRequest(@NotNull @Size(max = 200000) String text) {}
 
@@ -118,6 +128,7 @@ public class PeriodController {
     /** Generates one period per calendar month between the dates; refused (400) when the to-date
      *  is before the from-date. */
     @PostMapping("/generate")
+    @net.officefloor.hq.app.role.ViewerPasses
     public GenerateView generate(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
@@ -134,6 +145,7 @@ public class PeriodController {
 
     /** Generates the twelve monthly periods of the fiscal year FY{@code year}, as the generator does. */
     @PostMapping("/generate-fy")
+    @net.officefloor.hq.app.role.ViewerPasses
     public GenerateView generateFiscalYear(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
@@ -150,6 +162,7 @@ public class PeriodController {
 
     /** Generates the four calendar quarters of the year, named yyyy-Q1 to yyyy-Q4. */
     @PostMapping("/generate-quarters")
+    @net.officefloor.hq.app.role.ViewerPasses
     public GenerateView generateQuarters(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
