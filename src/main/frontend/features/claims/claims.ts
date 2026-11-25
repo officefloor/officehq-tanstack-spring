@@ -451,3 +451,17 @@ export function settledOpenCents(claims: Claim[], dueOf: (c: Claim) => bigint | 
   }
   return { settled, open };
 }
+
+/** A person's score: their settled-total (see settledOpenCents) divided by 100, minus 5 for every
+ *  overdue claim of theirs that counts, rounded half to even to a whole number. Exact: worked in
+ *  cents, so 1 point is 10000 cents. */
+export function personScore(settledCents: bigint, overdueCount: number): bigint {
+  const n = settledCents - 50000n * BigInt(overdueCount);
+  const d = 10000n;
+  let q = n / d; // truncates toward zero
+  const r = n - q * d;
+  const twice = 2n * (r < 0n ? -r : r);
+  const step = n < 0n ? -1n : 1n;
+  if (twice > d || (twice === d && q % 2n !== 0n)) q += step;
+  return q;
+}
