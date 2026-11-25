@@ -1,0 +1,64 @@
+{
+  "checkpoint": 22,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp22_hold",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person can be put on hold, and taken off hold again. While held, their OPEN claims count in no\nlive total: not their own claimed or due-total, not the sheet's totals, not a period's total. Their\nSETTLED claims still count. Show hold yes/no. Holding writes PERSON_HELD name=<name>; releasing\nwrites PERSON_RELEASED name=<name>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person can be put on hold, and taken off hold again. While held, their OPEN claims count in no\nlive total: not their own claimed or due-total, not the sheet's totals, not a period's total. Their\nSETTLED claims still count. Show hold yes/no. Holding writes PERSON_HELD name=<name>; releasing\nwrites PERSON_RELEASED name=<name>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e1ae8b3d2d4cd8d562aa370174ee2739d2401eae",
+  "reset_sha": "",
+  "preagent_sha": "27be3115016603645bf4d7fec9460132b103d6a2",
+  "prev_sha": "27be3115016603645bf4d7fec9460132b103d6a2",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8803937999999999,
+    "input_tokens": 30,
+    "output_tokens": 7980,
+    "cache_read_tokens": 692009,
+    "cache_creation_tokens": 72784,
+    "num_turns": 17,
+    "duration_ms": 217647,
+    "duration_api_ms": 76430,
+    "model": "claude-opus-5-5",
+    "session_id": "fd6d5b6c-84fd-46b7-933d-5b056e0b74cf",
+    "stop_reason": "success",
+    "result_text": "People can now be put on hold and taken off hold again, and `bin/e2e` passes all 4 tests in the hold spec.\n\n**How it behaves**\n- Each person's row shows whether they are on hold (`person-hold`: yes/no) and has a button (`person-hold-toggle`) that puts them on hold or releases them. If the change is refused, the row shows `person-error`.\n- While someone is held, their open claims count in no live total: not their own claimed or due-total, not the sheet's totals, and not a period's total, including the total fixed when a period is closed. Their settled claims still count. Draft and void claims never count, as before.\n- Holding writes `PERSON_HELD sheet=\u2026 by=\u2026 name=<name>` to the audit file and releasing writes `PERSON_RELEASED \u2026`. The usual `ROLLUP`/`TOTALS` lines follow when a figure actually moves; holding someone with no open claims writes neither.\n\n**What changed**\n- **Stored data:** a new migration, `V17__person_held.sql`, adds a `held` flag to each person (default off).\n- **Server:** the counting rule lives in one place (`ClaimStatus.countsFor(held)`), used for both the running totals and period closing. A new `POST /people/{id}/hold` request flips the flag, writes the audit line and records the totals it moved.\n- **Front end:** a new `features/people/hold.slot.tsx` adds the hold column and button. The person, sheet and period totals on screen apply the same rule.\n\n**Decision for you:** I left statements as they were. A statement taken while someone is held still includes their open claims in its due-total and binds them. The request lists only live totals, and I read a statement as a record taken at a point in time, not a live total. The tests don't check this either way. If held claims should be left out of statements too, it's a small change in `StatementService`.\n\nHolding or releasing someone counts as a save of that person. If another user has that person's editor open at the time, their save will be refused as out of date and they'll need to reopen it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8803937999999999,
+        "num_turns": 17,
+        "duration_ms": 217647,
+        "duration_api_ms": 76430,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp22.agent.jsonl",
+  "agent_diff_file": "cp22.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
