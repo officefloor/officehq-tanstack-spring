@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.sheet;
 
 import java.time.LocalDate;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,9 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class SheetService {
 
     private final SheetRepository sheets;
+    private final RollupService rollup;
 
-    public SheetService(SheetRepository sheets) {
+    public SheetService(SheetRepository sheets, RollupService rollup) {
         this.sheets = sheets;
+        this.rollup = rollup;
     }
 
     public Sheet load(String id, String user) {
@@ -60,9 +63,12 @@ public class SheetService {
     }
 
     @Transactional
-    public Sheet setToday(String id, LocalDate today) {
+    public Sheet setToday(String id, String user, LocalDate today) {
         Sheet sheet = get(id);
+        RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
+        sheets.flush();
+        rollup.recordChanges(id, user, before);
         return sheet;
     }
 }

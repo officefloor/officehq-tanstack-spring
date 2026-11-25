@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
@@ -35,9 +36,11 @@ public class StatementService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
-                            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit) {
+                            PersonRepository people, RateRepository rates, SheetService sheets, Audit audit,
+                            RollupService rollup) {
         this.statements = statements;
         this.claims = claims;
         this.claimService = claimService;
@@ -45,6 +48,7 @@ public class StatementService {
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
+        this.rollup = rollup;
     }
 
     /** Each person with a statement on the sheet, with their statements summed up. */
@@ -63,6 +67,7 @@ public class StatementService {
     public Statement take(String sheetId, String user, Long personId) {
         // One change at a time on the sheet, so a claim's status cannot move while it is being bound.
         sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         LocalDate today = sheets.today(sheetId);
@@ -94,6 +99,7 @@ public class StatementService {
                 + " name=" + person.getName()
                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString())
                 + " claims=" + counted);
+        rollup.recordChanges(sheetId, user, before);
         return statement;
     }
 }

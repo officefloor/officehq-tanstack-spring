@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -26,14 +27,16 @@ public class ClaimService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-                        Audit audit) {
+                        Audit audit, RollupService rollup) {
         this.claims = claims;
         this.people = people;
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
+        this.rollup = rollup;
     }
 
     @Transactional(readOnly = true)
@@ -44,16 +47,19 @@ public class ClaimService {
 
     @Transactional
     public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         Claim claim = claims.saveAndFlush(
                 new Claim(sheetId, personId, money(amount), dateOrToday(sheetId, date), clean(note)));
         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
+        rollup.recordChanges(sheetId, user, before);
         return claim;
     }
 
     @Transactional
     public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         claim.setAmount(money(amount));
@@ -63,6 +69,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         audit.recordOnCommit(record("CLAIM_EDITED", sheetId, user, person, claim));
+        rollup.recordChanges(sheetId, user, before);
         return claim;
     }
 
@@ -75,6 +82,7 @@ public class ClaimService {
         // Lock the sheet first: claims on it change status one at a time, so its numbers are given
         // out in order, with no gaps, and a claim is never opened (numbered) twice.
         sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         if (!claim.getStatus().canBecome(next)) {
@@ -112,6 +120,7 @@ public class ClaimService {
                 + (next == ClaimStatus.SETTLED
                         ? " due=" + (claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString())
                         : ""));
+        rollup.recordChanges(sheetId, user, before);
         return claim;
     }
 

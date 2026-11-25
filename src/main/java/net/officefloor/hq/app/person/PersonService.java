@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,12 +17,15 @@ public class PersonService {
     private final SheetService sheets;
     private final Audit audit;
     private final EntityManager entityManager;
+    private final RollupService rollup;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager,
+                         RollupService rollup) {
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
         this.entityManager = entityManager;
+        this.rollup = rollup;
     }
 
     @Transactional(readOnly = true)
@@ -33,10 +37,12 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade) {
         sheets.get(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
         requireUnique(sheetId, null, trimmed);
         Person person = people.saveAndFlush(new Person(sheetId, trimmed, grade));
         audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person));
+        rollup.recordChanges(sheetId, user, before);
         return person;
     }
 
@@ -46,6 +52,7 @@ public class PersonService {
      */
     @Transactional
     public Person edit(String sheetId, String user, Long id, Long version, String name, String grade) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
         if (version != null && version != person.getVersion()) {
@@ -60,6 +67,7 @@ public class PersonService {
         person.setGrade(grade);
         people.flush();
         audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person));
+        rollup.recordChanges(sheetId, user, before);
         return person;
     }
 
