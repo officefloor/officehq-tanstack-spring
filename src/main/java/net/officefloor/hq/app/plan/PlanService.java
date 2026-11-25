@@ -29,7 +29,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PlanService {
 
     /** A plan with how many claims it has made so far. */
-    public record PlanWithCount(Plan plan, long generated) {}
+    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates) {}
+
+    /** How many of a plan's next dates are shown. */
+    static final int NEXT_DATES = 5;
+
+    /** The plan's next dates after the sheet's today (none while the sheet has no today). */
+    static List<LocalDate> nextDates(Plan plan, LocalDate today) {
+        return today == null ? List.of() : plan.nextDatesAfter(today, NEXT_DATES);
+    }
 
     private final PlanRepository plans;
     private final PlanClaimRepository made;
@@ -53,11 +61,11 @@ public class PlanService {
 
     @Transactional(readOnly = true)
     public List<PlanWithCount> list(String sheetId) {
-        sheets.get(sheetId);
+        LocalDate today = sheets.today(sheetId);
         List<Plan> all = plans.findBySheetIdOrderByIdAsc(sheetId);
         Map<Long, Long> counts = made.findByPlanIdIn(all.stream().map(Plan::getId).toList()).stream()
                 .collect(Collectors.groupingBy(PlanClaim::getPlanId, Collectors.counting()));
-        return all.stream().map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L))).toList();
+        return all.stream().map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L), nextDates(p, today))).toList();
     }
 
     /**
@@ -65,7 +73,7 @@ public class PlanService {
      * of the two); refused when its end is before its start.
      */
     @Transactional
-    public Plan add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate start, Integer every,
+    public PlanWithCount add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate start, Integer every,
                     Integer day, LocalDate end) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
@@ -89,7 +97,7 @@ public class PlanService {
                 + " start=" + saved.getStart()
                 + (saved.getDayOfMonth() != null ? " day=" + saved.getDayOfMonth() : " every=" + saved.getEveryDays())
                 + " end=" + saved.getEnd());
-        return saved;
+        return new PlanWithCount(saved, 0, nextDates(saved, sheets.today(sheetId)));
     }
 
     /** Makes the plans' claims due by the sheet's today; how many were made. */

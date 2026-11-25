@@ -4,7 +4,7 @@ import { getJson } from '../../api/http';
 /**
  * A person's plan: `amount` on `start`, then every `every` days, up to `end`; or monthly on day `day`
  * of every month from the start's month (a day beyond the month's length on its last day), dates
- * before the start left out. `generated` claims made so far.
+ * before the start left out. `generated` claims made so far; `nextDates` its next dates.
  */
 export type Plan = {
   id: number;
@@ -15,6 +15,8 @@ export type Plan = {
   day: number | null;
   end: string;
   generated: number;
+  /** The first five plan dates after the sheet's today and on or before the end, comma and space separated. */
+  nextDates: string;
 };
 
 export const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'] as const;

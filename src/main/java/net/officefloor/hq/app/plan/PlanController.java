@@ -42,11 +42,12 @@ public class PlanController {
 
     public record PlanView(Long id, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
                            LocalDate end,
-                           long generated) {
+                           long generated, String nextDates) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount(), plan.getStart(),
-                    plan.getEveryDays(), plan.getDayOfMonth(), plan.getEnd(), p.generated());
+                    plan.getEveryDays(), plan.getDayOfMonth(), plan.getEnd(), p.generated(),
+                    p.nextDates().stream().map(LocalDate::toString).collect(java.util.stream.Collectors.joining(", ")));
         }
     }
 
@@ -70,9 +71,8 @@ public class PlanController {
     @ResponseStatus(HttpStatus.CREATED)
     public PlanView add(@PathVariable String sheetId, @PathVariable Long personId, @Valid @RequestBody PlanForm form) {
         roles.requireEditor(sheetId, form.user());
-        Plan plan = service.add(sheetId, form.user(), personId, form.amount(), form.start(), form.every(), form.day(),
-                form.end());
-        return PlanView.of(new PlanService.PlanWithCount(plan, 0));
+        return PlanView.of(service.add(sheetId, form.user(), personId, form.amount(), form.start(), form.every(),
+                form.day(), form.end()));
     }
 
     @PostMapping("/plans/generate")

@@ -12,7 +12,7 @@ type PlanBody = { amount: string; start: string; every: string | null; day: stri
 
 /**
  * A person's plans (amount, start, every N days or monthly on a day of the month, end, and how many
- * claims each has made so far), and the form that adds one: fill either every N days or the day of
+ * claims each has made so far, and its next five dates after the sheet's today), and the form that adds one: fill either every N days or the day of
  * the month. An end before the start, or a bad amount, interval or day, is refused
  * with the row's plan error, which goes as soon as the form is changed or submitted again.
  */
@@ -58,7 +58,8 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
               </>
             )}{' '}
             to <span data-testid="plan-end">{p.end}</span>; made{' '}
-            <span data-testid="plan-generated">{p.generated}</span>
+            <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+            <span data-testid="plan-next-dates">{p.nextDates}</span>
           </li>
         ))}
       </ul>

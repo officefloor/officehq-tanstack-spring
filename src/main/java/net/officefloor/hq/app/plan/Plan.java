@@ -95,4 +95,27 @@ public class Plan {
         }
         return out;
     }
+
+    /** Up to {@code limit} of the plan's dates after {@code after} and on or before its end, earliest first. */
+    public List<LocalDate> nextDatesAfter(LocalDate after, int limit) {
+        List<LocalDate> out = new ArrayList<>();
+        if (dayOfMonth != null) {
+            for (YearMonth m = YearMonth.from(start); out.size() < limit && !m.atDay(1).isAfter(end); m = m.plusMonths(1)) {
+                LocalDate d = m.atDay(Math.min(dayOfMonth, m.lengthOfMonth()));
+                if (!d.isBefore(start) && d.isAfter(after) && !d.isAfter(end)) {
+                    out.add(d);
+                }
+            }
+            return out;
+        }
+        LocalDate d = start;
+        if (d.isBefore(after) || d.isEqual(after)) {
+            long steps = java.time.temporal.ChronoUnit.DAYS.between(start, after) / everyDays + 1;
+            d = start.plusDays(steps * everyDays);
+        }
+        for (; out.size() < limit && !d.isAfter(end); d = d.plusDays(everyDays)) {
+            out.add(d);
+        }
+        return out;
+    }
 }
