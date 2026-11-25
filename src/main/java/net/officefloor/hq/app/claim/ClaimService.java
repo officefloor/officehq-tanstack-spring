@@ -40,11 +40,13 @@ public class ClaimService {
     private final RoleService roles;
     private final ClaimLogRepository log;
     private final WatchService watches;
+    private final net.officefloor.hq.app.holiday.HolidayService holidays;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
                         Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles,
-                        ClaimLogRepository log, WatchService watches) {
+                        ClaimLogRepository log, WatchService watches, net.officefloor.hq.app.holiday.HolidayService holidays) {
         this.watches = watches;
+        this.holidays = holidays;
         this.log = log;
         this.roles = roles;
         this.periods = periods;
@@ -798,10 +800,13 @@ public class ClaimService {
         return note == null ? "" : note.strip();
     }
 
-    /** A claim's due-by: its date plus the person's own terms, else their grade's, else the sheet's, on that date. */
+    /**
+     * A claim's due-by: its date plus the person's own terms, else their grade's, else the sheet's, on
+     * that date; when that falls on one of the sheet's holidays (those on it now), the next day that is not.
+     */
     private LocalDate dueBy(String sheetId, Person person, LocalDate on) {
         Integer own = person.getTerms();
         int days = own != null ? own : sheets.get(sheetId).termsFor(person.gradeOn(on), on);
-        return on.plusDays(days);
+        return holidays.pastHolidays(sheetId, on.plusDays(days));
     }
 }
