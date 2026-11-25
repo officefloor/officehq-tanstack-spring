@@ -11,9 +11,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The import box: each non-blank line {@code name,grade,terms,contact} (terms and contact may be
- * absent or blank) adds a person, in order, exactly as the person form would. Every line is checked
- * with the form's rules first; a name or contact repeated within the paste is refused. It is one
- * change, so when any line is refused nothing is stored or audited.
+ * absent or blank) is applied in order, exactly as the person form would: a line whose name matches
+ * a person on the sheet (by name or alias, ignoring case and surrounding spaces) edits that person
+ * (their grade recorded from the sheet's today, their terms and contact set when the line gives
+ * them, else kept); any other line adds a person. Every line is checked with the form's rules
+ * first; a name or contact repeated within the paste is refused, as is a person matched twice. It
+ * is one change, so when any line is refused nothing is stored or audited.
  */
 @Service
 public class ImportPeopleService {
@@ -24,16 +27,21 @@ public class ImportPeopleService {
 
     private record Line(String name, String grade, Integer terms, String contact) {}
 
+    /** How many people an import added, and how many it updated. */
+    public record Outcome(int added, int updated) {}
+
     private final PersonService people;
+    private final PersonRepository repository;
     private final SheetService sheets;
 
-    public ImportPeopleService(PersonService people, SheetService sheets) {
+    public ImportPeopleService(PersonService people, PersonRepository repository, SheetService sheets) {
         this.people = people;
+        this.repository = repository;
         this.sheets = sheets;
     }
 
     @Transactional
-    public List<Person> importPeople(String sheetId, String user, String text) {
+    public Outcome importPeople(String sheetId, String user, String text) {
         sheets.get(sheetId);
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
@@ -53,12 +61,26 @@ public class ImportPeopleService {
             throw new BadImportException("Nothing to import");
         }
         // The rules that need the store (names, aliases and contacts already in use) are checked by
-        // each add; a refusal rolls back the people already added, and their audit records with them.
-        List<Person> added = new ArrayList<>();
+        // each add or edit; a refusal rolls back the changes already made, and their audit records.
+        Set<Long> matched = new HashSet<>();
+        int added = 0;
+        int updated = 0;
         for (Line line : lines) {
-            added.add(people.add(sheetId, user, line.name(), line.grade(), line.terms(), line.contact()));
+            Person existing = repository.findBySheetIdAndNameOrAlias(sheetId, line.name()).orElse(null);
+            if (existing == null) {
+                people.add(sheetId, user, line.name(), line.grade(), line.terms(), line.contact());
+                added++;
+            } else {
+                if (!matched.add(existing.getId())) {
+                    throw new BadImportException("A person is named twice in the import: " + existing.getName());
+                }
+                people.edit(sheetId, user, existing.getId(), null, existing.getName(), line.grade(), null,
+                        line.terms() != null ? line.terms() : existing.getTerms(),
+                        line.contact() != null ? line.contact() : existing.getContact());
+                updated++;
+            }
         }
-        return added;
+        return new Outcome(added, updated);
     }
 
     private static Line parse(String raw) {

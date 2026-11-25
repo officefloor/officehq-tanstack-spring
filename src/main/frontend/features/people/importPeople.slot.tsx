@@ -4,13 +4,14 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 
-type Result = { added: number };
+type Result = { added: number; updated: number };
 
 /**
  * The import box: one person per line, `name,grade,terms,contact` (terms and contact may be absent
  * or blank). Every line is checked with the person form's rules first: when any line is refused,
- * the box shows its error and nothing is added. Otherwise each person is added in order, as the
- * form would. Shows how many were added; the count goes while the next press runs.
+ * the box shows its error and nothing is imported. Otherwise each line is applied in order, as the
+ * form would: a line naming a person on the sheet (by name or alias) updates them, any other adds
+ * one. Shows how many were added and updated; the counts go while the next press runs.
  */
 function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
   const [text, setText] = useState('');
@@ -50,12 +51,13 @@ function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
       {run.isSuccess && (
         <>
           {' '}Added: <strong data-testid="import-added">{run.data.added}</strong>
+          {' '}Updated: <strong data-testid="import-updated">{run.data.updated}</strong>
         </>
       )}
       {run.isError && (
         <p role="alert" data-testid="import-error">
-          Nothing was imported: every line needs a name not already used as a name or alias on the sheet (nor
-          repeated in the import), a grade of A, B or C, terms (if any) as a whole number of days, and a contact
+          Nothing was imported: every line needs a name (not
+          repeated in the import; one already on the sheet, by name or alias, updates that person), a grade of A, B or C, terms (if any) as a whole number of days, and a contact
           (if any) not already used on the sheet or repeated in the import.
         </p>
       )}
