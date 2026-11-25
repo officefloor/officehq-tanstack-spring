@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -20,11 +22,13 @@ public class ClaimService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final SheetService sheets;
+    private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -34,21 +38,35 @@ public class ClaimService {
     }
 
     @Transactional
-    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
-        people.findByIdAndSheetId(personId, sheetId)
+    public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note) {
+        Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
-        return claims.saveAndFlush(new Claim(sheetId, personId, money(amount), dateOrToday(sheetId, date), clean(note)));
+        Claim claim = claims.saveAndFlush(
+                new Claim(sheetId, personId, money(amount), dateOrToday(sheetId, date), clean(note)));
+        audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
+        return claim;
     }
 
     @Transactional
-    public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note) {
+    public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
         claim.setAmount(money(amount));
         claim.setDate(dateOrToday(sheetId, date));
         claim.setNote(clean(note));
         claims.flush();
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        audit.recordOnCommit(record("CLAIM_EDITED", sheetId, user, person, claim));
         return claim;
+    }
+
+    /** An audit line: the amount as the screen shows it (two decimals), the date as yyyy-mm-dd. */
+    private static String record(String event, String sheetId, String user, Person person, Claim claim) {
+        return event + " sheet=" + sheetId + " by=" + user.strip()
+                + " person=" + person.getName()
+                + " amount=" + claim.getAmount().toPlainString()
+                + " date=" + claim.getDate();
     }
 
     private LocalDate dateOrToday(String sheetId, LocalDate date) {

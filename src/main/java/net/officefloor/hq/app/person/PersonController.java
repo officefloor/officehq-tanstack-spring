@@ -52,13 +52,13 @@ public class PersonController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonForm form) {
-        return PersonView.of(service.add(sheetId, form.name(), form.grade()));
+        return PersonView.of(service.add(sheetId, form.user(), form.name(), form.grade()));
     }
 
     @PutMapping("/{id}")
     public PersonView edit(@PathVariable String sheetId, @PathVariable Long id,
                            @Valid @RequestBody PersonForm form) {
-        return PersonView.of(service.edit(sheetId, id, form.name(), form.grade()));
+        return PersonView.of(service.edit(sheetId, form.user(), id, form.name(), form.grade()));
     }
 
     /** A save that lost a race for a name to another user is refused like any duplicate name. */

@@ -55,12 +55,12 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
                          @Valid @RequestBody ClaimForm form) {
-        return ClaimView.of(service.add(sheetId, personId, form.amount(), form.date(), form.note()));
+        return ClaimView.of(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
                           @Valid @RequestBody ClaimForm form) {
-        return ClaimView.of(service.edit(sheetId, id, form.amount(), form.date(), form.note()));
+        return ClaimView.of(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note()));
     }
 }
