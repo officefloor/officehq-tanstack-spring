@@ -144,8 +144,8 @@ public class ClaimService {
 
     /**
      * The due a claim shows and totals now: its settled figure, else the figure its person's last
-     * statement bound it to, else its live due at the person's grade rate in force on its date.
-     * None when it has none of these (no rate).
+     * statement bound it to, else its live due at the person's grade rate in force on its date,
+     * raised to the sheet's floor. None when it has none of these (no rate).
      */
     public BigDecimal figure(Claim claim, Person person) {
         if (claim.getSettledDue() != null) {
@@ -154,9 +154,10 @@ public class ClaimService {
         if (claim.isStated()) {
             return claim.getStatedDue();
         }
+        BigDecimal floor = sheets.get(claim.getSheetId()).getFloor();
         return rates.inForce(claim.getSheetId(), person.getGrade(), claim.getDate())
                 .map(Rate::getPct)
-                .map(pct -> due(claim.getAmount(), pct))
+                .map(pct -> due(claim.getAmount(), pct).max(floor))
                 .orElse(null);
     }
 

@@ -34,6 +34,10 @@ public class Sheet {
     @Column(name = "clerk_limit", precision = 14, scale = 2)
     private BigDecimal clerkLimit;
 
+    /** The floor: a claim's live due is at least this. */
+    @Column(name = "floor", nullable = false, precision = 14, scale = 2)
+    private BigDecimal floor = new BigDecimal("1.00");
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy) {
@@ -56,6 +60,10 @@ public class Sheet {
     public BigDecimal getClerkLimit() { return clerkLimit; }
 
     public void setClerkLimit(BigDecimal clerkLimit) { this.clerkLimit = clerkLimit; }
+
+    public BigDecimal getFloor() { return floor; }
+
+    public void setFloor(BigDecimal floor) { this.floor = floor; }
 
     /** Gives out the sheet's next claim number. */
     public long takeClaimNumber() { return ++lastClaimNumber; }

@@ -6,23 +6,54 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { settingsKey, useSettings } from './useSettings';
 import type { Settings } from './useSettings';
 
+type Key = 'clerk-limit' | 'floor';
+
+type SaveBody = { clerkLimit: string | null; floor: string | null; keys: Key[]; user: string };
+
 /**
- * The sheet's settings: the clerk limit in force (blank: no limit) and the form that saves it.
- * A clerk settles only a claim whose due is at or below the limit; a steward settles anything.
- * A limit below 0.00 or with more than two decimals is refused (400).
+ * The sheet's settings, each with the value in force and a field that edits it:
+ * - the clerk limit (blank: no limit). A clerk settles only a claim whose due is at or below it;
+ *   a steward settles anything.
+ * - the floor (starts at 1.00): a claim's live due is at least it. Figures already fixed (settled,
+ *   bound by a statement, a closed period's total) are left as they are.
+ * Each field starts at the value in force; Save settings saves the fields that were typed in
+ * (even when typed to the same value), and leaves the others as they are. A value below 0.00 or
+ * with more than two decimals, or a blank floor, is refused (400).
  */
 function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId);
-  const [clerkLimit, setClerkLimit] = useState('');
+  // What was typed in each field since the last save; undefined: untouched (shows the value in force).
+  const [drafts, setDrafts] = useState<Partial<Record<Key, string>>>({});
   const queryClient = useQueryClient();
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { clerkLimit: string | null; user: string }) =>
+    mutationFn: (body: SaveBody) =>
       putJson<Settings>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, body),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
-      setClerkLimit('');
+      setDrafts({});
     },
   });
+
+  const current: Record<Key, string> = {
+    'clerk-limit': settings.data?.clerkLimit ?? '',
+    floor: settings.data?.floor ?? '',
+  };
+  const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
+    const value = e.currentTarget.value;
+    setDrafts((d) => ({ ...d, [key]: value }));
+    save.reset();
+  };
+  const field = (key: Key, placeholder: string) => (
+    <input
+      data-testid={`setting-${key}`}
+      placeholder={placeholder}
+      inputMode="decimal"
+      value={drafts[key] ?? current[key]}
+      onChange={type(key)}
+      // Typing a field's own value again (no change React reports) still marks it to be saved.
+      onInput={type(key)}
+    />
+  );
 
   return (
     <section data-testid="settings">
@@ -31,26 +62,26 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         data-testid="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
-          submit({ clerkLimit: clerkLimit.trim() || null, user });
+          const keys = (Object.keys(drafts) as Key[]).filter((k) => drafts[k] !== undefined);
+          submit({
+            clerkLimit: drafts['clerk-limit']?.trim() || null,
+            floor: drafts.floor?.trim() || null,
+            keys,
+            user,
+          });
         }}
       >
         Clerk limit: <strong data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</strong>{' '}
-        <input
-          data-testid="setting-clerk-limit"
-          placeholder="No limit"
-          inputMode="decimal"
-          value={clerkLimit}
-          onChange={(e) => {
-            setClerkLimit(e.target.value);
-            save.reset();
-          }}
-        />{' '}
+        {field('clerk-limit', 'No limit')}{' '}
+        Floor: <strong data-testid="setting-floor-current">{settings.data?.floor ?? ''}</strong>{' '}
+        {field('floor', '1.00')}{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
-            The clerk limit is blank (no limit) or an amount of 0.00 or more, with at most two decimals.
+            The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor is an amount
+            of 0.00 or more; each with at most two decimals.
           </p>
         )}
       </form>

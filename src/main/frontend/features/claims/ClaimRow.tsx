@@ -7,12 +7,12 @@ import { claimsKey } from './useClaims';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
- * to, else its live due at the rate in force on its date.
+ * to, else its live due at the rate in force on its date, at least the sheet's floor.
  */
-function shownDue(claim: Claim, pct: string | undefined): string {
+function shownDue(claim: Claim, pct: string | undefined, floor: bigint): string {
   if (claim.settledDue !== null) return claim.settledDue;
   if (claim.stated) return claim.statedDue ?? 'n/a';
-  return due(claim.amount, pct);
+  return due(claim.amount, pct, floor);
 }
 
 type StatusAction = 'open' | 'settle' | 'void';
@@ -24,11 +24,13 @@ type StatusAction = 'open' | 'settle' | 'void';
  * opened the claim (403), and to a clerk when the claim's due is above the clerk limit (422). Only a DRAFT claim can be edited:
  * pressing Edit on any other shows the claim's error instead of opening its editor.
  */
-export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, onCancel }: {
+export function ClaimRow({ sheetId, user, claim, pct, floor, period, editing, onEdit, onCancel }: {
   sheetId: string;
   user: string;
   claim: Claim;
   pct: string | undefined;
+  /** The sheet's floor, in hundredths. */
+  floor: bigint;
   /** The name of the period whose dates contain the claim's date; empty when none does. */
   period: string;
   editing: boolean;
@@ -53,7 +55,7 @@ export function ClaimRow({ sheetId, user, claim, pct, period, editing, onEdit, o
       <span data-testid="claim-amount">{claim.amount}</span>{' '}
       <span data-testid="claim-date">{claim.date}</span>{' '}
       <span data-testid="claim-note">{claim.note}</span>{' '}
-      <span>due </span><span data-testid="claim-due">{shownDue(claim, pct)}</span>{' '}
+      <span>due </span><span data-testid="claim-due">{shownDue(claim, pct, floor)}</span>{' '}
       <span>period </span><span data-testid="claim-period">{period}</span>{' '}
       <span>#</span><span data-testid="claim-number">{claim.number ?? ''}</span>{' '}
       <span data-testid="claim-status">{claim.status}</span>{' '}

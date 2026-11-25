@@ -59,8 +59,17 @@ export function dueOf(amount: bigint, pct: bigint): bigint {
   return neg ? -rounded : rounded;
 }
 
-/** The due on an amount at a grade's rate, shown with two decimals, or "n/a" with no rate. */
-export function due(amount: string, pct: string | undefined): string {
-  return pct === undefined ? 'n/a' : showHundredths(dueOf(hundredths(amount), hundredths(pct)));
+/** The live due (in hundredths) on an amount at a rate: at least the sheet's floor. */
+export function liveDueOf(amount: bigint, pct: bigint, floor: bigint): bigint {
+  const d = dueOf(amount, pct);
+  return d < floor ? floor : d;
+}
+
+/**
+ * The live due on an amount at a grade's rate, at least the floor (hundredths), shown with two
+ * decimals, or "n/a" with no rate.
+ */
+export function due(amount: string, pct: string | undefined, floor: bigint): string {
+  return pct === undefined ? 'n/a' : showHundredths(liveDueOf(hundredths(amount), hundredths(pct), floor));
 }
 

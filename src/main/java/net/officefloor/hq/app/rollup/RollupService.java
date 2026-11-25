@@ -84,6 +84,7 @@ public class RollupService {
 
     private Snapshot take(String sheetId) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ZERO);
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = money(BigDecimal.ZERO);
@@ -99,7 +100,7 @@ public class RollupService {
             for (Claim c : counting) {
                 claimed = claimed.add(c.getAmount());
             }
-            BigDecimal due = dueTotalOf(sheetId, person, counting, today);
+            BigDecimal due = dueTotalOf(sheetId, person, counting, today, floor);
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
                 dueTotal = dueTotal.add(due);
@@ -112,10 +113,11 @@ public class RollupService {
 
     /**
      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
-     * live at the rate in force on the claim's date; none adds nothing). None (n/a) when the grade
+     * live at the rate in force on the claim's date, at least the floor; none adds nothing). None (n/a) when the grade
      * has no rate today and no counting claim keeps a fixed figure.
      */
-    private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today) {
+    private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
+                                  BigDecimal floor) {
         boolean rateToday = today != null && rates.inForce(sheetId, person.getGrade(), today).isPresent();
         boolean anyFixed = counting.stream().anyMatch(c -> c.getSettledDue() != null
                 || (c.isStated() && c.getStatedDue() != null));
@@ -132,7 +134,7 @@ public class RollupService {
             } else {
                 figure = rates.inForce(sheetId, person.getGrade(), c.getDate())
                         .map(Rate::getPct)
-                        .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                        .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN).max(floor))
                         .orElse(null);
             }
             if (figure != null) {

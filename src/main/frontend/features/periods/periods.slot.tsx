@@ -7,6 +7,7 @@ import { claimFigure } from '../claims/figure';
 import { counts, heldIds, useClaims } from '../claims/useClaims';
 import { usePeople } from '../people/usePeople';
 import { showHundredths, useRates } from '../rates/useRates';
+import { useFloor } from '../settings/useSettings';
 import { periodsKey, usePeriods } from './usePeriods';
 import type { Period } from './usePeriods';
 
@@ -19,6 +20,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const claims = useClaims(sheetId).data ?? [];
   const people = usePeople(sheetId).data ?? [];
   const rates = useRates(sheetId).data;
+  const floor = useFloor(sheetId);
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -41,7 +43,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
       .filter((c) => counts(c, held.has(c.personId)) && p.from <= c.date && c.date <= p.to)
       .reduce((sum, c) => {
         const person = people.find((x) => x.id === c.personId);
-        const figure = person ? claimFigure(c, person.grade, rates) : undefined;
+        const figure = person ? claimFigure(c, person.grade, rates, floor) : undefined;
         return figure === undefined ? sum : sum + figure;
       }, 0n);
     return showHundredths(total);
