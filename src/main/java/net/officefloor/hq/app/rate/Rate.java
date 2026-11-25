@@ -37,6 +37,10 @@ public class Rate {
     @Column(name = "to_date")
     private LocalDate to;
 
+    /** Which version this is: 1 for the first, one more each time it is set again (the newest is in force). */
+    @Column(name = "version", nullable = false)
+    private int version = 1;
+
     protected Rate() {}
 
     public Rate(String sheetId, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
@@ -67,4 +71,16 @@ public class Rate {
     public BigDecimal getPct() { return pct; }
 
     public void setPct(BigDecimal pct) { this.pct = pct; }
+
+    public int getVersion() { return version; }
+
+    /**
+     * Makes {@code pct} and {@code to} the newest version (the one in force), one after the
+     * current one, which the caller keeps as an older version.
+     */
+    public void newVersion(BigDecimal pct, LocalDate to) {
+        this.pct = pct;
+        this.to = to;
+        this.version++;
+    }
 }

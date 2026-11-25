@@ -11,7 +11,8 @@ import type { Rate } from './useRates';
 
 /**
  * The sheet's rates: each grade's rate in force on the sheet's today (n/a when none applies), every
- * rate with its from- and to-date, and the form that sets one (a blank from-date: from the beginning
+ * rate with its from- and to-date and its version count (setting a rate again keeps the old value
+ * as an older version; the newest is in force), and the form that sets one (a blank from-date: from the beginning
  * of time; a blank to-date: no end; a to-date before the from-date is refused).
  */
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
@@ -122,6 +123,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             <th>From</th>
             <th>To</th>
             <th>Rate %</th>
+            <th>Versions</th>
           </tr>
         </thead>
         <tbody>
@@ -131,6 +133,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="rate-from">{r.from ?? ''}</td>
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
+              <td data-testid="rate-version">{r.version}</td>
             </tr>
           ))}
         </tbody>

@@ -14,8 +14,9 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 
 /**
  * Keeps the sheet's rates for each grade: lists them and sets one. Setting a rate for a grade and
- * from-date (or no from-date) that already has one replaces it (its percent and to-date). A to-date
- * before the from-date is refused.
+ * from-date (or no from-date) that already has one keeps the value it replaces as an older version
+ * ({@link RateVersion}) and makes the new percent and to-date the newest version, the one in force.
+ * A to-date before the from-date is refused.
  */
 @Service
 public class RateService {
@@ -24,9 +25,12 @@ public class RateService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final RateVersionRepository versions;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
+                       RateVersionRepository versions) {
         this.rates = rates;
+        this.versions = versions;
         this.sheets = sheets;
         this.audit = audit;
         this.rollup = rollup;
@@ -57,8 +61,8 @@ public class RateService {
                         ? rates.findBySheetIdAndGradeAndFromIsNull(sheetId, grade)
                         : rates.findBySheetIdAndGradeAndFrom(sheetId, grade, from))
                 .map(r -> {
-                    r.setPct(scaled);
-                    r.setTo(to);
+                    versions.save(new RateVersion(r));
+                    r.newVersion(scaled, to);
                     return r;
                 })
                 .orElseGet(() -> new Rate(sheetId, grade, from, to, scaled));

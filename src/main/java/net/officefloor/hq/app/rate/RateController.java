@@ -42,15 +42,17 @@ public class RateController {
     /**
      * A rate; {@code from} is its from-date, or null when it applies from the beginning of time;
      * {@code to} its to-date, or null when it has no end; {@code level} 0 for the sheet's own, 1 for
-     * its parent's, 2 for the parent's parent's, and so on.
+     * its parent's, 2 for the parent's parent's, and so on; {@code version} how many versions it has
+     * (the one shown, in force, is the newest).
      */
-    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level) {
+    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level, int version) {
         static RateView of(Rate r) {
             return of(r, 0);
         }
 
         static RateView of(Rate r, int level) {
-            return new RateView(r.getGrade(), r.getFrom(), r.getTo(), r.getPct().toPlainString(), level);
+            return new RateView(r.getGrade(), r.getFrom(), r.getTo(), r.getPct().toPlainString(), level,
+                    r.getVersion());
         }
     }
 

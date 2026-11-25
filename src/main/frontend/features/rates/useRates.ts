@@ -12,6 +12,8 @@ export type Rate = {
   grade: Grade; from: string | null; to: string | null; pct: string;
   /** Whose rate it is: 0 the sheet's own, 1 its parent's, 2 the parent's parent's, 3 the next one up. */
   level: number;
+  /** How many versions the rate has: 1 for the first, one more each time it is set again (the newest, shown, is in force). */
+  version: number;
 };
 
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
