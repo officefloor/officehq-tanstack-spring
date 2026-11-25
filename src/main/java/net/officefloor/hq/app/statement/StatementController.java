@@ -60,4 +60,12 @@ public class StatementController {
         roles.requireEditor(sheetId, form.user());
         return StatementView.of(service.take(sheetId, form.user(), personId));
     }
+
+    @PostMapping("/people/{personId}/statements/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel(@PathVariable String sheetId, @PathVariable Long personId,
+                       @Valid @RequestBody StatementForm form) {
+        roles.requireEditor(sheetId, form.user());
+        service.cancelLast(sheetId, form.user(), personId);
+    }
 }

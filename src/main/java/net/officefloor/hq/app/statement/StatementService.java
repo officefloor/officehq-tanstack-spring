@@ -14,6 +14,9 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.role.PermissionDeniedException;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,10 +40,12 @@ public class StatementService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final RoleService roles;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
                             PersonRepository people, RateRepository rates, SheetService sheets, Audit audit,
-                            RollupService rollup) {
+                            RollupService rollup, RoleService roles) {
+        this.roles = roles;
         this.statements = statements;
         this.claims = claims;
         this.claimService = claimService;
@@ -105,5 +110,37 @@ public class StatementService {
                 + " claims=" + counted);
         rollup.recordChanges(sheetId, user, before);
         return statement;
+    }
+
+    /**
+     * A steward cancels the person's last statement: the claims it bound are live again (a figure
+     * bound by an earlier statement is not restored), and the statement is removed. Refused (403) to
+     * anyone but a steward, and (409) when the person has no statement.
+     */
+    @Transactional
+    public void cancelLast(String sheetId, String user, Long personId) {
+        sheets.lock(sheetId);
+        String name = user.strip();
+        if (roles.roleOf(sheetId, name) != Role.STEWARD) {
+            throw new PermissionDeniedException(name + " is not a steward: only a steward may cancel a statement");
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+                .orElseThrow(() -> new NoStatementException(person.getName() + " has no statement to cancel"));
+        // Only the last statement binds claims: each statement rebinds or frees every claim of the person.
+        for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
+            if (claim.isStated()) {
+                claim.unbind();
+            }
+        }
+        claims.flush();
+        statements.delete(last);
+        statements.flush();
+        audit.recordOnCommit("STATEMENT_CANCELLED sheet=" + sheetId + " by=" + name
+                + " name=" + person.getName()
+                + " due-total=" + (last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString()));
+        rollup.recordChanges(sheetId, user, before);
     }
 }

@@ -10,7 +10,8 @@ import { statementsKey, useStatements } from './useStatements';
  * A person's statements: how many, the last one's due-total and date, and the button that takes
  * one. Taking one binds their counting claims to the figures they show then, so the claims are
  * re-read with the statements. A refused statement shows the person's error, which goes as soon as
- * the next action on the row is taken.
+ * the next action on the row is taken. A steward may cancel the person's last statement, freeing
+ * the claims it bound.
  */
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const summary = useStatements(sheetId).data?.find((s) => s.personId === person.id);
@@ -25,6 +26,16 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
       ]),
   });
   const taken = useRowAction(person.id, take.reset);
+  const cancel = useMutation({
+    mutationFn: () =>
+      postJson(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements/cancel`, { user }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
+      ]),
+  });
+  const cancelled = useRowAction(person.id, cancel.reset);
 
   return (
     <>
@@ -43,8 +54,22 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         >
           Statement
         </button>
+        <button
+          type="button"
+          data-testid="person-unstate"
+          disabled={cancel.isPending}
+          onClick={() => {
+            cancelled();
+            cancel.mutate();
+          }}
+        >
+          Cancel statement
+        </button>
         {take.isError && (
           <span role="alert" data-testid="person-error"> The statement could not be taken.</span>
+        )}
+        {cancel.isError && (
+          <span role="alert" data-testid="person-error"> The statement could not be cancelled.</span>
         )}
       </td>
     </>
