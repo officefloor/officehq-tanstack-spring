@@ -11,7 +11,9 @@ import { sheetKey, useSheet, useSheetToday } from '../sheet/sheet';
 import { downloadCsv } from '../../api/csv';
 import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
 import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
-import { useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
+import { useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles } from '../settings/settings';
+import { useCrews } from '../crews/crews';
+import type { Crew } from '../crews/crews';
 import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, settledOpenCents, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, BulkVoidResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
@@ -41,6 +43,18 @@ type SortKey = (typeof SORT_KEYS)[number];
 const asSortKey = (raw: unknown): SortKey =>
   (SORT_KEYS as readonly unknown[]).includes(raw) ? (raw as SortKey) : 'added';
 
+/** Whom a restricted user sees on the people list: the people with the user's name and everyone in a
+ *  crew one of them leads or belongs to. */
+function restrictedView(people: Person[], crews: Crew[], user: string): Set<number> {
+  const own = new Set(people.filter((p) => p.name.trim() === user.trim()).map((p) => p.id));
+  const seen = new Set(own);
+  for (const crew of crews) {
+    const ids = [...(crew.lead ? [crew.lead.id] : []), ...crew.members.map((m) => m.id)];
+    if (ids.some((id) => own.has(id))) for (const id of ids) seen.add(id);
+  }
+  return seen;
+}
+
 const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', termsFrom: '', contact: '', tags: '' };
 
 // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
@@ -51,6 +65,13 @@ function People({ sheetId }: { sheetId: string }) {
   const queryClient = useQueryClient();
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
+  // A restricted user's list shows only their crews' people and themselves (every figure is still
+  // over everyone); until the roles are read, no row shows, and until the crews are, only themselves.
+  const rolesRead = useRoles(sheetId).isSuccess;
+  const role = useActingRole(sheetId, user);
+  const crews = useCrews(sheetId).data;
+  const restrictedTo = role === 'restricted' ? restrictedView(people.data ?? [], crews ?? [], user) : undefined;
+  const listed = (p: Person) => rolesRead && (restrictedTo === undefined || restrictedTo.has(p.id));
   const rates = useRates(sheetId).data;
   const floor = useFloorCents(sheetId);
   const cap = useCapCents(sheetId);
@@ -394,7 +415,7 @@ function People({ sheetId }: { sheetId: string }) {
         <tbody>
           {(() => {
             const byId = new Map((people.data ?? []).map((q) => [q.id, q]));
-            return sortedPeople((people.data ?? []).filter((p) => showRetired || !p.retired)).map((p) => {
+            return sortedPeople((people.data ?? []).filter((p) => (showRetired || !p.retired) && listed(p))).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
             // A hold takes nothing out of the person's totals.
             const live = liveClaims(own, [p], today);

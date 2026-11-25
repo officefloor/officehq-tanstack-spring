@@ -962,6 +962,8 @@ function Roles({ sheetId }: { sheetId: string }) {
           <datalist id="role-options">
             <option value="clerk" />
             <option value="steward" />
+            <option value="viewer" />
+            <option value="restricted" />
           </datalist>
         </label>{' '}
         <button type="submit" data-testid="role-form-submit" disabled={save.isPending}>
@@ -969,7 +971,7 @@ function Roles({ sheetId }: { sheetId: string }) {
         </button>
         {save.isError && (
           <span data-testid="role-form-error" role="alert">
-            A role needs a user name and a role of clerk or steward.
+            A role needs a user name and a role of clerk, steward, viewer or restricted.
           </span>
         )}
       </form>

@@ -122,7 +122,7 @@ export const DEFAULT_FLOOR = '1.00';
 /** The role a user name has on the sheet. A name with no role set is a clerk. */
 export type Role = { user: string; role: string };
 
-export const ROLES = ['clerk', 'steward'] as const;
+export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
 
 /** Under the sheet's key, so loading the sheet re-reads them. */
 export const settingsKey = (sheetId: string) => [...sheetKey(sheetId), 'settings'] as const;

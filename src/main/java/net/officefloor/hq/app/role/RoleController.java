@@ -216,7 +216,7 @@ public class RoleController {
         }
     }
 
-    public record RoleRequest(@NotNull @Pattern(regexp = "clerk|steward|viewer") String role) {}
+    public record RoleRequest(@NotNull @Pattern(regexp = "clerk|steward|viewer|restricted") String role) {}
 
     public record DelegationView(String steward, String user, LocalDate from, LocalDate to) {
         static DelegationView of(Delegation d) {
