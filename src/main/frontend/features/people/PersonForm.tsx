@@ -32,7 +32,11 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
   // it is today, with this blank, records no grade. An add's grade applies from the beginning of time.
   const [gradeFrom, setGradeFrom] = useState('');
   // The person's own terms in business days; blank for none (their grade's or the sheet's terms apply).
-  const [terms, setTerms] = useState(editing?.terms != null ? String(editing.terms) : '');
+  // An editor opens on the terms recorded from the beginning of time, which a save with no from-date
+  // records (the row shows those in force on the sheet's today).
+  const [terms, setTerms] = useState(firstTermsText(editing));
+  // The date the terms are recorded from, keeping those already recorded; blank: the beginning of time.
+  const [termsFrom, setTermsFrom] = useState('');
   // The person's contact; blank for none. Stored trimmed and lower-cased; one another person on the
   // sheet already has is refused (409).
   const [contact, setContact] = useState(editing?.contact ?? '');
@@ -42,7 +46,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
   const queryClient = useQueryClient();
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { name: string; grade: Grade; gradeFrom: string | null; terms: string | null; contact: string | null; tags: string; user: string }) =>
+    mutationFn: (body: { name: string; grade: Grade; gradeFrom: string | null; terms: string | null; termsFrom: string | null; contact: string | null; tags: string; user: string }) =>
       editing
         ? putJson<Person>(`${base}/${editing.id}`, { ...body, version })
         : postJson<Person>(base, body),
@@ -60,7 +64,8 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         setName(current.name);
         setGrade(gradeOn(current, today));
         setGradeFrom('');
-        setTerms(current.terms != null ? String(current.terms) : '');
+        setTerms(firstTermsText(current));
+        setTermsFrom('');
         setContact(current.contact ?? '');
         setTags(current.tags?.join(', ') ?? '');
         setVersion(current.version);
@@ -74,6 +79,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         setName('');
         setGradeFrom('');
         setTerms('');
+        setTermsFrom('');
         setContact('');
         setTags('');
       }
@@ -90,6 +96,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         // else has replaced (412) is refused by the server, which shows the form's error.
         submit({ name, grade, gradeFrom: gradeFrom.trim() === '' ? null : gradeFrom,
           terms: terms.trim() === '' ? null : terms.trim(),
+          termsFrom: termsFrom.trim() === '' ? null : termsFrom,
           contact: contact.trim() === '' ? null : contact.trim(), tags, user });
       }}
     >
@@ -151,6 +158,19 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         />
       </label>{' '}
       <label>
+        Terms from{' '}
+        <input
+          type="date"
+          data-testid="person-form-terms-from"
+          value={termsFrom}
+          onChange={(e) => {
+            setTermsFrom(e.target.value);
+            save.reset();
+            onClearRefusal?.();
+          }}
+        />
+      </label>{' '}
+      <label>
         Contact{' '}
         <input
           data-testid="person-form-contact"
@@ -192,6 +212,13 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
       )}
     </form>
   );
+}
+
+/** The person's terms from the beginning of time, as the form shows them; blank for none. */
+function firstTermsText(p?: Person): string {
+  if (!p) return '';
+  const first = p.firstTerms !== undefined ? p.firstTerms : p.terms;
+  return first != null ? String(first) : '';
 }
 
 /** Why the server refused a save of the person form. */

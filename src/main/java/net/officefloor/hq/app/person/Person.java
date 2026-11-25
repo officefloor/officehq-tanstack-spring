@@ -53,6 +53,16 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The terms recorded since, by the date each is in force from; {@link #NO_TERMS} records none. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_terms", joinColumns = @JoinColumn(name = "person_id"))
+    @MapKeyColumn(name = "from_date")
+    @Column(name = "terms", nullable = false)
+    private Map<LocalDate, Integer> termsFrom = new HashMap<>();
+
+    /** Stored for a dated record of no terms. */
+    private static final int NO_TERMS = -1;
+
     /** The person's contact, trimmed and lower-cased; null when they have none. */
     @Column(name = "contact")
     private String contact;
@@ -132,10 +142,28 @@ public class Person {
     /** Records {@code grade} from {@code from}, replacing any grade recorded from that same date. */
     public void setGradeFrom(LocalDate from, String grade) { gradesFrom.put(from, grade); }
 
-    /** The person's own terms in days; null when they have none. */
+    /** The person's own terms in days from the beginning of time; null when they have none. */
     public Integer getTerms() { return terms; }
 
     public void setTerms(Integer terms) { this.terms = terms; }
+
+    /** The terms recorded since the beginning-of-time ones, by from-date, earliest first (null: none). */
+    public TreeMap<LocalDate, Integer> getTermsFrom() {
+        TreeMap<LocalDate, Integer> out = new TreeMap<>();
+        termsFrom.forEach((d, t) -> out.put(d, t == NO_TERMS ? null : t));
+        return out;
+    }
+
+    /** Records {@code terms} (null: none) from {@code from}, replacing any recorded from that same date. */
+    public void setTermsFrom(LocalDate from, Integer terms) { termsFrom.put(from, terms == null ? NO_TERMS : terms); }
+
+    /** The person's own terms in force on {@code date}: those with the latest from-date on or before it, else the first; null: none. */
+    public Integer termsOn(LocalDate date) {
+        if (date == null) return terms;
+        Map.Entry<LocalDate, Integer> e = new TreeMap<>(termsFrom).floorEntry(date);
+        if (e == null) return terms;
+        return e.getValue() == NO_TERMS ? null : e.getValue();
+    }
 
     /** The person's contact, trimmed and lower-cased; null when they have none. */
     public String getContact() { return contact; }

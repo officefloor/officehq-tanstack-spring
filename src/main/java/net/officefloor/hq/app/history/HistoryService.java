@@ -98,7 +98,8 @@ public class HistoryService {
         List<SheetState.PersonRec> personRecs = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
                 .map(p -> new SheetState.PersonRec(p.getId(), p.getName(), p.getFirstGrade(), p.getGradesFrom(),
                         p.getTerms(), p.getRetiredFrom(),
-                        p.getHolds().stream().map(h -> new SheetState.HoldRec(h.getFrom(), h.getTo())).toList()))
+                        p.getHolds().stream().map(h -> new SheetState.HoldRec(h.getFrom(), h.getTo())).toList(),
+                        p.getTermsFrom()))
                 .toList();
         List<SheetState.ClaimRec> claimRecs = claims.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
                 .map(c -> new SheetState.ClaimRec(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(),

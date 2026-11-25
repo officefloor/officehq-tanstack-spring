@@ -85,17 +85,22 @@ public class AsOfTables {
      * A scratch database holding only {@code rows} (from {@link #dump} or {@link #empty}), with the
      * sheet's today set to {@code today} and its parent sheet as it stands now: the parent is not
      * dated, and its rows (and its own parents', up the line) are copied in as they stand now, so
-     * what the sheet takes from its parents (their rates) reads as it does now. It lasts until it is
-     * closed.
+     * what the sheet takes from its parents (their rates) reads as it does now; except that a sheet
+     * that had no parent as it stood (before one was set, or as it was made) takes nothing from one.
+     * It lasts until it is closed.
      */
     public Scratch restore(String rows, String sheetId, LocalDate today) {
         List<String> ddl = schema();
         String parent = jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?",
                 rs -> rs.next() ? rs.getString(1) : null, sheetId);
         List<Map<String, List<LinkedHashMap<String, String>>>> all = new ArrayList<>();
-        all.add(json.readValue(rows, ROWS));
+        LinkedHashMap<String, List<LinkedHashMap<String, String>>> own = json.readValue(rows, ROWS);
+        all.add(own);
+        // A sheet that had no parent as it stood took nothing from one: no parent's rows are copied.
+        boolean hadParent = own.getOrDefault("SHEET", List.of()).stream()
+                .anyMatch(r -> r.get("PARENT_ID") != null);
         List<String> seen = new ArrayList<>(List.of(sheetId));
-        for (String at = parent; at != null && !seen.contains(at); ) {
+        for (String at = hadParent ? parent : null; at != null && !seen.contains(at); ) {
             seen.add(at);
             all.add(json.readValue(dump(at), ROWS));
             String up = at;
@@ -113,7 +118,7 @@ public class AsOfTables {
                 }
                 st.execute("SET REFERENTIAL_INTEGRITY FALSE");
             }
-            boolean own = true;
+            boolean ownRows = true;
             for (Map<String, List<LinkedHashMap<String, String>>> data : all) {
                 for (Map.Entry<String, List<LinkedHashMap<String, String>>> e : data.entrySet()) {
                     for (Map<String, String> row : e.getValue()) {
@@ -129,12 +134,12 @@ public class AsOfTables {
                                 ps.executeUpdate();
                             } catch (SQLException dup) {
                                 // A parent's row the sheet already holds as it stood (moved since): the sheet's stands.
-                                if (own || !"23505".equals(dup.getSQLState())) throw dup;
+                                if (ownRows || !"23505".equals(dup.getSQLState())) throw dup;
                             }
                         }
                     }
                 }
-                own = false;
+                ownRows = false;
             }
             try (PreparedStatement ps = keeper.prepareStatement("UPDATE SHEET SET TODAY = ?, PARENT_ID = ? WHERE ID = ?")) {
                 ps.setObject(1, today);

@@ -39,13 +39,14 @@ public record SheetState(LocalDate policyDate, List<SettingRec> settings, List<R
     public record HoldRec(LocalDate from, LocalDate to) {}
 
     public record PersonRec(Long id, String name, String grade, Map<LocalDate, String> gradesFrom, Integer terms,
-                            LocalDate retiredFrom, List<HoldRec> holds) {
+                            LocalDate retiredFrom, List<HoldRec> holds, Map<LocalDate, Integer> termsFrom) {
 
         /** The person as they stood, as a plain object. */
         public Person toPerson(String sheetId) {
             Person p = new Person(sheetId, name, grade);
             if (gradesFrom != null) gradesFrom.forEach(p::setGradeFrom);
             p.setTerms(terms);
+            if (termsFrom != null) termsFrom.forEach(p::setTermsFrom);
             p.setRetiredFrom(retiredFrom);
             if (holds != null) holds.forEach(h -> p.addHold(h.from(), h.to()));
             return p;

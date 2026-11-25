@@ -66,6 +66,16 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms,
                       String contact, List<String> tags) {
+        return add(sheetId, user, name, grade, terms, null, contact, tags);
+    }
+
+    /**
+     * Adds a person with these tags (already cleaned), their terms recorded from {@code termsFrom}
+     * (none: from the beginning of time).
+     */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms,
+                      LocalDate termsFrom, String contact, List<String> tags) {
         sheets.get(sheetId);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
@@ -73,14 +83,19 @@ public class PersonService {
         String contactValue = normalContact(contact);
         requireUniqueContact(sheetId, null, contactValue);
         Person fresh = new Person(sheetId, trimmed, grade);
-        fresh.setTerms(terms);
+        if (termsFrom != null) {
+            if (terms != null) fresh.setTermsFrom(termsFrom, terms);
+        } else {
+            fresh.setTerms(terms);
+        }
+        Integer termsToday = fresh.termsOn(sheets.today(sheetId));
         fresh.setContact(contactValue);
         fresh.setTags(tags);
         useTags(sheetId, tags);
         fresh.setPosition(people.nextPosition(sheetId));
         Person person = people.saveAndFlush(fresh);
         audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person.getName(), person.getFirstGrade())
-                + (terms != null ? " terms=" + terms : "")
+                + (terms != null ? " terms=" + (termsToday != null ? termsToday : "") : "")
                 + (contactValue != null ? " contact=" + contactValue : ""));
         rollup.recordChanges(sheetId, user, before);
         return person;
@@ -114,6 +129,17 @@ public class PersonService {
     @Transactional
     public Person edit(String sheetId, String user, Long id, Long version, String name, String grade,
                        LocalDate gradeFrom, Integer terms, String contact, List<String> tags) {
+        return edit(sheetId, user, id, version, name, grade, gradeFrom, terms, null, contact, tags);
+    }
+
+    /**
+     * As {@link #edit}, the terms recorded from {@code termsFrom}, keeping those already recorded (a
+     * save for a from-date already recorded replaces it); with no from-date they are recorded (or
+     * cleared, when none) from the beginning of time.
+     */
+    @Transactional
+    public Person edit(String sheetId, String user, Long id, Long version, String name, String grade,
+                       LocalDate gradeFrom, Integer terms, LocalDate termsFrom, String contact, List<String> tags) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
@@ -143,9 +169,18 @@ public class PersonService {
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
         }
-        // The person's own terms: recorded (and audited) only when they differ from those held.
-        boolean termsChanged = !java.util.Objects.equals(terms, person.getTerms());
-        person.setTerms(terms);
+        // The person's own terms: recorded (and audited, as those in force on the sheet's today)
+        // only when they differ from those held.
+        boolean termsChanged;
+        if (termsFrom != null) {
+            java.util.TreeMap<LocalDate, Integer> held = person.getTermsFrom();
+            termsChanged = !held.containsKey(termsFrom) || !java.util.Objects.equals(terms, held.get(termsFrom));
+            person.setTermsFrom(termsFrom, terms);
+        } else {
+            termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+            person.setTerms(terms);
+        }
+        Integer termsToday = person.termsOn(today);
         // The person's contact: audited only when it differs from the one held (empty when cleared).
         boolean contactChanged = !java.util.Objects.equals(contactValue, person.getContact());
         person.setContact(contactValue);
@@ -155,7 +190,7 @@ public class PersonService {
         }
         people.flush();
         audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person.getName(), person.gradeOn(today))
-                + (termsChanged ? " terms=" + (terms != null ? terms : "") : "")
+                + (termsChanged ? " terms=" + (termsToday != null ? termsToday : "") : "")
                 + (contactChanged ? " contact=" + (contactValue != null ? contactValue : "") : ""));
         rollup.recordChanges(sheetId, user, before);
         return person;

@@ -158,6 +158,7 @@ public class TransferService {
         } else {
             arrived = new Person(to, from.getName(), from.getFirstGrade());
             from.getGradesFrom().forEach(arrived::setGradeFrom);
+            from.getTermsFrom().forEach(arrived::setTermsFrom);
             arrived.setTerms(from.getTerms());
             arrived.setContact(from.getContact());
             arrived.setTags(from.getTags());

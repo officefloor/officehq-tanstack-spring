@@ -1255,12 +1255,12 @@ public class ClaimService {
     }
 
     /**
-     * The terms a claim's due-by is fixed with: the person's own terms, else their grade's, else the
+     * The terms a claim's due-by is fixed with: the person's own terms in force on its date, else their grade's, else the
      * sheet's, on its date. The due-by is the terms-th business day after its date, weekends and the
      * sheet's holidays (those on it now) skipped.
      */
     private int termsFor(String sheetId, Person person, LocalDate on) {
-        Integer own = person.getTerms();
+        Integer own = person.termsOn(on);
         return own != null ? own : sheets.get(sheetId).termsFor(person.gradeOn(on), on);
     }
 }

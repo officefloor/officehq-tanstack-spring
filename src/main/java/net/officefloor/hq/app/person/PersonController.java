@@ -43,6 +43,7 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
+            LocalDate termsFrom,
             @Size(max = 200) String contact,
             @Size(max = 1000) String tags,
             Long version,
@@ -63,23 +64,31 @@ public class PersonController {
     /** One of a person's grades, in force from {@code from} (none: the beginning of time). */
     public record GradeView(LocalDate from, String grade) {}
 
+    /** One of a person's own terms (none: they have none), in force from {@code from} (none: the beginning of time). */
+    public record TermsView(LocalDate from, Integer terms) {}
+
     /**
      * A person as shown; {@code grade} is the one in force on the sheet's today, {@code grades} all of
-     * them, earliest first. {@code clashing}: their name or an alias is in use elsewhere in the tree.
+     * them, earliest first; {@code terms} the person's own terms in force on the sheet's today,
+     * {@code firstTerms} those from the beginning of time and {@code termsHistory} all of them, earliest
+     * first. {@code clashing}: their name or an alias is in use elsewhere in the tree.
      */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds,
-                             Integer terms, String contact, List<String> tags, List<String> aliases, boolean clashing,
+                             Integer terms, Integer firstTerms, List<TermsView> termsHistory, String contact, List<String> tags, List<String> aliases, boolean clashing,
                              String originSheetId, List<RetirementView> retirements, List<SnapshotView> snapshots) {
         static PersonView of(Person p, LocalDate today, Set<String> treeNames, List<PersonSnapshot> snapshots) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
             p.getGradesFrom().forEach((from, grade) -> grades.add(new GradeView(from, grade)));
+            List<TermsView> terms = new ArrayList<>();
+            terms.add(new TermsView(null, p.getTerms()));
+            p.getTermsFrom().forEach((from, t) -> terms.add(new TermsView(from, t)));
             return new PersonView(p.getId(), p.getName(), today != null ? p.gradeOn(today) : p.getFirstGrade(),
                     grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
-                    p.getTerms(), p.getContact(), p.getTags(), p.getAliases(), PersonService.clashes(p, treeNames),
+                    p.termsOn(today), p.getTerms(), terms, p.getContact(), p.getTags(), p.getAliases(), PersonService.clashes(p, treeNames),
                     p.getOriginSheetId(),
                     p.getRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
                     snapshots.stream().map(s -> new SnapshotView(s.getDay(), s.getDueTotal())).toList());
@@ -127,7 +136,7 @@ public class PersonController {
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.add(sheetId, form.user(), form.name(), form.grade(), form.terms(),
-                form.contact(), ClaimService.cleanTags(form.tags())));
+                form.termsFrom(), form.contact(), ClaimService.cleanTags(form.tags())));
     }
 
     @PutMapping("/{id}")
@@ -135,7 +144,7 @@ public class PersonController {
                            @Valid @RequestBody PersonForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade(),
-                form.gradeFrom(), form.terms(), form.contact(),
+                form.gradeFrom(), form.terms(), form.termsFrom(), form.contact(),
                 ClaimService.cleanTags(form.tags())));
     }
 

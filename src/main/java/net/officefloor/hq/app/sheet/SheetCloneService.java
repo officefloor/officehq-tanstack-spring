@@ -103,7 +103,7 @@ public class SheetCloneService {
                 "SHEET_ID", sheetCol, "VERSION", r -> 0L));
         String ofPeople = "\"PERSON_ID\" IN (SELECT \"ID\" FROM \"PERSON\" WHERE \"SHEET_ID\" = ?)";
         Function<Map<String, Object>, Object> personCol = r -> people.get(asLong(r.get("PERSON_ID")));
-        for (String table : List.of("PERSON_GRADE", "PERSON_HOLD", "PERSON_RETIREMENT", "PERSON_ALIAS")) {
+        for (String table : List.of("PERSON_GRADE", "PERSON_TERMS", "PERSON_HOLD", "PERSON_RETIREMENT", "PERSON_ALIAS")) {
             copy(table, ofPeople, new Object[] {sheetId}, false, Map.of("PERSON_ID", personCol));
         }
         copy("PATRON", "\"SHEET_ID\" = ?", new Object[] {sheetId}, true, Map.of(
