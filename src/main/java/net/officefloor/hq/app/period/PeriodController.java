@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The sheet's periods: list them (earliest first), add one and close one. */
+/** The sheet's periods: list them (earliest first), add one, close one and reopen one. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/periods")
 public class PeriodController {
@@ -64,6 +64,12 @@ public class PeriodController {
     @PostMapping("/{id}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
         return PeriodView.of(service.close(sheetId, form.user(), id));
+    }
+
+    /** Reopens a closed period (stewards only, else 403), making its due-total live again; reopening an open one is refused (409). */
+    @PostMapping("/{id}/reopen")
+    public PeriodView reopen(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
+        return PeriodView.of(service.reopen(sheetId, form.user(), id));
     }
 
     /** A name taken by a racing add is refused like any duplicate. */

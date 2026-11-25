@@ -131,35 +131,36 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
 }
 
 /**
- * A period's closed yes/no and the button that closes it. Closing fixes its due-total; closing a
- * closed period is refused (409), which shows the period's error until the next action on it.
+ * A period's closed yes/no and the buttons that close and reopen it. Closing fixes its due-total;
+ * reopening (stewards only) makes it live again. Closing a closed period, reopening an open one, or
+ * reopening by anyone but a steward is refused, which shows the period's error until the next
+ * action on it.
  */
 function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
   const queryClient = useQueryClient();
-  const close = useMutation({
-    mutationFn: () =>
-      postJson<Period>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/${period.id}/close`, { user }),
+  const act = useMutation({
+    mutationFn: (action: 'close' | 'reopen') =>
+      postJson<Period>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/${period.id}/${action}`, { user }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
   });
+  const run = (action: 'close' | 'reopen') => {
+    act.reset();
+    act.mutate(action);
+  };
   return (
     <>
       <td data-testid="period-closed">{period.closed ? 'yes' : 'no'}</td>
       <td>
-        <button
-          type="button"
-          data-testid="period-close"
-          disabled={close.isPending}
-          onClick={() => {
-            close.reset();
-            close.mutate();
-          }}
-        >
+        <button type="button" data-testid="period-close" disabled={act.isPending} onClick={() => run('close')}>
           Close
+        </button>{' '}
+        <button type="button" data-testid="period-reopen" disabled={act.isPending} onClick={() => run('reopen')}>
+          Reopen
         </button>
-        {close.isError && (
+        {act.isError && (
           <span role="alert" data-testid="period-error">
             {' '}
-            The period could not be closed.
+            The period could not be {act.variables === 'reopen' ? 'reopened' : 'closed'}.
           </span>
         )}
       </td>

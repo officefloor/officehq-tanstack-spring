@@ -11,6 +11,8 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,9 +31,11 @@ public class PeriodService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final ClaimService claimService;
+    private final RoleService roles;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit, ClaimRepository claims,
-                         PersonRepository people, ClaimService claimService) {
+                         PersonRepository people, ClaimService claimService, RoleService roles) {
+        this.roles = roles;
         this.periods = periods;
         this.sheets = sheets;
         this.audit = audit;
@@ -72,6 +76,28 @@ public class PeriodService {
         periods.flush();
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user.strip()
                 + " period=" + period.getName() + " total=" + total.toPlainString());
+        return period;
+    }
+
+    /**
+     * Reopens a closed period, by a steward only: its due-total is live again. Anyone else, or
+     * reopening a period that is not closed, is refused.
+     */
+    @Transactional
+    public Period reopen(String sheetId, String user, Long id) {
+        sheets.lock(sheetId);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new NotStewardException("Only a steward may reopen the period '" + period.getName() + "'");
+        }
+        if (!period.isClosed()) {
+            throw new OpenPeriodException("The period '" + period.getName() + "' is not closed");
+        }
+        period.reopen();
+        periods.flush();
+        audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheetId + " by=" + user.strip()
+                + " period=" + period.getName());
         return period;
     }
 
