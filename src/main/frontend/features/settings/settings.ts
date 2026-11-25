@@ -15,7 +15,8 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   periodNumberingFrom: string | null;
   /** The terms set per grade, by grade; a grade not in it uses the sheet's terms. */
   gradeTerms: Record<string, number>;
-  /** The cap with two decimals: a person's due-total is at most it; null when blank (no cap). */
+  /** The cap with two decimals: a person's due-total plus their cut total is at most it (the
+   *  due-total not below 0.00); null when blank (no cap). */
   cap: string | null;
   /** The floors recorded, by from-date (earliest first); before the first, the starting floor. */
   floorFrom: DatedValue[];

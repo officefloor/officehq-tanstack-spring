@@ -8,6 +8,7 @@ import type { Claim } from '../claims/claims';
 import type { Rate } from '../rates/rates';
 import type { Settings } from '../settings/settings';
 import { sheetFigures } from '../claims/totals';
+import type { Pool } from '../pools/pools';
 
 const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
 
@@ -37,13 +38,14 @@ export type Figures = {
 export async function figuresOf(sheetId: string, today: string, user: string, asOf: string): Promise<Figures> {
   // While an as-of date is set, every read carries it (the server answers as of then).
   const get = asOf === '' ? getJsonNow : getJson;
-  const [people, claims, rates, settings] = await Promise.all([
+  const [people, claims, rates, settings, pools] = await Promise.all([
     get<Person[]>(`${base(sheetId)}/people`, asUser(user)),
     get<Claim[]>(`${base(sheetId)}/claims`, asUser(user)),
     get<Rate[]>(`${base(sheetId)}/rates`, asUser(user)),
     get<Settings>(`${base(sheetId)}/settings`, asUser(user)),
+    get<Pool[]>(`${base(sheetId)}/pools`, asUser(user)),
   ]);
-  return sheetFigures({ today: asOf === '' ? today : asOf, people, claims, rates, settings });
+  return sheetFigures({ today: asOf === '' ? today : asOf, people, claims, rates, settings, pools });
 }
 
 /** The sheet itself and each of its descendants (its children — the sheets naming it as their

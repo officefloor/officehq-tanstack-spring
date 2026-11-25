@@ -7,6 +7,8 @@ import { capCents, floorCents, lateTerms as lateTermsOf, useCapCents, useFloorCe
 import type { Settings } from '../settings/settings';
 import { agedDueCents, cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, shareMovesOf, useClaims, useSheetTags } from './claims';
 import type { Claim } from './claims';
+import { personCutCents, usePools } from '../pools/pools';
+import type { Pool } from '../pools/pools';
 
 /** Every claim status, in the order shown. */
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
@@ -33,10 +35,10 @@ export function trimmedSum(figures: bigint[]): bigint {
 // A sheet's due-total and overdue-total from the claims that count: everyone's capped due-total
 // added up (n/a skipped), and everyone's overdue-total added up, each trimmed (see trimmedSum).
 function dueAndOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string,
-  floor: ReturnType<typeof floorCents>, lateTerms: ReturnType<typeof lateTermsOf>, cap: bigint | undefined) {
+  floor: ReturnType<typeof floorCents>, lateTerms: ReturnType<typeof lateTermsOf>, cap: bigint | undefined, pools: Pool[]) {
   const moves = shareMovesOf(claims, people, rates, floor, lateTerms);
   const dues = people
-    .map((p) => cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap))
+    .map((p) => cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id)))
     .filter((d): d is bigint => d !== undefined);
   const dueCents = trimmedSum(dues);
   // Every person's overdue-total is a figure (0 with nothing overdue).
@@ -48,10 +50,10 @@ function dueAndOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefi
 
 /** One sheet's people count, due-total and overdue-total exactly as that sheet's own header shows
  *  them, from the sheet's data as read from the store and the sheet's own today. */
-export function sheetFigures(data: { today: string; people: Person[]; claims: Claim[]; rates: Rate[]; settings: Settings }) {
+export function sheetFigures(data: { today: string; people: Person[]; claims: Claim[]; rates: Rate[]; settings: Settings; pools: Pool[] }) {
   const claims = liveClaims(data.claims, data.people, data.today);
   const { dueCents, overdueCents, dueFigures, overdueFigures } = dueAndOverdue(data.people, claims, data.rates, data.today,
-    floorCents(data.settings), lateTermsOf(data.settings, data.today), capCents(data.settings));
+    floorCents(data.settings), lateTermsOf(data.settings, data.today), capCents(data.settings), data.pools);
   // Per grade, as the sheet's summary shows it: the due-totals of the people on it on the sheet's
   // today (retired people left out), added up (n/a skipped); per status, how many claims have it.
   const floor = floorCents(data.settings);
@@ -64,7 +66,7 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
     const grade = data.today !== '' ? gradeOn(p.grades, data.today) : p.grade;
     if (!(grade in gradeCents)) continue;
     const live = liveClaims(data.claims.filter((c) => c.personId === p.id), [p], data.today);
-    gradeCents[grade] += cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms, moves.get(p.id)), cap) ?? 0n;
+    gradeCents[grade] += cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(data.pools, p.id)) ?? 0n;
   }
   // Each person's names (their name and aliases), so people can be matched across sheets.
   const names = data.people.map((p) => [p.name, ...(p.aliases ?? [])]);
@@ -89,7 +91,8 @@ export function useSheetTotals(sheetId: string) {
   const floor = useFloorCents(sheetId);
   const lateTerms = useLateTerms(sheetId);
   const cap = useCapCents(sheetId);
-  const { dueCents, overdueCents } = dueAndOverdue(people, claims, rates, today, floor, lateTerms, cap);
+  const pools = usePools(sheetId).data ?? [];
+  const { dueCents, overdueCents } = dueAndOverdue(people, claims, rates, today, floor, lateTerms, cap, pools);
   const grades = new Map(people.map((p) => [p.id, p.grades]));
   const late = overdue(claims.filter((c) => grades.has(c.personId)), lateTerms, (c) => grades.get(c.personId) ?? [],
     (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
@@ -180,11 +183,12 @@ export function useMyFigures(sheetId: string, user: string) {
   const floor = useFloorCents(sheetId);
   const lateTerms = useLateTerms(sheetId);
   const cap = useCapCents(sheetId);
+  const pools = usePools(sheetId).data ?? [];
   const me = findMe(people, user);
   if (!me) return undefined;
   const live = liveClaims(allClaims.filter((c) => c.personId === me.id), [me], today);
   const moves = shareMovesOf(liveClaims(allClaims, people, today), people, rates, floor, lateTerms);
-  const dueCents = cappedCents(personDueCents(live, rates, me.grades, today, floor, lateTerms, moves.get(me.id)), cap);
+  const dueCents = cappedCents(personDueCents(live, rates, me.grades, today, floor, lateTerms, moves.get(me.id)), cap, personCutCents(pools, me.id));
   const overdueCents = overdue(live, lateTerms, () => me.grades, (c) => claimDueCents(c, rates, me.grades, floor, lateTerms)).cents;
   return { dueCents, overdueCents };
 }

@@ -7,6 +7,7 @@ import { useCapCents, useFloorCents, useLateTerms, useSettings } from '../settin
 import { cappedCents, isReviewLate, personDueCents, shareMovesOf, useClaims } from '../claims/claims';
 import { STATUSES, statusCounts } from '../claims/totals';
 import { useVoidReasons } from '../voidreasons/voidreasons';
+import { personCutCents, usePools } from '../pools/pools';
 import { classicPeriodDueCents, periodDueCents, usePeriods } from '../periods/periods';
 
 // The sheet's summary, computed from the same figures as the lists so it always agrees with them:
@@ -24,6 +25,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const today = useSheetToday();
   const lateTerms = useLateTerms(sheetId);
   const cap = useCapCents(sheetId);
+  const pools = usePools(sheetId).data ?? [];
   const reviewSla = useSettings(sheetId).data?.reviewSla;
 
   const voidReasons = useVoidReasons(sheetId).data ?? [];
@@ -38,7 +40,7 @@ function Summary({ sheetId }: { sheetId: string }) {
     const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p], today);
     entry.count += 1;
     if (isActive(p, allClaims, today)) entry.active += 1;
-    entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap) ?? 0n;
+    entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id)) ?? 0n;
   }
 
   // Each period's due-total, and its change from the period before it by start date (ties kept in
@@ -55,7 +57,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const classicPeriodCents = new Map(periods.map((p) => [p.id, classicPeriodDueCents(p, allClaims, people, rates, floor, lateTerms, today)]));
   const liveAll = liveClaims(allClaims, people, today);
   const classicDueCents = people.reduce((sum, p) => sum
-    + (cappedCents(personDueCents(liveAll.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap) ?? 0n), 0n);
+    + (cappedCents(personDueCents(liveAll.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id)) ?? 0n), 0n);
 
   return (
     <>

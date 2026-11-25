@@ -349,11 +349,14 @@ public class RoleService {
     @Transactional
     public Sheet setPot(String sheetId, String user, BigDecimal pot) {
         Sheet sheet = sheets.lock(sheetId, user);
+        // The cuts count under the cap, so a change of the pot can move the rollup.
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         String value = amount(pot);
         sheet.forget(Sheet.POT);
         sheet.record(Sheet.POT, Sheet.UNDATED, value);
         audit.recordChange("SETTING_CHANGED sheet=" + sheetId + " by=" + user + " key=" + Sheet.POT
                 + " value=" + (value == null ? "" : value));
+        rollup.recordMoves(sheetId, user, before);
         return sheet;
     }
 

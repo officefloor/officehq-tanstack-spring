@@ -166,7 +166,7 @@ function People({ sheetId }: { sheetId: string }) {
   };
 
   // Every person's due-total (undefined: n/a), retired or not, for the row and the export: at most
-  // the cap, the sum of their figures above it being their excess.
+  // the cap less their cut total (not below 0.00), the sum of their figures above that being their excess.
   const { dueById, excessById } = usePeopleDue(sheetId);
   const shownGrade = (p: Person) => (today !== '' ? gradeOn(p.grades, today) : p.grade);
 

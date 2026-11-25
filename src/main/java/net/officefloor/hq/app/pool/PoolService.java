@@ -30,6 +30,7 @@ import net.officefloor.hq.app.crew.CrewMemberRepository;
 import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -86,6 +87,8 @@ public class PoolService {
     private final CrewRepository crews;
     private final CrewMemberRepository crewMembers;
     private final SheetService sheets;
+    private final PoolCuts cuts;
+    private final RollupService rollup;
     private final Audit audit;
     private final PeriodRepository periods;
     private final SheetHistory sheetHistory;
@@ -98,7 +101,10 @@ public class PoolService {
     public PoolService(PoolRepository pools, PoolMemberRepository members, PersonRepository people,
                        CrewRepository crews, CrewMemberRepository crewMembers, SheetService sheets, Audit audit,
                        PeriodRepository periods, SheetHistory history, DataSource dataSource,
-                       org.springframework.jdbc.core.JdbcTemplate jdbc) {
+                       org.springframework.jdbc.core.JdbcTemplate jdbc, PoolCuts cuts,
+                       RollupService rollup) {
+        this.rollup = rollup;
+        this.cuts = cuts;
         this.dataSource = dataSource;
         this.jdbc = jdbc;
         this.periods = periods;
@@ -171,70 +177,7 @@ public class PoolService {
 
     @Transactional
     public List<PoolLine> list(String sheetId, String user) {
-        var sheet = sheets.load(sheetId, user);
-        BigDecimal sheetPot = sheet.getPot();
-        LocalDate today = sheet.getToday();
-        Map<Long, Person> byId = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
-                .collect(Collectors.toMap(Person::getId, Function.identity()));
-        List<Pool> all = new ArrayList<>(pools.findBySheetIdOrderByIdAsc(sheetId));
-        Map<Long, List<PoolMember>> byPool = members.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .collect(Collectors.groupingBy(PoolMember::getPoolId, HashMap::new, Collectors.toList()));
-        addCrewPools(sheetId, byId, all, byPool);
-        Map<Long, Pool> poolsById = all.stream().collect(Collectors.toMap(Pool::getId, Function.identity()));
-        Map<Long, PoolLine> lines = new LinkedHashMap<>();
-        Map<Long, Long> parentOf = new HashMap<>();
-        for (Pool p : all) {
-            List<MemberLine> ls = byPool.getOrDefault(p.getId(), List.of()).stream()
-                    .filter(m -> m.getPersonId() != null ? byId.containsKey(m.getPersonId())
-                            : poolsById.containsKey(m.getMemberPoolId()))
-                    .map(m -> new MemberLine(m, m.getPersonId() == null ? null : byId.get(m.getPersonId()),
-                            m.getMemberPoolId() == null ? null : poolsById.get(m.getMemberPoolId()),
-                            m.isActiveOn(today)))
-                    .toList();
-            ls.stream().filter(m -> m.pool() != null).forEach(m -> parentOf.put(m.pool().getId(), p.getId()));
-            BigDecimal total = ls.stream().map(MemberLine::counted)
-                    .reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
-            lines.put(p.getId(), new PoolLine(p, ls, total));
-        }
-        // A pool that is a member of none has the sheet's pot; a member pool's pot is its cut in the
-        // pool above. Pots flow down from the top pools.
-        Map<Long, PoolLine> out = new LinkedHashMap<>(lines);
-        for (Pool p : all) {
-            if (!parentOf.containsKey(p.getId())) {
-                spread(p.getId(), sheetPot, today, lines, out, new HashSet<>());
-            }
-        }
-        return new ArrayList<>(out.values());
-    }
-
-    /** Each crew (whose lead is on the sheet, or which has no lead) is also a pool, after the stored
-     *  pools in the order the crews were added: named as the crew, with the lead (if any) and then the
-     *  members (in the order added) as its members at equal shares, 100.00 split as patrons' shares
-     *  are (each rounded half to even to two decimals, the remainder on the first). */
-    private void addCrewPools(String sheetId, Map<Long, Person> byId, List<Pool> all,
-                              Map<Long, List<PoolMember>> byPool) {
-        Map<Long, List<CrewMember>> byCrew = crewMembers.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .collect(Collectors.groupingBy(CrewMember::getCrewId));
-        for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
-            Long lead = c.getLeadPersonId();
-            if (lead != null && !byId.containsKey(lead)) {
-                continue;
-            }
-            List<Long> ids = new ArrayList<>();
-            if (lead != null) {
-                ids.add(lead);
-            }
-            byCrew.getOrDefault(c.getId(), List.of()).stream().map(CrewMember::getPersonId)
-                    .filter(id -> byId.containsKey(id) && !ids.contains(id)).forEach(ids::add);
-            Pool pool = Pool.ofCrew(sheetId, c.getId(), c.getName());
-            List<BigDecimal> shares = equalShares(ids.size());
-            List<PoolMember> ms = new ArrayList<>();
-            for (int i = 0; i < ids.size(); i++) {
-                ms.add(PoolMember.ofCrew(sheetId, pool.getId(), ids.get(i), shares.get(i)));
-            }
-            all.add(pool);
-            byPool.put(pool.getId(), ms);
-        }
+        return cuts.lines(sheets.load(sheetId, user));
     }
 
     /** 100.00 split n ways: each share rounded half to even to two decimals, the remainder (100.00
@@ -254,7 +197,7 @@ public class PoolService {
 
     /** Cuts the pool's pot among its members (when it has a pot and is balanced), then passes each
      *  member pool its cut as its pot. */
-    private static void spread(Long poolId, BigDecimal pot, LocalDate today, Map<Long, PoolLine> lines,
+    static void spread(Long poolId, BigDecimal pot, LocalDate today, Map<Long, PoolLine> lines,
                                Map<Long, PoolLine> out, Set<Long> seen) {
         if (!seen.add(poolId)) {
             return;
@@ -395,6 +338,8 @@ public class PoolService {
             fresh = PoolMember.ofPool(sheetId, poolId, memberPoolId, value);
         }
         fresh.setDates(fromDate, toDate);
+        // The member's cuts count under the cap, so the change can move the rollup.
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         PoolMember saved;
         try {
             saved = members.saveAndFlush(fresh);
@@ -405,6 +350,7 @@ public class PoolService {
                 + " name=" + name + " share=" + saved.getShare().toPlainString()
                 + (fromDate == null ? "" : " from=" + fromDate)
                 + (toDate == null ? "" : " to=" + toDate));
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 

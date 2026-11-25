@@ -8,6 +8,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.pool.PoolRepository;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -28,9 +29,11 @@ public class CrewService {
     private final PoolRepository pools;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
-                       PoolRepository pools, SheetService sheets, Audit audit) {
+                       PoolRepository pools, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.pools = pools;
         this.crews = crews;
         this.members = members;
@@ -73,6 +76,8 @@ public class CrewService {
         if (pools.existsBySheetIdAndName(sheetId, n)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a pool has that name");
         }
+        // A crew is also a pool: its cuts count under the cap, so the change can move the rollup.
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Crew saved;
         try {
             saved = crews.saveAndFlush(new Crew(sheetId, n, lead.getId()));
@@ -81,6 +86,7 @@ public class CrewService {
         }
         audit.recordChange("CREW_ADDED sheet=" + sheetId + " by=" + user + " name=" + saved.getName()
                 + " lead=" + lead.getName());
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 
@@ -101,6 +107,7 @@ public class CrewService {
         if (members.existsByCrewIdAndPersonId(crewId, personId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "that person is already in the crew");
         }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         CrewMember saved;
         try {
             saved = members.saveAndFlush(new CrewMember(sheetId, crewId, personId));
@@ -109,6 +116,7 @@ public class CrewService {
         }
         audit.recordChange("CREW_MEMBER_ADDED sheet=" + sheetId + " by=" + user + " crew=" + crew.getName()
                 + " name=" + person.getName());
+        rollup.recordMoves(sheetId, user, before);
         return saved;
     }
 

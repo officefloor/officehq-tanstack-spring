@@ -9,6 +9,7 @@ import { useClaims } from '../claims/claims';
 import { fromCents, useRates } from '../rates/rates';
 import { useSettings } from '../settings/settings';
 import { sheetFigures } from '../claims/totals';
+import { usePools } from '../pools/pools';
 import { figuresOf } from '../consolidated/consolidated';
 
 const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
@@ -32,13 +33,14 @@ function SheetCompare({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId).data;
   const rates = useRates(sheetId).data;
   const settings = useSettings(sheetId).data;
+  const pools = usePools(sheetId).data;
   const today = useSheetToday();
   const [other, setOther] = useState('');
   const [result, setResult] = useState<Record<string, bigint> | null>(null);
   const run = useRef(0);
 
   const own =
-    people && claims && rates && settings ? sheetFigures({ today, people, claims, rates, settings }).gradeCents : undefined;
+    people && claims && rates && settings && pools ? sheetFigures({ today, people, claims, rates, settings, pools }).gradeCents : undefined;
 
   const compare = async () => {
     const n = ++run.current;

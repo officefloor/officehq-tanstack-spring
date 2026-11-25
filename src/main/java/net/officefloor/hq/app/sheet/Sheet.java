@@ -460,10 +460,16 @@ public class Sheet {
      *  REVIEW when opened, until a steward reviews it; null: none. */
     public BigDecimal reviewThresholdOn(LocalDate date) { return amountOn(REVIEW_THRESHOLD, date, null); }
 
-    /** A person's due-total as it counts: at most the cap (null stays null: n/a is not capped). */
-    public BigDecimal capped(BigDecimal dueTotal) {
+    /** A person's due-total as it counts: the cap covers the due-total plus the person's cut total,
+     *  so the due-total is at most the cap less the cut total, not below 0.00 (null stays null: n/a is
+     *  not capped; a null cut total is 0.00). */
+    public BigDecimal capped(BigDecimal dueTotal, BigDecimal cutTotal) {
         BigDecimal cap = getCap();
-        return dueTotal == null || cap == null || dueTotal.compareTo(cap) <= 0 ? dueTotal : cap.setScale(2);
+        if (dueTotal == null || cap == null) {
+            return dueTotal;
+        }
+        BigDecimal room = cap.subtract(cutTotal == null ? BigDecimal.ZERO : cutTotal).max(BigDecimal.ZERO).setScale(2);
+        return dueTotal.compareTo(room) <= 0 ? dueTotal : room;
     }
 
     /** The sheet's terms in force on the date. */

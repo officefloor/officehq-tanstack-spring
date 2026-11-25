@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.statement;
 
+import net.officefloor.hq.app.pool.PoolCuts;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -46,10 +47,13 @@ public class StatementService {
     private final StatementBindingRepository bindings;
     private final RateLogRepository rateLog;
     private final ClaimLogRepository claimLog;
+    private final PoolCuts poolCuts;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
             RateRepository rates, RateChain rateChain, SheetService sheets, Audit audit, RollupService rollup, RoleService roles,
-            StatementBindingRepository bindings, RateLogRepository rateLog, ClaimLogRepository claimLog) {
+            StatementBindingRepository bindings, RateLogRepository rateLog, ClaimLogRepository claimLog,
+            PoolCuts poolCuts) {
+        this.poolCuts = poolCuts;
         this.roles = roles;
         this.bindings = bindings;
         this.rateLog = rateLog;
@@ -115,7 +119,7 @@ public class StatementService {
         }
         // As on screen: n/a when the grade in force today has no rate today, unless a counted claim has a figure.
         BigDecimal dueTotal = anyFigure || rateChain.inForce(sheetId, person.gradeOn(today), today).isPresent()
-                ? sheet.capped(total) : null;
+                ? sheet.capped(total, poolCuts.cutTotals(sheet).get(person.getId())) : null;
         claims.saveAllAndFlush(own);
         bind(sheetId, person, today, own);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, count, user));
@@ -224,7 +228,7 @@ public class StatementService {
             count++;
         }
         BigDecimal dueTotal = anyFigure || RollupService.rateOn(ratesThen, person.gradeOn(asOf, asOf), asOf) != null
-                ? then.capped(total) : null;
+                ? then.capped(total, poolCuts.cutTotals(then).get(person.getId())) : null;
         claims.saveAllAndFlush(own);
         bind(sheetId, person, sheet.getToday(), own);
         Statement saved = statements.saveAndFlush(

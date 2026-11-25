@@ -426,8 +426,12 @@ export function overdue(claims: Claim[], terms: LateTerms, gradesOf: (c: Claim) 
 }
 
 /** A due-total as it counts: at most the cap (none: no cap); n/a (undefined) is not capped. */
-export function cappedCents(due: bigint | undefined, cap: bigint | undefined): bigint | undefined {
-  return due === undefined || cap === undefined || due <= cap ? due : cap;
+export function cappedCents(due: bigint | undefined, cap: bigint | undefined, cutCents: bigint = 0n): bigint | undefined {
+  if (due === undefined || cap === undefined) return due;
+  // The cap covers the due-total plus the cut total: the due-total is held to the cap less the cut
+  // total, not below 0.00.
+  const room = cap - cutCents > 0n ? cap - cutCents : 0n;
+  return due <= room ? due : room;
 }
 
 /** A holder's part in cents of a claim's due: the due times the share divided by 100, rounded half to even. */

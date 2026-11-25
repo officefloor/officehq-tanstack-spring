@@ -19,6 +19,7 @@ import net.officefloor.hq.app.claim.ClaimShareRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolCuts;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateChain;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -89,9 +90,11 @@ public class RollupService {
     private final Audit audit;
     private final ClaimLogRepository logs;
     private final ClaimShareRepository shares;
+    private final PoolCuts poolCuts;
 
     public RollupService(SheetRepository sheets, PersonRepository people, ClaimRepository claims,
-            RateChain rates, Audit audit, ClaimLogRepository logs, ClaimShareRepository shares) {
+            RateChain rates, Audit audit, ClaimLogRepository logs, ClaimShareRepository shares, PoolCuts poolCuts) {
+        this.poolCuts = poolCuts;
         this.shares = shares;
         this.logs = logs;
         this.sheets = sheets;
@@ -180,6 +183,8 @@ public class RollupService {
             }
             owns.add(new Own(person, claimed, due, overdue, settled, scoreSettled, overdueCount, anyFigure));
         }
+        // Each person's cut total: the cap covers it along with their due-total.
+        Map<Long, BigDecimal> cutTotals = sheet.map(poolCuts::cutTotals).orElse(Map.of());
         for (Own own : owns) {
             Person person = own.person();
             BigDecimal held = heldDue.get(person.getId());
@@ -188,10 +193,10 @@ public class RollupService {
             // n/a when no counted claim has a figure (nor a part of one they hold) and the grade in
             // force today has no rate today.
             boolean rateToday = today.map(d -> rateOn(sheetRates, person.gradeOn(d), d) != null).orElse(false);
-            // The due-total is at most the sheet's cap (n/a is not capped).
+            // The due-total is at most the sheet's cap less their cut total (n/a is not capped).
             BigDecimal dueTotal = own.anyFigure() || held != null || rateToday ? due.setScale(2) : null;
             figures.put(person.getId(), new Figures(person.getName(), own.claimed().setScale(2),
-                    sheet.map(sh -> sh.capped(dueTotal)).orElse(dueTotal), own.overdue().setScale(2),
+                    sheet.map(sh -> sh.capped(dueTotal, cutTotals.get(person.getId()))).orElse(dueTotal), own.overdue().setScale(2),
                     settled.setScale(2), own.overdueCount(), own.scoreSettled().setScale(2)));
         }
         return new Snapshot(figures);
