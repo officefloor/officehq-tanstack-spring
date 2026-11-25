@@ -6,7 +6,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -21,7 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
 
-    /** A person's fields as the form submits them. A blank name is refused (400). */
+    /**
+     * A person's fields as the form submits them. A blank name is refused (400); a name already in
+     * use on the sheet, ignoring case and surrounding spaces, is refused (409).
+     */
     public record PersonForm(
             @NotBlank @Size(max = 100) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
@@ -55,4 +60,9 @@ public class PersonController {
                            @Valid @RequestBody PersonForm form) {
         return PersonView.of(service.edit(sheetId, id, form.name(), form.grade()));
     }
+
+    /** A save that lost a race for a name to another user is refused like any duplicate name. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public void nameTaken() {}
 }

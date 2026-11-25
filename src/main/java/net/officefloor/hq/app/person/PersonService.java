@@ -26,15 +26,29 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String name, String grade) {
         sheets.get(sheetId);
-        return people.save(new Person(sheetId, name, grade));
+        String trimmed = name.strip();
+        requireUnique(sheetId, null, trimmed);
+        return people.saveAndFlush(new Person(sheetId, trimmed, grade));
     }
 
     @Transactional
     public Person edit(String sheetId, Long id, String name, String grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
-        person.setName(name);
+        String trimmed = name.strip();
+        requireUnique(sheetId, id, trimmed);
+        person.setName(trimmed);
         person.setGrade(grade);
+        people.flush();
         return person;
+    }
+
+    /** Refuses a name another person on the sheet (other than {@code self}) already has. */
+    private void requireUnique(String sheetId, Long self, String name) {
+        boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream()
+                .anyMatch(p -> !p.getId().equals(self));
+        if (taken) {
+            throw new DuplicatePersonNameException(sheetId, name);
+        }
     }
 }

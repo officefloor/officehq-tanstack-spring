@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { GRADES, peopleKey } from './usePeople';
 import type { Grade, Person } from './usePeople';
 
@@ -37,7 +37,8 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
       onSubmit={(e) => {
         e.preventDefault();
         save.reset();
-        // A blank name is refused by the server (400), which shows the form's error.
+        // A blank name (400) or one already in use on the sheet (409) is refused by the server,
+        // which shows the form's error.
         save.mutate({ name, grade, user });
       }}
     >
@@ -83,7 +84,9 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
       )}
       {save.isError && (
         <p role="alert" data-testid="person-form-error">
-          A person needs a name.
+          {save.error instanceof HttpError && save.error.status === 409
+            ? 'That name is already in use on this sheet.'
+            : 'A person needs a name.'}
         </p>
       )}
     </form>
