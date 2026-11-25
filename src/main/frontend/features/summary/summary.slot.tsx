@@ -7,12 +7,13 @@ import { periodDueTotal, usePeriods } from '../periods/usePeriods';
 import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
+import { isActive } from '../active/active';
 
 
 /**
  * The sheet's summary, worked out from the same figures as the lists so it always agrees with them:
  * per grade, the people on it today (retired people left out) and their due-totals added up (an
- * n/a due-total adds nothing); per period, its due-total; per status, how many claims have it.
+ * n/a due-total adds nothing) and how many of them are active; per period, its due-total; per status, how many claims have it.
  */
 function Summary({ sheetId }: { sheetId: string }) {
   const people = usePeople(sheetId).data ?? [];
@@ -24,11 +25,12 @@ function Summary({ sheetId }: { sheetId: string }) {
   const late = useLate(sheetId, today);
 
   const byStatus = statusCounts(claims);
-  const active = people.filter((p) => !p.retired);
+  const current = people.filter((p) => !p.retired);
   const grades = GRADES.map((grade) => {
-    const on = active.filter((p) => gradeOn(p, today) === grade);
+    const on = current.filter((p) => gradeOn(p, today) === grade);
     const due = on.reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, late) ?? 0n), 0n);
-    return { grade, count: on.length, due };
+    const activeCount = on.filter((p) => isActive(p, claims, today)).length;
+    return { grade, count: on.length, due, active: activeCount };
   });
 
   return (
@@ -40,6 +42,7 @@ function Summary({ sheetId }: { sheetId: string }) {
             <th>Grade</th>
             <th>People</th>
             <th>Due total</th>
+            <th>Active</th>
           </tr>
         </thead>
         <tbody>
@@ -48,6 +51,7 @@ function Summary({ sheetId }: { sheetId: string }) {
               <td>{g.grade}</td>
               <td data-testid={`summary-grade-${g.grade}-count`}>{g.count}</td>
               <td data-testid={`summary-grade-${g.grade}-due-total`}>{showHundredths(g.due)}</td>
+              <td data-testid={`summary-grade-${g.grade}-active`}>{g.active}</td>
             </tr>
           ))}
         </tbody>
