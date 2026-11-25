@@ -1,0 +1,657 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index 38832be4..168401e8 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -1,18 +1,28 @@
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson } from '../../api/http';
+-import { due } from '../rates/useRates';
++import { hundredths, liveDueOf, showHundredths } from '../rates/useRates';
++import type { Late } from './figure';
++import { lateCharge } from './figure';
+ import type { Claim } from './useClaims';
+ import { claimsKey } from './useClaims';
+ 
+ /**
+  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
+- * to, else its live due at the rate in force on its date, at least the sheet's floor.
++ * to, else its live due at the rate in force on its date, at least the sheet's floor; with the late
++ * charge on top while it is OPEN and overdue.
+  */
+-function shownDue(claim: Claim, pct: string | undefined, floor: bigint): string {
++function shownDue(claim: Claim, pct: string | undefined, floor: bigint, late: Late): string {
+   if (claim.settledDue !== null) return claim.settledDue;
+-  if (claim.stated) return claim.statedDue ?? 'n/a';
+-  return due(claim.amount, pct, floor);
++  let figure: bigint;
++  if (claim.stated) {
++    if (claim.statedDue === null) return 'n/a';
++    figure = hundredths(claim.statedDue);
++  } else {
++    if (pct === undefined) return 'n/a';
++    figure = liveDueOf(hundredths(claim.amount), hundredths(pct), floor);
++  }
++  return showHundredths(figure + lateCharge(claim, figure, late));
+ }
+ 
+ type StatusAction = 'open' | 'settle' | 'void';
+@@ -24,13 +34,15 @@ type StatusAction = 'open' | 'settle' | 'void';
+  * opened the claim (403), and to a clerk when the claim's due is above the clerk limit (422). Only a DRAFT claim can be edited:
+  * pressing Edit on any other shows the claim's error instead of opening its editor.
+  */
+-export function ClaimRow({ sheetId, user, claim, pct, floor, period, dueBy, overdue, editing, onEdit, onCancel }: {
++export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, editing, onEdit, onCancel }: {
+   sheetId: string;
+   user: string;
+   claim: Claim;
+   pct: string | undefined;
+   /** The sheet's floor, in hundredths. */
+   floor: bigint;
++  /** What the claim's late charge depends on. */
++  late: Late;
+   /** The name of the period whose dates contain the claim's date; empty when none does. */
+   period: string;
+   /** The claim's due-by: its date plus the sheet's terms. */
+@@ -59,7 +71,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, period, dueBy, over
+       <span data-testid="claim-amount">{claim.amount}</span>{' '}
+       <span data-testid="claim-date">{claim.date}</span>{' '}
+       <span data-testid="claim-note">{claim.note}</span>{' '}
+-      <span>due </span><span data-testid="claim-due">{shownDue(claim, pct, floor)}</span>{' '}
++      <span>due </span><span data-testid="claim-due">{shownDue(claim, pct, floor, late)}</span>{' '}
+       <span>due by </span><span data-testid="claim-due-by">{dueBy}</span>{' '}
+       <span>overdue </span><span data-testid="claim-overdue">{overdue ? 'yes' : 'no'}</span>{' '}
+       <span>period </span><span data-testid="claim-period">{period}</span>{' '}
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 7cb97009..a94967e3 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -9,37 +9,38 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { ClaimForm } from './ClaimForm';
+ import { ClaimRow } from './ClaimRow';
+-import { claimFigure } from './figure';
+-import { useFloor, useTerms } from '../settings/useSettings';
++import type { Late } from './figure';
++import { claimDue } from './figure';
++import { useFloor, useLate, useTerms } from '../settings/useSettings';
+ import type { Claim } from './useClaims';
+ import { claimedTotal, counts, dueBy, fixedFigure, heldIds, overdue, useClaims } from './useClaims';
+ 
+ /**
+  * A person's due-total in hundredths: the sum of the already-rounded figures of the claims that
+- * count (a settled claim's frozen figure, else the figure its person's last statement bound it to, else its live due at the rate in force on its date, at least the floor; a
++ * count, each with its late charge on top while OPEN and overdue (a settled claim's frozen figure, else the figure its person's last statement bound it to, else its live due at the rate in force on its date, at least the floor; a
+  * claim with neither adds nothing). Undefined ("n/a") when the grade has no rate today and no
+  * settled claim keeps a figure.
+  */
+ function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+-                    floor: bigint): bigint | undefined {
++                    floor: bigint, charges: Late): bigint | undefined {
+   const counting = claims.filter((c) => c.personId === person.id && counts(c, person.held));
+   if (rateOn(rates, person.grade, today) === undefined && !counting.some((c) => fixedFigure(c) !== null)) {
+     return undefined;
+   }
+-  return counting.reduce((sum, c) => sum + (claimFigure(c, person.grade, rates, floor) ?? 0n), 0n);
++  return counting.reduce((sum, c) => sum + (claimDue(c, person.grade, rates, floor, charges) ?? 0n), 0n);
+ }
+ 
+ /**
+  * A person's overdue claims that count (OPEN, so not while the person is held, with their due-by
+- * before the sheet's today): how many, and the sum of their figures in hundredths (a claim with no
++ * before the sheet's today): how many, and the sum of their dues (late charge included) in hundredths (a claim with no
+  * figure adds nothing).
+  */
+ function overdueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+-                   floor: bigint, terms: number): { count: number; total: bigint } {
++                   floor: bigint, terms: number, charges: Late): { count: number; total: bigint } {
+   const late = claims.filter((c) => c.personId === person.id && counts(c, person.held) && overdue(c, terms, today));
+   return {
+     count: late.length,
+-    total: late.reduce((sum, c) => sum + (claimFigure(c, person.grade, rates, floor) ?? 0n), 0n),
++    total: late.reduce((sum, c) => sum + (claimDue(c, person.grade, rates, floor, charges) ?? 0n), 0n),
+   };
+ }
+ 
+@@ -56,9 +57,10 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+   // those rounded figures.
+   const today = useSheetToday(sheetId);
+   const terms = useTerms(sheetId);
+-  const dueTotal = dueTotalOf(person, claims, rates, today, floor);
++  const charges = useLate(sheetId, today);
++  const dueTotal = dueTotalOf(person, claims, rates, today, floor, charges);
+   const claimed = claimedTotal(claims, heldIds([person]));
+-  const late = overdueOf(person, claims, rates, today, floor, terms);
++  const late = overdueOf(person, claims, rates, today, floor, terms, charges);
+ 
+   return (
+     <>
+@@ -76,6 +78,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+               claim={c}
+               pct={rateOn(rates, person.grade, c.date)}
+               floor={floor}
++              late={charges}
+               period={periodOf(periods, c.date)?.name ?? ''}
+               dueBy={dueBy(c, terms)}
+               overdue={overdue(c, terms, today)}
+@@ -111,8 +114,9 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
+   const floor = useFloor(sheetId);
+   const all = claims.data ?? [];
+   const terms = useTerms(sheetId);
+-  const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, all, rates, today, floor) ?? 0n), 0n);
+-  const late = people.map((p) => overdueOf(p, all, rates, today, floor, terms));
++  const charges = useLate(sheetId, today);
++  const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, all, rates, today, floor, charges) ?? 0n), 0n);
++  const late = people.map((p) => overdueOf(p, all, rates, today, floor, terms, charges));
+   const overdueCount = late.reduce((n, o) => n + o.count, 0);
+   const overdueTotal = late.reduce((sum, o) => sum + o.total, 0n);
+   return (
+diff --git a/src/main/frontend/features/claims/figure.ts b/src/main/frontend/features/claims/figure.ts
+index f11b204b..d94da9e1 100644
+--- a/src/main/frontend/features/claims/figure.ts
++++ b/src/main/frontend/features/claims/figure.ts
+@@ -1,7 +1,8 @@
+ import type { Grade } from '../people/usePeople';
+ import type { Rate } from '../rates/useRates';
+-import { hundredths, liveDueOf, rateOn } from '../rates/useRates';
++import { dueOf, hundredths, liveDueOf, rateOn } from '../rates/useRates';
+ import type { Claim } from './useClaims';
++import { dueBy } from './useClaims';
+ 
+ /**
+  * The figure (in hundredths) a claim adds to a due-total: its settled figure, else the figure its
+@@ -14,3 +15,29 @@ export function claimFigure(claim: Claim, grade: Grade, rates: Rate[] | undefine
+   const pct = rateOn(rates, grade, claim.date);
+   return pct === undefined ? undefined : liveDueOf(hundredths(claim.amount), hundredths(pct), floor);
+ }
++
++/** What the late charge depends on: the sheet's terms (days), today and late percent (hundredths). */
++export type Late = { terms: number; today: string | undefined; pct: bigint };
++
++/** Whole days from one yyyy-mm-dd date to another. */
++function daysBetween(from: string, to: string): number {
++  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
++}
++
++/**
++ * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN and overdue,
++ * the late percent of the figure for every full 30 days past its due-by, rounded like a due. Never
++ * bound by a statement: it follows the sheet's today. Zero otherwise.
++ */
++export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
++  if (claim.status !== 'OPEN' || late.today === undefined) return 0n;
++  const days = daysBetween(dueBy(claim, late.terms), late.today);
++  const periods = days > 0 ? Math.floor(days / 30) : 0;
++  return periods === 0 ? 0n : dueOf(figure * BigInt(periods), late.pct);
++}
++
++/** The due (hundredths) a claim shows and totals: its figure with its late charge on top. */
++export function claimDue(claim: Claim, grade: Grade, rates: Rate[] | undefined, floor: bigint, late: Late): bigint | undefined {
++  const figure = claimFigure(claim, grade, rates, floor);
++  return figure === undefined ? undefined : figure + lateCharge(claim, figure, late);
++}
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 8bb08ea3..6998dac6 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -3,11 +3,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { claimFigure } from '../claims/figure';
++import { claimDue } from '../claims/figure';
+ import { counts, heldIds, useClaims } from '../claims/useClaims';
+ import { usePeople } from '../people/usePeople';
+ import { showHundredths, useRates } from '../rates/useRates';
+-import { useFloor } from '../settings/useSettings';
++import { useFloor, useLate } from '../settings/useSettings';
++import { useSheetToday } from '../sheet/useSheet';
+ import { periodsKey, usePeriods } from './usePeriods';
+ import type { Period } from './usePeriods';
+ 
+@@ -21,6 +22,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+   const people = usePeople(sheetId).data ?? [];
+   const rates = useRates(sheetId).data;
+   const floor = useFloor(sheetId);
++  const late = useLate(sheetId, useSheetToday(sheetId));
+   const [name, setName] = useState('');
+   const [from, setFrom] = useState('');
+   const [to, setTo] = useState('');
+@@ -43,7 +45,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+       .filter((c) => counts(c, held.has(c.personId)) && p.from <= c.date && c.date <= p.to)
+       .reduce((sum, c) => {
+         const person = people.find((x) => x.id === c.personId);
+-        const figure = person ? claimFigure(c, person.grade, rates, floor) : undefined;
++        const figure = person ? claimDue(c, person.grade, rates, floor, late) : undefined;
+         return figure === undefined ? sum : sum + figure;
+       }, 0n);
+     return showHundredths(total);
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 32ba2f74..d9c11cd3 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -6,9 +6,11 @@ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { settingsKey, useSettings } from './useSettings';
+ import type { Settings } from './useSettings';
+ 
+-type Key = 'clerk-limit' | 'floor' | 'terms';
++type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct';
+ 
+-type SaveBody = { clerkLimit: string | null; floor: string | null; terms: string | null; keys: Key[]; user: string };
++type SaveBody = {
++  clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; keys: Key[]; user: string;
++};
+ 
+ /**
+  * The sheet's settings, each with the value in force and a field that edits it:
+@@ -18,6 +20,8 @@ type SaveBody = { clerkLimit: string | null; floor: string | null; terms: string
+  *   bound by a statement, a closed period's total) are left as they are.
+  * - the terms (starts at 14): a claim's due-by is its date plus this many days; an OPEN claim
+  *   whose due-by is before the sheet's today is overdue.
++ * - the late percent (starts at 0.00): an overdue claim's due gains this percent of its figure for
++ *   every full 30 days it is overdue.
+  * Each field starts at the value in force; Save settings saves the fields that were typed in
+  * (even when typed to the same value), and leaves the others as they are. A value below 0.00 or
+  * with more than two decimals, a blank floor, or terms that are not a whole number of days (0 or
+@@ -41,6 +45,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+     'clerk-limit': settings.data?.clerkLimit ?? '',
+     floor: settings.data?.floor ?? '',
+     terms: settings.data === undefined ? '' : String(settings.data.terms),
++    'late-pct': settings.data?.latePct ?? '',
+   };
+   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
+     const value = e.currentTarget.value;
+@@ -56,6 +61,10 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+       onChange={type(key)}
+       // Typing a field's own value again (no change React reports) still marks it to be saved.
+       onInput={type(key)}
++      // Clearing a field that is already empty fires no input event; the key press still marks it.
++      onKeyDown={(e) => {
++        if (e.key === 'Delete' || e.key === 'Backspace') type(key)(e);
++      }}
+     />
+   );
+ 
+@@ -71,6 +80,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+             clerkLimit: drafts['clerk-limit']?.trim() || null,
+             floor: drafts.floor?.trim() || null,
+             terms: drafts.terms?.trim() || null,
++            latePct: drafts['late-pct']?.trim() || null,
+             keys,
+             user,
+           });
+@@ -82,13 +92,15 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
+         {field('floor', '1.00')}{' '}
+         Terms (days): <strong data-testid="setting-terms-current">{settings.data?.terms ?? ''}</strong>{' '}
+         {field('terms', '14', 'numeric')}{' '}
++        Late percent: <strong data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</strong>{' '}
++        {field('late-pct', '0.00')}{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="settings-error">
+-            The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor is an amount
+-            of 0.00 or more; each with at most two decimals. The terms are a whole number of days, 0
++            The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
++            percent are amounts of 0.00 or more; each with at most two decimals. The terms are a whole number of days, 0
+             or more.
+           </p>
+         )}
+diff --git a/src/main/frontend/features/settings/useSettings.ts b/src/main/frontend/features/settings/useSettings.ts
+index e3f90f80..ba96b5a1 100644
+--- a/src/main/frontend/features/settings/useSettings.ts
++++ b/src/main/frontend/features/settings/useSettings.ts
+@@ -1,3 +1,4 @@
++import { useMemo } from 'react';
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { hundredths } from '../rates/useRates';
+@@ -5,9 +6,10 @@ import { hundredths } from '../rates/useRates';
+ /**
+  * The sheet's settings: the clerk limit is a two-decimal string, or null for no limit; the floor
+  * (a claim's live due is at least it) is a two-decimal string; the terms are a whole number of
+- * days (a claim's due-by is its date plus them).
++ * days (a claim's due-by is its date plus them); the late percent (an overdue claim's due gains it,
++ * of its figure, per full 30 days overdue) is a two-decimal string.
+  */
+-export type Settings = { clerkLimit: string | null; floor: string; terms: number };
++export type Settings = { clerkLimit: string | null; floor: string; terms: number; latePct: string };
+ 
+ export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
+ 
+@@ -33,3 +35,18 @@ const DEFAULT_TERMS = 14;
+ export function useTerms(sheetId: string): number {
+   return useSettings(sheetId).data?.terms ?? DEFAULT_TERMS;
+ }
++
++/** A new sheet's late percent, until its settings are read. */
++const DEFAULT_LATE_PCT = '0.00';
++
++/** The sheet's late percent, in hundredths. */
++export function useLatePct(sheetId: string): bigint {
++  return hundredths(useSettings(sheetId).data?.latePct ?? DEFAULT_LATE_PCT);
++}
++
++/** What a claim's late charge depends on: the sheet's terms, today and late percent. */
++export function useLate(sheetId: string, today: string | undefined) {
++  const terms = useTerms(sheetId);
++  const pct = useLatePct(sheetId);
++  return useMemo(() => ({ terms, today, pct }), [terms, today, pct]);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 3030de48..6c98bbc2 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -116,6 +116,8 @@ public class ClaimService {
+         if (next == ClaimStatus.SETTLED) {
+             requireWithinClerkLimit(sheetId, by, claim, person);
+         }
++        // Taken while the claim is still OPEN, so the late charge it carries now is frozen in with it.
++        BigDecimal settledDue = next == ClaimStatus.SETTLED ? due(claim, person) : null;
+         claim.setStatus(next);
+         if (next == ClaimStatus.OPEN) {
+             claim.setNumber(sheets.takeClaimNumber(sheetId));
+@@ -125,7 +127,7 @@ public class ClaimService {
+             // Settling fixes the due the claim shows now: the figure its person's last statement bound
+             // it to, else its due at the person's grade rate in force on the claim's date; with
+             // neither it stays live.
+-            claim.setSettledDue(figure(claim, person));
++            claim.setSettledDue(settledDue);
+         }
+         claims.flush();
+         String event = switch (next) {
+@@ -161,6 +163,16 @@ public class ClaimService {
+                 .orElse(null);
+     }
+ 
++    /**
++     * The due a claim shows and totals now: its {@link #figure} with the late charge it carries
++     * today on top (only while OPEN and overdue; a statement never binds the charge). None when it
++     * has no figure.
++     */
++    public BigDecimal due(Claim claim, Person person) {
++        BigDecimal figure = figure(claim, person);
++        return LateCharge.withCharge(claim, figure, sheets.get(claim.getSheetId()));
++    }
++
+     /**
+      * Refuses a clerk settling a claim whose due is above the sheet's clerk limit. A steward
+      * settles anything; with no limit, or a claim whose due is n/a, a clerk may settle it.
+@@ -170,7 +182,7 @@ public class ClaimService {
+         if (limit == null || roles.roleOf(sheetId, user) == Role.STEWARD) {
+             return;
+         }
+-        BigDecimal due = figure(claim, person);
++        BigDecimal due = due(claim, person);
+         if (due != null && due.compareTo(limit) > 0) {
+             throw new ClerkLimitException(claim.getId(), user, due, limit);
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/LateCharge.java b/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
+new file mode 100644
+index 00000000..3ba970ac
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
+@@ -0,0 +1,39 @@
++package net.officefloor.hq.app.claim;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.LocalDate;
++import java.time.temporal.ChronoUnit;
++import net.officefloor.hq.app.sheet.Sheet;
++
++/**
++ * The late charge on an overdue claim (OPEN, its due-by, its date plus the sheet's terms, before
++ * the sheet's today): the sheet's late percent of the claim's figure for every full 30 days it is
++ * overdue, rounded half to even to two decimals like a due. It is never bound by a statement (it
++ * keeps following the sheet's today); settling freezes it into the settled figure.
++ */
++public final class LateCharge {
++
++    private LateCharge() {}
++
++    /** The charge on {@code claim} whose figure is {@code figure} (none: no charge). */
++    public static BigDecimal of(Claim claim, BigDecimal figure, Sheet sheet) {
++        BigDecimal zero = BigDecimal.ZERO.setScale(2);
++        if (figure == null || sheet == null || claim.getStatus() != ClaimStatus.OPEN || sheet.getToday() == null) {
++            return zero;
++        }
++        LocalDate dueBy = claim.getDate().plusDays(sheet.getTerms());
++        long days = ChronoUnit.DAYS.between(dueBy, sheet.getToday());
++        long periods = days > 0 ? days / 30 : 0;
++        if (periods == 0) {
++            return zero;
++        }
++        return figure.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods))
++                .movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
++    }
++
++    /** The figure with its late charge on top; none stays none. */
++    public static BigDecimal withCharge(Claim claim, BigDecimal figure, Sheet sheet) {
++        return figure == null ? null : figure.add(of(claim, figure, sheet));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 0cbd3892..00a4455c 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -63,7 +63,7 @@ public class PeriodService {
+             if (person == null || !c.getStatus().countsFor(person.isHeld()) || !period.contains(c.getDate())) {
+                 continue;
+             }
+-            BigDecimal figure = claimService.figure(c, person);
++            BigDecimal figure = claimService.due(c, person);
+             if (figure != null) {
+                 total = total.add(figure);
+             }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 15b07313..7e46049a 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -11,6 +11,7 @@ import java.util.Objects;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.claim.LateCharge;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rate.Rate;
+@@ -84,7 +85,8 @@ public class RollupService {
+ 
+     private Snapshot take(String sheetId) {
+         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+-        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ZERO);
++        Sheet sheet = sheets.findById(sheetId).orElse(null);
++        BigDecimal floor = sheet == null ? BigDecimal.ZERO : sheet.getFloor();
+         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+         Map<Long, Figures> figures = new LinkedHashMap<>();
+         BigDecimal claimedTotal = money(BigDecimal.ZERO);
+@@ -100,7 +102,7 @@ public class RollupService {
+             for (Claim c : counting) {
+                 claimed = claimed.add(c.getAmount());
+             }
+-            BigDecimal due = dueTotalOf(sheetId, person, counting, today, floor);
++            BigDecimal due = dueTotalOf(sheetId, person, counting, today, floor, sheet);
+             claimedTotal = claimedTotal.add(claimed);
+             if (due != null) {
+                 dueTotal = dueTotal.add(due);
+@@ -113,11 +115,12 @@ public class RollupService {
+ 
+     /**
+      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
+-     * live at the rate in force on the claim's date, at least the floor; none adds nothing). None (n/a) when the grade
++     * live at the rate in force on the claim's date, at least the floor; none adds nothing), each
++     * with its late charge on top while OPEN and overdue. None (n/a) when the grade
+      * has no rate today and no counting claim keeps a fixed figure.
+      */
+     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
+-                                  BigDecimal floor) {
++                                  BigDecimal floor, Sheet sheet) {
+         boolean rateToday = today != null && rates.inForce(sheetId, person.getGrade(), today).isPresent();
+         boolean anyFixed = counting.stream().anyMatch(c -> c.getSettledDue() != null
+                 || (c.isStated() && c.getStatedDue() != null));
+@@ -138,7 +141,7 @@ public class RollupService {
+                         .orElse(null);
+             }
+             if (figure != null) {
+-                sum = sum.add(figure);
++                sum = sum.add(LateCharge.withCharge(c, figure, sheet));
+             }
+         }
+         return sum;
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingController.java b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+index 07b5e318..ac6ecb34 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingController.java
+@@ -27,6 +27,7 @@ public class SettingController {
+     static final String CLERK_LIMIT = "clerk-limit";
+     static final String FLOOR = "floor";
+     static final String TERMS = "terms";
++    static final String LATE_PCT = "late-pct";
+ 
+     /**
+      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
+@@ -39,6 +40,7 @@ public class SettingController {
+             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal clerkLimit,
+             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal floor,
+             @Min(0) @Max(36500) Integer terms,
++            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal latePct,
+             Set<@NotBlank String> keys,
+             @NotBlank @Size(max = 100) String user) {
+ 
+@@ -46,9 +48,14 @@ public class SettingController {
+             return keys == null ? Set.of(CLERK_LIMIT) : keys;
+         }
+ 
+-        @AssertTrue(message = "only clerk-limit, floor and terms can be saved")
++        @AssertTrue(message = "only clerk-limit, floor, terms and late-pct can be saved")
+         public boolean isKnownKeys() {
+-            return Set.of(CLERK_LIMIT, FLOOR, TERMS).containsAll(saved());
++            return Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT).containsAll(saved());
++        }
++
++        @AssertTrue(message = "a saved late percent needs a value")
++        public boolean isLatePctGiven() {
++            return !saved().contains(LATE_PCT) || latePct != null;
+         }
+ 
+         @AssertTrue(message = "saved terms need a value")
+@@ -63,12 +70,13 @@ public class SettingController {
+     }
+ 
+     /** The settings; {@code clerkLimit} is null when there is no limit. */
+-    public record SettingsView(String clerkLimit, String floor, int terms) {
++    public record SettingsView(String clerkLimit, String floor, int terms, String latePct) {
+         static SettingsView of(Sheet sheet) {
+             return new SettingsView(
+                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
+                     sheet.getFloor().toPlainString(),
+-                    sheet.getTerms());
++                    sheet.getTerms(),
++                    sheet.getLatePct().toPlainString());
+         }
+     }
+ 
+@@ -88,6 +96,6 @@ public class SettingController {
+         Set<String> keys = form.saved();
+         return SettingsView.of(service.save(sheetId, form.user(), new SettingService.SettingsChange(
+                 keys.contains(CLERK_LIMIT), form.clerkLimit(), keys.contains(FLOOR), form.floor(),
+-                keys.contains(TERMS), form.terms())));
++                keys.contains(TERMS), form.terms(), keys.contains(LATE_PCT), form.latePct())));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingService.java b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+index e3f049b8..3d012593 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+@@ -11,7 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * Keeps the sheet's settings: its clerk limit (none: no limit) and its floor (a claim's live due
+- * is at least it) and its terms (a claim's due-by is its date plus that many days).
++ * is at least it) and its terms (a claim's due-by is its date plus that many days) and its late
++ * percent (an overdue claim's due gains it, of its figure, per full 30 days overdue).
+  */
+ @Service
+ public class SettingService {
+@@ -55,11 +56,16 @@ public class SettingService {
+             sheet.setTerms(change.termsValue());
+             audit.recordOnCommit(prefix + " key=terms value=" + change.termsValue());
+         }
++        if (change.latePct()) {
++            BigDecimal scaled = change.latePctValue().setScale(2, RoundingMode.UNNECESSARY);
++            sheet.setLatePct(scaled);
++            audit.recordOnCommit(prefix + " key=late-pct value=" + scaled.toPlainString());
++        }
+         rollup.recordChanges(sheetId, user, before);
+         return sheet;
+     }
+ 
+     /** Which settings to save, and their values (a clerk limit of null: no limit; a floor is never null). */
+     public record SettingsChange(boolean clerkLimit, BigDecimal clerkLimitValue, boolean floor, BigDecimal floorValue,
+-                                 boolean terms, Integer termsValue) {}
++                                 boolean terms, Integer termsValue, boolean latePct, BigDecimal latePctValue) {}
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 4af17aeb..ca22a41d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -42,6 +42,10 @@ public class Sheet {
+     @Column(name = "terms", nullable = false)
+     private int terms = 14;
+ 
++    /** The late percent: an overdue claim's due gains this percent of its figure per full 30 days overdue. */
++    @Column(name = "late_pct", nullable = false, precision = 14, scale = 2)
++    private BigDecimal latePct = new BigDecimal("0.00");
++
+     protected Sheet() {}
+ 
+     public Sheet(String id, String createdBy) {
+@@ -73,6 +77,10 @@ public class Sheet {
+ 
+     public void setTerms(int terms) { this.terms = terms; }
+ 
++    public BigDecimal getLatePct() { return latePct; }
++
++    public void setLatePct(BigDecimal latePct) { this.latePct = latePct; }
++
+     /** Gives out the sheet's next claim number. */
+     public long takeClaimNumber() { return ++lastClaimNumber; }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 6bc70687..19f72ed5 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -75,7 +75,7 @@ public class StatementService {
+         boolean anyFixed = false;
+         int counted = 0;
+         for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
+-            if (!claim.getStatus().counts()) {
++            if (!claim.getStatus().countsFor(person.isHeld())) {
+                 claim.unbind();
+                 continue;
+             }
+@@ -83,10 +83,12 @@ public class StatementService {
+             if (claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null)) {
+                 anyFixed = true;
+             }
++            // The statement binds the figure; the late charge keeps following the sheet's today, but
++            // the total recorded is the due shown now, charge included.
+             claim.bind(figure);
+             counted++;
+             if (figure != null) {
+-                total = total.add(figure);
++                total = total.add(claimService.due(claim, person));
+             }
+         }
+         // As the screen shows it: n/a when the grade has no rate today and no claim keeps a fixed figure.
+diff --git a/src/main/resources/db/migration/V21__sheet_late_pct.sql b/src/main/resources/db/migration/V21__sheet_late_pct.sql
+new file mode 100644
+index 00000000..c94fb4f4
+--- /dev/null
++++ b/src/main/resources/db/migration/V21__sheet_late_pct.sql
+@@ -0,0 +1,3 @@
++-- The sheet's late percent: an overdue claim's due gains this percent of its figure for every full
++-- 30 days it is overdue (never bound by a statement; frozen in when settled).
++ALTER TABLE sheet ADD COLUMN late_pct DECIMAL(14, 2) DEFAULT 0.00 NOT NULL;
