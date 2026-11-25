@@ -1,0 +1,137 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 7acf873c..dd4f7992 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -7,9 +7,38 @@ import { useCurrentUser } from '../session/session';
+ import { poolsKey } from '../pools/pools';
+ import { sheetKey } from '../sheet/sheet';
+ import { periodsKey } from '../periods/periods';
+-import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setScoreLog, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setMaxOpen, setReviewSla, setPendingSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
++import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setScoreLog, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setMaxOpen, setReviewSla, setPendingSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, usePolicyVersions, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
+ import { useSheetGrades } from '../grades/grades';
+ 
++// The policy versions, one line each, oldest first: shown (and re-read) when the button is pressed.
++function PolicyViewer({ sheetId }: { sheetId: string }) {
++  const [shown, setShown] = useState(false);
++  const policy = usePolicyVersions(sheetId, shown);
++  return (
++    <div>
++      <button
++        type="button"
++        data-testid="policy-show"
++        onClick={() => {
++          if (shown) void policy.refetch();
++          else setShown(true);
++        }}
++      >
++        Show policy versions
++      </button>
++      {shown && !policy.isFetching && (
++        <ul data-testid="policy-lines">
++          {(policy.data ?? []).map((v) => (
++            <li key={v.version} data-testid="policy-line">
++              {`${v.version} ${v.from ?? 'start'} ${v.key}=${v.value ?? ''} ${v.claims}`}
++            </li>
++          ))}
++        </ul>
++      )}
++    </div>
++  );
++}
++
+ // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
+ // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
+ function Settings({ sheetId }: { sheetId: string }) {
+@@ -239,6 +268,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       <p>
+         Policy version: <span data-testid="policy-version">{settings.data?.policyVersion ?? 0}</span>
+       </p>
++      <PolicyViewer sheetId={sheetId} />
+       <form
+         data-testid="settings-form"
+         onSubmit={(e) => {
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index f296ff6a..049d226b 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -348,6 +348,22 @@ export function useSettings(sheetId: string) {
+   });
+ }
+ 
++/** One policy version: its number, from-date (null: from the start), the setting it changed and its
++ *  value (null: blank), and how many of the sheet's claims are under it (the version in force on their date). */
++export type PolicyVersion = { version: number; from: string | null; key: string; value: string | null; claims: number };
++
++export const policyKey = (sheetId: string) => [...settingsKey(sheetId), 'policy'] as const;
++
++/** The policy versions, oldest first; read only once shown (and re-read each time it is shown). */
++export function usePolicyVersions(sheetId: string, enabled: boolean) {
++  const [user] = useCurrentUser();
++  return useQuery({
++    queryKey: policyKey(sheetId),
++    queryFn: () => getJson<PolicyVersion[]>(`${base(sheetId)}/policy`, asUser(user)),
++    enabled: enabled && sheetId !== '' && user !== '',
++  });
++}
++
+ export function useRoles(sheetId: string) {
+   const [user] = useCurrentUser();
+   return useQuery({
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index 72869add..e3103b13 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -245,11 +245,36 @@ public class RoleController {
+     private final RoleService service;
+     private final SheetService sheets;
+ 
+-    public RoleController(RoleService service, SheetService sheets) {
++    private final net.officefloor.hq.app.claim.ClaimRepository claims;
++
++    public RoleController(RoleService service, SheetService sheets, net.officefloor.hq.app.claim.ClaimRepository claims) {
++        this.claims = claims;
+         this.service = service;
+         this.sheets = sheets;
+     }
+ 
++    /** One policy version: its number, from-date (null: from the start), the setting it changed and
++     *  its value, and how many of the sheet's claims fall under it (the version in force on their date). */
++    public record PolicyVersionView(int version, LocalDate from, String key, String value, long claims) {}
++
++    @GetMapping("/policy")
++    public List<PolicyVersionView> policy(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
++        Sheet s = sheets.load(sheetId, user.trim());
++        java.util.Map<Integer, Long> counts = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
++                .collect(java.util.stream.Collectors.groupingBy(c -> s.policyVersionOn(c.getDate()),
++                        java.util.stream.Collectors.counting()));
++        List<net.officefloor.hq.app.sheet.SheetSettingChange> changes = s.policyChanges();
++        List<PolicyVersionView> lines = new java.util.ArrayList<>();
++        for (int i = 0; i < changes.size(); i++) {
++            var c = changes.get(i);
++            LocalDate from = c.getFromDate() == null || c.getFromDate().equals(Sheet.UNDATED) ? null : c.getFromDate();
++            lines.add(new PolicyVersionView(i + 1, from, c.getKey(), c.getValue(), counts.getOrDefault(i + 1, 0L)));
++        }
++        return lines;
++    }
++
+     @GetMapping("/settings")
+     public SettingsView settings(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 3b9f07f2..66c5b263 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -395,6 +395,11 @@ public class Sheet {
+         return versions;
+     }
+ 
++    /** The policy version changes, in the order made: version n is the n-th. */
++    public java.util.List<SheetSettingChange> policyChanges() {
++        return settingLog.stream().filter(c -> !c.isForgotten() && POLICY_KEYS.contains(c.getKey())).toList();
++    }
++
+     /** The current policy version: how many have been made (0: none). */
+     public int policyVersion() { return policyVersions().size(); }
+ 

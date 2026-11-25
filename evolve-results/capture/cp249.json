@@ -1,0 +1,64 @@
+{
+  "checkpoint": 249,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp249_policy-viewer",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show the policy versions: one line per version, oldest first, as <version> <from or start>\n<key>=<value> <count of claims whose policy version it is>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow the policy versions: one line per version, oldest first, as <version> <from or start>\n<key>=<value> <count of claims whose policy version it is>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "c9e1fb5d3ac3ceb99665d728e884d4a4cda2a36e",
+  "reset_sha": "",
+  "preagent_sha": "caeebedc97691b17b61ff19bbd5f9766fad0e9f4",
+  "prev_sha": "caeebedc97691b17b61ff19bbd5f9766fad0e9f4",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6478938000000001,
+    "input_tokens": 34,
+    "output_tokens": 7221,
+    "cache_read_tokens": 581649,
+    "cache_creation_tokens": 48376,
+    "num_turns": 17,
+    "duration_ms": 278626,
+    "duration_api_ms": 125302,
+    "model": "claude-opus-5-5",
+    "session_id": "723f37b2-652a-4be0-98e5-c505d7db5cd1",
+    "stop_reason": "success",
+    "result_text": "The policy viewer is in, and `bin/e2e` passes all 4 tests.\n\nThe app already had numbered policy versions. Each change to rounding, floor, cap, terms, late-pct or clerk-limit makes a new one. What was missing was a way to see them, so I added three things:\n\n- **Server:** a new `GET /api/sheets/{sheetId}/policy` endpoint in `RoleController.java` returns one entry per version, oldest first. Each entry has the version number, its from-date (empty means \"from the start\"), the setting and value that changed, and how many of the sheet's claims fall under it. I added a small `policyChanges()` method to `Sheet.java` to list those changes.\n- **How claims are counted:** a claim belongs to the version in force on its date. That's the same rule the existing per-claim policy number on screen uses. Every claim on the sheet counts, whatever its status, including void ones; one of the tests expects a void claim to be counted.\n- **Front end:** a \"Show policy versions\" button (`policy-show`) sits under the existing \"Policy version\" line in the settings section. Pressing it reloads the list from the server and shows one `policy-line` per version, in the form `<version> <from or \"start\"> <key>=<value> <count>`.\n\nThree small choices of mine:\n- The list is fetched fresh on every press, because adding or opening a claim doesn't refresh the settings data and the counts would otherwise go stale.\n- A blank setting value shows as `key=` with nothing after it.\n- Nothing is written to the audit file, since this only displays data.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6478938000000001,
+        "num_turns": 17,
+        "duration_ms": 278626,
+        "duration_api_ms": 125302,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp249.agent.jsonl",
+  "agent_diff_file": "cp249.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
