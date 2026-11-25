@@ -25,8 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
  *  claim form's rules; the whole paste is one change, so one refused line refuses it all and (audit
  *  being written on commit) records nothing.
  *
- *  Each pasted claim then goes OPEN, opened by the user as the open button would (numbered in paste
- *  order); any refusal the open button gives refuses the whole paste. A line whose person, date and
+ *  Each pasted claim then goes OPEN, opened by the user as the open button would (unnumbered until
+ *  settled); any refusal the open button gives refuses the whole paste. A line whose person, date and
  *  note match one of the person's claims as they stood before the paste (not void or deleted)
  *  updates that claim instead: the newest such DRAFT is edited to the line's amount (when it
  *  differs) and opened; a line whose matches include no DRAFT refuses the paste. */

@@ -6,10 +6,10 @@ import { useCurrentUser } from '../session/session';
 import { sheetKey } from '../sheet/sheet';
 
 /** A claim's status: DRAFT when added, then OPEN, then SETTLED; a DRAFT, OPEN or PENDING claim may be
- *  VOID, and a steward may void a SETTLED claim within 7 days of its settlement. A clerk's settle above the clerk limit leaves it PENDING until a steward approves it
+ *  VOID, and a steward may void a SETTLED claim within 7 days of its settlement. A claim takes its number when settled (or approved); a void keeps it. A clerk's settle above the clerk limit leaves it PENDING until a steward approves it
  *  (SETTLED) or rejects it (back to OPEN). A DRAFT claim may be DELETED (counting nowhere) and restored
  *  to a DRAFT on the sheet's today it was deleted. A claim whose due is above the review threshold in
- *  force on its date goes to REVIEW when opened (no number; counting in no total) until a steward
+ *  force on its date goes to REVIEW when opened (counting in no total) until a steward
  *  reviews it (OPEN). */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
 /** A status change a claim's buttons ask for; the server refuses one its status does not allow. */
@@ -226,7 +226,7 @@ export function pasteClaims(sheetId: string, text: string, user: string): Promis
 /** How many of the selected claims a bulk open opened and how many it refused (left as they were). */
 export type BulkOpenResult = { opened: number; refused: number };
 
-/** Opens each selected claim that can be opened, in list order (numbering them in that order). */
+/** Opens each selected claim that can be opened, in list order. */
 export function bulkOpenClaims(sheetId: string, ids: number[], user: string): Promise<BulkOpenResult> {
   return postJson<BulkOpenResult>(`${sheetBase(sheetId)}/claims/open`, { ids }, asUser(user));
 }
