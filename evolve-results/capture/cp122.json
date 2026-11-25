@@ -1,0 +1,64 @@
+{
+  "checkpoint": 122,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp122_pool-membership-dated",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ca4c6aedfbee74b79d207b38f6b13979a5cc2b68",
+  "reset_sha": "",
+  "preagent_sha": "2c6928f902c55d265b3c3cca7b803c1615c56983",
+  "prev_sha": "2c6928f902c55d265b3c3cca7b803c1615c56983",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9907664,
+    "input_tokens": 56,
+    "output_tokens": 13846,
+    "cache_read_tokens": 1265712,
+    "cache_creation_tokens": 57560,
+    "num_turns": 27,
+    "duration_ms": 473472,
+    "duration_api_ms": 126579,
+    "model": "claude-opus-5-5",
+    "session_id": "677c292d-dc7e-47bf-890c-3fab154a19fc",
+    "stop_reason": "success",
+    "result_text": "Pool memberships can now have an optional from-date and to-date. All 4 Playwright tests pass with `bin/e2e`.\n\n**Stored data and server**\n- A new migration, `V73__pool_member_dates.sql`, adds two nullable columns, `from_date` and `to_date`, to the pool member table.\n- The add-member request takes optional `from` and `to` for both kinds of member, a person or another pool. If the to-date is before the from-date, the request is refused with a 400, and nothing is saved or written to the audit file.\n- `POOL_MEMBER_ADDED` gets ` from=<date>` and ` to=<date>` added at the end of the line, each only when it was given.\n- Both dates count as part of the membership. A member whose dates don't include the sheet's today is left out completely: their share isn't in the total, they don't count toward whether the pool is balanced, and they get no cut. The cut column shows blank for them, not `0.00`, which is what the test expects.\n- A blank from-date means no start date. I didn't default it to the sheet's today, because the expected audit line for Cam has only `to=`.\n\n**Front end**\n- Each pool row has two new date inputs, `pool-member-from` and `pool-member-to`. They're cleared after a successful add, and changing them removes the error message.\n- A member with dates shows them next to their name, with \"not in force today\" when they're outside their dates.\n\n**One fix outside the request:** scenario 1 at first failed at a step that previews a new rate. When two previews in a row gave the same answer, the test couldn't tell the second one had finished, because the old result stayed on screen. Now the rate preview result is cleared as soon as its grade or rate is edited (in `rates.slot.tsx`). This matches the rule in AGENTS.md that two presses with the same result must still be told apart.\n\n**Not covered:** when a merge combines two memberships in the same pool, it adds the shares together and keeps the surviving membership's dates. The request doesn't say how dates should combine, so I left that alone.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9907664,
+        "num_turns": 27,
+        "duration_ms": 473472,
+        "duration_api_ms": 126579,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp122.agent.jsonl",
+  "agent_diff_file": "cp122.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
