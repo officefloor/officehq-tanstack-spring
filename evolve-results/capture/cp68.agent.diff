@@ -1,0 +1,57 @@
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 208ad79b..de04e59a 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -3,21 +3,35 @@ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+-import { dueTotalOf } from '../claims/dueTotal';
++import type { Claim } from '../claims/useClaims';
+ import { useClaims } from '../claims/useClaims';
+ import type { Person } from '../people/usePeople';
+ import { usePeople } from '../people/usePeople';
+-import { showHundredths, useRates } from '../rates/useRates';
+-import { useFloor, useLate } from '../settings/useSettings';
++import { hundredths, showHundredths } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { patronsKey, usePatrons } from './usePatrons';
+ 
+ /**
+  * A person's patrons (names, sorted, comma and space separated) and their backing: the patrons'
+- * due-totals added up, skipping those that are n/a (0.00 with no patrons). A patron is named one
++ * settled figures added up over their SETTLED claims dated within the 90 days up to and including
++ * the sheet's today, each at its frozen figure (0.00 with none). A patron is named one
+  * at a time; naming the person themselves or someone already their patron is refused, and shows
+  * the row's patron error until the choice is changed or a patron is added again.
+  */
++/** A yyyy-mm-dd date moved on a number of days. */
++function addDays(date: string, days: number): string {
++  return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
++}
++
++/** The frozen figures (hundredths) of the patrons' SETTLED claims dated in the 90 days up to today. */
++function backingOf(patronIds: number[], claims: Claim[], today: string | undefined): bigint {
++  if (today === undefined) return 0n;
++  const from = addDays(today, -89);
++  return claims
++    .filter((c) => patronIds.includes(c.personId) && c.status === 'SETTLED' && c.date >= from && c.date <= today)
++    .reduce((sum, c) => sum + (c.settledDue === null ? 0n : hundredths(c.settledDue)), 0n);
++}
++
+ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const people = usePeople(sheetId).data ?? [];
+   const patronIds = (usePatrons(sheetId).data ?? []).filter((p) => p.personId === person.id).map((p) => p.patronId);
+@@ -25,11 +39,8 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
+   const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+ 
+   const claims = useClaims(sheetId).data ?? [];
+-  const rates = useRates(sheetId).data;
+   const today = useSheetToday(sheetId);
+-  const floor = useFloor(sheetId);
+-  const charges = useLate(sheetId, today);
+-  const backing = patrons.reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges) ?? 0n), 0n);
++  const backing = backingOf(patronIds, claims, today);
+ 
+   const queryClient = useQueryClient();
+   const [chosen, setChosen] = useState('');
