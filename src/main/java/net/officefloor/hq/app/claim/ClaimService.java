@@ -434,7 +434,7 @@ public class ClaimService {
         }
         // A clerk settles outright only a claim whose due is within the sheet's clerk limit; above it
         // the claim goes to PENDING for a steward to approve.
-        if (next == ClaimStatus.SETTLED && !roles.maySettle(sheet, user, settledDue, person.gradeOn(sheet.getToday()))) {
+        if (next == ClaimStatus.SETTLED && !roles.maySettle(sheet, user, settledDue, person.gradeOn(sheet.getToday()), claim.getDate())) {
             next = ClaimStatus.PENDING;
             settledDue = null;
         }

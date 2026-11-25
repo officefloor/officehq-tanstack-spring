@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { asUser, getJson, postJson, putJson } from '../../api/http';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheetToday } from '../sheet/sheet';
-import type { DatedCents, LateTerms } from '../claims/claims';
+import type { DatedCap, DatedCents, LateTerms } from '../claims/claims';
 import { hundredths } from '../rates/rates';
 
 /** The sheet's settings: the clerk limit with two decimals ("1.50"); null when there is no limit.
@@ -88,7 +88,20 @@ export type Settings = { clerkLimit: string | null; floor: string; terms: number
   /** The rounding mode in force on the sheet's today ('half-up' or 'half-even'); null: none. */
   rounding: string | null;
   /** The rounding modes recorded, by from-date (earliest first; a null value: none from then). */
-  roundingFrom: DatedValue[] };
+  roundingFrom: DatedValue[];
+  /** The caps recorded, by from-date (earliest first; a null value: no cap from then). */
+  capFrom?: DatedValue[];
+  /** The current policy version (0: none made yet): every change of the rounding mode, floor, cap,
+   *  terms, late percent or clerk limit is a new one. */
+  policyVersion?: number;
+  /** Each policy version's from-date, in the order made (null: none, it counts always). */
+  policyFrom?: (string | null)[] };
+
+/** The policy version in force on a date: how many versions have a from-date on or before it (a
+ *  version with no from-date counts always). */
+export function policyVersionOn(settings: Settings | undefined, date: string): number {
+  return (settings?.policyFrom ?? []).filter((f) => f == null || f <= date).length;
+}
 
 /** The actions the permission matrix covers. */
 export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
@@ -355,15 +368,28 @@ export function floorCents(settings: Settings | undefined): DatedCents {
   return (date) => hundredths(valueOn(floors, date, DEFAULT_FLOOR));
 }
 
-/** The sheet's cap in cents; undefined when there is none. */
-export function useCapCents(sheetId: string): bigint | undefined {
-  return capCents(useSettings(sheetId).data);
+/** The sheet's cap in cents in force on a date (undefined: none then). */
+export function useCapCents(sheetId: string): DatedCap {
+  return capCents(useSettings(sheetId).data, useSheetToday());
 }
 
-/** The cap in cents from a sheet's settings; undefined when there is none. */
-export function capCents(settings: Settings | undefined): bigint | undefined {
-  const cap = settings?.cap;
-  return cap == null ? undefined : hundredths(cap);
+/** The cap in cents in force on a date from a sheet's settings (undefined: none then), with that
+ *  sheet's today. */
+export function capCents(settings: Settings | undefined, today: string): DatedCap {
+  return {
+    today,
+    on: (date) => {
+      if (settings?.capFrom === undefined) {
+        const cap = settings?.cap;
+        return cap == null ? undefined : hundredths(cap);
+      }
+      let best: DatedValue | undefined;
+      for (const v of settings.capFrom) {
+        if (v.from <= date && (best === undefined || v.from > best.from)) best = v;
+      }
+      return best?.value == null ? undefined : hundredths(best.value);
+    },
+  };
 }
 
 /** What an OPEN claim's late charge depends on: the sheet's today and the late percent in force on

@@ -48,7 +48,8 @@ public class RoleController {
             int fiscalStartMonth, String alertThreshold, String rounding, List<DatedValue> roundingFrom,
             String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds,
             String defaultGrade, java.util.Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh,
-            String scoreLog, Integer maxOpen, Integer pendingSla) {
+            String scoreLog, Integer maxOpen, Integer pendingSla, List<DatedValue> capFrom,
+            int policyVersion, List<LocalDate> policyFrom) {
         static SettingsView of(Sheet s) {
             LocalDate today = s.getToday();
             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
@@ -75,7 +76,8 @@ public class RoleController {
                     s.reviewThresholdOn(today) == null ? null : s.reviewThresholdOn(today).setScale(2).toPlainString(),
                     s.getEscalateAfter(), s.getReviewSla(), s.getProofKindsValue(),
                     s.getDefaultGradeValue(), gradeClerkLimit(s), s.getScoreMid(), s.getScoreHigh(),
-                    s.getScoreLogValue(), s.getMaxOpen(), s.getPendingSla());
+                    s.getScoreLogValue(), s.getMaxOpen(), s.getPendingSla(), history(s, Sheet.CAP),
+                    s.policyVersion(), s.policyVersions());
         }
 
         /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */

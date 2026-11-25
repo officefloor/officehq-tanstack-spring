@@ -124,7 +124,7 @@ public class RollupService {
         Map<Long, Person> peopleById = new java.util.HashMap<>();
         sheetPeople.forEach(p -> peopleById.put(p.getId(), p));
         record Own(Person person, BigDecimal claimed, BigDecimal due, BigDecimal overdue, BigDecimal settled,
-                BigDecimal scoreSettled, int overdueCount, boolean anyFigure) {}
+                BigDecimal scoreSettled, int overdueCount, boolean anyFigure, LocalDate capDate) {}
         List<Own> owns = new ArrayList<>();
         for (Person person : sheetPeople) {
             BigDecimal claimed = ZERO;
@@ -134,6 +134,8 @@ public class RollupService {
             BigDecimal scoreSettled = ZERO;
             int overdueCount = 0;
             boolean anyFigure = false;
+            // The date of the person's latest claim that counts: the cap in force on it is theirs.
+            LocalDate capDate = null;
             for (Claim claim : sheetClaims) {
                 if (!claim.getPersonId().equals(person.getId()) || !person.countsClaimed(claim, today.orElse(null))
                         || claim.isDeferredOn(today.orElse(null))) {
@@ -146,6 +148,9 @@ public class RollupService {
                 // A held claim counts in every total, as any other claim.
                 if (!person.countsLive(claim, today.orElse(null))) {
                     continue;
+                }
+                if (claim.getStatus().counts() && (capDate == null || claim.getDate().isAfter(capDate))) {
+                    capDate = claim.getDate();
                 }
                 BigDecimal figure = due(sheet.orElse(null), sheetRates, person.gradeOn(claim.getDate()), claim,
                         rounding(sheet.orElse(null), claim, sheetClaims));
@@ -197,7 +202,7 @@ public class RollupService {
                     }
                 }
             }
-            owns.add(new Own(person, claimed, due, overdue, settled, scoreSettled, overdueCount, anyFigure));
+            owns.add(new Own(person, claimed, due, overdue, settled, scoreSettled, overdueCount, anyFigure, capDate));
         }
         // Each person's cut total: the cap covers it along with their due-total.
         Map<Long, BigDecimal> cutTotals = sheet.map(poolCuts::cutTotals).orElse(Map.of());
@@ -212,7 +217,7 @@ public class RollupService {
             // The due-total is at most the sheet's cap less their cut total (n/a is not capped).
             BigDecimal dueTotal = own.anyFigure() || held != null || rateToday ? due.setScale(2) : null;
             figures.put(person.getId(), new Figures(person.getName(), own.claimed().setScale(2),
-                    sheet.map(sh -> sh.capped(dueTotal, cutTotals.get(person.getId()))).orElse(dueTotal), own.overdue().setScale(2),
+                    sheet.map(sh -> sh.capped(dueTotal, cutTotals.get(person.getId()), own.capDate())).orElse(dueTotal), own.overdue().setScale(2),
                     settled.setScale(2), own.overdueCount(), own.scoreSettled().setScale(2)));
         }
         return new Snapshot(figures);

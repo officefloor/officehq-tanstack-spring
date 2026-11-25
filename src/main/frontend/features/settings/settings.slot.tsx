@@ -236,6 +236,9 @@ function Settings({ sheetId }: { sheetId: string }) {
   return (
     <section data-testid="settings">
       <h2>Settings</h2>
+      <p>
+        Policy version: <span data-testid="policy-version">{settings.data?.policyVersion ?? 0}</span>
+      </p>
       <form
         data-testid="settings-form"
         onSubmit={(e) => {

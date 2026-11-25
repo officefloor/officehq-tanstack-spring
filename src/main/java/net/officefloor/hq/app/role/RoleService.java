@@ -473,8 +473,9 @@ public class RoleService {
      *  limit, and a steward settles anything; a clerk's settle above the clerk limit is left PENDING
      *  for a steward to approve instead. */
     @Transactional
-    public boolean maySettle(Sheet sheet, String user, BigDecimal due, String grade) {
-        BigDecimal limit = sheet.clerkLimitFor(grade);
+    public boolean maySettle(Sheet sheet, String user, BigDecimal due, String grade, java.time.LocalDate claimDate) {
+        // The clerk limit in force on the claim's own date.
+        BigDecimal limit = sheet.clerkLimitFor(grade, claimDate);
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
             return true;
         }

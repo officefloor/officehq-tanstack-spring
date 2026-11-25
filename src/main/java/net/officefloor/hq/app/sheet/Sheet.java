@@ -356,6 +356,11 @@ public class Sheet {
         copy.parent = parent;
         copy.lastClaimNumber = lastClaimNumber;
         copy.lastSettleBatch = lastSettleBatch;
+        for (SheetSettingChange c : settingLog) {
+            if (!c.getRecordedOn().isAfter(date)) {
+                copy.settingLog.add(c);
+            }
+        }
         if (settingLog.isEmpty()) {
             // Settings recorded before changes were kept count on every date.
             copy.settings = new java.util.ArrayList<>(settings);
@@ -373,6 +378,30 @@ public class Sheet {
             }
         }
         return copy;
+    }
+
+    /** The settings versioned together as the policy: every change of one of them is a new policy version. */
+    public static final java.util.Set<String> POLICY_KEYS = java.util.Set.of(ROUNDING, FLOOR, CAP, TERMS, LATE_PCT, CLERK_LIMIT);
+
+    /** The policy versions, numbered from 1 in the order made: each one's from-date (null: none, it
+     *  counts on every date). */
+    public java.util.List<LocalDate> policyVersions() {
+        java.util.List<LocalDate> versions = new java.util.ArrayList<>();
+        for (SheetSettingChange c : settingLog) {
+            if (!c.isForgotten() && POLICY_KEYS.contains(c.getKey())) {
+                versions.add(c.getFromDate() == null || c.getFromDate().equals(UNDATED) ? null : c.getFromDate());
+            }
+        }
+        return versions;
+    }
+
+    /** The current policy version: how many have been made (0: none). */
+    public int policyVersion() { return policyVersions().size(); }
+
+    /** The policy version in force on the date: the number of versions whose from-date is on or
+     *  before it (a version with no from-date counts always). */
+    public int policyVersionOn(LocalDate date) {
+        return (int) policyVersions().stream().filter(f -> f == null || (date != null && !f.isAfter(date))).count();
     }
 
     /** The value of the setting in force on the date: the one with the latest from-date on or before it. */
@@ -399,7 +428,10 @@ public class Sheet {
 
     /** The clerk limit in force on the sheet's today: the highest due a clerk may settle (two
      *  decimals); null when there is no limit. */
-    public BigDecimal getClerkLimit() { return amountOn(CLERK_LIMIT, today, null); }
+    public BigDecimal getClerkLimit() { return clerkLimitOn(today); }
+
+    /** The clerk limit in force on the date; null when there is no limit then. */
+    public BigDecimal clerkLimitOn(LocalDate date) { return amountOn(CLERK_LIMIT, date, null); }
 
     /** The key of a grade's own clerk limit (dated; a blank value: none). */
     public static String gradeClerkLimitKey(String grade) {
@@ -408,21 +440,36 @@ public class Sheet {
 
     /** A grade's own clerk limit in force on the sheet's today; null when it has none then. */
     public BigDecimal gradeClerkLimit(String grade) {
-        return grade == null ? null : amountOn(gradeClerkLimitKey(grade), today, null);
+        return gradeClerkLimitOn(grade, today);
+    }
+
+    /** A grade's own clerk limit in force on the date; null when it has none then. */
+    public BigDecimal gradeClerkLimitOn(String grade, LocalDate date) {
+        return grade == null ? null : amountOn(gradeClerkLimitKey(grade), date, null);
     }
 
     /** The clerk limit for a claim whose person's grade is {@code grade}: the grade's own in force on
      *  the sheet's today when it has one, else the sheet's. */
     public BigDecimal clerkLimitFor(String grade) {
-        BigDecimal own = gradeClerkLimit(grade);
-        return own != null ? own : getClerkLimit();
+        return clerkLimitFor(grade, today);
+    }
+
+    /** The clerk limit for a claim of the date whose person's grade is {@code grade}: the grade's own
+     *  in force on the date when it has one, else the sheet's in force on the date. */
+    public BigDecimal clerkLimitFor(String grade, LocalDate date) {
+        LocalDate on = date != null ? date : today;
+        BigDecimal own = gradeClerkLimitOn(grade, on);
+        return own != null ? own : clerkLimitOn(on);
     }
 
     /** The floor in force on the date: a live due of a claim of that date is at least it. */
     public BigDecimal floorOn(LocalDate date) { return amountOn(FLOOR, date, DEFAULT_FLOOR); }
 
     /** The cap in force on the sheet's today: a person's due-total is at most it; null: no cap. */
-    public BigDecimal getCap() { return amountOn(CAP, today, null); }
+    public BigDecimal getCap() { return capOn(today); }
+
+    /** The cap in force on the date; null: no cap then. */
+    public BigDecimal capOn(LocalDate date) { return amountOn(CAP, date, null); }
 
     /** The pot (not dated): what a balanced pool splits among its members by share; null: none. */
     public BigDecimal getPot() {
@@ -496,7 +543,13 @@ public class Sheet {
      *  so the due-total is at most the cap less the cut total, not below 0.00 (null stays null: n/a is
      *  not capped; a null cut total is 0.00). */
     public BigDecimal capped(BigDecimal dueTotal, BigDecimal cutTotal) {
-        BigDecimal cap = getCap();
+        return capped(dueTotal, cutTotal, null);
+    }
+
+    /** As {@link #capped(BigDecimal, BigDecimal)}, by the cap in force on {@code capDate}: the date of
+     *  the person's latest claim that counts (null: none, the sheet's today). */
+    public BigDecimal capped(BigDecimal dueTotal, BigDecimal cutTotal, LocalDate capDate) {
+        BigDecimal cap = capOn(capDate != null ? capDate : today);
         if (dueTotal == null || cap == null) {
             return dueTotal;
         }

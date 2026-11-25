@@ -31,11 +31,11 @@ async function linesOf(sheet: Sheet, text: string, user: string): Promise<string
   ]);
   const floor = floorCents(settings);
   const late = lateTerms(settings, sheet.today);
-  const cap = capCents(settings);
+  const cap = capCents(settings, sheet.today);
   const moves = shareMovesOf(liveClaims(claims, people, sheet.today), people, rates, floor, late);
   return people.filter((p) => matches(p, text)).map((p) => {
     const live = liveClaims(claims.filter((c) => c.personId === p.id), [p], sheet.today);
-    const due = cappedCents(personDueCents(live, rates, p.grades, sheet.today, floor, late, moves.get(p.id)), cap, personCutCents(pools, p.id));
+    const due = cappedCents(personDueCents(live, rates, p.grades, sheet.today, floor, late, moves.get(p.id)), cap, personCutCents(pools, p.id), live);
     return `${sheet.id} ${nameWithGrade(p, sheet.today)} ${showDue(due)}`;
   });
 }

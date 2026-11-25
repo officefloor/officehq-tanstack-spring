@@ -444,8 +444,25 @@ export function overdue(claims: Claim[], terms: LateTerms, gradesOf: (c: Claim) 
   return { count: late.length, cents: late.reduce((sum, c) => sum + (dueOf(c) ?? 0n), 0n) };
 }
 
-/** A due-total as it counts: at most the cap (none: no cap); n/a (undefined) is not capped. */
-export function cappedCents(due: bigint | undefined, cap: bigint | undefined, cutCents: bigint = 0n): bigint | undefined {
+/** The cap in force on a date in cents (undefined: no cap then), and the sheet's today. */
+export type DatedCap = { on: (date: string) => bigint | undefined; today: string };
+
+/** A person's cap: the one in force on the date of their latest claim that counts (none: the
+ *  sheet's today). Pass their claims that count (see liveClaims). */
+export function personCapCents(cap: DatedCap | undefined, own: Claim[]): bigint | undefined {
+  if (cap === undefined) return undefined;
+  let latest: string | undefined;
+  for (const c of own) {
+    if (counts(c) && (latest === undefined || c.date > latest)) latest = c.date;
+  }
+  return cap.on(latest ?? cap.today);
+}
+
+/** A due-total as it counts: at most the person's cap (see personCapCents; none: no cap); n/a
+ *  (undefined) is not capped. */
+export function cappedCents(due: bigint | undefined, datedCap: DatedCap | undefined, cutCents: bigint = 0n,
+  own: Claim[] = []): bigint | undefined {
+  const cap = personCapCents(datedCap, own);
   if (due === undefined || cap === undefined) return due;
   // The cap covers the due-total plus the cut total: the due-total is held to the cap less the cut
   // total, not below 0.00.

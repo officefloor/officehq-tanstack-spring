@@ -22,7 +22,7 @@ export function usePeopleDue(sheetId: string): { dueById: Map<number, bigint | u
   for (const q of people.data ?? []) {
     const live = liveClaims((claims.data ?? []).filter((c) => c.personId === q.id), [q], today);
     const sum = personDueCents(live, rates, q.grades, today, floor, lateTerms, moves.get(q.id));
-    const due = cappedCents(sum, cap, personCutCents(pools, q.id));
+    const due = cappedCents(sum, cap, personCutCents(pools, q.id), live);
     dueById.set(q.id, due);
     excessById.set(q.id, sum === undefined || due === undefined ? 0n : sum - due);
   }

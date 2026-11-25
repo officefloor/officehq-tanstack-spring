@@ -43,7 +43,7 @@ function Summary({ sheetId }: { sheetId: string }) {
     const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p], today);
     entry.count += 1;
     if (isActive(p, allClaims, today)) entry.active += 1;
-    entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id)) ?? 0n;
+    entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id), live) ?? 0n;
   }
 
   // Each period's due-total, and its change from the period before it by start date (ties kept in
@@ -59,8 +59,10 @@ function Summary({ sheetId }: { sheetId: string }) {
   // sheet's due-total untrimmed (everyone's capped due-total added up, n/a skipped).
   const classicPeriodCents = new Map(periods.map((p) => [p.id, classicPeriodDueCents(p, allClaims, people, rates, floor, lateTerms, today)]));
   const liveAll = liveClaims(allClaims, people, today);
-  const classicDueCents = people.reduce((sum, p) => sum
-    + (cappedCents(personDueCents(liveAll.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id)) ?? 0n), 0n);
+  const classicDueCents = people.reduce((sum, p) => {
+    const own = liveAll.filter((c) => c.personId === p.id);
+    return sum + (cappedCents(personDueCents(own, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id), own) ?? 0n);
+  }, 0n);
 
   return (
     <>

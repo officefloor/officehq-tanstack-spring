@@ -28,11 +28,11 @@ async function sheetLines(sheet: Sheet, user: string, asOf: string): Promise<str
   const today = asOf !== '' ? asOf : sheet.today;
   const floor = floorCents(settings);
   const lateTerms = lateTermsOf(settings, today);
-  const cap = capCents(settings);
+  const cap = capCents(settings, today);
   const moves = shareMovesOf(liveClaims(claims, people, today), people, rates, floor, lateTerms);
   return people.map((p) => {
     const live = liveClaims(claims.filter((c) => c.personId === p.id), [p], today);
-    const due = cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id));
+    const due = cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(pools, p.id), live);
     return [id, p.name, today !== '' ? gradeOn(p.grades, today) : p.grade, showDue(due)];
   });
 }

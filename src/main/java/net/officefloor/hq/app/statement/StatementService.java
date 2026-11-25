@@ -101,6 +101,7 @@ public class StatementService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFigure = false;
         int count = 0;
+        LocalDate capDate = null;
         for (Claim claim : own) {
             // A retired (from the retirement date) person's OPEN and PENDING claims count in no total, so the statement neither counts nor binds them.
             // A deferred claim counts in no total either, and is left unbound (a claim bound now is not
@@ -109,6 +110,9 @@ public class StatementService {
                 claim.setStated(false);
                 claim.setStatedDue(null);
                 continue;
+            }
+            if (claim.getStatus().counts() && (capDate == null || claim.getDate().isAfter(capDate))) {
+                capDate = claim.getDate();
             }
             RoundingMode rounding = sheet.roundingFor(Claim.roundingDate(claim, own));
             Optional<BigDecimal> figure = figure(sheetId, person, claim, rounding);
@@ -164,7 +168,7 @@ public class StatementService {
         }
         // As on screen: n/a when the grade in force today has no rate today, unless a counted claim has a figure.
         BigDecimal dueTotal = anyFigure || anyHeld || rateChain.inForce(sheetId, person.gradeOn(today), today).isPresent()
-                ? sheet.capped(total, poolCuts.cutTotals(sheet).get(person.getId())) : null;
+                ? sheet.capped(total, poolCuts.cutTotals(sheet).get(person.getId()), capDate) : null;
         claims.saveAllAndFlush(own);
         bind(sheetId, person, today, own);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, count, user));
@@ -233,6 +237,7 @@ public class StatementService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFigure = false;
         int count = 0;
+        LocalDate capDate = null;
         for (Claim claim : own) {
             ClaimLog line = statusThen.get(claim.getId());
             ClaimStatus status = line == null ? null : line.getStatus();
@@ -247,6 +252,9 @@ public class StatementService {
                 claim.setStated(false);
                 claim.setStatedDue(null);
                 continue;
+            }
+            if (capDate == null || claim.getDate().isAfter(capDate)) {
+                capDate = claim.getDate();
             }
             RoundingMode rounding = then.roundingFor(Claim.roundingDate(claim, own));
             BigDecimal figure;
@@ -274,7 +282,7 @@ public class StatementService {
             count++;
         }
         BigDecimal dueTotal = anyFigure || RollupService.rateOn(ratesThen, person.gradeOn(asOf, asOf), asOf) != null
-                ? then.capped(total, poolCuts.cutTotals(then).get(person.getId())) : null;
+                ? then.capped(total, poolCuts.cutTotals(then).get(person.getId()), capDate) : null;
         claims.saveAllAndFlush(own);
         bind(sheetId, person, sheet.getToday(), own);
         Statement saved = statements.saveAndFlush(

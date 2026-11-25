@@ -11,7 +11,7 @@ import { usePeople, type GradeFrom } from '../people/people';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidreasons/voidreasons';
 import { addClaimFromTemplate, useTemplates } from '../templates/templates';
-import { allows, useActingRole, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
+import { allows, policyVersionOn, useActingRole, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
 
 const EMPTY: ClaimInput = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
 
@@ -262,6 +262,8 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
   const perms = useSettings(sheetId).data?.perms;
   const reviewSla = useSettings(sheetId).data?.reviewSla;
   const pendingSla = useSettings(sheetId).data?.pendingSla;
+  // The policy version in force on the claim's date.
+  const policy = policyVersionOn(useSettings(sheetId).data, c.date);
   // The proof kinds the sheet asks of a claim above the proof threshold that this one lacks.
   const proofKinds = useSettings(sheetId).data?.proofKinds ?? '';
   const missingKinds = proofKinds.split(',').map((k) => k.trim()).filter((k) => k !== '')
@@ -470,6 +472,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note" style={{ whiteSpace: 'pre' }}>{c.note}</span>{' '}
       <span data-testid="claim-due"><Fig v={showDue(due)} /></span>{' '}
+      <span>policy v<span data-testid="claim-policy">{policy}</span></span>{' '}
       <span data-testid="claim-due-by">{c.dueBy}</span>{' '}
       <span data-testid="claim-overdue">{isOverdue(c, grades, lateTerms) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods, c.dueBy)?.name ?? ''}</span>{' '}
