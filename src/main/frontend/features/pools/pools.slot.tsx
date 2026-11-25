@@ -10,17 +10,19 @@ import { poolsKey, usePools } from './usePools';
 /**
  * One pool's row: its total share and whether it is balanced, its members (each with their share and
  * their cut of the pot: empty while the pool is unbalanced or the sheet has no pot),
- * and the entry that adds a member. A person already in the pool, a share that is not above 0.00 and
+ * and the entry that adds a member: a person, or another pool (chosen as pool:<name>). A person already
+ * in the pool, a pool already a member of a pool, one that would contain itself through a chain or make
+ * a chain of pools more than three deep, a share that is not above 0.00 and
  * at most 100.00 with two decimals, or a user who may not edit is refused with the pool's error,
  * which goes as soon as the entry is changed or submitted again.
  */
-function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool: Pool }) {
+function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string; pool: Pool; pools: Pool[] }) {
   const people = usePeople(sheetId).data ?? [];
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState('');
   const [share, setShare] = useState('');
   const [add, submit] = useSubmitOnce({
-    mutationFn: (body: { personId: number | null; share: string; user: string }) =>
+    mutationFn: (body: { personId: number | null; poolName: string | null; share: string; user: string }) =>
       postJson(
         `/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`,
         body,
@@ -40,8 +42,13 @@ function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool:
       <td>
         <ul>
           {pool.members.map((m) => (
-            <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
-              <span data-testid="pool-member-name">{m.name}</span>{' '}
+            <li
+              key={m.poolName === null ? `p${m.personId}` : `pool-${m.poolName}`}
+              data-testid={
+                m.poolName === null ? `pool-member-${pool.name}-${m.personId}` : `pool-member-${pool.name}-pool-${m.poolName}`
+              }
+            >
+              <span data-testid="pool-member-name">{m.poolName === null ? m.name : `pool:${m.poolName}`}</span>{' '}
               <span data-testid="pool-share">{m.share}</span>{' '}
               <span data-testid="pool-cut">{m.cut ?? ''}</span>
               {m.retired && ' (retired)'}
@@ -59,10 +66,15 @@ function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool:
             setChosen(e.target.value);
           }}
         >
-          <option value="">Choose a person</option>
+          <option value="">Choose a person or pool</option>
           {people.map((p) => (
             <option key={p.id} value={String(p.id)}>
               {p.name}
+            </option>
+          ))}
+          {pools.map((p) => (
+            <option key={`pool-${p.id}`} value={`pool:${p.name}`}>
+              {`pool:${p.name}`}
             </option>
           ))}
         </select>{' '}
@@ -81,15 +93,23 @@ function PoolRow({ sheetId, user, pool }: { sheetId: string; user: string; pool:
           type="button"
           data-testid="pool-member-add"
           disabled={add.isPending}
-          onClick={() => submit({ personId: chosen === '' ? null : Number(chosen), share: share.trim(), user })}
+          onClick={() =>
+            submit({
+              personId: chosen === '' || chosen.startsWith('pool:') ? null : Number(chosen),
+              poolName: chosen.startsWith('pool:') ? chosen.slice('pool:'.length) : null,
+              share: share.trim(),
+              user,
+            })
+          }
         >
           Add member
         </button>
         {add.isError && (
           <span role="alert" data-testid="pool-error">
             {' '}
-            The member could not be added: choose a person not already in the pool, with a share above 0.00
-            and at most 100.00 (two decimals).
+            The member could not be added: choose a person not already in the pool, or a pool not already in a
+            pool that does not contain this one and keeps a chain of pools at most three deep, with a share
+            above 0.00 and at most 100.00 (two decimals).
           </span>
         )}
       </td>
@@ -121,7 +141,7 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
       <table>
         <tbody>
           {(list.data ?? []).map((p) => (
-            <PoolRow key={p.id} sheetId={sheetId} user={user} pool={p} />
+            <PoolRow key={p.id} sheetId={sheetId} user={user} pool={p} pools={list.data ?? []} />
           ))}
         </tbody>
       </table>

@@ -120,8 +120,8 @@ public class MergeService {
             PoolMember merged = null;
             PoolMember other = null;
             for (PoolMember m : pool.getMembers()) {
-                if (m.getPersonId().equals(from.getId())) merged = m;
-                if (m.getPersonId().equals(into.getId())) other = m;
+                if (from.getId().equals(m.getPersonId())) merged = m;
+                if (into.getId().equals(m.getPersonId())) other = m;
             }
             if (merged == null) continue;
             if (other != null) {

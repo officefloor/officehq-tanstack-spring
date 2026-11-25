@@ -170,7 +170,7 @@ public class TransferService {
                 .filter(p -> p.getPersonId().equals(from.getId()) || p.getPatronId().equals(from.getId()))
                 .toList());
         for (Pool pool : pools.findBySheetIdOrderByIdAsc(sheetId)) {
-            pool.getMembers().removeIf(m -> m.getPersonId().equals(from.getId()));
+            pool.getMembers().removeIf(m -> from.getId().equals(m.getPersonId()));
         }
         statements.deleteAll(statements.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .filter(s -> s.getPersonId().equals(from.getId())).toList());

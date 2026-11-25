@@ -2,7 +2,13 @@ package net.officefloor.hq.app.pool;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -16,24 +22,31 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Keeps the sheet's pools, each (trimmed) name at most once, and their members: a person at most
- * once per pool, with a share percent. A pool's total counts a retired member's share (one with a
- * retirement date set, whatever the date) as 0.00; it is balanced when the total is exactly 100.00.
+ * once per pool, or another pool, each with a share percent. A pool is a member of at most one pool,
+ * never contains itself through any chain, and a chain of pools is at most three deep. A pool's total
+ * counts a retired member's share (one with a retirement date set, whatever the date) as 0.00; it is
+ * balanced when the total is exactly 100.00.
  * <p>
- * Each member of a balanced pool, while the sheet has a pot, has a cut: the pot times their share
- * over 100, rounded half to even to two decimals (a retired member's is 0.00). The remainder (the pot
- * less the cuts) goes to the member with the largest share, the earliest added on a tie, so the cuts
- * total exactly the pot.
+ * A pool's pot is the sheet's pot when it is a member of no pool, and otherwise its cut in the pool
+ * above (none when that pool is unbalanced or has no pot). Each member of a balanced pool with a pot
+ * has a cut: the pot times their share over 100, rounded half to even to two decimals (a retired
+ * member's is 0.00). The remainder (the pot less the cuts) goes to the member with the largest share,
+ * the earliest added on a tie, so the cuts total exactly the pot.
  */
 @Service
 public class PoolService {
 
     public static final BigDecimal FULL = new BigDecimal("100.00");
 
+    /** How many pools deep a chain of pools may go. */
+    public static final int MAX_DEPTH = 3;
+
     /**
-     * A member as shown: the person, their current name, share, whether they are retired, and their
-     * cut of the sheet's pot (null: none, the pool is unbalanced or the sheet has no pot).
+     * A member as shown: the person (null for a pool), or the member pool's id and name (null for a
+     * person), its current name, share, whether retired, and its cut of the pool's pot (null: none).
      */
-    public record MemberLine(Long personId, String name, BigDecimal share, boolean retired, BigDecimal cut) {}
+    public record MemberLine(Long personId, Long poolId, String name, BigDecimal share, boolean retired,
+                             BigDecimal cut) {}
 
     /** A pool as shown: its members, total share and whether it is balanced. */
     public record PoolLine(Long id, String name, List<MemberLine> members, BigDecimal total, boolean balanced) {}
@@ -53,9 +66,53 @@ public class PoolService {
     @Transactional(readOnly = true)
     public List<PoolLine> list(String sheetId) {
         sheets.get(sheetId);
+        return lines(sheetId);
+    }
+
+    private List<PoolLine> lines(String sheetId) {
         Map<Long, Person> byId = peopleOf(sheetId);
         BigDecimal pot = sheets.get(sheetId).getPot();
-        return pools.findBySheetIdOrderByIdAsc(sheetId).stream().map(p -> line(p, byId, pot)).toList();
+        List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
+        Map<Long, Pool> poolsById = new LinkedHashMap<>();
+        all.forEach(p -> poolsById.put(p.getId(), p));
+        Map<Long, Pool> parentOf = parents(all);
+        Map<Long, PoolLine> done = new HashMap<>();
+        for (Pool p : all) {
+            lineOf(p, byId, poolsById, parentOf, pot, done, new HashSet<>());
+        }
+        return all.stream().map(p -> done.get(p.getId())).toList();
+    }
+
+    /** The line of a pool, its pot taken from the pool above (worked out first), or the sheet's. */
+    private static PoolLine lineOf(Pool pool, Map<Long, Person> byId, Map<Long, Pool> poolsById,
+                                   Map<Long, Pool> parentOf, BigDecimal sheetPot, Map<Long, PoolLine> done,
+                                   Set<Long> visiting) {
+        PoolLine known = done.get(pool.getId());
+        if (known != null) return known;
+        BigDecimal pot = sheetPot;
+        Pool parent = parentOf.get(pool.getId());
+        if (parent != null) {
+            pot = null;
+            if (visiting.add(pool.getId())) {
+                PoolLine above = lineOf(parent, byId, poolsById, parentOf, sheetPot, done, visiting);
+                pot = above.members().stream().filter(m -> pool.getId().equals(m.poolId()))
+                        .map(MemberLine::cut).filter(Objects::nonNull).findFirst().orElse(null);
+            }
+        }
+        PoolLine line = line(pool, byId, poolsById, pot);
+        done.put(pool.getId(), line);
+        return line;
+    }
+
+    /** Each member pool's id to the pool it is a member of. */
+    private static Map<Long, Pool> parents(List<Pool> all) {
+        Map<Long, Pool> parentOf = new HashMap<>();
+        for (Pool p : all) {
+            for (PoolMember m : p.getMembers()) {
+                if (m.getMemberPoolId() != null) parentOf.put(m.getMemberPoolId(), p);
+            }
+        }
+        return parentOf;
     }
 
     private Map<Long, Person> peopleOf(String sheetId) {
@@ -63,29 +120,39 @@ public class PoolService {
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
     }
 
-    private static PoolLine line(Pool pool, Map<Long, Person> byId, BigDecimal pot) {
+    private static PoolLine line(Pool pool, Map<Long, Person> byId, Map<Long, Pool> poolsById, BigDecimal pot) {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         List<PoolMember> all = pool.getMembers();
         boolean[] retired = new boolean[all.size()];
         for (int i = 0; i < all.size(); i++) {
-            Person person = byId.get(all.get(i).getPersonId());
-            retired[i] = person == null || person.isRetired();
+            PoolMember m = all.get(i);
+            if (m.getMemberPoolId() != null) {
+                retired[i] = !poolsById.containsKey(m.getMemberPoolId());
+            } else {
+                Person person = byId.get(m.getPersonId());
+                retired[i] = person == null || person.isRetired();
+            }
             if (!retired[i]) {
-                total = total.add(all.get(i).getShare());
+                total = total.add(m.getShare());
             }
         }
         boolean balanced = total.compareTo(FULL) == 0;
         BigDecimal[] cuts = balanced && pot != null ? cuts(all, retired, pot) : new BigDecimal[all.size()];
-        List<MemberLine> members = new java.util.ArrayList<>();
+        List<MemberLine> members = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
             PoolMember m = all.get(i);
-            Person person = byId.get(m.getPersonId());
-            members.add(new MemberLine(m.getPersonId(), person == null ? "" : person.getName(), m.getShare(),
-                    retired[i], cuts[i]));
+            if (m.getMemberPoolId() != null) {
+                Pool member = poolsById.get(m.getMemberPoolId());
+                members.add(new MemberLine(null, m.getMemberPoolId(), member == null ? "" : member.getName(),
+                        m.getShare(), retired[i], cuts[i]));
+            } else {
+                Person person = byId.get(m.getPersonId());
+                members.add(new MemberLine(m.getPersonId(), null, person == null ? "" : person.getName(),
+                        m.getShare(), retired[i], cuts[i]));
+            }
         }
         return new PoolLine(pool.getId(), pool.getName(), members, total, balanced);
     }
-
     /**
      * Each member's cut of the pot (members in the order added): the pot times their share over 100,
      * half to even to two decimals, a retired member's 0.00; the remainder goes to the (not retired)
@@ -123,26 +190,80 @@ public class PoolService {
         }
         Pool saved = pools.saveAndFlush(new Pool(sheetId, key));
         audit.recordOnCommit("POOL_ADDED sheet=" + sheetId + " by=" + user.strip() + " name=" + key);
-        return line(saved, peopleOf(sheetId), sheets.get(sheetId).getPot());
+        return lineNamed(sheetId, saved.getId());
     }
 
     /** Adds the person to the pool with the share; a person already in it is refused. */
     @Transactional
     public PoolLine addMember(String sheetId, String user, String poolName, Long personId, BigDecimal share) {
         sheets.lock(sheetId);
-        String key = poolName.strip();
-        Pool pool = pools.findBySheetIdAndName(sheetId, key)
-                .orElseThrow(() -> new PoolNotFoundException(sheetId, key));
+        Pool pool = poolNamed(sheetId, poolName);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
-        if (pool.getMembers().stream().anyMatch(m -> m.getPersonId().equals(personId))) {
-            throw new DuplicatePoolException(person.getName() + " is already in pool " + key);
+        if (pool.getMembers().stream().anyMatch(m -> personId.equals(m.getPersonId()))) {
+            throw new DuplicatePoolException(person.getName() + " is already in pool " + pool.getName());
         }
         BigDecimal scaled = share.setScale(2, RoundingMode.UNNECESSARY);
         pool.getMembers().add(new PoolMember(personId, scaled));
         Pool saved = pools.saveAndFlush(pool);
-        audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user.strip() + " pool=" + key
+        audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user.strip() + " pool=" + pool.getName()
                 + " name=" + person.getName() + " share=" + scaled.toPlainString());
-        return line(saved, peopleOf(sheetId), sheets.get(sheetId).getPot());
+        return lineNamed(sheetId, saved.getId());
+    }
+
+    /**
+     * Adds another pool to the pool with the share. Refused when the member pool is already a member
+     * of a pool, when it is the pool itself or contains it through any chain, or when the chain of
+     * pools would be more than {@link #MAX_DEPTH} deep.
+     */
+    @Transactional
+    public PoolLine addPoolMember(String sheetId, String user, String poolName, String memberName, BigDecimal share) {
+        sheets.lock(sheetId);
+        Pool pool = poolNamed(sheetId, poolName);
+        Pool member = poolNamed(sheetId, memberName);
+        Map<Long, Pool> parentOf = parents(pools.findBySheetIdOrderByIdAsc(sheetId));
+        Map<Long, Pool> poolsById = new HashMap<>();
+        pools.findBySheetIdOrderByIdAsc(sheetId).forEach(p -> poolsById.put(p.getId(), p));
+        if (parentOf.containsKey(member.getId())) {
+            throw new PoolNestingException(member.getName() + " is already a member of a pool");
+        }
+        int above = 0;
+        for (Pool p = pool; p != null; p = parentOf.get(p.getId())) {
+            if (p.getId().equals(member.getId())) {
+                throw new PoolNestingException(pool.getName() + " cannot contain itself");
+            }
+            above++;
+            if (above > MAX_DEPTH + 1) break;
+        }
+        if (above + height(member, poolsById, 0) > MAX_DEPTH) {
+            throw new PoolNestingException("A chain of pools is at most " + MAX_DEPTH + " deep");
+        }
+        BigDecimal scaled = share.setScale(2, RoundingMode.UNNECESSARY);
+        pool.getMembers().add(PoolMember.ofPool(member.getId(), scaled));
+        Pool saved = pools.saveAndFlush(pool);
+        audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user.strip() + " pool=" + pool.getName()
+                + " name=" + member.getName() + " share=" + scaled.toPlainString());
+        return lineNamed(sheetId, saved.getId());
+    }
+
+    /** How many pools deep the pool goes, itself included. */
+    private static int height(Pool pool, Map<Long, Pool> poolsById, int guard) {
+        int deepest = 0;
+        if (guard <= MAX_DEPTH + 1) {
+            for (PoolMember m : pool.getMembers()) {
+                Pool child = m.getMemberPoolId() == null ? null : poolsById.get(m.getMemberPoolId());
+                if (child != null) deepest = Math.max(deepest, height(child, poolsById, guard + 1));
+            }
+        }
+        return 1 + deepest;
+    }
+
+    private Pool poolNamed(String sheetId, String name) {
+        String key = name.strip();
+        return pools.findBySheetIdAndName(sheetId, key).orElseThrow(() -> new PoolNotFoundException(sheetId, key));
+    }
+
+    private PoolLine lineNamed(String sheetId, Long poolId) {
+        return lines(sheetId).stream().filter(l -> l.id().equals(poolId)).findFirst().orElseThrow();
     }
 }
