@@ -1,0 +1,209 @@
+diff --git a/src/main/java/net/officefloor/hq/app/Audit.java b/src/main/java/net/officefloor/hq/app/Audit.java
+index b6167ede..3427b927 100644
+--- a/src/main/java/net/officefloor/hq/app/Audit.java
++++ b/src/main/java/net/officefloor/hq/app/Audit.java
+@@ -8,6 +8,8 @@ import java.nio.file.Path;
+ import java.nio.file.StandardOpenOption;
+ import org.springframework.beans.factory.annotation.Value;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.support.TransactionSynchronization;
++import org.springframework.transaction.support.TransactionSynchronizationManager;
+ 
+ /**
+  * Audit sink: appends one record per line to a KNOWN FILE (app.audit.file, default .run/audit.log)
+@@ -41,6 +43,23 @@ public class Audit {
+         }
+     }
+ 
++    /**
++     * Append one audit record once the current transaction commits, so a change that is refused or
++     * rolled back writes nothing. Outside a transaction the record is written at once.
++     */
++    public void recordOnCommit(String entry) {
++        if (TransactionSynchronizationManager.isSynchronizationActive()) {
++            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
++                @Override
++                public void afterCommit() {
++                    record(entry);
++                }
++            });
++        } else {
++            record(entry);
++        }
++    }
++
+     /** Remove the audit file. */
+     public synchronized void clear() {
+         try {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index f95a3161..31ae0244 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -55,12 +55,12 @@ public class ClaimController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public ClaimView add(@PathVariable String sheetId, @PathVariable Long personId,
+                          @Valid @RequestBody ClaimForm form) {
+-        return ClaimView.of(service.add(sheetId, personId, form.amount(), form.date(), form.note()));
++        return ClaimView.of(service.add(sheetId, form.user(), personId, form.amount(), form.date(), form.note()));
+     }
+ 
+     @PutMapping("/claims/{id}")
+     public ClaimView edit(@PathVariable String sheetId, @PathVariable Long id,
+                           @Valid @RequestBody ClaimForm form) {
+-        return ClaimView.of(service.edit(sheetId, id, form.amount(), form.date(), form.note()));
++        return ClaimView.of(service.edit(sheetId, form.user(), id, form.amount(), form.date(), form.note()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 4af25eff..b53cd613 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -4,6 +4,8 @@ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.LocalDate;
+ import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonNotFoundException;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+@@ -20,11 +22,13 @@ public class ClaimService {
+     private final ClaimRepository claims;
+     private final PersonRepository people;
+     private final SheetService sheets;
++    private final Audit audit;
+ 
+-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets) {
++    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets, Audit audit) {
+         this.claims = claims;
+         this.people = people;
+         this.sheets = sheets;
++        this.audit = audit;
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -34,23 +38,37 @@ public class ClaimService {
+     }
+ 
+     @Transactional
+-    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
+-        people.findByIdAndSheetId(personId, sheetId)
++    public Claim add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate date, String note) {
++        Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+-        return claims.saveAndFlush(new Claim(sheetId, personId, money(amount), dateOrToday(sheetId, date), clean(note)));
++        Claim claim = claims.saveAndFlush(
++                new Claim(sheetId, personId, money(amount), dateOrToday(sheetId, date), clean(note)));
++        audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
++        return claim;
+     }
+ 
+     @Transactional
+-    public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note) {
++    public Claim edit(String sheetId, String user, Long id, BigDecimal amount, LocalDate date, String note) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+         claim.setAmount(money(amount));
+         claim.setDate(dateOrToday(sheetId, date));
+         claim.setNote(clean(note));
+         claims.flush();
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        audit.recordOnCommit(record("CLAIM_EDITED", sheetId, user, person, claim));
+         return claim;
+     }
+ 
++    /** An audit line: the amount as the screen shows it (two decimals), the date as yyyy-mm-dd. */
++    private static String record(String event, String sheetId, String user, Person person, Claim claim) {
++        return event + " sheet=" + sheetId + " by=" + user.strip()
++                + " person=" + person.getName()
++                + " amount=" + claim.getAmount().toPlainString()
++                + " date=" + claim.getDate();
++    }
++
+     private LocalDate dateOrToday(String sheetId, LocalDate date) {
+         return date != null ? date : sheets.today(sheetId);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 1de5c757..9fd5bcf5 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -52,13 +52,13 @@ public class PersonController {
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonForm form) {
+-        return PersonView.of(service.add(sheetId, form.name(), form.grade()));
++        return PersonView.of(service.add(sheetId, form.user(), form.name(), form.grade()));
+     }
+ 
+     @PutMapping("/{id}")
+     public PersonView edit(@PathVariable String sheetId, @PathVariable Long id,
+                            @Valid @RequestBody PersonForm form) {
+-        return PersonView.of(service.edit(sheetId, id, form.name(), form.grade()));
++        return PersonView.of(service.edit(sheetId, form.user(), id, form.name(), form.grade()));
+     }
+ 
+     /** A save that lost a race for a name to another user is refused like any duplicate name. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index e7e2191a..394eb398 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -1,6 +1,7 @@
+ package net.officefloor.hq.app.person;
+ 
+ import java.util.List;
++import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -11,10 +12,12 @@ public class PersonService {
+ 
+     private final PersonRepository people;
+     private final SheetService sheets;
++    private final Audit audit;
+ 
+-    public PersonService(PersonRepository people, SheetService sheets) {
++    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
+         this.people = people;
+         this.sheets = sheets;
++        this.audit = audit;
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -24,15 +27,17 @@ public class PersonService {
+     }
+ 
+     @Transactional
+-    public Person add(String sheetId, String name, String grade) {
++    public Person add(String sheetId, String user, String name, String grade) {
+         sheets.get(sheetId);
+         String trimmed = name.strip();
+         requireUnique(sheetId, null, trimmed);
+-        return people.saveAndFlush(new Person(sheetId, trimmed, grade));
++        Person person = people.saveAndFlush(new Person(sheetId, trimmed, grade));
++        audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person));
++        return person;
+     }
+ 
+     @Transactional
+-    public Person edit(String sheetId, Long id, String name, String grade) {
++    public Person edit(String sheetId, String user, Long id, String name, String grade) {
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+         String trimmed = name.strip();
+@@ -40,9 +45,15 @@ public class PersonService {
+         person.setName(trimmed);
+         person.setGrade(grade);
+         people.flush();
++        audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person));
+         return person;
+     }
+ 
++    private static String record(String event, String sheetId, String user, Person person) {
++        return event + " sheet=" + sheetId + " by=" + user.strip()
++                + " name=" + person.getName() + " grade=" + person.getGrade();
++    }
++
+     /** Refuses a name another person on the sheet (other than {@code self}) already has. */
+     private void requireUnique(String sheetId, Long self, String name) {
+         boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream()
