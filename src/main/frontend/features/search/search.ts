@@ -2,7 +2,7 @@ import { asUser, getJsonNow } from '../../api/http';
 import type { Sheet } from '../sheet/sheet';
 import { liveClaims, nameWithGrade } from '../people/people';
 import type { Person } from '../people/people';
-import { cappedCents, personDueCents } from '../claims/claims';
+import { cappedCents, personDueCents, shareMovesOf } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { showDue } from '../rates/rates';
 import type { Rate } from '../rates/rates';
@@ -29,9 +29,10 @@ async function linesOf(sheet: Sheet, text: string, user: string): Promise<string
   const floor = floorCents(settings);
   const late = lateTerms(settings, sheet.today);
   const cap = capCents(settings);
+  const moves = shareMovesOf(liveClaims(claims, people, sheet.today), people, rates, floor, late);
   return people.filter((p) => matches(p, text)).map((p) => {
     const live = liveClaims(claims.filter((c) => c.personId === p.id), [p], sheet.today);
-    const due = cappedCents(personDueCents(live, rates, p.grades, sheet.today, floor, late), cap);
+    const due = cappedCents(personDueCents(live, rates, p.grades, sheet.today, floor, late, moves.get(p.id)), cap);
     return `${sheet.id} ${nameWithGrade(p, sheet.today)} ${showDue(due)}`;
   });
 }

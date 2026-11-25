@@ -14,7 +14,7 @@ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInp
 import { scoreBand, useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
 import { useCrews } from '../crews/crews';
 import type { Crew } from '../crews/crews';
-import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, personScore, settledOpenCents, useClaims } from '../claims/claims';
+import { agedDueCents, bulkOpenClaims, bulkReassignClaims, bulkRedateClaims, bulkSettleClaims, bulkVoidClaims, cappedCents, claimDueCents, claimed, claimsKey, tagsKey, overdue, pasteClaims, personDueCents, quickAddClaim, personScore, settledOpenCents, shareMovesOf, useClaims } from '../claims/claims';
 import type { BulkOpenResult, BulkReassignResult, BulkRedateResult, BulkSettleResult, BulkVoidResult, PasteResult, QuickAddInput } from '../claims/claims';
 import { PersonClaims } from '../claims/PersonClaims';
 import { useVoidReasons } from '../voidreasons/voidreasons';
@@ -427,6 +427,7 @@ function People({ sheetId }: { sheetId: string }) {
         <tbody>
           {(() => {
             const byId = new Map((people.data ?? []).map((q) => [q.id, q]));
+            const moves = shareMovesOf(liveClaims(claims.data ?? [], people.data ?? [], today), people.data ?? [], rates, floor, lateTerms);
             return sortedPeople((people.data ?? []).filter((p) => (showRetired || !p.retired) && listed(p))).map((p) => {
             const own = (claims.data ?? []).filter((c) => c.personId === p.id);
             // A hold takes nothing out of the person's totals.
@@ -434,7 +435,7 @@ function People({ sheetId }: { sheetId: string }) {
             // The due-total is the sum of the counted claims' rounded figures (see personDueCents).
             const late = overdue(live, lateTerms, () => p.grades, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
             const aged = agedDueCents(live, today, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
-            const split = settledOpenCents(live, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms));
+            const split = settledOpenCents(live, (c) => claimDueCents(c, rates, p.grades, floor, lateTerms), moves.get(p.id));
             return (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td>

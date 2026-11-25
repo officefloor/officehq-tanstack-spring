@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
-import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
+import { addClaim, addClaimComment, fetchClaimTimeline, addClaimLine, addClaimProof, remindClaim, waiveClaim, holdClaim, changeClaimStatus, lockClaimForEdit, unlockClaimForEdit, deferClaim, reassignClaim, shareClaim, redateClaim, splitClaim, settleClaimPart, claimDueCents, claimsKey, isOverdue, isReviewLate, tagsKey, updateClaim } from './claims';
 import { useSheetToday } from '../sheet/sheet';
 import type { Claim, ClaimAction, ClaimInput } from './claims';
 import { showDue, type Rate } from '../rates/rates';
@@ -296,6 +296,16 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // The person the claim is shared with ('' until one is chosen) and their share percent.
+  const [shareWith, setShareWith] = useState('');
+  const [sharePct, setSharePct] = useState('');
+  const share = useMutation({
+    mutationFn: () => shareClaim(sheetId, c.id, shareWith === '' ? -1 : Number(shareWith), sharePct, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
+  });
+  const nameOf = new Map(people.map((p) => [p.id, p.name]));
   // The date an OPEN claim is deferred until.
   const [deferUntil, setDeferUntil] = useState('');
   const defer = useMutation({
@@ -407,6 +417,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
     line.reset();
     proof.reset();
     reassign.reset();
+    share.reset();
     defer.reset();
     redate.reset();
     split.reset();
@@ -449,6 +460,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       <span data-testid="claim-reminded">{c.reminded ?? ''}</span>{' '}
       <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
+      shared with <span data-testid="claim-shares">{(c.shares ?? []).map((s) => `${nameOf.get(s.personId) ?? ''} ${s.share}`).join(', ')}</span>{' '}
       held <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
       <ol data-testid="claim-log">
         {(c.log ?? []).map((line, i) => (
@@ -683,6 +695,41 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
         Move
       </button>{' '}
       <select
+        data-testid="claim-share-select"
+        aria-label="Share claim with"
+        value={shareWith}
+        onChange={(e) => {
+          setShareWith(e.target.value);
+          share.reset();
+        }}
+      >
+        <option value="">Share with…</option>
+        {people.map((p) => (
+          <option key={p.id} value={String(p.id)}>{p.name}</option>
+        ))}
+      </select>{' '}
+      <input
+        data-testid="claim-share-pct"
+        aria-label="Share percent"
+        placeholder="Share %"
+        value={sharePct}
+        onChange={(e) => {
+          setSharePct(e.target.value);
+          share.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="claim-share-add"
+        disabled={share.isPending}
+        onClick={() => {
+          resetAll();
+          share.mutate();
+        }}
+      >
+        Share
+      </button>{' '}
+      <select
         data-testid="claim-proof-kind"
         aria-label="Proof kind"
         value={proofKind}
@@ -825,7 +872,7 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
       >
         Settle part
       </button>
-      {(status.isError || reassign.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
+      {(status.isError || reassign.isError || share.isError || defer.isError || redate.isError || proof.isError || remind.isError || waive.isError || hold.isError || comment.isError || line.isError || split.isError || settlePart.isError || editRefused || inline.isError) && (
         <span data-testid="claim-error" role="alert">
           {inline.isError
             ? role === 'viewer'
@@ -907,6 +954,10 @@ function ClaimRow({ sheetId, claim: c, approver, rates, grades, editing, selecte
             ? periodOf(periods, c.dueBy)?.closed
               ? 'A claim due by a day in a closed period cannot be deferred.'
               : `Only an OPEN claim can be deferred, to a date after the sheet's today.`
+            : share.isError
+            ? c.status === 'SETTLED' || c.status === 'VOID' || c.status === 'DELETED'
+              ? `A ${c.status} claim cannot be shared.`
+              : 'A claim is shared with another person not already holding a share, for more than 0.00 percent with at most two decimals, the shares totalling at most 100.00.'
             : reassign.isError
             ? !allows(perms, 'reassign', role)
               ? `A ${role} may not move a claim to another person.`

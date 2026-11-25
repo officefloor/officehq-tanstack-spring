@@ -14,6 +14,8 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimLog;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimShare;
+import net.officefloor.hq.app.claim.ClaimShareRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -86,9 +88,11 @@ public class RollupService {
     private final RateChain rates;
     private final Audit audit;
     private final ClaimLogRepository logs;
+    private final ClaimShareRepository shares;
 
     public RollupService(SheetRepository sheets, PersonRepository people, ClaimRepository claims,
-            RateChain rates, Audit audit, ClaimLogRepository logs) {
+            RateChain rates, Audit audit, ClaimLogRepository logs, ClaimShareRepository shares) {
+        this.shares = shares;
         this.logs = logs;
         this.sheets = sheets;
         this.people = people;
@@ -105,7 +109,19 @@ public class RollupService {
         Optional<LocalDate> today = sheet.map(Sheet::getToday);
         List<Rate> sheetRates = rates.ratesFor(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
-        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+        // Each counted claim's holders: their parts (the claim's due times their share, rounded half
+        // to even) count in their due-, settled- and open-totals instead of the claim's own person's.
+        Map<Long, List<ClaimShare>> sharesByClaim = new java.util.HashMap<>();
+        for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
+            sharesByClaim.computeIfAbsent(s.getClaimId(), k -> new ArrayList<>()).add(s);
+        }
+        Map<Long, BigDecimal> heldDue = new java.util.HashMap<>();
+        Map<Long, BigDecimal> heldSettled = new java.util.HashMap<>();
+        List<Person> sheetPeople = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        record Own(Person person, BigDecimal claimed, BigDecimal due, BigDecimal overdue, BigDecimal settled,
+                BigDecimal scoreSettled, int overdueCount, boolean anyFigure) {}
+        List<Own> owns = new ArrayList<>();
+        for (Person person : sheetPeople) {
             BigDecimal claimed = ZERO;
             BigDecimal due = ZERO;
             BigDecimal overdue = ZERO;
@@ -137,12 +153,24 @@ public class RollupService {
                 }
                 if (figure != null) {
                     anyFigure = true;
-                    due = due.add(figure);
+                    // The claim's own person keeps its due less its holders' parts.
+                    BigDecimal kept = figure;
+                    if (claim.getStatus().counts()) {
+                        for (ClaimShare s : sharesByClaim.getOrDefault(claim.getId(), List.of())) {
+                            BigDecimal part = s.partOf(figure);
+                            kept = kept.subtract(part);
+                            heldDue.merge(s.getPersonId(), part, BigDecimal::add);
+                            if (claim.getStatus() == ClaimStatus.SETTLED) {
+                                heldSettled.merge(s.getPersonId(), part, BigDecimal::add);
+                            }
+                        }
+                    }
+                    due = due.add(kept);
                     if (late) {
                         overdue = overdue.add(figure);
                     }
                     if (claim.getStatus() == ClaimStatus.SETTLED) {
-                        settled = settled.add(figure);
+                        settled = settled.add(kept);
                         // The score leaves out corrections.
                         if (claim.getCorrects() == null) {
                             scoreSettled = scoreSettled.add(figure);
@@ -150,13 +178,21 @@ public class RollupService {
                     }
                 }
             }
-            // n/a when no counted claim has a figure and the grade in force today has no rate today.
+            owns.add(new Own(person, claimed, due, overdue, settled, scoreSettled, overdueCount, anyFigure));
+        }
+        for (Own own : owns) {
+            Person person = own.person();
+            BigDecimal held = heldDue.get(person.getId());
+            BigDecimal due = held == null ? own.due() : own.due().add(held);
+            BigDecimal settled = own.settled().add(heldSettled.getOrDefault(person.getId(), ZERO));
+            // n/a when no counted claim has a figure (nor a part of one they hold) and the grade in
+            // force today has no rate today.
             boolean rateToday = today.map(d -> rateOn(sheetRates, person.gradeOn(d), d) != null).orElse(false);
             // The due-total is at most the sheet's cap (n/a is not capped).
-            BigDecimal dueTotal = anyFigure || rateToday ? due.setScale(2) : null;
-            figures.put(person.getId(), new Figures(person.getName(), claimed.setScale(2),
-                    sheet.map(sh -> sh.capped(dueTotal)).orElse(dueTotal), overdue.setScale(2),
-                    settled.setScale(2), overdueCount, scoreSettled.setScale(2)));
+            BigDecimal dueTotal = own.anyFigure() || held != null || rateToday ? due.setScale(2) : null;
+            figures.put(person.getId(), new Figures(person.getName(), own.claimed().setScale(2),
+                    sheet.map(sh -> sh.capped(dueTotal)).orElse(dueTotal), own.overdue().setScale(2),
+                    settled.setScale(2), own.overdueCount(), own.scoreSettled().setScale(2)));
         }
         return new Snapshot(figures);
     }

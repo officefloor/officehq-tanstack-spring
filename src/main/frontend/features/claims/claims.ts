@@ -92,7 +92,12 @@ export type Claim = {
   comments: string[];
   /** Its lines, oldest first, as "<label> <qty> x <unit>"; a claim with lines has their total as its amount. */
   lines: string[];
+  /** The people it is shared with, in the order they were added, each with their share percent
+   *  (two decimals): each holds that part of its due (see sharePartCents). */
+  shares?: ClaimShare[];
 };
+/** A holder of a share of a claim: the person and their share percent (two decimals). */
+export type ClaimShare = { personId: number; share: string };
 /** What the claim form submits; a blank date takes the sheet's today (decided by the server). */
 export type ClaimInput = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 
@@ -208,6 +213,12 @@ export function splitClaim(sheetId: string, id: number, amount: string, user: st
 export function settleClaimPart(sheetId: string, id: number, amount: string, user: string): Promise<Claim> {
   return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/settle-part`,
     { amount: amount.trim() === '' ? null : amount.trim() }, asUser(user));
+}
+
+/** Shares a claim with another person on the sheet ('' is sent as none, which is refused). */
+export function shareClaim(sheetId: string, id: number, personId: number, share: string, user: string): Promise<Claim> {
+  return postJson<Claim>(`${sheetBase(sheetId)}/claims/${id}/share`,
+    { personId, share: share.trim() === '' ? null : share.trim() }, asUser(user));
 }
 
 /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
@@ -412,14 +423,70 @@ export function cappedCents(due: bigint | undefined, cap: bigint | undefined): b
   return due === undefined || cap === undefined || due <= cap ? due : cap;
 }
 
+/** A holder's part in cents of a claim's due: the due times the share divided by 100, rounded half to even. */
+export function sharePartCents(dueCents: bigint, share: string): bigint {
+  const n = dueCents * hundredths(share);
+  const d = 10000n;
+  let q = n / d;
+  const r = n - q * d;
+  const twice = 2n * (r < 0n ? -r : r);
+  const step = n < 0n ? -1n : 1n;
+  if (twice > d || (twice === d && q % 2n !== 0n)) q += step;
+  return q;
+}
+
+/** How shares move a person's figures, in cents: the parts they hold of others' claims less the
+ *  parts others hold of theirs, split into settled and open; `holds` when they hold a part of a
+ *  claim with a figure (their due-total then is no longer n/a). */
+export type ShareMove = { settled: bigint; open: bigint; holds: boolean };
+
+/** Every person's ShareMove by id, from the claims that count (see liveClaims): each counted claim
+ *  with a figure (its due by its own person's grades, see claimDueCents) gives each holder their part
+ *  (see sharePartCents), taken off its own person. */
+export function shareMoves(claims: Claim[], gradesOf: (personId: number) => GradeFrom[] | undefined,
+  rates: Rate[] | undefined, floor: DatedCents, late: LateTerms): Map<number, ShareMove> {
+  const moves = new Map<number, ShareMove>();
+  const move = (id: number) => {
+    let m = moves.get(id);
+    if (!m) moves.set(id, (m = { settled: 0n, open: 0n, holds: false }));
+    return m;
+  };
+  for (const c of claims) {
+    if (!counts(c) || !c.shares || c.shares.length === 0) continue;
+    const grades = gradesOf(c.personId);
+    if (!grades) continue;
+    const due = claimDueCents(c, rates, grades, floor, late);
+    if (due === undefined) continue;
+    const key = c.status === 'SETTLED' ? 'settled' : 'open';
+    for (const s of c.shares) {
+      const part = sharePartCents(due, s.share);
+      const holder = move(s.personId);
+      holder[key] += part;
+      holder.holds = true;
+      move(c.personId)[key] -= part;
+    }
+  }
+  return moves;
+}
+
+/** As shareMoves, with each claim's own person's grades from the people (a claim of someone not
+ *  among them gives no part). */
+export function shareMovesOf(claims: Claim[], people: { id: number; grades: GradeFrom[] }[],
+  rates: Rate[] | undefined, floor: DatedCents, late: LateTerms): Map<number, ShareMove> {
+  const grades = new Map(people.map((p) => [p.id, p.grades]));
+  return shareMoves(claims, (id) => grades.get(id), rates, floor, late);
+}
+
 /** A person's due-total in cents: the sum of their counted claims' already-rounded figures (a claim
  *  with no figure is skipped), 0 with nothing that counts. n/a when the grade in force on the sheet's
  *  today has no rate in force then, unless a counted claim has a figure. */
-export function personDueCents(own: Claim[], rates: Rate[] | undefined, grades: GradeFrom[], today: string, floor: DatedCents, late: LateTerms): bigint | undefined {
+export function personDueCents(own: Claim[], rates: Rate[] | undefined, grades: GradeFrom[], today: string, floor: DatedCents, late: LateTerms,
+  shared?: ShareMove): bigint | undefined {
   const counted = own.filter(counts);
-  if (rateOn(rates, gradeOn(grades, today), today) === undefined
+  if (rateOn(rates, gradeOn(grades, today), today) === undefined && !shared?.holds
     && !counted.some((c) => figureCents(c, rates, grades, late) !== undefined)) return undefined;
-  return counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grades, floor, late) ?? 0n), 0n);
+  const sum = counted.reduce((sum, c) => sum + (claimDueCents(c, rates, grades, floor, late) ?? 0n), 0n);
+  return shared ? sum + shared.settled + shared.open : sum;
 }
 
 /** A person's due in cents of their OPEN and PENDING claims that count, split by the claim's age on
@@ -442,9 +509,9 @@ export function agedDueCents(claims: Claim[], today: string, dueOf: (c: Claim) =
  *  count). Pass only the claims that count (see liveClaims): a held, deferred or retired-and-excluded
  *  claim is left out as it is from the due-total. The two add up to the untrimmed due-total before the
  *  cap; a claim with no figure is skipped. */
-export function settledOpenCents(claims: Claim[], dueOf: (c: Claim) => bigint | undefined): { settled: bigint; open: bigint; scored: bigint } {
-  let settled = 0n;
-  let open = 0n;
+export function settledOpenCents(claims: Claim[], dueOf: (c: Claim) => bigint | undefined, shared?: ShareMove): { settled: bigint; open: bigint; scored: bigint } {
+  let settled = shared?.settled ?? 0n;
+  let open = shared?.open ?? 0n;
   // The score's settled figures: SETTLED claims that correct nothing.
   let scored = 0n;
   for (const c of claims) {

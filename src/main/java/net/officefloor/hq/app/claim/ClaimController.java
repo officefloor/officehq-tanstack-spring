@@ -45,11 +45,12 @@ public class ClaimController {
             LocalDate roundingDate, LocalDate dueBy, List<String> log, boolean deferred, LocalDate deferredUntil,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate reminded, String ref, List<String> tags,
             String voidReason, List<String> comments, String editedBy, Long settleBatch, List<String> lines,
-            Long addedSeq, LocalDate reviewOn, boolean waived, int proofReceipts, int proofPhotos, boolean held) {
+            Long addedSeq, LocalDate reviewOn, boolean waived, int proofReceipts, int proofPhotos, boolean held,
+            List<ClaimShareService.ShareView> shares) {
         /** {@code today}: the sheet's today, which decides whether the claim is still deferred (its
          *  deferred-until date stays shown once it has passed). */
         static ClaimView of(Claim c, LocalDate roundingDate, List<String> log, LocalDate today,
-                List<String> comments, List<String> lines) {
+                List<String> comments, List<String> lines, List<ClaimShareService.ShareView> shares) {
             // A claim voided while deferred still shows as deferred until its deferred-until date
             // (a VOID claim counts in no total, so this changes no figure).
             boolean deferred = c.isDeferredOn(today) || (c.getStatus() == ClaimStatus.VOID
@@ -65,7 +66,8 @@ public class ClaimController {
                     c.getRemindedOn(), c.getRef(),
                     c.getTags().isEmpty() ? List.of() : List.of(c.getTags().split(",")),
                     c.getVoidReason(), comments, c.getEditedBy(), c.getSettleBatch(), lines,
-                    c.getAddedSeq(), c.getReviewOn(), c.isWaived(), c.getProofReceipts(), c.getProofPhotos(), c.isHeld());
+                    c.getAddedSeq(), c.getReviewOn(), c.isWaived(), c.getProofReceipts(), c.getProofPhotos(), c.isHeld(),
+                    shares);
         }
     }
 
@@ -99,11 +101,14 @@ public class ClaimController {
     private final ClaimTemplateService templates;
     private final net.officefloor.hq.app.sheet.SheetService sheets;
     private final net.officefloor.hq.app.asof.AsOfView asOf;
+    private final ClaimShareService claimShares;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
             BulkSettleService bulkSettle, BulkReassignService bulkReassign, BulkRedateService bulkRedate,
             BulkVoidService bulkVoid, PasteClaimsService paste, ClaimTemplateService templates,
-            net.officefloor.hq.app.sheet.SheetService sheets, net.officefloor.hq.app.asof.AsOfView asOf) {
+            net.officefloor.hq.app.sheet.SheetService sheets, net.officefloor.hq.app.asof.AsOfView asOf,
+            ClaimShareService claimShares) {
+        this.claimShares = claimShares;
         this.sheets = sheets;
         this.asOf = asOf;
         this.bulkVoid = bulkVoid;
@@ -185,7 +190,8 @@ public class ClaimController {
             @RequestBody @Valid QuickAddRequest body) {
         Claim c = quickAdd.quickAdd(sheetId, user.trim(), body.name(), body.amount());
         return ClaimView.of(c, c.getDate(), service.logLines(sheetId, c.getId()), service.today(sheetId, user.trim()),
-                service.commentLines(sheetId, c.getId()), service.lineTexts(sheetId, c.getId()));
+                service.commentLines(sheetId, c.getId()), service.lineTexts(sheetId, c.getId()),
+                claimShares.sharesOf(sheetId, c.getId()));
     }
 
     /** The paste box: lines of name,amount,date,note, one claim per line, opened. */
@@ -216,9 +222,11 @@ public class ClaimController {
         java.util.Map<Long, List<String>> logs = service.logLines(sheetId);
         java.util.Map<Long, List<String>> comments = service.commentLines(sheetId);
         java.util.Map<Long, List<String>> lines = service.lineTexts(sheetId);
+        java.util.Map<Long, List<ClaimShareService.ShareView>> shares = claimShares.sharesByClaim(sheetId);
         LocalDate today = service.today(sheetId, user.trim());
         return all.stream().map(c -> ClaimView.of(c, Claim.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of()), today,
-                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of())))
+                comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()),
+                shares.getOrDefault(c.getId(), List.of())))
                 .toList();
     }
 
@@ -523,6 +531,20 @@ public class ClaimController {
     private ClaimView view(String sheetId, String user, Claim c) {
         return ClaimView.of(c, service.roundingDate(sheetId, c), service.logLines(sheetId, c.getId()),
                 service.today(sheetId, user), service.commentLines(sheetId, c.getId()),
-                service.lineTexts(sheetId, c.getId()));
+                service.lineTexts(sheetId, c.getId()), claimShares.sharesOf(sheetId, c.getId()));
+    }
+
+    /** The person a claim is shared with and their share percent: above 0.00, two decimals. */
+    public record ShareRequest(@NotNull Long personId,
+            @NotNull @DecimalMin(value = "0.00", inclusive = false) @Digits(integer = 3, fraction = 2) BigDecimal share) {}
+
+    /** Shares a claim with another person on the sheet (not a SETTLED, VOID or DELETED claim). */
+    @PostMapping("/claims/{id}/share")
+    public ClaimView share(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable long id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody @Valid ShareRequest body) {
+        return view(sheetId, user.trim(), claimShares.share(sheetId, user.trim(), id, body.personId(), body.share()));
     }
 }

@@ -4,7 +4,7 @@ import { GRADES, gradeOn, isActive, liveClaims, usePeople } from '../people/peop
 import { fromCents, useRates } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
 import { useCapCents, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
-import { cappedCents, isReviewLate, personDueCents, useClaims } from '../claims/claims';
+import { cappedCents, isReviewLate, personDueCents, shareMovesOf, useClaims } from '../claims/claims';
 import { STATUSES, statusCounts } from '../claims/totals';
 import { useVoidReasons } from '../voidreasons/voidreasons';
 import { classicPeriodDueCents, periodDueCents, usePeriods } from '../periods/periods';
@@ -29,6 +29,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const byStatus = statusCounts(allClaims);
   const byGrade = new Map<string, { count: number; cents: bigint; active: number }>(GRADES.map((g) => [g, { count: 0, cents: 0n, active: 0 }]));
+  const moves = shareMovesOf(liveClaims(allClaims, people, today), people, rates, floor, lateTerms);
   for (const p of people) {
     if (p.retired) continue;
     const grade = today !== '' ? gradeOn(p.grades, today) : p.grade;
@@ -37,7 +38,7 @@ function Summary({ sheetId }: { sheetId: string }) {
     const live = liveClaims(allClaims.filter((c) => c.personId === p.id), [p], today);
     entry.count += 1;
     if (isActive(p, allClaims, today)) entry.active += 1;
-    entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms), cap) ?? 0n;
+    entry.cents += cappedCents(personDueCents(live, rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap) ?? 0n;
   }
 
   // Each period's due-total, and its change from the period before it by start date (ties kept in
@@ -54,7 +55,7 @@ function Summary({ sheetId }: { sheetId: string }) {
   const classicPeriodCents = new Map(periods.map((p) => [p.id, classicPeriodDueCents(p, allClaims, people, rates, floor, lateTerms, today)]));
   const liveAll = liveClaims(allClaims, people, today);
   const classicDueCents = people.reduce((sum, p) => sum
-    + (cappedCents(personDueCents(liveAll.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms), cap) ?? 0n), 0n);
+    + (cappedCents(personDueCents(liveAll.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap) ?? 0n), 0n);
 
   return (
     <>

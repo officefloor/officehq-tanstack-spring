@@ -5,7 +5,7 @@ import type { Rate } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
 import { capCents, floorCents, lateTerms as lateTermsOf, useCapCents, useFloorCents, useLateTerms } from '../settings/settings';
 import type { Settings } from '../settings/settings';
-import { agedDueCents, cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, useClaims, useSheetTags } from './claims';
+import { agedDueCents, cappedCents, claimDueCents, counts, overdue, personDueCents, settledOpenCents, shareMovesOf, useClaims, useSheetTags } from './claims';
 import type { Claim } from './claims';
 
 /** Every claim status, in the order shown. */
@@ -34,8 +34,9 @@ export function trimmedSum(figures: bigint[]): bigint {
 // added up (n/a skipped), and everyone's overdue-total added up, each trimmed (see trimmedSum).
 function dueAndOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string,
   floor: ReturnType<typeof floorCents>, lateTerms: ReturnType<typeof lateTermsOf>, cap: bigint | undefined) {
+  const moves = shareMovesOf(claims, people, rates, floor, lateTerms);
   const dues = people
-    .map((p) => cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms), cap))
+    .map((p) => cappedCents(personDueCents(claims.filter((c) => c.personId === p.id), rates, p.grades, today, floor, lateTerms, moves.get(p.id)), cap))
     .filter((d): d is bigint => d !== undefined);
   const dueCents = trimmedSum(dues);
   // Every person's overdue-total is a figure (0 with nothing overdue).
@@ -56,13 +57,14 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
   const floor = floorCents(data.settings);
   const lateTerms = lateTermsOf(data.settings, data.today);
   const cap = capCents(data.settings);
+  const moves = shareMovesOf(claims, data.people, data.rates, floor, lateTerms);
   const gradeCents = Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<string, bigint>;
   for (const p of data.people) {
     if (p.retired) continue;
     const grade = data.today !== '' ? gradeOn(p.grades, data.today) : p.grade;
     if (!(grade in gradeCents)) continue;
     const live = liveClaims(data.claims.filter((c) => c.personId === p.id), [p], data.today);
-    gradeCents[grade] += cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms), cap) ?? 0n;
+    gradeCents[grade] += cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms, moves.get(p.id)), cap) ?? 0n;
   }
   // Each person's names (their name and aliases), so people can be matched across sheets.
   const names = data.people.map((p) => [p.name, ...(p.aliases ?? [])]);
@@ -92,10 +94,11 @@ export function useSheetTotals(sheetId: string) {
   let openCents = 0n;
   // Everyone's age buckets (0–30, 31–60, 61+ days) simply added up (not trimmed).
   const agedCents: [bigint, bigint, bigint] = [0n, 0n, 0n];
+  const moves = shareMovesOf(claims, people, rates, floor, lateTerms);
   for (const p of people) {
     const own = claims.filter((c) => c.personId === p.id);
     const dueOf = (c: Claim) => claimDueCents(c, rates, p.grades, floor, lateTerms);
-    const split = settledOpenCents(own, dueOf);
+    const split = settledOpenCents(own, dueOf, moves.get(p.id));
     settledCents += split.settled;
     openCents += split.open;
     const aged = agedDueCents(own, today, dueOf);
@@ -176,7 +179,8 @@ export function useMyFigures(sheetId: string, user: string) {
   const me = findMe(people, user);
   if (!me) return undefined;
   const live = liveClaims(allClaims.filter((c) => c.personId === me.id), [me], today);
-  const dueCents = cappedCents(personDueCents(live, rates, me.grades, today, floor, lateTerms), cap);
+  const moves = shareMovesOf(liveClaims(allClaims, people, today), people, rates, floor, lateTerms);
+  const dueCents = cappedCents(personDueCents(live, rates, me.grades, today, floor, lateTerms, moves.get(me.id)), cap);
   const overdueCents = overdue(live, lateTerms, () => me.grades, (c) => claimDueCents(c, rates, me.grades, floor, lateTerms)).cents;
   return { dueCents, overdueCents };
 }
