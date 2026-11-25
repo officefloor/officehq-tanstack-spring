@@ -23,12 +23,18 @@ function Consolidated({ sheetId }: { sheetId: string }) {
   const count = all === undefined ? undefined : distinctPeople(all.flatMap((x) => x.names));
   const due = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.dueFigures));
   const late = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.overdueFigures));
+  const settled = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.settledFigures));
+  const open = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.openFigures));
+  const cut = all === undefined ? undefined : trimmedSum(all.flatMap((x) => x.cutFigures));
   return (
     <section data-testid="consolidated">
       Consolidated (this sheet and its descendants): people{' '}
       <strong data-testid="consolidated-people-count">{count === undefined ? '' : count.toString()}</strong>
       {' · '}Due: <strong data-testid="consolidated-due-total"><Fig v={due === undefined ? '' : fromCents(due)} /></strong>
       {' · '}Overdue: <strong data-testid="consolidated-overdue-total"><Fig v={late === undefined ? '' : fromCents(late)} /></strong>
+      {' · '}Settled: <strong data-testid="consolidated-settled-total"><Fig v={settled === undefined ? '' : fromCents(settled)} /></strong>
+      {' · '}Open: <strong data-testid="consolidated-open-total"><Fig v={open === undefined ? '' : fromCents(open)} /></strong>
+      {' · '}Cut: <strong data-testid="consolidated-cut-total"><Fig v={cut === undefined ? '' : fromCents(cut)} /></strong>
       <table data-testid="consolidated-grades">
         <thead>
           <tr><th>Grade</th><th>Due total</th></tr>

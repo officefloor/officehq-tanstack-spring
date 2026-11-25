@@ -74,7 +74,18 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
   const grades = new Map(data.people.map((p) => [p.id, p.grades]));
   const overdueCount = overdue(claims.filter((c) => grades.has(c.personId)), lateTerms, (c) => grades.get(c.personId) ?? [],
     (c) => claimDueCents(c, data.rates, grades.get(c.personId) ?? [], floor, lateTerms)).count;
-  return { peopleCount: data.people.length, dueCents, overdueCents, dueFigures, overdueFigures, names, gradeCents, statusCounts: statusCounts(data.claims), overdueCount };
+  // Each person's settled-, open- and cut total, untrimmed (as their row shows them).
+  const settledFigures: bigint[] = [];
+  const openFigures: bigint[] = [];
+  const cutFigures: bigint[] = [];
+  for (const p of data.people) {
+    const own = claims.filter((c) => c.personId === p.id);
+    const split = settledOpenCents(own, (c: Claim) => claimDueCents(c, data.rates, p.grades, floor, lateTerms), moves.get(p.id));
+    settledFigures.push(split.settled);
+    openFigures.push(split.open);
+    cutFigures.push(personCutCents(data.pools, p.id));
+  }
+  return { peopleCount: data.people.length, dueCents, overdueCents, dueFigures, overdueFigures, settledFigures, openFigures, cutFigures, names, gradeCents, statusCounts: statusCounts(data.claims), overdueCount };
 }
 
 // The sheet's totals: everyone's due-total added up (a person whose due-total is n/a is skipped),
@@ -96,9 +107,9 @@ export function useSheetTotals(sheetId: string) {
   const grades = new Map(people.map((p) => [p.id, p.grades]));
   const late = overdue(claims.filter((c) => grades.has(c.personId)), lateTerms, (c) => grades.get(c.personId) ?? [],
     (c) => claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, lateTerms));
-  // Everyone's settled- and open-totals simply added up (not trimmed).
-  let settledCents = 0n;
-  let openCents = 0n;
+  // Everyone's settled- and open-totals added up, each trimmed (see trimmedSum).
+  const settledFigures: bigint[] = [];
+  const openFigures: bigint[] = [];
   // Everyone's age buckets (0–30, 31–60, 61+ days) simply added up (not trimmed).
   const agedCents: [bigint, bigint, bigint] = [0n, 0n, 0n];
   const moves = shareMovesOf(claims, people, rates, floor, lateTerms);
@@ -106,11 +117,13 @@ export function useSheetTotals(sheetId: string) {
     const own = claims.filter((c) => c.personId === p.id);
     const dueOf = (c: Claim) => claimDueCents(c, rates, p.grades, floor, lateTerms);
     const split = settledOpenCents(own, dueOf, moves.get(p.id));
-    settledCents += split.settled;
-    openCents += split.open;
+    settledFigures.push(split.settled);
+    openFigures.push(split.open);
     const aged = agedDueCents(own, today, dueOf);
     for (let i = 0; i < 3; i++) agedCents[i] += aged[i];
   }
+  const settledCents = trimmedSum(settledFigures);
+  const openCents = trimmedSum(openFigures);
   // Per tag ever used on the sheet: the dues of the claims that count which carry it, or whose
   // person carries it (once each; a claim with several tags counts in each); a claim with no figure
   // is skipped.

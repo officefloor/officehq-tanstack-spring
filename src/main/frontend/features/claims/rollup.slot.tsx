@@ -2,7 +2,7 @@ import { Fig } from '../locale/locale';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { fromCents } from '../rates/rates';
 import { claimed } from './claims';
-import { useSheetTotals } from './totals';
+import { trimmedSum, useSheetTotals } from './totals';
 import { usePeople } from '../people/people';
 import { personCutCents, usePools } from '../pools/pools';
 
@@ -10,9 +10,9 @@ import { personCutCents, usePools } from '../pools/pools';
 // due-total is n/a is skipped), and everyone's cut total added up.
 function ClaimsRollup({ sheetId }: { sheetId: string }) {
   const totals = useSheetTotals(sheetId);
-  // Everyone's cut totals added up.
+  // Everyone's cut totals added up, trimmed (see trimmedSum).
   const pools = usePools(sheetId).data ?? [];
-  const cutCents = (usePeople(sheetId).data ?? []).reduce((sum, p) => sum + personCutCents(pools, p.id), 0n);
+  const cutCents = trimmedSum((usePeople(sheetId).data ?? []).map((p) => personCutCents(pools, p.id)));
   return (
     <section data-testid="rollup">
       <p>

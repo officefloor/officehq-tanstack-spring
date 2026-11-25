@@ -23,6 +23,12 @@ export type Figures = {
   dueFigures: bigint[];
   /** Each person's overdue-total, untrimmed. */
   overdueFigures: bigint[];
+  /** Each person's settled-total, untrimmed. */
+  settledFigures: bigint[];
+  /** Each person's open-total, untrimmed. */
+  openFigures: bigint[];
+  /** Each person's cut total, untrimmed. */
+  cutFigures: bigint[];
   /** Each person's name and aliases. */
   names: string[][];
   /** Per grade: the due-totals of the people on it (retired people left out), added up. */
