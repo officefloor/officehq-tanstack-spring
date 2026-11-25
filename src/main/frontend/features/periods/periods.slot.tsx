@@ -181,28 +181,35 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
 }
 
 /**
- * A period's closed yes/no and the buttons that close and reopen it. Closing fixes its due-total;
+ * A period's closed yes/soft/no and the buttons that close, soft-close and reopen it. Closing fixes its
+ * due-total; soft-closing fixes it too while claims dated in it can still change (closing a
+ * soft-closed period fixes it afresh);
  * reopening (stewards, unless the permissions say otherwise) makes it live again. Closing a closed
  * period, reopening an open one, or either by a role the permissions do not allow, is refused, which shows the period's error until the next
  * action on it.
  */
+type PeriodAction = 'close' | 'soft-close' | 'reopen';
+
 function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
   const queryClient = useQueryClient();
   const act = useMutation({
-    mutationFn: (action: 'close' | 'reopen') =>
+    mutationFn: (action: PeriodAction) =>
       postJson<Period>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/${period.id}/${action}`, { user }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
   });
-  const run = (action: 'close' | 'reopen') => {
+  const run = (action: PeriodAction) => {
     act.reset();
     act.mutate(action);
   };
   return (
     <>
-      <td data-testid="period-closed">{period.closed ? 'yes' : 'no'}</td>
+      <td data-testid="period-closed">{period.closed ? 'yes' : period.softClosed ? 'soft' : 'no'}</td>
       <td>
         <button type="button" data-testid="period-close" disabled={act.isPending} onClick={() => run('close')}>
           Close
+        </button>{' '}
+        <button type="button" data-testid="period-soft-close" disabled={act.isPending} onClick={() => run('soft-close')}>
+          Soft close
         </button>{' '}
         <button type="button" data-testid="period-reopen" disabled={act.isPending} onClick={() => run('reopen')}>
           Reopen
@@ -210,7 +217,7 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
         {act.isError && (
           <span role="alert" data-testid="period-error">
             {' '}
-            The period could not be {act.variables === 'reopen' ? 'reopened' : 'closed'}
+            The period could not be {act.variables === 'reopen' ? 'reopened' : act.variables === 'soft-close' ? 'soft-closed' : 'closed'}
             {act.error instanceof HttpError && act.error.status === 403 ? ': your role is not allowed to (see the permissions).' : '.'}
           </span>
         )}

@@ -91,6 +91,10 @@ public class Claim {
     @Column(name = "split_from")
     private String splitFrom;
 
+    /** Whether the claim was added while the period its date falls in was soft-closed. */
+    @Column(name = "late_entry", nullable = false)
+    private boolean lateEntry;
+
     /** The numbers the claim gave up when re-dated into another period, comma-separated; never given out again. None when it gave up none. */
     @Column(name = "former_numbers", length = 1000)
     private String formerNumbers;
@@ -206,6 +210,10 @@ public class Claim {
     }
 
     public String getSplitFrom() { return splitFrom; }
+
+    public boolean isLateEntry() { return lateEntry; }
+
+    public void setLateEntry(boolean lateEntry) { this.lateEntry = lateEntry; }
 
     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
 

@@ -39,16 +39,18 @@ public class PeriodController {
     public record CloseForm(@NotBlank @Size(max = 100) String user) {}
 
     /**
-     * A period; {@code closedTotal} is the due-total fixed when it was closed (null while open), and
-     * {@code personTotals} each person's due-total for it fixed then (by person id; empty while open).
+     * A period; {@code closedTotal} is the due-total fixed when it was closed or soft-closed (null while
+     * open), {@code personTotals} each person's due-total for it fixed then (by person id; empty while
+     * open), and {@code softClosed} whether it is soft-closed (figures fixed, claims still changeable).
      */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
-                             Map<Long, String> personTotals) {
+                             Map<Long, String> personTotals, boolean softClosed) {
         static PeriodView of(Period p) {
             Map<Long, String> perPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> perPerson.put(person, total.toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(), perPerson);
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(), perPerson,
+                    p.isSoftClosed());
         }
     }
 
@@ -97,7 +99,17 @@ public class PeriodController {
         return PeriodView.of(service.close(sheetId, form.user(), id));
     }
 
-    /** Reopens a closed period (stewards only, else 403), making its due-total live again; reopening an open one is refused (409). */
+    /**
+     * Soft-closes an open period, fixing its due-total and each person's figure while its claims can
+     * still change; a role not allowed to close is refused (403), a closed or soft-closed one (409).
+     */
+    @PostMapping("/{id}/soft-close")
+    public PeriodView softClose(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return PeriodView.of(service.softClose(sheetId, form.user(), id));
+    }
+
+    /** Reopens a closed or soft-closed period (stewards only, else 403), making its due-total live again; reopening an open one is refused (409). */
     @PostMapping("/{id}/reopen")
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
         roles.requireEditor(sheetId, form.user());

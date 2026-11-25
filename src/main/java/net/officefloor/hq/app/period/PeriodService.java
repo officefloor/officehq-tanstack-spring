@@ -49,7 +49,8 @@ public class PeriodService {
     /**
      * Closes a period, fixing its due-total as it stands now: the figures (as they are now) of the
      * claims dated inside it that counted by the status each had at the end of the period's last day
-     * (by its status log; a claim added after then does not count), and each person's share of it. Closing a closed period is refused.
+     * (by its status log; a claim added after then does not count), and each person's share of it.
+     * A soft-closed period may be closed, fixing its figures afresh. Closing a closed period is refused.
      */
     @Transactional
     public Period close(String sheetId, String user, Long id) {
@@ -84,11 +85,48 @@ public class PeriodService {
         }
     }
 
+    /**
+     * Soft-closes an open period: fixes its due-total and each person's figure for it as a close
+     * would, while claims dated inside it can still be added and changed. Refused to a role the
+     * permissions do not allow to close, and for a period already closed or soft-closed.
+     */
+    @Transactional
+    public Period softClose(String sheetId, String user, Long id) {
+        sheets.lock(sheetId);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+        roles.requireAllowed(sheetId, user, "close");
+        if (period.isClosed()) {
+            throw new ClosedPeriodException("The period '" + period.getName() + "' is already closed");
+        }
+        if (period.isSoftClosed()) {
+            throw new ClosedPeriodException("The period '" + period.getName() + "' is already soft-closed");
+        }
+        Map<Long, BigDecimal> perPerson = new HashMap<>();
+        BigDecimal total = figures(sheetId, period, perPerson);
+        period.softClose(total, perPerson);
+        periods.flush();
+        audit.recordOnCommit("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user.strip()
+                + " period=" + period.getName() + " total=" + total.toPlainString());
+        return period;
+    }
+
     /** Fixes an open period's due-total as it stands now, and records it (with the suffix at its end). */
     private void closeNow(String sheetId, String user, Period period, String suffix) {
+        Map<Long, BigDecimal> perPerson = new HashMap<>();
+        BigDecimal total = figures(sheetId, period, perPerson);
+        period.close(total, perPerson);
+        periods.flush();
+        audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user.strip()
+                + " period=" + period.getName() + " total=" + total.toPlainString() + suffix);
+    }
+
+    /**
+     * The period's due-total as it stands now, filling in each person's share of it (by person id).
+     */
+    private BigDecimal figures(String sheetId, Period period, Map<Long, BigDecimal> perPerson) {
         LocalDate today = sheets.today(sheetId);
         Map<Long, Person> byId = new HashMap<>();
-        Map<Long, BigDecimal> perPerson = new HashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             byId.put(p.getId(), p);
             perPerson.put(p.getId(), BigDecimal.ZERO.setScale(2));
@@ -113,15 +151,12 @@ public class PeriodService {
                 perPerson.merge(person.getId(), figure, BigDecimal::add);
             }
         }
-        period.close(total, perPerson);
-        periods.flush();
-        audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user.strip()
-                + " period=" + period.getName() + " total=" + total.toPlainString() + suffix);
+        return total;
     }
 
     /**
-     * Reopens a closed period, by a steward only: its due-total is live again. Anyone else, or
-     * reopening a period that is not closed, is refused.
+     * Reopens a closed or soft-closed period, by a steward only: its due-total is live again. Anyone
+     * else, or reopening a period that is neither, is refused.
      */
     @Transactional
     public Period reopen(String sheetId, String user, Long id) {
@@ -129,7 +164,7 @@ public class PeriodService {
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
         roles.requireAllowed(sheetId, user, "reopen");
-        if (!period.isClosed()) {
+        if (!period.isFixed()) {
             throw new OpenPeriodException("The period '" + period.getName() + "' is not closed");
         }
         period.reopen();

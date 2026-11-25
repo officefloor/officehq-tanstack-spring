@@ -17,5 +17,10 @@ public interface PeriodRepository extends JpaRepository<Period, Long> {
         return findBySheetIdOrderByFromAsc(sheetId).stream().anyMatch(p -> p.isClosed() && p.contains(date));
     }
 
+    /** Whether the date falls inside a soft-closed period on the sheet. */
+    default boolean softClosedOn(String sheetId, LocalDate date) {
+        return findBySheetIdOrderByFromAsc(sheetId).stream().anyMatch(p -> p.isSoftClosed() && p.contains(date));
+    }
+
     List<Period> findBySheetIdAndNameIgnoreCase(String sheetId, String name);
 }

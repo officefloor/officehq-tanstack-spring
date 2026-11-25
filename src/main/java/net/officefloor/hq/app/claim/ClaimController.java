@@ -61,19 +61,22 @@ public class ClaimController {
      * the number of the claim a correction corrects; {@code dueBy} its due-by, fixed when created; {@code roundsOn} the date its rounding follows (its
      * own, or for a correction the date of the claim it corrects); {@code log} its status log, oldest
      * first, one line per status it has had ({@code <STATUS> by <user> on <date> due=<due>}); {@code proofs} its proofs count; {@code lockedBy} the user whose open editor locks it (none: unlocked); {@code deferredUntil}
-     * the date it was last deferred until (none: never), deferred while open and the sheet's today is before it.
+     * the date it was last deferred until (none: never), deferred while open and the sheet's today is before it;
+     * {@code lateEntry} whether it was added while its period was soft-closed.
      */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
                             String number, String settledDue, String openedBy, boolean stated, String statedDue,
                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
-                            LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy) {
+                            LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
+                            boolean lateEntry) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
-                    c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy());
+                    c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
+                    c.isLateEntry());
         }
     }
 

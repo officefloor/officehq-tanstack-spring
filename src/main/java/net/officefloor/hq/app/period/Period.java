@@ -41,7 +41,14 @@ public class Period {
     @Column(name = "closed", nullable = false)
     private boolean closed;
 
-    /** The due-total fixed when the period was closed; null while it is open. */
+    /**
+     * Whether the period is soft-closed: its due-total and each person's are fixed, as for a close,
+     * but claims dated inside it can still change. Never both closed and soft-closed.
+     */
+    @Column(name = "soft_closed", nullable = false)
+    private boolean softClosed;
+
+    /** The due-total fixed when the period was closed or soft-closed; null while it is open. */
     @Column(name = "closed_total", precision = 16, scale = 2)
     private BigDecimal closedTotal;
 
@@ -73,6 +80,11 @@ public class Period {
 
     public boolean isClosed() { return closed; }
 
+    public boolean isSoftClosed() { return softClosed; }
+
+    /** Whether the period's figures are fixed: it is closed or soft-closed. */
+    public boolean isFixed() { return closed || softClosed; }
+
     public BigDecimal getClosedTotal() { return closedTotal; }
 
     public Map<Long, BigDecimal> getPersonTotals() { return personTotals; }
@@ -80,6 +92,16 @@ public class Period {
     /** Closes the period, fixing its due-total and each person's (by person id). */
     public void close(BigDecimal total, Map<Long, BigDecimal> perPerson) {
         this.closed = true;
+        this.softClosed = false;
+        this.closedTotal = total;
+        this.personTotals.clear();
+        this.personTotals.putAll(perPerson);
+    }
+
+    /** Soft-closes the period, fixing its due-total and each person's (by person id); its claims can still change. */
+    public void softClose(BigDecimal total, Map<Long, BigDecimal> perPerson) {
+        this.closed = false;
+        this.softClosed = true;
         this.closedTotal = total;
         this.personTotals.clear();
         this.personTotals.putAll(perPerson);
@@ -88,6 +110,7 @@ public class Period {
     /** Reopens the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;
+        this.softClosed = false;
         this.closedTotal = null;
         this.personTotals.clear();
     }

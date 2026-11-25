@@ -11,10 +11,11 @@ import { hundredths, showHundredths } from '../rates/useRates';
 /**
  * One of the sheet's periods: a name and a from and to date (yyyy-mm-dd), both inclusive. A closed
  * period keeps the due-total fixed when it was closed (`closedTotal`, a two-decimal string) and each
- * person's due-total for it (`personTotals`, by person id).
+ * person's due-total for it (`personTotals`, by person id). A soft-closed period (`softClosed`) keeps
+ * them fixed the same way, while claims dated in it can still be added and changed.
  */
 export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
-  personTotals?: Record<string, string> };
+  personTotals?: Record<string, string>; softClosed?: boolean };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
 
@@ -56,14 +57,14 @@ function countsInPeriod(period: Period, claim: Claim, person: Person, today: str
 }
 
 /**
- * A person's due-total for a period, in hundredths: while the period is closed, the figure fixed
- * for them when it was closed (0 for someone added since); else the figures as shown now (late
+ * A person's due-total for a period, in hundredths: while the period is closed or soft-closed, the
+ * figure fixed for them then (0 for someone added since); else the figures as shown now (late
  * charge included) of their claims dated in it that counted by the status each had at the end of
  * the period's last day.
  */
 export function personPeriodDue(period: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
                                 floor: FloorOn, late: Late): bigint {
-  if (period.closed) {
+  if (period.closed || period.softClosed) {
     const fixed = period.personTotals?.[String(person.id)];
     return fixed === undefined ? 0n : hundredths(fixed);
   }

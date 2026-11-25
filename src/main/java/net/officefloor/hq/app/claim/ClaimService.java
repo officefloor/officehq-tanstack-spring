@@ -75,6 +75,8 @@ public class ClaimService {
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
         fresh.setCorrects(corrects);
+        // Added while its period is soft-closed: a late entry.
+        fresh.setLateEntry(periods.softClosedOn(sheetId, on));
         // The due-by is fixed now, from the person's own terms, else those of their grade, else the
         // sheet's, on the claim's date; later changes to the terms or the claim's date leave it as it is.
         fresh.setDueBy(dueBy(sheetId, person, on));
@@ -82,6 +84,9 @@ public class ClaimService {
         Claim claim = claims.saveAndFlush(fresh);
         logStatus(claim, user, person);
         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
+        if (claim.isLateEntry()) {
+            audit.recordOnCommit(record("LATE_ENTRY", sheetId, user, person, claim));
+        }
         rollup.recordChanges(sheetId, user, before);
         return claim;
     }
