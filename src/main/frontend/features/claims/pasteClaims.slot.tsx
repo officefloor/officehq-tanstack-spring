@@ -8,10 +8,11 @@ type Result = { added: number };
 
 /**
  * The paste box: one claim per line, `name,amount,date,note` (a blank date is the sheet's entry date, else its today,
- * the note may be absent and may hold commas). Each line adds a DRAFT claim, in order, to the
- * person of that name. Every line is checked with the claim form's rules first: when any line is
- * refused, the box shows its error and nothing is added. Shows how many were added; the count goes
- * while the next press runs.
+ * the note may be absent and may hold commas). Each line adds a claim, in order, to the person of
+ * that name and opens it as the open button would; a line matching one of their DRAFT claims (same
+ * date and note) updates that claim's amount and opens it instead. When any line, or any open, is
+ * refused, the box shows its error and nothing changes. Shows how many lines went through; the count
+ * goes while the next press runs.
  */
 function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
   const [text, setText] = useState('');
@@ -47,18 +48,20 @@ function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
       />
       <br />
       <button type="submit" data-testid="paste-submit" disabled={paste.isPending}>
-        Add draft claims
+        Add and open claims
       </button>
       {paste.isSuccess && (
         <>
-          {' '}Added: <strong data-testid="paste-added">{paste.data.added}</strong>
+          {' '}Went through: <strong data-testid="paste-added">{paste.data.added}</strong>
         </>
       )}
       {paste.isError && (
         <p role="alert" data-testid="paste-error">
           Nothing was added: every line needs the name of a person on the sheet and an amount of 0.00 or more
           with at most two decimals, a date (yyyy-mm-dd, or blank for today) outside a closed period and not
-          after the person's retirement, and a reference (a trailing " #ref" on the note) not already used on the sheet.
+          after the person's retirement, and a reference (a trailing " #ref" on the note) not already used on the sheet;
+          each claim must also be one you may open (a note where one is required, within its period's cap), and a
+          line matching an existing claim's date and note must match a DRAFT.
         </p>
       )}
     </form>

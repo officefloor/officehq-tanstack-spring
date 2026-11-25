@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The paste box: lines of name,amount,date,note become DRAFT claims (see {@link PasteClaimsService}). */
+/** The paste box: lines of name,amount,date,note are added and opened as claims (see {@link PasteClaimsService}). */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/claims/paste")
 public class PasteClaimsController {
@@ -21,7 +21,7 @@ public class PasteClaimsController {
     /** The pasted text, one claim per line. */
     public record PasteForm(@NotNull @Size(max = 200_000) String text, @NotBlank @Size(max = 100) String user) {}
 
-    /** How many claims the paste added. */
+    /** How many lines of the paste went through (added or updated, and opened). */
     public record Result(int added) {}
 
     private final PasteClaimsService service;
