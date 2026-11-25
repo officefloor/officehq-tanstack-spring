@@ -43,7 +43,7 @@ public class ClaimController {
      */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
                             Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
-        static ClaimView of(Claim c) {
+        public static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),

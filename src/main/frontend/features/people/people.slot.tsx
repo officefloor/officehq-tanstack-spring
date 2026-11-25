@@ -3,6 +3,7 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { PersonForm } from './PersonForm';
+import { QuickAdd } from './QuickAdd';
 import { usePeople } from './usePeople';
 
 /** The people on the sheet, in the order they were added, with the form that adds or edits them. */
@@ -24,6 +25,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         editing={editing}
         onDone={() => setEditId(undefined)}
       />
+      <QuickAdd sheetId={sheetId} user={user} />
       {people.isError && <p role="alert" data-testid="people-error">The people could not be read.</p>}
       <table data-testid="people-list">
         <thead>
