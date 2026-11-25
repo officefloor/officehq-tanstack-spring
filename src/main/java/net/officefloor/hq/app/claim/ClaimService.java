@@ -1033,12 +1033,15 @@ public class ClaimService {
      * The number a claim being opened takes. While the sheet's period numbering is on and its today
      * is on or after the from-date, the claim is numbered within the period containing its due-by
      * ({@code <period name>-<n>}, from 1 in each period), or {@code X-<n>} when no period does;
-     * otherwise it takes the sheet's next sheet-wide number. The sheet is locked by the caller.
+     * otherwise it takes the next sheet-wide number in the fiscal year of its due-by
+     * ({@code FY<yyyy>-<n>}, from 1 in each fiscal year, shared across the sheet's tree). The sheet
+     * is locked by the caller.
      */
     public String nextNumber(String sheetId, Claim claim) {
         Sheet sheet = sheets.get(sheetId);
         if (!sheet.periodNumberingOn()) {
-            return String.valueOf(sheets.takeClaimNumber(sheetId));
+            int year = sheet.fiscalYearOf(claim.getDueBy());
+            return "FY" + year + "-" + sheets.takeClaimNumber(sheetId, year);
         }
         String prefix = periodPrefix(sheetId, claim.getDueBy());
         long last = claims.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()

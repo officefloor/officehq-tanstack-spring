@@ -73,7 +73,7 @@ type SaveBody = {
  *   corrects). Settled and stated figures are left as they are.
  * - period numbering from (blank: off): while it is a date and the sheet's today is on or after it,
  *   a claim opened is numbered within the period containing its date (<period>-<n>; X-<n> when none
- *   does). Claims opened before keep their sheet-wide numbers, which continue if it is cleared.
+ *   does). Claims opened before keep their sheet-wide numbers (FY<yyyy>-<n>), which continue if it is cleared.
  * - the cap (blank: none): a person's due-total is at most it; what their figures add up to above
  *   it shows as their excess. Everything that adds up due-totals uses the capped figure.
  * - the proof threshold (blank: none): a claim whose due is above the one in force on its date

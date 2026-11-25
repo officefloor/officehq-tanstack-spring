@@ -183,6 +183,11 @@ public class Sheet {
 
     public void setFiscalStartMonth(int fiscalStartMonth) { this.fiscalStartMonth = fiscalStartMonth; }
 
+    /** The fiscal year {@code date} falls in: the calendar year in which that fiscal year's first day falls. */
+    public int fiscalYearOf(LocalDate date) {
+        return date.getMonthValue() >= fiscalStartMonth ? date.getYear() : date.getYear() - 1;
+    }
+
     public void setGraceDays(Integer graceDays) { this.graceDays = graceDays; }
 
     /** Whether a claim opened now is numbered within its period: the setting is a date, and today is on or after it. */

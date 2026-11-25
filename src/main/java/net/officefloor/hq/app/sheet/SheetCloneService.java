@@ -194,7 +194,7 @@ public class SheetCloneService {
         List<Map<String, Object>> periods = jdbc.queryForList(
                 "SELECT \"NAME\", \"FROM_DATE\", \"TO_DATE\" FROM \"PERIOD\" WHERE \"SHEET_ID\" = ? ORDER BY \"FROM_DATE\"", target);
         Map<String, Long> lastIn = new HashMap<>();
-        long last = 0;
+        Map<Integer, Long> fiscalLast = new HashMap<>();
         Map<String, String> renumbered = new HashMap<>();
         for (Numbered n : numbered) {
             String number;
@@ -206,12 +206,16 @@ public class SheetCloneService {
                 long next = lastIn.merge(prefix, 1L, Long::sum);
                 number = prefix + next;
             } else {
-                number = String.valueOf(++last);
+                int year = clone.fiscalYearOf(n.dueBy());
+                number = "FY" + year + "-" + fiscalLast.merge(year, 1L, Long::sum);
             }
             renumbered.put(n.number(), number);
             jdbc.update("UPDATE \"CLAIM\" SET \"CLAIM_NUMBER\" = ? WHERE \"ID\" = ?", number, n.newId());
         }
-        jdbc.update("UPDATE \"SHEET\" SET \"LAST_CLAIM_NUMBER\" = ? WHERE \"ID\" = ?", last, target);
+        for (Map.Entry<Integer, Long> fy : fiscalLast.entrySet()) {
+            jdbc.update("INSERT INTO \"CLAIM_NUMBER_COUNTER\" (\"SHEET_ID\", \"FISCAL_YEAR\", \"LAST_NUMBER\") VALUES (?, ?, ?)",
+                    target, fy.getKey(), fy.getValue());
+        }
         for (String col : List.of("CORRECTS", "SPLIT_FROM")) {
             List<Map<String, Object>> refs = jdbc.queryForList("SELECT \"ID\", \"" + col + "\" AS REF FROM \"CLAIM\""
                     + " WHERE \"SHEET_ID\" = ? AND \"" + col + "\" IS NOT NULL", target);

@@ -36,7 +36,7 @@ export type Claim = {
   date: string;
   note: string;
   status: ClaimStatus;
-  /** Its number once opened: sheet-wide ("7"), or within its period ("P1-2", "X-1" for no period). */
+  /** Its number once opened: sheet-wide within the fiscal year of its due-by ("FY2026-7"; older ones plain, "7"), or within its period ("P1-2", "X-1" for no period). */
   number: string | null;
   settledDue: string | null;
   /** The user who opened the claim; null while it is a draft. */

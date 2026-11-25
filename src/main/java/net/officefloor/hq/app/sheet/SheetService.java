@@ -19,10 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class SheetService {
 
     private final SheetRepository sheets;
+    private final ClaimNumberCounterRepository counters;
     private final RollupService rollup;
 
-    public SheetService(SheetRepository sheets, RollupService rollup) {
+    public SheetService(SheetRepository sheets, ClaimNumberCounterRepository counters, RollupService rollup) {
         this.sheets = sheets;
+        this.counters = counters;
         this.rollup = rollup;
     }
 
@@ -72,23 +74,24 @@ public class SheetService {
 
     /**
      * Gives out the next claim number of the sheet's tree (its root and all the root's
-     * descendants), which share one sheet-wide sequence: the number after the last given on any
-     * sheet of the tree. The sheet and the tree's root stay locked until the calling transaction
-     * ends, so two claims opened at the same moment anywhere in the tree get consecutive numbers.
+     * descendants) in fiscal year FY{@code fiscalYear}: the tree shares one sheet-wide sequence
+     * per fiscal year, from 1, so this is the number after the last given in that year on any sheet
+     * of the tree. The sheet and the tree's root stay locked until the calling transaction ends, so
+     * two claims opened at the same moment anywhere in the tree get consecutive numbers.
      */
     @Transactional
-    public long takeClaimNumber(String id) {
-        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
+    public long takeClaimNumber(String id, int fiscalYear) {
+        sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
         String root = root(id);
         if (!root.equals(id)) {
             sheets.findForUpdate(root).orElseThrow(() -> new SheetNotFoundException(root));
         }
-        long last = 0;
-        for (String member : treeOf(root)) {
-            last = Math.max(last, member.equals(id) ? sheet.getLastClaimNumber()
-                    : sheets.findById(member).map(Sheet::getLastClaimNumber).orElse(0L));
-        }
-        return sheet.takeClaimNumberAfter(last);
+        long last = counters.lastAmong(treeOf(root), fiscalYear);
+        ClaimNumberCounter counter = counters.findBySheetIdAndFiscalYear(id, fiscalYear)
+                .orElseGet(() -> new ClaimNumberCounter(id, fiscalYear));
+        long number = counter.takeAfter(last);
+        counters.save(counter);
+        return number;
     }
 
     /** The root of the sheet's tree: its parent's parent ... up to the sheet with none. */
