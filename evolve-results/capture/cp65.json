@@ -1,0 +1,64 @@
+{
+  "checkpoint": 65,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp65_void-settled",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward may void a SETTLED claim within 7 days of its settlement by the sheet's today (the\nstatus log's SETTLED date). The frozen figure leaves every total, the claim keeps its number, and\nCLAIM_VOIDED ends with reversed=<the frozen figure>. Anyone else, a later day, or a claim in a\nclosed period is refused with an error on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward may void a SETTLED claim within 7 days of its settlement by the sheet's today (the\nstatus log's SETTLED date). The frozen figure leaves every total, the claim keeps its number, and\nCLAIM_VOIDED ends with reversed=<the frozen figure>. Anyone else, a later day, or a claim in a\nclosed period is refused with an error on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f82d0faf9e4a06ccedd1d2a0f91cd00d5d6defc4",
+  "reset_sha": "",
+  "preagent_sha": "2865818dec78ccf7e45de97ac78309b3177d22dc",
+  "prev_sha": "2865818dec78ccf7e45de97ac78309b3177d22dc",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6491274,
+    "input_tokens": 30,
+    "output_tokens": 5683,
+    "cache_read_tokens": 580137,
+    "cache_creation_tokens": 52415,
+    "num_turns": 16,
+    "duration_ms": 283872,
+    "duration_api_ms": 59746,
+    "model": "claude-opus-5-5",
+    "session_id": "052392d0-628c-4ad7-9f19-a2822ea3c852",
+    "stop_reason": "success",
+    "result_text": "A steward can now void a SETTLED claim for up to 7 days after it was settled. All 4 tests in `bin/e2e` pass.\n\n**How it behaves:**\n- **Who and when:** only a steward may void it, and only while the sheet's today is within 7 days of the SETTLED date in the claim's status log. A claim settled on 03-10 can be voided through 03-17 and is refused from 03-18.\n- **Refusals:** a non-steward gets a 403, and a day past the window or a claim dated in a closed period gets a 409. Both show the claim's error, and a refusal changes nothing in the store or the audit file.\n- **What voiding keeps:** the claim keeps its number and still shows its frozen figure as its due. It drops out of every total, because the totals already left VOID claims out on both the server and the screen.\n- **Audit:** the `CLAIM_VOIDED` line for a settled claim ends with `reversed=<frozen figure>`. Voiding a DRAFT, OPEN or PENDING claim writes the same line as before, without `reversed`.\n\nThe rule is in `ClaimService.changeStatus` and a new helper, `requireVoidableSettled`, in `src/main/java/net/officefloor/hq/app/claim/ClaimService.java`. I also updated the doc comments in `ClaimStatus.java` and `useClaims.ts`. The front end needed no code change, since the Void button and its error element were already there.\n\n**One choice for you:** a re-settled claim gets a second SETTLED entry in its log, and I count the 7 days from the first one, the original settlement. If a re-settle should restart the window, it's a one-line change to use the latest entry instead. The tests don't cover this case.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6491274,
+        "num_turns": 16,
+        "duration_ms": 283872,
+        "duration_api_ms": 59746,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp65.agent.jsonl",
+  "agent_diff_file": "cp65.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
