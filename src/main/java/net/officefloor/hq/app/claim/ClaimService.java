@@ -57,6 +57,7 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         LocalDate on = dateOrToday(sheetId, date);
         requireOpenPeriod(sheetId, on);
+        requireNotRetired(person, on);
         Claim claim = claims.saveAndFlush(new Claim(sheetId, personId, money(amount), on, clean(note)));
         audit.recordOnCommit(record("CLAIM_ADDED", sheetId, user, person, claim));
         rollup.recordChanges(sheetId, user, before);
@@ -74,12 +75,13 @@ public class ClaimService {
         LocalDate on = dateOrToday(sheetId, date);
         requireOpenPeriod(sheetId, claim.getDate());
         requireOpenPeriod(sheetId, on);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        requireNotRetired(person, on);
         claim.setAmount(money(amount));
         claim.setDate(on);
         claim.setNote(clean(note));
         claims.flush();
-        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
-                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         audit.recordOnCommit(record("CLAIM_EDITED", sheetId, user, person, claim));
         rollup.recordChanges(sheetId, user, before);
         return claim;
@@ -155,6 +157,14 @@ public class ClaimService {
     private void requireOpenPeriod(String sheetId, LocalDate date) {
         if (periods.closedOn(sheetId, date)) {
             throw new ClosedPeriodException("No claim dated " + date + " can change: its period is closed");
+        }
+    }
+
+    /** Refuses a claim dated after its person's retirement date. */
+    private static void requireNotRetired(Person person, LocalDate date) {
+        if (person.getRetiredFrom() != null && date.isAfter(person.getRetiredFrom())) {
+            throw new RetiredPersonException(person.getName() + " is retired from " + person.getRetiredFrom()
+                    + ": no claim dated " + date + " can be added");
         }
     }
 

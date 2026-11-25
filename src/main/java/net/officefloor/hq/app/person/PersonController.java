@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -36,10 +37,14 @@ public class PersonController {
             @NotBlank @Size(max = 100) String user,
             Long version) {}
 
+    /** Retire a person from a date; a missing date takes the sheet's today. */
+    public record RetireForm(LocalDate date, @NotBlank @Size(max = 100) String user) {}
+
     /** A person as shown; {@code version} is what an editor sends back when it saves. */
-    public record PersonView(Long id, String name, String grade, long version) {
+    public record PersonView(Long id, String name, String grade, long version, boolean retired, LocalDate retiredFrom) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
+                    p.getRetiredFrom());
         }
     }
 
@@ -64,6 +69,12 @@ public class PersonController {
     public PersonView edit(@PathVariable String sheetId, @PathVariable Long id,
                            @Valid @RequestBody PersonForm form) {
         return PersonView.of(service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade()));
+    }
+
+    @PostMapping("/{id}/retire")
+    public PersonView retire(@PathVariable String sheetId, @PathVariable Long id,
+                             @Valid @RequestBody RetireForm form) {
+        return PersonView.of(service.retire(sheetId, form.user(), id, form.date()));
     }
 
     /** A save that lost a race for a name to another user is refused like any duplicate name. */

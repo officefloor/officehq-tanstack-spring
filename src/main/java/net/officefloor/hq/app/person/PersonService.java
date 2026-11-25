@@ -2,6 +2,7 @@ package net.officefloor.hq.app.person;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -68,6 +69,22 @@ public class PersonService {
         people.flush();
         audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person));
         rollup.recordChanges(sheetId, user, before);
+        return person;
+    }
+
+    /**
+     * Retires a person from a date (the sheet's today when none is given). From then on they count
+     * as retired, whatever the date; no claim dated after it can be added to them.
+     */
+    @Transactional
+    public Person retire(String sheetId, String user, Long id, LocalDate from) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        LocalDate on = from != null ? from : sheets.today(sheetId);
+        person.setRetiredFrom(on);
+        people.flush();
+        audit.recordOnCommit("PERSON_RETIRED sheet=" + sheetId + " by=" + user.strip()
+                + " name=" + person.getName() + " from=" + on);
         return person;
     }
 

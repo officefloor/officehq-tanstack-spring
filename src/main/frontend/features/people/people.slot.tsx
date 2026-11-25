@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { asString, useSearchParam } from '../../url/useSearchParam';
+import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 import { PersonForm } from './PersonForm';
 import { QuickAdd } from './QuickAdd';
 import { usePeople } from './usePeople';
@@ -14,6 +14,10 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   const editing = people.data?.find((p) => String(p.id) === editId);
   // Each press of Edit opens the editor afresh, with the person as last read from the store.
   const [opened, setOpened] = useState(0);
+  // Retired people are left out of the list unless "show retired" is on. It lives in the URL
+  // (`showRetired`), so loading a sheet leaves it as it is; it is off when the screen opens.
+  const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
+  const shownPeople = (people.data ?? []).filter((p) => showRetired || !p.retired);
 
   return (
     <section data-testid="people">
@@ -26,6 +30,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         onDone={() => setEditId(undefined)}
       />
       <QuickAdd sheetId={sheetId} user={user} />
+      <label>
+        <input
+          type="checkbox"
+          data-testid="show-retired"
+          checked={showRetired}
+          onChange={(e) => setShowRetired(e.target.checked ? true : undefined)}
+        />{' '}
+        Show retired
+      </label>
       {people.isError && <p role="alert" data-testid="people-error">The people could not be read.</p>}
       <table data-testid="people-list">
         <thead>
@@ -37,7 +50,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).map((p) => (
+          {shownPeople.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
