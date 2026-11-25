@@ -1,0 +1,64 @@
+{
+  "checkpoint": 19,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp19_quick-add",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A quick-add bar on the people list takes a name and an amount and creates a DRAFT claim with that\namount, dated the sheet's today, with an empty note, for the named person. If the name is not on\nthe sheet the person is created first with grade A. Every rule that applies to the person and\nclaim forms applies here, and a refusal shows an error on the bar. The whole quick-add is one\nchange: a refused claim leaves no new person behind and writes nothing.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA quick-add bar on the people list takes a name and an amount and creates a DRAFT claim with that\namount, dated the sheet's today, with an empty note, for the named person. If the name is not on\nthe sheet the person is created first with grade A. Every rule that applies to the person and\nclaim forms applies here, and a refusal shows an error on the bar. The whole quick-add is one\nchange: a refused claim leaves no new person behind and writes nothing.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b4dc5583ea4e9e248c39a79ee7df696fec3c0e24",
+  "reset_sha": "",
+  "preagent_sha": "5e43f94947c17500786d86a043885e781548a38d",
+  "prev_sha": "5e43f94947c17500786d86a043885e781548a38d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6032729999999998,
+    "input_tokens": 28,
+    "output_tokens": 6657,
+    "cache_read_tokens": 502265,
+    "cache_creation_tokens": 46196,
+    "num_turns": 14,
+    "duration_ms": 181533,
+    "duration_api_ms": 59348,
+    "model": "claude-opus-5-5",
+    "session_id": "606c567d-61f0-4af8-9dfd-26de64efcbba",
+    "stop_reason": "success",
+    "result_text": "The quick-add bar works, and all 4 Playwright tests pass with `bin/e2e`. That's the quick-add test plus the three other scenarios, which passed unchanged.\n\n**What it does**\n- The bar sits on the people list. It takes a name and an amount and makes a DRAFT claim, dated the sheet's today, with an empty note.\n- It finds the person by name, ignoring case and spaces around it, so \" dot \" goes to Dot. If the name isn't on the sheet, it adds the person with grade A first.\n- A refusal shows an error under the bar. It refuses a blank name, an amount below 0.00 or with more than two decimals, and a claim dated in a closed period. The error goes away as soon as you change a field or submit again.\n\n**How it works**\n- **Server:** a new `quickadd` package with `QuickAddService` and `QuickAddController`, on the new endpoint `POST /api/sheets/{id}/quick-add`. The service calls the existing person and claim services inside one transaction, so the same rules and audit lines apply as on their own forms.\n- **One change:** if the claim is refused, the whole transaction rolls back, so no new person is left behind. Audit lines are only written when a change commits, so a refusal also writes nothing to the audit file.\n- **Front end:** a new `features/people/QuickAdd.tsx`, placed in the people panel. After a successful add it re-reads the whole sheet, since a person may have been added as well as the claim.\n- **Small existing change:** I made `ClaimView.of` public so the new controller can reuse it.\n\nThe test doesn't exercise the closed-period refusal or two users quick-adding the same new name at once. Both rely on the transaction rolling back, and I didn't check either by hand. In the second case, if two users add the same new name at the same moment, the one who loses gets the bar's error.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6032729999999998,
+        "num_turns": 14,
+        "duration_ms": 181533,
+        "duration_api_ms": 59348,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp19.agent.jsonl",
+  "agent_diff_file": "cp19.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
