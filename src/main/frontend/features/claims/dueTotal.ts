@@ -62,3 +62,24 @@ export function agedDueOf(person: Person, claims: Claim[], rates: Rate[] | undef
   }
   return aged;
 }
+
+/** A person's settled-total and open-total, in hundredths. Not capped, not trimmed. */
+export type SplitDue = { settled: bigint; open: bigint };
+
+/**
+ * Splits a person's untrimmed due-total before the cap: the due ({@link claimDue}) of their SETTLED claims that count
+ * (at their frozen figures, corrections included) and of their OPEN and PENDING claims that count (late charge
+ * included; a held, deferred or retired-and-excluded claim is left out, as from the due-total). The two add up
+ * to the sum of the person's figures.
+ */
+export function splitDueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+                           floor: FloorOn, charges: Late): SplitDue {
+  const split: SplitDue = { settled: 0n, open: 0n };
+  for (const c of claims) {
+    if (c.personId !== person.id || !counts(c, person, today)) continue;
+    const due = claimDue(c, person, rates, floor, charges) ?? 0n;
+    if (c.status === 'SETTLED') split.settled += due;
+    else split.open += due;
+  }
+  return split;
+}

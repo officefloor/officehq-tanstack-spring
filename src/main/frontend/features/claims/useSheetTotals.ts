@@ -6,7 +6,7 @@ import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
 import type { FloorOn, Late } from './figure';
 import { claimDue } from './figure';
-import { dueTotalOf } from './dueTotal';
+import { dueTotalOf, splitDueOf } from './dueTotal';
 import type { Claim } from './useClaims';
 import { counts, overdue, useClaims } from './useClaims';
 
@@ -55,9 +55,11 @@ export function trimmedSum(figures: bigint[]): bigint {
 /**
  * The sheet's due-total (the people's due-totals trimmed and added up, skipping the people whose due-total is
  * n/a), its overdue count (everyone's added up) and overdue-total (the people's overdue-totals trimmed and added
- * up), in hundredths. See {@link trimmedSum}.
+ * up), and its settled-total and open-total (everyone's added up, not trimmed), in hundredths. See {@link trimmedSum}.
  */
-export function useSheetTotals(sheetId: string): { dueTotal: bigint; overdueCount: number; overdueTotal: bigint } {
+export function useSheetTotals(sheetId: string): {
+  dueTotal: bigint; overdueCount: number; overdueTotal: bigint; settledTotal: bigint; openTotal: bigint;
+} {
   const all = useClaims(sheetId).data ?? [];
   const people = usePeople(sheetId).data ?? [];
   const rates = useRates(sheetId).data;
@@ -68,8 +70,11 @@ export function useSheetTotals(sheetId: string): { dueTotal: bigint; overdueCoun
     .map((p) => dueTotalOf(p, all, rates, today, floor, charges))
     .filter((d): d is bigint => d !== undefined && d !== null));
   const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
+  const splits = people.map((p) => splitDueOf(p, all, rates, today, floor, charges));
   return {
     dueTotal,
+    settledTotal: splits.reduce((s, d) => s + d.settled, 0n),
+    openTotal: splits.reduce((s, d) => s + d.open, 0n),
     overdueCount: late.reduce((n, o) => n + o.count, 0),
     overdueTotal: trimmedSum(late.map((o) => o.total)),
   };

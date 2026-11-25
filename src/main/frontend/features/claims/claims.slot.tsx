@@ -9,7 +9,7 @@ import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
 import { overdueOf, useSheetTotals } from './useSheetTotals';
-import { agedDueOf, dueTotalOf, excessOf } from './dueTotal';
+import { agedDueOf, dueTotalOf, excessOf, splitDueOf } from './dueTotal';
 import { useFloor, useLate } from '../settings/useSettings';
 import type { Claim } from './useClaims';
 import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from './useClaims';
@@ -33,6 +33,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const claimed = claimedTotal(claims, peopleById([person]), today);
   const late = overdueOf(person, claims, rates, today, floor, charges);
   const aged = agedDueOf(person, claims, rates, today, floor, charges);
+  const split = splitDueOf(person, claims, rates, today, floor, charges);
 
   return (
     <>
@@ -44,6 +45,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       <td data-testid="person-aged-0-30">{showHundredths(aged.d0to30)}</td>
       <td data-testid="person-aged-31-60">{showHundredths(aged.d31to60)}</td>
       <td data-testid="person-aged-61">{showHundredths(aged.d61)}</td>
+      <td data-testid="person-settled-total">{showHundredths(split.settled)}</td>
+      <td data-testid="person-open-total">{showHundredths(split.open)}</td>
       <td>
         <ul data-testid="claim-list">
           {claims.map((c) => (
@@ -81,20 +84,23 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 /**
  * The sheet's claimed-total (everyone's OPEN, PENDING and SETTLED claims added up), due-total (everyone's due-total
  * trimmed and added up, skipping the people whose due-total is n/a), overdue count (everyone's added up) and
- * overdue-total (everyone's trimmed and added up); see trimmedSum.
+ * overdue-total (everyone's trimmed and added up), settled-total and open-total (everyone's added up, not
+ * trimmed); see trimmedSum.
  */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const claims = useClaims(sheetId);
   const people = usePeople(sheetId).data ?? [];
   const all = claims.data ?? [];
-  const { dueTotal, overdueCount, overdueTotal } = useSheetTotals(sheetId);
+  const { dueTotal, overdueCount, overdueTotal, settledTotal, openTotal } = useSheetTotals(sheetId);
   const today = useSheetToday(sheetId);
   return (
     <p>
       Claimed total: <strong data-testid="rollup-claimed-total">{claimedTotal(all, peopleById(people), today)}</strong>{' '}
       Due total: <strong data-testid="rollup-due-total">{showHundredths(dueTotal)}</strong>{' '}
       Overdue: <strong data-testid="rollup-overdue-count">{overdueCount}</strong>{' '}
-      Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>
+      Overdue total: <strong data-testid="rollup-overdue-total">{showHundredths(overdueTotal)}</strong>{' '}
+      Settled total: <strong data-testid="rollup-settled-total">{showHundredths(settledTotal)}</strong>{' '}
+      Open total: <strong data-testid="rollup-open-total">{showHundredths(openTotal)}</strong>
       {claims.isError && <span role="alert" data-testid="claims-error"> The claims could not be read.</span>}
     </p>
   );
@@ -113,6 +119,8 @@ export const contributions = [
         <th>Aged 0–30</th>
         <th>Aged 31–60</th>
         <th>Aged 61+</th>
+        <th>Settled total</th>
+        <th>Open total</th>
         <th>Claims</th>
       </>
     ),
