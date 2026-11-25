@@ -8,10 +8,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A person's plan: {@code amount} on the start date, then every {@code everyDays} days, up to the end date. */
+/**
+ * A person's plan: {@code amount} on the start date, then every {@code everyDays} days, up to the end
+ * date; or, monthly, on day {@code dayOfMonth} of every month from the start's month (a day beyond the
+ * month's length falling on its last day), dates before the start left out, up to the end date.
+ */
 @Entity
 @Table(name = "plan")
 public class Plan {
@@ -32,20 +37,25 @@ public class Plan {
     @Column(name = "start_date", nullable = false)
     private LocalDate start;
 
-    @Column(name = "every_days", nullable = false)
-    private int everyDays;
+    @Column(name = "every_days")
+    private Integer everyDays;
+
+    @Column(name = "day_of_month")
+    private Integer dayOfMonth;
 
     @Column(name = "end_date", nullable = false)
     private LocalDate end;
 
     protected Plan() {}
 
-    public Plan(String sheetId, Long personId, BigDecimal amount, LocalDate start, int everyDays, LocalDate end) {
+    public Plan(String sheetId, Long personId, BigDecimal amount, LocalDate start, Integer everyDays, Integer dayOfMonth,
+                LocalDate end) {
         this.sheetId = sheetId;
         this.personId = personId;
         this.amount = amount;
         this.start = start;
         this.everyDays = everyDays;
+        this.dayOfMonth = dayOfMonth;
         this.end = end;
     }
 
@@ -59,7 +69,11 @@ public class Plan {
 
     public LocalDate getStart() { return start; }
 
-    public int getEveryDays() { return everyDays; }
+    /** Every N days, or null for a monthly plan. */
+    public Integer getEveryDays() { return everyDays; }
+
+    /** The day of the month of a monthly plan, or null. */
+    public Integer getDayOfMonth() { return dayOfMonth; }
 
     public LocalDate getEnd() { return end; }
 
@@ -67,6 +81,15 @@ public class Plan {
     public List<LocalDate> datesUpTo(LocalDate upTo) {
         LocalDate last = end.isBefore(upTo) ? end : upTo;
         List<LocalDate> out = new ArrayList<>();
+        if (dayOfMonth != null) {
+            for (YearMonth m = YearMonth.from(start); !m.atDay(1).isAfter(last); m = m.plusMonths(1)) {
+                LocalDate d = m.atDay(Math.min(dayOfMonth, m.lengthOfMonth()));
+                if (!d.isBefore(start) && !d.isAfter(last)) {
+                    out.add(d);
+                }
+            }
+            return out;
+        }
         for (LocalDate d = start; !d.isAfter(last); d = d.plusDays(everyDays)) {
             out.add(d);
         }

@@ -1,8 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** A person's plan: `amount` on `start`, then every `every` days, up to `end`; `generated` claims made so far. */
-export type Plan = { id: number; personId: number; amount: string; start: string; every: number; end: string; generated: number };
+/**
+ * A person's plan: `amount` on `start`, then every `every` days, up to `end`; or monthly on day `day`
+ * of every month from the start's month (a day beyond the month's length on its last day), dates
+ * before the start left out. `generated` claims made so far.
+ */
+export type Plan = {
+  id: number;
+  personId: number;
+  amount: string;
+  start: string;
+  every: number | null;
+  day: number | null;
+  end: string;
+  generated: number;
+};
 
 export const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'] as const;
 

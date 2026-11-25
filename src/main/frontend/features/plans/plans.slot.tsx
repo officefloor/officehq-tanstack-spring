@@ -8,11 +8,12 @@ import type { Person } from '../people/usePeople';
 import { useRowAction } from '../people/useRowAction';
 import { plansKey, usePlans } from './usePlans';
 
-type PlanBody = { amount: string; start: string; every: string; end: string; user: string };
+type PlanBody = { amount: string; start: string; every: string | null; day: string | null; end: string; user: string };
 
 /**
- * A person's plans (amount, start, every N days, end, and how many claims each has made so far),
- * and the form that adds one. An end before the start, or a bad amount or interval, is refused
+ * A person's plans (amount, start, every N days or monthly on a day of the month, end, and how many
+ * claims each has made so far), and the form that adds one: fill either every N days or the day of
+ * the month. An end before the start, or a bad amount, interval or day, is refused
  * with the row's plan error, which goes as soon as the form is changed or submitted again.
  */
 function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
@@ -20,6 +21,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
   const [amount, setAmount] = useState('');
   const [start, setStart] = useState('');
   const [every, setEvery] = useState('');
+  const [day, setDay] = useState('');
   const [end, setEnd] = useState('');
   const queryClient = useQueryClient();
   const [add, submit] = useSubmitOnce({
@@ -30,6 +32,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
       setAmount('');
       setStart('');
       setEvery('');
+      setDay('');
       setEnd('');
     },
   });
@@ -45,7 +48,16 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         {plans.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
             <span data-testid="plan-amount-shown">{Number(p.amount).toFixed(2)}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
-            every <span data-testid="plan-every">{p.every}</span> days to <span data-testid="plan-end">{p.end}</span>; made{' '}
+            {p.day != null ? (
+              <>
+                monthly on day <span data-testid="plan-day">{p.day}</span>
+              </>
+            ) : (
+              <>
+                every <span data-testid="plan-every">{p.every}</span> days
+              </>
+            )}{' '}
+            to <span data-testid="plan-end">{p.end}</span>; made{' '}
             <span data-testid="plan-generated">{p.generated}</span>
           </li>
         ))}
@@ -54,12 +66,13 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         onSubmit={(e) => {
           e.preventDefault();
           taken();
-          submit({ amount: amount.trim(), start: start.trim(), every: every.trim(), end: end.trim(), user });
+          submit({ amount: amount.trim(), start: start.trim(), every: every.trim() || null, day: day.trim() || null, end: end.trim(), user });
         }}
       >
         <input data-testid="plan-form-amount" aria-label="Plan amount" placeholder="amount" size={8} value={amount} onChange={field(setAmount)} />{' '}
         <input type="date" data-testid="plan-form-start" aria-label="Plan start" value={start} onChange={field(setStart)} />{' '}
         <input data-testid="plan-form-every" aria-label="Plan every N days" placeholder="every N days" size={4} value={every} onChange={field(setEvery)} />{' '}
+        <input data-testid="plan-form-day" aria-label="Plan monthly on day" placeholder="or day of month" size={4} value={day} onChange={field(setDay)} />{' '}
         <input type="date" data-testid="plan-form-end" aria-label="Plan end" value={end} onChange={field(setEnd)} />{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan
@@ -67,7 +80,8 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         {add.isError && (
           <span role="alert" data-testid="plan-error">
             {' '}The plan could not be added: it needs an amount of 0.00 or more with at most two decimals, a start,
-            every N days (a whole number, 1 or more) and an end not before the start.
+            either every N days (a whole number, 1 or more) or a day of the month (1 to 31), and an end not
+            before the start.
           </span>
         )}
       </form>

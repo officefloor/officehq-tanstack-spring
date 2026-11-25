@@ -3,6 +3,7 @@ package net.officefloor.hq.app.plan;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -25,22 +26,27 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}")
 public class PlanController {
 
-    /** A new plan: an amount (0.00 or more, two decimals at most), a start, every N days (1 or more), an end. */
+    /**
+     * A new plan: an amount (0.00 or more, two decimals at most), a start, either every N days (1 or
+     * more) or a day of the month (1 to 31), an end.
+     */
     public record PlanForm(
             @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount,
             @NotNull LocalDate start,
-            @NotNull @Min(1) Integer every,
+            @Min(1) Integer every,
+            @Min(1) @Max(31) Integer day,
             @NotNull LocalDate end,
             @NotBlank @Size(max = 100) String user) {}
 
     public record UserForm(@NotBlank @Size(max = 100) String user) {}
 
-    public record PlanView(Long id, Long personId, BigDecimal amount, LocalDate start, int every, LocalDate end,
+    public record PlanView(Long id, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
+                           LocalDate end,
                            long generated) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount(), plan.getStart(),
-                    plan.getEveryDays(), plan.getEnd(), p.generated());
+                    plan.getEveryDays(), plan.getDayOfMonth(), plan.getEnd(), p.generated());
         }
     }
 
@@ -64,7 +70,8 @@ public class PlanController {
     @ResponseStatus(HttpStatus.CREATED)
     public PlanView add(@PathVariable String sheetId, @PathVariable Long personId, @Valid @RequestBody PlanForm form) {
         roles.requireEditor(sheetId, form.user());
-        Plan plan = service.add(sheetId, form.user(), personId, form.amount(), form.start(), form.every(), form.end());
+        Plan plan = service.add(sheetId, form.user(), personId, form.amount(), form.start(), form.every(), form.day(),
+                form.end());
         return PlanView.of(new PlanService.PlanWithCount(plan, 0));
     }
 

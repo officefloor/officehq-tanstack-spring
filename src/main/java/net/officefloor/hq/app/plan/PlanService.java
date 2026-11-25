@@ -60,25 +60,34 @@ public class PlanService {
         return all.stream().map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L))).toList();
     }
 
-    /** Adds a plan to the person; refused when its end is before its start. */
+    /**
+     * Adds a plan to the person, repeating every N days or monthly on a day of the month (exactly one
+     * of the two); refused when its end is before its start.
+     */
     @Transactional
-    public Plan add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate start, int every,
-                    LocalDate end) {
+    public Plan add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate start, Integer every,
+                    Integer day, LocalDate end) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
-        if (every < 1) {
+        if ((every == null) == (day == null)) {
+            throw new BadPlanException("A plan repeats either every N days or on a day of the month");
+        }
+        if (every != null && every < 1) {
             throw new BadPlanException("A plan repeats every 1 day or more");
+        }
+        if (day != null && (day < 1 || day > 31)) {
+            throw new BadPlanException("A plan's day of the month is 1 to 31");
         }
         if (end.isBefore(start)) {
             throw new BadPlanException("A plan's end may not be before its start");
         }
         Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2, RoundingMode.UNNECESSARY),
-                start, every, end));
+                start, every, day, end));
         audit.recordOnCommit("PLAN_ADDED sheet=" + sheetId + " by=" + user.strip()
                 + " name=" + person.getName()
                 + " amount=" + saved.getAmount().toPlainString()
                 + " start=" + saved.getStart()
-                + " every=" + saved.getEveryDays()
+                + (saved.getDayOfMonth() != null ? " day=" + saved.getDayOfMonth() : " every=" + saved.getEveryDays())
                 + " end=" + saved.getEnd());
         return saved;
     }
