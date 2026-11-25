@@ -26,10 +26,12 @@ public class RateService {
     private final RateVersionRepository versions;
     private final ClaimRepository claims;
     private final net.officefloor.hq.app.grade.GradeService grades;
+    private final net.officefloor.hq.app.role.RoleService roles;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
             RateLogRepository log, RateChain chain, RateVersionRepository versions, ClaimRepository claims,
-            net.officefloor.hq.app.grade.GradeService grades) {
+            net.officefloor.hq.app.grade.GradeService grades, net.officefloor.hq.app.role.RoleService roles) {
+        this.roles = roles;
         this.grades = grades;
         this.claims = claims;
         this.versions = versions;
@@ -84,5 +86,34 @@ public class RateService {
                 + (saved.getToDate() != null ? " to=" + saved.getToDate() : ""));
         rollup.recordMoves(sheetId, user, before);
         return saved;
+    }
+
+    /** A steward withdraws the grade's newest rate version for the from-date (null: the one with none):
+     *  the version before it, when there is one, applies again; with none the rate is gone. Refused
+     *  (409) for anyone but a steward, and (404) when the sheet has no such rate of its own. */
+    @Transactional
+    public void withdraw(String sheetId, String user, String grade, LocalDate from) {
+        LocalDate today = sheets.load(sheetId, user).getToday();
+        if (!roles.isSteward(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may withdraw a rate");
+        }
+        Rate rate = rates.findExact(sheetId, grade, from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such rate"));
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        List<RateVersion> older = versions.findExact(sheetId, grade, from);
+        if (older.isEmpty()) {
+            log.saveAndFlush(RateLog.withdrawal(rate, today, true));
+            rates.delete(rate);
+            rates.flush();
+        } else {
+            RateVersion previous = older.get(0);
+            rate.restore(previous);
+            versions.delete(previous);
+            Rate saved = rates.saveAndFlush(rate);
+            log.saveAndFlush(RateLog.withdrawal(saved, today, false));
+        }
+        audit.recordChange("RATE_WITHDRAWN sheet=" + sheetId + " by=" + user + " grade=" + grade
+                + (from != null ? " from=" + from : ""));
+        rollup.recordMoves(sheetId, user, before);
     }
 }

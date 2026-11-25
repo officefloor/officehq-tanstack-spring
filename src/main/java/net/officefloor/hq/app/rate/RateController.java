@@ -13,7 +13,9 @@ import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.claim.ClaimService;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -111,5 +113,19 @@ public class RateController {
             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
             @RequestBody @Valid RateRequest body) {
         return RateView.of(service.set(sheetId, user.trim(), grade, body.from(), body.to(), body.pct()));
+    }
+
+    /** Which rate to withdraw: its from-date (null: the one with none). */
+    public record WithdrawRequest(LocalDate from) {}
+
+    /** Withdraws the grade's newest rate version for the from-date (no from-date: the one with none); only a steward may. */
+    @PostMapping("/{grade}/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+            @RequestBody WithdrawRequest body) {
+        service.withdraw(sheetId, user.trim(), grade, body.from());
     }
 }

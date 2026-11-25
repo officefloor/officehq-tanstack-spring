@@ -134,4 +134,12 @@ public class Rate {
     public void nextVersion() { versionNo++; }
 
     public void setPct(BigDecimal pct) { this.pct = pct; }
+
+    /** Makes an older version the newest again (its newer one withdrawn). */
+    public void restore(RateVersion v) {
+        this.pct = v.getPct();
+        this.toDate = v.getToDate();
+        this.forwardAfter = v.getForwardAfter();
+        this.versionNo = v.getVersionNo();
+    }
 }

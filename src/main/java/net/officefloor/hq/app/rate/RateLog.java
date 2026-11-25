@@ -40,7 +40,29 @@ public class RateLog {
     @Column(name = "recorded_on", nullable = false)
     private LocalDate recordedOn;
 
+    /** Whether this entry is a withdrawal of the newest version: it carries the version that applies
+     *  again (or, when {@link #removed}, the one withdrawn, the rate being gone). */
+    @Column(name = "withdrawn", nullable = false)
+    private boolean withdrawn;
+
+    /** Set on a withdrawal that left no version: the grade's rate for the from-date is gone. */
+    @Column(name = "removed", nullable = false)
+    private boolean removed;
+
     protected RateLog() {}
+
+    /** A withdrawal of the rate's newest version: {@code rate} is the version that applies again, or
+     *  (when {@code removed}) the one withdrawn. */
+    public static RateLog withdrawal(Rate rate, LocalDate recordedOn, boolean removed) {
+        RateLog l = new RateLog(rate, recordedOn);
+        l.withdrawn = true;
+        l.removed = removed;
+        return l;
+    }
+
+    public boolean isWithdrawn() { return withdrawn; }
+
+    public boolean isRemoved() { return removed; }
 
     public RateLog(Rate rate, LocalDate recordedOn) {
         this.sheetId = rate.getSheetId();

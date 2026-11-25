@@ -5,7 +5,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { useSubmitOnce } from '../../api/once';
 import { useCurrentUser } from '../session/session';
 import { sheetKey, useSheetToday } from '../sheet/sheet';
-import { importRates, ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
+import { importRates, ownRates, previewRate, rateOn, ratesKey, setRate, useRates, withdrawRate } from './rates';
 import { useSheetGrades } from '../grades/grades';
 
 type RateInput = { grade: string; pct: string; from: string; to: string };
@@ -37,6 +37,15 @@ function Rates({ sheetId }: { sheetId: string }) {
     },
   });
 
+  // A steward withdraws a rate's newest version (a button on its row); anyone else is refused, the
+  // refusal shown as the rate form's error until the form changes or the next rate action.
+  const withdraw = useMutation({
+    mutationFn: (r: { grade: string; from: string | null }) => withdrawRate(sheetId, r.grade, r.from, user),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: sheetKey(sheetId) });
+    },
+  });
+
   const submitOnce = useSubmitOnce();
 
   // The preview: a grade and a candidate percent; nothing is saved. Its result is cleared when the
@@ -53,6 +62,7 @@ function Rates({ sheetId }: { sheetId: string }) {
   const change = (patch: Partial<RateInput>) => {
     setForm((f) => ({ ...f, ...patch }));
     save.reset();
+    withdraw.reset();
   };
 
   return (
@@ -66,6 +76,7 @@ function Rates({ sheetId }: { sheetId: string }) {
           // A submit made while one is unanswered is dropped.
           submitOnce(() => {
             save.reset();
+            withdraw.reset();
             return save.mutateAsync(form);
           });
         }}
@@ -103,6 +114,11 @@ function Rates({ sheetId }: { sheetId: string }) {
         {save.isError && (
           <span data-testid="rate-form-error" role="alert">
             A rate needs a percent of 0.00 or more, below 1000, with up to two decimals, a valid from-date if any, and a to-date (if any) not before the from-date.
+          </span>
+        )}
+        {withdraw.isError && (
+          <span data-testid="rate-form-error" role="alert">
+            Only a steward may withdraw a rate.
           </span>
         )}
       </form>
@@ -201,6 +217,7 @@ function Rates({ sheetId }: { sheetId: string }) {
             <th>To</th>
             <th>Rate %</th>
             <th>Versions</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -211,6 +228,20 @@ function Rates({ sheetId }: { sheetId: string }) {
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct"><Fig v={r.pct} /></td>
               <td data-testid="rate-version">{r.version ?? 1}</td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="rate-withdraw"
+                  disabled={withdraw.isPending}
+                  onClick={() => {
+                    save.reset();
+                    withdraw.reset();
+                    withdraw.mutate({ grade: r.grade, from: r.from });
+                  }}
+                >
+                  Withdraw
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>

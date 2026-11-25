@@ -304,6 +304,17 @@ public class StatementService {
             rate.setForwardAfter(l.getForwardAfter());
             String key = l.getGrade() + "|" + l.getFromDate();
             Rate replaced = byKey.get(key);
+            if (l.isWithdrawn()) {
+                // A withdrawal: the version before the newest applies again, or the rate is gone.
+                if (l.isRemoved()) {
+                    byKey.remove(key);
+                } else {
+                    List<Rate> earlier = replaced == null || replaced.getEarlier().isEmpty()
+                            ? List.of() : replaced.getEarlier().subList(1, replaced.getEarlier().size());
+                    byKey.put(key, rate.withEarlier(earlier));
+                }
+                continue;
+            }
             if (rate.getForwardAfter() != null && replaced != null) {
                 // A forward-only setting: the claims already there keep the versions before it.
                 List<Rate> earlier = new ArrayList<>();

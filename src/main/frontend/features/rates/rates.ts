@@ -46,6 +46,12 @@ export function setRate(sheetId: string, grade: string, pct: string, from: strin
   );
 }
 
+/** A steward withdraws the grade's newest rate version for the from-date (null: the one with none):
+ *  the version before it applies again, or with none the rate is gone. */
+export function withdrawRate(sheetId: string, grade: string, from: string | null, user: string): Promise<void> {
+  return postJson<void>(`${base(sheetId)}/${encodeURIComponent(grade)}/withdraw`, { from }, asUser(user));
+}
+
 /** Sets a rate per line of grade,rate,from,to (from and to may be absent or blank), in order, or
  *  none when any line is refused; answers how many were set. */
 export function importRates(sheetId: string, text: string, user: string): Promise<{ set: number }> {
