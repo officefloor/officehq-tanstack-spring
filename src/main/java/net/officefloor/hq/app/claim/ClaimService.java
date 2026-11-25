@@ -68,17 +68,28 @@ public class ClaimService {
 
     /**
      * Makes the claims a bulk settle settled (SETTLED or PENDING) the sheet's next settle batch,
-     * each claim showing its number. Nothing when none were settled.
+     * each claim showing its number, and records BATCH_SETTLED with how many are in the batch and
+     * the frozen figures of those SETTLED added up. Nothing when none were settled.
      */
     @Transactional
-    public void markSettleBatch(String sheetId, List<Long> settledIds) {
+    public void markSettleBatch(String sheetId, String user, List<Long> settledIds) {
         if (settledIds.isEmpty()) {
             return;
         }
         int batch = sheets.takeSettleBatch(sheetId);
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Long id : settledIds) {
-            claims.findByIdAndSheetId(id, sheetId).ifPresent(c -> c.setSettleBatch(batch));
+            Claim claim = claims.findByIdAndSheetId(id, sheetId).orElse(null);
+            if (claim == null) {
+                continue;
+            }
+            claim.setSettleBatch(batch);
+            if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
+                total = total.add(claim.getSettledDue());
+            }
         }
+        audit.recordOnCommit("BATCH_SETTLED sheet=" + sheetId + " by=" + user.strip() + " batch=" + batch
+                + " count=" + settledIds.size() + " total=" + total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
     }
 
     @Transactional(readOnly = true)
