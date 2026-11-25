@@ -3,6 +3,8 @@ package net.officefloor.hq.app.person;
 import net.officefloor.hq.app.role.RoleService;
 import jakarta.persistence.OptimisticLockException;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -40,6 +42,7 @@ public class PersonController {
             @NotBlank @Size(max = 100) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
+            @Min(0) @Max(36500) Integer terms,
             @NotBlank @Size(max = 100) String user,
             Long version) {}
 
@@ -55,14 +58,14 @@ public class PersonController {
      */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held,
-                             List<HoldView> holds) {
+                             List<HoldView> holds, Integer terms) {
         static PersonView of(Person p, LocalDate today) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
             p.getGradesFrom().forEach((from, grade) -> grades.add(new GradeView(from, grade)));
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
-                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList());
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), p.getTerms());
         }
     }
 
@@ -92,7 +95,7 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonForm form) {
         roles.requireEditor(sheetId, form.user());
-        return view(sheetId, service.add(sheetId, form.user(), form.name(), form.grade()));
+        return view(sheetId, service.add(sheetId, form.user(), form.name(), form.grade(), form.terms()));
     }
 
     @PutMapping("/{id}")
@@ -100,7 +103,7 @@ public class PersonController {
                            @Valid @RequestBody PersonForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade(),
-                form.gradeFrom()));
+                form.gradeFrom(), form.terms()));
     }
 
     @PostMapping("/{id}/retire")

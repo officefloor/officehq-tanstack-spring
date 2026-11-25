@@ -40,7 +40,7 @@ public class QuickAddService {
         String trimmed = name.strip();
         Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, trimmed).stream()
                 .findFirst()
-                .orElseGet(() -> personService.add(sheetId, user, trimmed, NEW_PERSON_GRADE));
+                .orElseGet(() -> personService.add(sheetId, user, trimmed, NEW_PERSON_GRADE, null));
         return claimService.add(sheetId, user, person.getId(), amount, null, "", null);
     }
 }

@@ -13,11 +13,16 @@ import type { Grade, Person } from './usePeople';
  * the save is refused (412): the form shows its error and the person's current values, and holds
  * their current version, so the next save is judged against what is stored now.
  */
-export function PersonForm({ sheetId, user, editing, onDone }: {
+export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal, onClearRefusal }: {
   sheetId: string;
   user: string;
   editing?: Person;
   onDone: () => void;
+  /** An edit refused for its values (not a stale version): the editor closes, handing on its message. */
+  onRefused?: (message: string) => void;
+  /** The message of the edit refused just before this add form opened; shown until the form changes. */
+  refusal?: string | null;
+  onClearRefusal?: () => void;
 }) {
   const [name, setName] = useState(editing?.name ?? '');
   const today = useSheetToday(sheetId);
@@ -26,16 +31,23 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
   // The date the grade is recorded from; blank takes the sheet's today. A save leaving the grade as
   // it is today, with this blank, records no grade. An add's grade applies from the beginning of time.
   const [gradeFrom, setGradeFrom] = useState('');
+  // The person's own terms in days; blank for none (their grade's or the sheet's terms apply).
+  const [terms, setTerms] = useState(editing?.terms != null ? String(editing.terms) : '');
   const [version, setVersion] = useState(editing?.version);
   const queryClient = useQueryClient();
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { name: string; grade: Grade; gradeFrom: string | null; user: string }) =>
+    mutationFn: (body: { name: string; grade: Grade; gradeFrom: string | null; terms: string | null; user: string }) =>
       editing
         ? putJson<Person>(`${base}/${editing.id}`, { ...body, version })
         : postJson<Person>(base, body),
     onError: async (error) => {
-      if (!editing || !(error instanceof HttpError && error.status === 412)) return;
+      if (!editing) return;
+      if (!(error instanceof HttpError && error.status === 412)) {
+        // A save refused for its values writes nothing; the editor closes and the add form shows why.
+        onRefused?.(refusalMessage(error));
+        return;
+      }
       // Someone else saved this person: show what is stored now (the error shows once it is read).
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
       const current = queryClient.getQueryData<Person[]>(peopleKey(sheetId))?.find((p) => p.id === editing.id);
@@ -43,6 +55,7 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
         setName(current.name);
         setGrade(gradeOn(current, today));
         setGradeFrom('');
+        setTerms(current.terms != null ? String(current.terms) : '');
         setVersion(current.version);
       }
     },
@@ -53,6 +66,7 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
       } else {
         setName('');
         setGradeFrom('');
+        setTerms('');
       }
     },
   });
@@ -62,9 +76,11 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
       data-testid="person-form"
       onSubmit={(e) => {
         e.preventDefault();
+        onClearRefusal?.();
         // A blank name (400), one already in use on the sheet (409) or a save of a version someone
         // else has replaced (412) is refused by the server, which shows the form's error.
-        submit({ name, grade, gradeFrom: gradeFrom.trim() === '' ? null : gradeFrom, user });
+        submit({ name, grade, gradeFrom: gradeFrom.trim() === '' ? null : gradeFrom,
+          terms: terms.trim() === '' ? null : terms.trim(), user });
       }}
     >
       <h3>{editing ? 'Edit person' : 'Add a person'}</h3>
@@ -76,6 +92,7 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
           onChange={(e) => {
             setName(e.target.value);
             save.reset();
+            onClearRefusal?.();
           }}
         />
       </label>{' '}
@@ -87,6 +104,7 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
           onChange={(e) => {
             setGrade(e.target.value as Grade);
             save.reset();
+            onClearRefusal?.();
           }}
         >
           {GRADES.map((g) => (
@@ -105,6 +123,20 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
           onChange={(e) => {
             setGradeFrom(e.target.value);
             save.reset();
+            onClearRefusal?.();
+          }}
+        />
+      </label>{' '}
+      <label>
+        Terms (days){' '}
+        <input
+          data-testid="person-form-terms"
+          inputMode="numeric"
+          value={terms}
+          onChange={(e) => {
+            setTerms(e.target.value);
+            save.reset();
+            onClearRefusal?.();
           }}
         />
       </label>{' '}
@@ -119,15 +151,20 @@ export function PersonForm({ sheetId, user, editing, onDone }: {
           </button>
         </>
       )}
-      {save.isError && (
+      {(save.isError || (!save.isPending && refusal)) && (
         <p role="alert" data-testid="person-form-error">
-          {save.error instanceof HttpError && save.error.status === 412
-            ? 'Someone else saved this person while you were editing. Their values are shown; save again to replace them.'
-            : save.error instanceof HttpError && save.error.status === 409
-              ? 'That name is already in use on this sheet.'
-              : 'A person needs a name.'}
+          {save.isError ? refusalMessage(save.error) : refusal}
         </p>
       )}
     </form>
   );
+}
+
+/** Why the server refused a save of the person form. */
+function refusalMessage(error: unknown): string {
+  if (error instanceof HttpError && error.status === 412) {
+    return 'Someone else saved this person while you were editing. Their values are shown; save again to replace them.';
+  }
+  if (error instanceof HttpError && error.status === 409) return 'That name is already in use on this sheet.';
+  return 'A person needs a name, and terms (when given) must be a whole number of days.';
 }

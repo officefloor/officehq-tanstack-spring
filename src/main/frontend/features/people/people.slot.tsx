@@ -18,6 +18,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   const editing = people.data?.find((p) => String(p.id) === editId);
   // Each press of Edit opens the editor afresh, with the person as last read from the store.
   const [opened, setOpened] = useState(0);
+  // Why the last edit was refused: its editor closes and the add form shows the message.
+  const [refusal, setRefusal] = useState<string | null>(null);
   // Retired people are left out of the list unless "show retired" is on. It lives in the URL
   // (`showRetired`), so loading a sheet leaves it as it is; it is off when the screen opens.
   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
@@ -32,6 +34,12 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         user={user}
         editing={editing}
         onDone={() => setEditId(undefined)}
+        onRefused={(message) => {
+          setEditId(undefined);
+          setRefusal(message);
+        }}
+        refusal={editing ? null : refusal}
+        onClearRefusal={() => setRefusal(null)}
       />
       <QuickAdd sheetId={sheetId} user={user} />
       <label>
@@ -50,6 +58,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           <tr>
             <th>Name</th>
             <th>Grade</th>
+            <th>Terms</th>
             <th />
             <PersonColumns.Slot sheetId={sheetId} />
           </tr>
@@ -59,9 +68,11 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{gradeOn(p, today)}</td>
+              <td data-testid="person-terms">{p.terms ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => {
                     setOpened((n) => n + 1);
+                    setRefusal(null);
                     setEditId(String(p.id));
                   }}>
                   Edit

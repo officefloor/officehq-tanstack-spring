@@ -75,9 +75,9 @@ public class ClaimService {
         requireValidCorrection(sheetId, personId, amount, corrects);
         Claim fresh = new Claim(sheetId, personId, money(amount), on, clean(note));
         fresh.setCorrects(corrects);
-        // The due-by is fixed now, from the terms of the person's grade on the claim's date; later
-        // changes to the terms or the claim's date leave it as it is.
-        fresh.setDueBy(on.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(on), on)));
+        // The due-by is fixed now, from the person's own terms, else those of their grade, else the
+        // sheet's, on the claim's date; later changes to the terms or the claim's date leave it as it is.
+        fresh.setDueBy(dueBy(sheetId, person, on));
         fresh.setListed(claims.nextListed());
         Claim claim = claims.saveAndFlush(fresh);
         logStatus(claim, user, person);
@@ -369,7 +369,7 @@ public class ClaimService {
         claim.setAmount(claim.getAmount().subtract(part));
         claim.unbind();
         Claim fresh = new Claim(sheetId, claim.getPersonId(), part, claim.getDate(), claim.getNote());
-        fresh.setDueBy(claim.getDate().plusDays(sheets.get(sheetId).termsFor(person.gradeOn(claim.getDate()), claim.getDate())));
+        fresh.setDueBy(dueBy(sheetId, person, claim.getDate()));
         fresh.setListed(claims.nextListed());
         fresh.setStatus(ClaimStatus.OPEN);
         fresh.setNumber(nextNumber(sheetId, fresh));
@@ -625,5 +625,12 @@ public class ClaimService {
 
     private static String clean(String note) {
         return note == null ? "" : note.strip();
+    }
+
+    /** A claim's due-by: its date plus the person's own terms, else their grade's, else the sheet's, on that date. */
+    private LocalDate dueBy(String sheetId, Person person, LocalDate on) {
+        Integer own = person.getTerms();
+        int days = own != null ? own : sheets.get(sheetId).termsFor(person.gradeOn(on), on);
+        return on.plusDays(days);
     }
 }

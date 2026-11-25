@@ -36,13 +36,16 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String user, String name, String grade) {
+    public Person add(String sheetId, String user, String name, String grade, Integer terms) {
         sheets.get(sheetId);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
         requireUnique(sheetId, null, trimmed);
-        Person person = people.saveAndFlush(new Person(sheetId, trimmed, grade));
-        audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person.getName(), person.getFirstGrade()));
+        Person fresh = new Person(sheetId, trimmed, grade);
+        fresh.setTerms(terms);
+        Person person = people.saveAndFlush(fresh);
+        audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person.getName(), person.getFirstGrade())
+                + (terms != null ? " terms=" + terms : ""));
         rollup.recordChanges(sheetId, user, before);
         return person;
     }
@@ -55,7 +58,7 @@ public class PersonService {
      */
     @Transactional
     public Person edit(String sheetId, String user, Long id, Long version, String name, String grade,
-                       LocalDate gradeFrom) {
+                       LocalDate gradeFrom, Integer terms) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
@@ -72,8 +75,12 @@ public class PersonService {
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
         }
+        // The person's own terms: recorded (and audited) only when they differ from those held.
+        boolean termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+        person.setTerms(terms);
         people.flush();
-        audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person.getName(), person.gradeOn(today)));
+        audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person.getName(), person.gradeOn(today))
+                + (termsChanged ? " terms=" + (terms != null ? terms : "") : ""));
         rollup.recordChanges(sheetId, user, before);
         return person;
     }

@@ -49,6 +49,10 @@ public class Person {
     @Column(name = "grade", nullable = false)
     private Map<LocalDate, String> gradesFrom = new HashMap<>();
 
+    /** The person's own terms in days; null when they have none (their grade's or the sheet's apply). */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** The date the person is retired from; null when not retired. Set at all means retired. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
@@ -97,6 +101,11 @@ public class Person {
 
     /** Records {@code grade} from {@code from}, replacing any grade recorded from that same date. */
     public void setGradeFrom(LocalDate from, String grade) { gradesFrom.put(from, grade); }
+
+    /** The person's own terms in days; null when they have none. */
+    public Integer getTerms() { return terms; }
+
+    public void setTerms(Integer terms) { this.terms = terms; }
 
     public LocalDate getRetiredFrom() { return retiredFrom; }
 
