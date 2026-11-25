@@ -1,0 +1,64 @@
+{
+  "checkpoint": 98,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp98_settle-batches",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "bdf5236a803a930f0ae5e06360eca7e5e832ad84",
+  "reset_sha": "",
+  "preagent_sha": "9ecedae664ecdcea99971e7b144be28e111854c2",
+  "prev_sha": "9ecedae664ecdcea99971e7b144be28e111854c2",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.3452480000000002,
+    "input_tokens": 74,
+    "output_tokens": 16014,
+    "cache_read_tokens": 2077640,
+    "cache_creation_tokens": 76143,
+    "num_turns": 37,
+    "duration_ms": 747969,
+    "duration_api_ms": 169410,
+    "model": "claude-opus-5-5",
+    "session_id": "79599966-b6da-4aac-82fb-4761421f80d0",
+    "stop_reason": "success",
+    "result_text": "Settle batches are in, and `bin/e2e` now passes all 4 tests.\n\n**How it works**\n- A bulk settle that settles at least one claim (one that goes to PENDING counts) gets the sheet's next batch number: 1, 2, and so on. The claims it settled carry that number. A bulk settle where every claim is refused gets no number, and neither do claims settled one at a time.\n- Each claim row shows its batch number in `claim-batch` (blank if it has none). The last batch number is shown beside the bulk settle button in `bulk-settle-batch` (blank until the first batch).\n- No new audit records were added.\n\n**What changed**\n- **Database** (`V62__settle_batches.sql`): the sheet stores its last batch number and each claim stores its batch.\n- **Server**: `BulkSettleService` collects the claims that went through, then `ClaimService.markSettleBatch` takes the next number and stamps those claims. The sheet row is locked while the number is taken, so two bulk settles at the same moment get consecutive numbers. The claim and sheet data sent to the screen now include the batch numbers.\n- **Front end**: `ClaimRow.tsx` shows the claim's batch. `bulkSettle.slot.tsx` shows the last batch and, after a bulk settle, reloads the sheet as well as its claims.\n\n**A bug outside this request that I had to fix:** scenario 2 kept failing at the claim edit step, nowhere near the bulk settle code. The edit button turned away any user with the viewer role before asking the server. That was wrong when a steward had handed their role to that user for the sheet's current date, which the server allows. I added an `isViewerOn` check in `roles/useRoles.ts` that takes those handovers into account, and the edit button now uses it. While doing that I moved the delegation lookup from `delegations.slot.tsx` into `useRoles.ts` so both places share it.\n\n**A choice to confirm:** a claim keeps its batch number for good, even if it's later voided or a PENDING claim is approved or rejected afterwards. The request doesn't say what should happen in those cases.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.3452480000000002,
+        "num_turns": 37,
+        "duration_ms": 747969,
+        "duration_api_ms": 169410,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp98.agent.jsonl",
+  "agent_diff_file": "cp98.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

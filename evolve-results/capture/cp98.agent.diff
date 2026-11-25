@@ -1,0 +1,362 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index 24837562..be6c3545 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -9,7 +9,7 @@ import { claimsKey, isBound } from './useClaims';
+ import { setClaimSelected, useClaimSelection } from './useClaimSelection';
+ import { usePeople } from '../people/usePeople';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+-import { useRoles } from '../roles/useRoles';
++import { isViewerOn, useDelegations, useRoles } from '../roles/useRoles';
+ import { useSheet } from '../sheet/useSheet';
+ import { useVoidReasons } from '../voidReasons/useVoidReasons';
+ 
+@@ -116,6 +116,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+   // another user as the list last read shows — is refused at once and takes no lock; the server
+   // judges the lock again, and a lock it refuses shows the claim's error too (a save is then refused).
+   const roles = useRoles(sheetId).data ?? [];
++  const delegations = useDelegations(sheetId).data ?? [];
+   const sheet = useSheet(sheetId).data;
+   const periodClosed = periodOf(usePeriods(sheetId).data, claim.dueBy)?.closed ?? false;
+   // The lock request in flight, so a cancel releases the lock only after it is taken.
+@@ -147,7 +148,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+     setEditRefused(false);
+     const me = user.trim();
+     const why: Refusal | null =
+-      roles.some((r) => r.user === me && r.role === 'viewer') ? 'viewer'
++      isViewerOn(roles, delegations, me, sheet?.today) ? 'viewer'
+       : claim.status !== 'DRAFT' ? 'status'
+       : periodClosed || sheet?.archived ? 'closed'
+       : claim.lockedBy != null && claim.lockedBy !== me ? 'locked'
+@@ -252,6 +253,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+       <span>period </span><span data-testid="claim-period">{period}</span>{' '}
+       <span>#</span><span data-testid="claim-number">{claim.number ?? ''}</span>{' '}
+       <span data-testid="claim-status">{claim.status}</span>{' '}
++      <span>batch </span><span data-testid="claim-batch">{claim.settleBatch ?? ''}</span>{' '}
+       <span>stated </span><span data-testid="claim-stated">{claim.stated ? 'yes' : 'no'}</span>{' '}
+       <span>opened by </span><span data-testid="claim-opened-by">{claim.openedBy ?? ''}</span>{' '}
+       <span>corrects #</span><span data-testid="claim-corrects">{claim.corrects ?? ''}</span>{' '}
+diff --git a/src/main/frontend/features/claims/bulkSettle.slot.tsx b/src/main/frontend/features/claims/bulkSettle.slot.tsx
+index fa494e33..27b464a0 100644
+--- a/src/main/frontend/features/claims/bulkSettle.slot.tsx
++++ b/src/main/frontend/features/claims/bulkSettle.slot.tsx
+@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { claimsKey } from './useClaims';
++import { useSheet } from '../sheet/useSheet';
+ import { clearClaimSelection, useClaimSelection } from './useClaimSelection';
+ 
+ type Result = { settled: number; refused: number };
+@@ -11,17 +11,20 @@ type Result = { settled: number; refused: number };
+  * Settles every ticked claim at once, each in list order (people in list order, newest claim first
+  * within a person) by the rules of settling one claim; one a clerk's settle makes PENDING counts as
+  * settled, one that cannot be settled is left as it is. Shows how many were settled and how many
+- * refused; the counts go while the next press runs.
++ * refused; the counts go while the next press runs. Beside the button, the number of the sheet's
++ * last settle batch (a bulk settle that settled at least one claim), or nothing before the first.
+  */
+ function BulkSettle({ sheetId, user }: { sheetId: string; user: string }) {
+   const selection = useClaimSelection(sheetId);
+   const queryClient = useQueryClient();
++  const sheet = useSheet(sheetId);
+   const [settle, submit] = useSubmitOnce({
+     mutationFn: (body: { ids: number[]; user: string }) =>
+       postJson<Result>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/settle`, body),
+     onSuccess: async () => {
+       clearClaimSelection(sheetId);
+-      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
++      // the sheet (its last batch) and everything under it, its claims among them
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+     },
+   });
+ 
+@@ -35,6 +38,7 @@ function BulkSettle({ sheetId, user }: { sheetId: string; user: string }) {
+       >
+         Settle selected claims
+       </button>
++      {' '}Last batch: <strong data-testid="bulk-settle-batch">{sheet.data?.lastSettleBatch ?? ''}</strong>
+       {settle.isSuccess && (
+         <>
+           {' '}Settled: <strong data-testid="bulk-settled">{settle.data.settled}</strong>{' '}
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 2ac157c4..84341a90 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -68,6 +68,8 @@ export type Claim = {
+   splitFrom: string | null;
+   /** Whether it was added while its period was soft-closed. */
+   lateEntry: boolean;
++  /** The number of the settle batch (bulk settle) that settled it; null when settled one at a time or not settled. */
++  settleBatch: number | null;
+   /** The user whose open editor locks the claim against everyone else's edits; null when unlocked. */
+   lockedBy: string | null;
+ };
+diff --git a/src/main/frontend/features/roles/delegations.slot.tsx b/src/main/frontend/features/roles/delegations.slot.tsx
+index 69ad5d4c..bcff094c 100644
+--- a/src/main/frontend/features/roles/delegations.slot.tsx
++++ b/src/main/frontend/features/roles/delegations.slot.tsx
+@@ -1,13 +1,11 @@
+ import { useState } from 'react';
+-import { useQuery, useQueryClient } from '@tanstack/react-query';
+-import { getJson, postJson } from '../../api/http';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ 
+-/** A steward's delegation of the steward role to a user, from a from-date to a to-date, inclusive. */
+-export type DelegationEntry = { id: number; user: string; delegator: string; from: string; to: string };
+-
+-export const delegationsKey = (sheetId: string) => ['sheet', sheetId, 'delegations'] as const;
++import type { DelegationEntry } from './useRoles';
++import { delegationsKey, useDelegations } from './useRoles';
+ 
+ /**
+  * The sheet's delegations (one line each) and the form that adds one: a steward gives a user the
+@@ -17,10 +15,7 @@ export const delegationsKey = (sheetId: string) => ['sheet', sheetId, 'delegatio
+  * soon as the form is changed or submitted again.
+  */
+ function Delegations({ sheetId, user }: { sheetId: string; user: string }) {
+-  const list = useQuery({
+-    queryKey: delegationsKey(sheetId),
+-    queryFn: () => getJson<DelegationEntry[]>(`/api/sheets/${encodeURIComponent(sheetId)}/delegations`),
+-  });
++  const list = useDelegations(sheetId);
+   const [name, setName] = useState('');
+   const [from, setFrom] = useState('');
+   const [to, setTo] = useState('');
+diff --git a/src/main/frontend/features/roles/useRoles.ts b/src/main/frontend/features/roles/useRoles.ts
+index 3650106e..7c0f8212 100644
+--- a/src/main/frontend/features/roles/useRoles.ts
++++ b/src/main/frontend/features/roles/useRoles.ts
+@@ -15,3 +15,26 @@ export function useRoles(sheetId: string) {
+     queryFn: () => getJson<RoleEntry[]>(`/api/sheets/${encodeURIComponent(sheetId)}/roles`),
+   });
+ }
++
++/** A steward's delegation of the steward role to a user, from a from-date to a to-date, inclusive. */
++export type DelegationEntry = { id: number; user: string; delegator: string; from: string; to: string };
++
++export const delegationsKey = (sheetId: string) => ['sheet', sheetId, 'delegations'] as const;
++
++/** The sheet's delegations, oldest first. */
++export function useDelegations(sheetId: string) {
++  return useQuery({
++    queryKey: delegationsKey(sheetId),
++    queryFn: () => getJson<DelegationEntry[]>(`/api/sheets/${encodeURIComponent(sheetId)}/delegations`),
++  });
++}
++
++/**
++ * Whether `user` may change nothing on the sheet as a viewer on `today`: given the viewer role and
++ * not acting as a steward under a delegation that covers today (as the server judges it).
++ */
++export function isViewerOn(roles: RoleEntry[], delegations: DelegationEntry[], user: string, today: string | undefined): boolean {
++  const me = user.trim();
++  if (!roles.some((r) => r.user === me && r.role === 'viewer')) return false;
++  return !(today !== undefined && delegations.some((d) => d.user === me && d.from <= today && today <= d.to));
++}
+diff --git a/src/main/frontend/features/sheet/useSheet.ts b/src/main/frontend/features/sheet/useSheet.ts
+index 45387236..7d6a014a 100644
+--- a/src/main/frontend/features/sheet/useSheet.ts
++++ b/src/main/frontend/features/sheet/useSheet.ts
+@@ -1,7 +1,8 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+-export type SheetView = { id: string; today: string; archived: boolean };
++/** The sheet; `lastSettleBatch` is the number of its last settle batch (null: none yet). */
++export type SheetView = { id: string; today: string; archived: boolean; lastSettleBatch: number | null };
+ 
+ /** The loaded sheet itself, its today included. Every date-dependent feature reads today here. */
+ export function useSheet(sheetId: string) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+index b864c630..031c66ac 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.claim;
+ 
++import java.util.ArrayList;
+ import java.util.Collection;
+ import java.util.List;
+ import java.util.Set;
+@@ -38,18 +39,20 @@ public class BulkSettleService {
+             return new Result(0, selected.size());
+         }
+         List<Long> ordered = bulkOpen.inListOrder(sheetId, selected);
+-        int settled = 0;
++        List<Long> settledIds = new ArrayList<>();
+         int refused = selected.size() - ordered.size(); // selected ids not on this sheet
+         for (Long id : ordered) {
+             try {
+                 claimService.changeStatus(sheetId, user, id, ClaimStatus.SETTLED);
+-                settled++;
++                settledIds.add(id);
+             } catch (ClaimStatusChangeException | SelfSettleException | ClosedPeriodException
+                      | ClaimNotFoundException | PersonNotFoundException | DeferException
+                      | ProofRequiredException | net.officefloor.hq.app.role.PermissionDeniedException e) {
+                 refused++;
+             }
+         }
+-        return new Result(settled, refused);
++        // a bulk settle that settled at least one claim is the sheet's next batch
++        claimService.markSettleBatch(sheetId, settledIds);
++        return new Result(settledIds.size(), refused);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 94914f05..d4ab6456 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -59,6 +59,10 @@ public class Claim {
+     @Column(name = "edited_by", length = 100)
+     private String editedBy;
+ 
++    /** The number of the settle batch (bulk settle) that settled it; none when settled one at a time or not settled. */
++    @Column(name = "settle_batch")
++    private Integer settleBatch;
++
+     /** Whether the person's last statement bound this claim to the figure it had then. */
+     @Column(name = "stated", nullable = false)
+     private boolean stated;
+@@ -187,6 +191,10 @@ public class Claim {
+ 
+     public String getEditedBy() { return editedBy; }
+ 
++    public Integer getSettleBatch() { return settleBatch; }
++
++    public void setSettleBatch(Integer settleBatch) { this.settleBatch = settleBatch; }
++
+     public void setEditedBy(String editedBy) { this.editedBy = editedBy; }
+ 
+     public String getCorrects() { return corrects; }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 9c756a65..c20147c7 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -74,7 +74,7 @@ public class ClaimController {
+                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
+                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
+                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
+-                            List<String> comments) {
++                            List<String> comments, Integer settleBatch) {
+         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
+             return of(c, roundsOn, log, List.of());
+         }
+@@ -87,7 +87,7 @@ public class ClaimController {
+                     c.getOpenedBy(), c.isStated(),
+                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
+                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
+-                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments);
++                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 1bb9535d..add6afb9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -66,6 +66,21 @@ public class ClaimService {
+         this.rollup = rollup;
+     }
+ 
++    /**
++     * Makes the claims a bulk settle settled (SETTLED or PENDING) the sheet's next settle batch,
++     * each claim showing its number. Nothing when none were settled.
++     */
++    @Transactional
++    public void markSettleBatch(String sheetId, List<Long> settledIds) {
++        if (settledIds.isEmpty()) {
++            return;
++        }
++        int batch = sheets.takeSettleBatch(sheetId);
++        for (Long id : settledIds) {
++            claims.findByIdAndSheetId(id, sheetId).ifPresent(c -> c.setSettleBatch(batch));
++        }
++    }
++
+     @Transactional(readOnly = true)
+     public List<Claim> list(String sheetId) {
+         sheets.get(sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index b98a7fab..f51f5a9a 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -53,6 +53,10 @@ public class Sheet {
+     @Column(name = "last_claim_number", nullable = false)
+     private long lastClaimNumber;
+ 
++    /** The number of the sheet's last settle batch (a bulk settle that settled at least one claim); none before the first. */
++    @Column(name = "last_settle_batch")
++    private Integer lastSettleBatch;
++
+     /**
+      * The dated settings' recorded values (the floor, late percent, terms, each grade's terms, the
+      * clerk limit and the cap), each in force from its from-date until the key's next one.
+@@ -121,6 +125,14 @@ public class Sheet {
+     /** Gives out the sheet's next claim number. */
+     public long takeClaimNumber() { return ++lastClaimNumber; }
+ 
++    public Integer getLastSettleBatch() { return lastSettleBatch; }
++
++    /** Gives out the sheet's next settle batch number (1 for the first). */
++    public int takeSettleBatch() {
++        lastSettleBatch = lastSettleBatch == null ? 1 : lastSettleBatch + 1;
++        return lastSettleBatch;
++    }
++
+     public LocalDate getPolicyDate() { return policyDate; }
+ 
+     public void setPolicyDate(LocalDate policyDate) { this.policyDate = policyDate; }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index f5279821..6907d1ea 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -28,9 +28,10 @@ public class SheetController {
+ 
+     public record Archive(@NotBlank @Size(max = 100) String user) {}
+ 
+-    public record SheetView(String id, LocalDate today, boolean archived) {
++    /** The sheet; {@code lastSettleBatch} the number of its last settle batch (null: none yet). */
++    public record SheetView(String id, LocalDate today, boolean archived, Integer lastSettleBatch) {
+         static SheetView of(Sheet sheet) {
+-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
++            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(), sheet.getLastSettleBatch());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 2b199503..3a2d9708 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -56,6 +56,16 @@ public class SheetService {
+         return sheet.takeClaimNumber();
+     }
+ 
++    /**
++     * Gives out the sheet's next settle batch number, locking the sheet until the calling
++     * transaction ends so two bulk settles at once get consecutive numbers.
++     */
++    @Transactional
++    public int takeSettleBatch(String id) {
++        Sheet sheet = sheets.findForUpdate(id).orElseThrow(() -> new SheetNotFoundException(id));
++        return sheet.takeSettleBatch();
++    }
++
+     /** Refuses (409) any change to an archived sheet. */
+     @Transactional(readOnly = true)
+     public void requireNotArchived(String id) {
+diff --git a/src/main/resources/db/migration/V62__settle_batches.sql b/src/main/resources/db/migration/V62__settle_batches.sql
+new file mode 100644
+index 00000000..834b1928
+--- /dev/null
++++ b/src/main/resources/db/migration/V62__settle_batches.sql
+@@ -0,0 +1,5 @@
++-- Settle batches: each bulk settle that settles at least one claim is a batch, numbered 1, 2, ...
++-- on its sheet. The sheet keeps the last batch number (NULL before the first); a claim keeps the
++-- batch that settled it (NULL when settled one at a time, or not settled).
++ALTER TABLE sheet ADD COLUMN last_settle_batch INTEGER;
++ALTER TABLE claim ADD COLUMN settle_batch INTEGER;
