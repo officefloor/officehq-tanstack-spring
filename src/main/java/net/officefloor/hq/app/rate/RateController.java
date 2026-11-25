@@ -27,17 +27,22 @@ public class RateController {
 
     /**
      * A rate as the form submits it: a percent, 0.00 or more, with at most two decimals (else 400),
-     * and an optional from-date (none: in force from the beginning of time).
+     * an optional from-date (none: in force from the beginning of time) and an optional to-date
+     * (none: no end; before the from-date: 400).
      */
     public record RateForm(
             @NotNull @DecimalMin("0.00") @Digits(integer = 5, fraction = 2) BigDecimal pct,
             LocalDate from,
+            LocalDate to,
             @NotBlank @Size(max = 100) String user) {}
 
-    /** A rate; {@code from} is its from-date, or null when it applies from the beginning of time. */
-    public record RateView(String grade, LocalDate from, String pct) {
+    /**
+     * A rate; {@code from} is its from-date, or null when it applies from the beginning of time;
+     * {@code to} its to-date, or null when it has no end.
+     */
+    public record RateView(String grade, LocalDate from, LocalDate to, String pct) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getFrom(), r.getPct().toPlainString());
+            return new RateView(r.getGrade(), r.getFrom(), r.getTo(), r.getPct().toPlainString());
         }
     }
 
@@ -59,7 +64,7 @@ public class RateController {
         if (!grade.matches("[ABC]")) {
             throw new UnknownGradeException(grade);
         }
-        return RateView.of(service.set(sheetId, form.user(), grade, form.from(), form.pct()));
+        return RateView.of(service.set(sheetId, form.user(), grade, form.from(), form.to(), form.pct()));
     }
 
     /** Two users setting a grade's first rate for a from-date at once: the loser is refused. */

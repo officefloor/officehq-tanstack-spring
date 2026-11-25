@@ -4,9 +4,10 @@ import type { Grade } from '../people/usePeople';
 
 /**
  * One of a grade's rates on the sheet: a percent as a two-decimal string ("12.50"), in force from
- * its from-date (yyyy-mm-dd; null: from the beginning of time) until the grade's next rate.
+ * its from-date (yyyy-mm-dd; null: from the beginning of time) until the grade's next rate, and no
+ * further than its to-date (null: no end), both days included.
  */
-export type Rate = { grade: Grade; from: string | null; pct: string };
+export type Rate = { grade: Grade; from: string | null; to: string | null; pct: string };
 
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
 
@@ -20,7 +21,8 @@ export function useRates(sheetId: string) {
 
 /**
  * The grade's rate in force on a date (yyyy-mm-dd): the one with the latest from-date on or before
- * it, else the one with no from-date; undefined when none applies (or the date is not known yet).
+ * it, else the one with no from-date; undefined when none applies, when that rate's to-date is
+ * before the date, or when the date is not known yet.
  */
 export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined): string | undefined {
   if (rates === undefined || date === undefined) return undefined;
@@ -29,7 +31,8 @@ export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | u
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
-  return best?.pct;
+  if (best === undefined || (best.to !== null && best.to < date)) return undefined;
+  return best.pct;
 }
 
 /** A two-decimal string in whole hundredths, exact. */

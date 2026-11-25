@@ -21,10 +21,14 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
     @Query("select r from Rate r where r.sheetId = :sheetId and r.grade = :grade order by r.from desc nulls last")
     List<Rate> listByGrade(String sheetId, String grade);
 
-    /** The grade's rate in force on {@code date}: the latest from-date on or before it, else the one with none. */
+    /**
+     * The grade's rate in force on {@code date}: the one with the latest from-date on or before it,
+     * else the one with none; none when that rate's to-date is before the date.
+     */
     default Optional<Rate> inForce(String sheetId, String grade, LocalDate date) {
         return listByGrade(sheetId, grade).stream()
                 .filter(r -> r.getFrom() == null || !r.getFrom().isAfter(date))
-                .findFirst();
+                .findFirst()
+                .filter(r -> r.appliesThrough(date));
     }
 }

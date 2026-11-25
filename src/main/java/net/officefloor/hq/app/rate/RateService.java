@@ -7,12 +7,15 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.ResponseStatus;
 
 /**
  * Keeps the sheet's rates for each grade: lists them and sets one. Setting a rate for a grade and
- * from-date (or no from-date) that already has one replaces it.
+ * from-date (or no from-date) that already has one replaces it (its percent and to-date). A to-date
+ * before the from-date is refused.
  */
 @Service
 public class RateService {
@@ -36,8 +39,11 @@ public class RateService {
     }
 
     @Transactional
-    public Rate set(String sheetId, String user, String grade, LocalDate from, BigDecimal pct) {
+    public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         sheets.get(sheetId);
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new InvalidDatesException();
+        }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
         Rate rate = (from == null
@@ -45,14 +51,24 @@ public class RateService {
                         : rates.findBySheetIdAndGradeAndFrom(sheetId, grade, from))
                 .map(r -> {
                     r.setPct(scaled);
+                    r.setTo(to);
                     return r;
                 })
-                .orElseGet(() -> new Rate(sheetId, grade, from, scaled));
+                .orElseGet(() -> new Rate(sheetId, grade, from, to, scaled));
         rate = rates.saveAndFlush(rate);
         audit.recordOnCommit("RATE_SET sheet=" + sheetId + " by=" + user.strip()
                 + " grade=" + grade + " rate=" + rate.getPct().toPlainString()
-                + (from != null ? " from=" + from : ""));
+                + (from != null ? " from=" + from : "")
+                + (to != null ? " to=" + to : ""));
         rollup.recordChanges(sheetId, user, before);
         return rate;
+    }
+
+    /** A to-date before the from-date: refused (400), nothing written. */
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public static class InvalidDatesException extends RuntimeException {
+        InvalidDatesException() {
+            super("A rate's to-date may not be before its from-date");
+        }
     }
 }
