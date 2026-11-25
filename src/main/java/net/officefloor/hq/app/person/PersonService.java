@@ -36,7 +36,7 @@ public class PersonService {
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
         sheets.get(sheetId);
-        return people.findBySheetIdOrderByIdAsc(sheetId);
+        return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
     }
 
     @Transactional
@@ -51,6 +51,7 @@ public class PersonService {
         Person fresh = new Person(sheetId, trimmed, grade);
         fresh.setTerms(terms);
         fresh.setContact(contactValue);
+        fresh.setPosition(people.nextPosition(sheetId));
         Person person = people.saveAndFlush(fresh);
         audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person.getName(), person.getFirstGrade())
                 + (terms != null ? " terms=" + terms : "")
@@ -153,6 +154,45 @@ public class PersonService {
     }
 
     /**
+     * Moves a person one place up or down the list, swapping them with the person above or below. The
+     * top person may not move up, nor the bottom one down: refused (409), changing nothing.
+     */
+    @Transactional
+    public Person move(String sheetId, String user, Long id, boolean up) {
+        sheets.get(sheetId);
+        List<Person> listed = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        int at = -1;
+        for (int i = 0; i < listed.size(); i++) {
+            if (listed.get(i).getId().equals(id)) at = i;
+        }
+        if (at < 0) {
+            throw new PersonNotFoundException(sheetId, id);
+        }
+        int to = up ? at - 1 : at + 1;
+        if (to < 0 || to >= listed.size()) {
+            throw new PersonMoveException(listed.get(at).getName() + " is already at the "
+                    + (up ? "top" : "bottom") + " of the list");
+        }
+        Person person = listed.get(at);
+        Person other = listed.get(to);
+        if (person.getPosition() != other.getPosition()) {
+            long was = person.getPosition();
+            person.setPosition(other.getPosition());
+            other.setPosition(was);
+        } else {
+            // Two people sharing a position (added at once): number the list afresh, with the swap.
+            for (int i = 0; i < listed.size(); i++) {
+                int place = i == at ? to : i == to ? at : i;
+                listed.get(i).setPosition(place + 1);
+            }
+        }
+        people.flush();
+        audit.recordOnCommit("PERSON_MOVED sheet=" + sheetId + " by=" + user.strip()
+                + " name=" + person.getName() + " position=" + (to + 1));
+        return person;
+    }
+
+    /**
      * Adds an alias to a person. A blank alias is refused (400); one equal, ignoring case and
      * surrounding spaces, to any name or alias on the sheet is refused (409).
      */
@@ -239,7 +279,7 @@ public class PersonService {
     public java.util.Set<String> treeNames(String sheetId) {
         java.util.Set<String> names = new java.util.HashSet<>();
         for (String other : treeSheetIds(sheetId)) {
-            for (Person p : people.findBySheetIdOrderByIdAsc(other)) {
+            for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(other)) {
                 names.add(key(p.getName()));
                 p.getAliases().forEach(a -> names.add(key(a)));
             }

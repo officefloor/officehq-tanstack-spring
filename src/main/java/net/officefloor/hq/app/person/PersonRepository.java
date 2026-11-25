@@ -6,8 +6,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
-    /** The sheet's people in the order they were added. */
-    List<Person> findBySheetIdOrderByIdAsc(String sheetId);
+    /** The sheet's people in list order: by their position in the list. */
+    List<Person> findBySheetIdOrderByPositionAscIdAsc(String sheetId);
+
+    /** The position after everyone's on the sheet: where a new person goes (the end of the list). */
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(max(p.position), 0) + 1 from Person p where p.sheetId = :sheetId")
+    long nextPosition(@org.springframework.data.repository.query.Param("sheetId") String sheetId);
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
 

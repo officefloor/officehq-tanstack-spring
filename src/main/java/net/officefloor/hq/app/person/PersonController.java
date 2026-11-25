@@ -26,7 +26,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The people on a sheet: list them (in the order added), add one, edit one. */
+/** The people on a sheet: list them (in list order), add one, edit one. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
@@ -152,6 +152,17 @@ public class PersonController {
     public PersonView hold(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody HoldForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.hold(sheetId, form.user(), id, form.from(), form.to()));
+    }
+
+    /** Which way to move a person in the list: {@code up} or {@code down}. */
+    public record MoveForm(@NotNull @Pattern(regexp = "up|down") String direction,
+                           @NotBlank @Size(max = 100) String user) {}
+
+    /** Moves the person one place up or down the list; past the top or bottom is refused (409). */
+    @PostMapping("/{id}/move")
+    public PersonView move(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody MoveForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(sheetId, service.move(sheetId, form.user(), id, "up".equals(form.direction())));
     }
 
     /** An alias to add to a person. */

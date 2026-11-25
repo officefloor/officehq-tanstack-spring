@@ -127,7 +127,7 @@ public class PeriodService {
     private BigDecimal figures(String sheetId, Period period, Map<Long, BigDecimal> perPerson) {
         LocalDate today = sheets.today(sheetId);
         Map<Long, Person> byId = new HashMap<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             byId.put(p.getId(), p);
             perPerson.put(p.getId(), BigDecimal.ZERO.setScale(2));
         }

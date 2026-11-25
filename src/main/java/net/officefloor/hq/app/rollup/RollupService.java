@@ -98,7 +98,7 @@ public class RollupService {
         BigDecimal claimedTotal = money(BigDecimal.ZERO);
         List<BigDecimal> dues = new ArrayList<>();
         List<BigDecimal> overdues = new ArrayList<>();
-        for (Person person : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             List<Claim> counting = new ArrayList<>();
             for (Claim c : all) {
                 if (Objects.equals(c.getPersonId(), person.getId()) && c.countsFor(person, today)) {

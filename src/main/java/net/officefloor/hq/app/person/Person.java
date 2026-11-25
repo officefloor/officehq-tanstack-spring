@@ -76,6 +76,12 @@ public class Person {
     @Column(name = "alias", nullable = false)
     private java.util.Set<String> aliases = new java.util.HashSet<>();
 
+    /** The person's place in the sheet's list, lowest first: only the order matters, not the value. */
+    // Moving a person in the list is not an edit of them: an editor open on them may still save.
+    @org.hibernate.annotations.OptimisticLock(excluded = true)
+    @Column(name = "position", nullable = false)
+    private long position;
+
     /** Goes up by one on each save; an editor holding an older version may not save. */
     @Version
     @Column(name = "version", nullable = false)
@@ -156,4 +162,9 @@ public class Person {
     public void addAlias(String alias) { aliases.add(alias); }
 
     public long getVersion() { return version; }
+
+    /** The person's place in the sheet's list, lowest first. */
+    public long getPosition() { return position; }
+
+    public void setPosition(long position) { this.position = position; }
 }

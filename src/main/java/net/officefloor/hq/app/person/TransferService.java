@@ -131,6 +131,7 @@ public class TransferService {
         arrived.setTerms(from.getTerms());
         arrived.setContact(from.getContact());
         from.getAliases().forEach(arrived::addAlias);
+        arrived.setPosition(people.nextPosition(to));
         arrived = people.saveAndFlush(arrived);
 
         // Their claims, in the order they were added, listed in that order (the newest still first).

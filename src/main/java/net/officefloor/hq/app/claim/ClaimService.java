@@ -888,7 +888,7 @@ public class ClaimService {
     public RatePreview previewRate(String sheetId, String grade, BigDecimal pct) {
         Sheet sheet = sheets.get(sheetId);
         java.util.Map<Long, Person> byId = new java.util.HashMap<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             byId.put(p.getId(), p);
         }
         int count = 0;

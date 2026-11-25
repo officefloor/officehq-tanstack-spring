@@ -61,7 +61,7 @@ public class BulkOpenService {
      */
     List<Long> inListOrder(String sheetId, Set<Long> selected) {
         Map<Long, Integer> personOrder = new HashMap<>();
-        var listed = people.findBySheetIdOrderByIdAsc(sheetId);
+        var listed = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
         for (int i = 0; i < listed.size(); i++) {
             personOrder.put(listed.get(i).getId(), i);
         }

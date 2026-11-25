@@ -116,7 +116,7 @@ public class PoolService {
     }
 
     private Map<Long, Person> peopleOf(String sheetId) {
-        return people.findBySheetIdOrderByIdAsc(sheetId).stream()
+        return people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
     }
 

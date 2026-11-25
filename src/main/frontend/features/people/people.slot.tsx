@@ -8,7 +8,7 @@ import { ExportPeople } from './ExportPeople';
 import { useSheetToday } from '../sheet/useSheet';
 import { gradeOn, usePeople } from './usePeople';
 
-/** The people on the sheet, in the order they were added, with the form that adds or edits them. */
+/** The people on the sheet, in list order, with the form that adds or edits them. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   // The grade shown is the one in force on the sheet's today.

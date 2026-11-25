@@ -43,7 +43,7 @@ export function gradeOn(person: Person, date: string | undefined): Grade {
 
 export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as const;
 
-/** The people on the sheet, in the order they were added. */
+/** The people on the sheet, in list order (each person's position in the list; new people at the end). */
 export function usePeople(sheetId: string) {
   const { live, suffix } = useLiveReads();
   return useQuery({
