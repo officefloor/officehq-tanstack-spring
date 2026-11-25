@@ -4,6 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { claimsKey, tagsKey } from './useClaims';
 import type { Claim } from './useClaims';
+import { useTemplates } from '../templates/useTemplates';
 
 /**
  * A person's claim form: adds a claim to them, or — given `editing` — saves that claim's changes.
@@ -47,9 +48,19 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       }
     },
   });
+  // A claim from a template: a DRAFT with the template's amount and note as they are now, dated
+  // like a claim with no date, refused by every rule of this form (with this form's error).
+  const templates = useTemplates(sheetId).data ?? [];
+  const [template, setTemplate] = useState('');
+  const [fromTemplate, submitFromTemplate] = useSubmitOnce({
+    mutationFn: (body: { template: string; user: string }) =>
+      postJson<Claim>(`${sheet}/people/${personId}/claims/from-template`, body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   const field = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
     set(e.target.value);
     save.reset();
+    fromTemplate.reset();
   };
 
   return (
@@ -57,6 +68,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       data-testid="claim-form"
       onSubmit={(e) => {
         e.preventDefault();
+        fromTemplate.reset();
         // An amount that is missing or with more than two decimals is refused (400) by the server,
         // as is a negative amount (a correction) that does not name, by number, a SETTLED claim of
         // the same person (422); the form then shows its error.
@@ -72,7 +84,38 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
         {editing ? 'Save claim' : 'Add claim'}
       </button>
-      {save.isError && (
+      {!editing && (
+        <>
+          {' '}
+          <select
+            data-testid="claim-template-select"
+            aria-label="Claim template"
+            value={template}
+            onChange={(e) => {
+              setTemplate(e.target.value);
+              save.reset();
+              fromTemplate.reset();
+            }}
+          >
+            <option value="">(template)</option>
+            {templates.map((t) => (
+              <option key={t.id} value={t.name}>{t.name}</option>
+            ))}
+          </select>{' '}
+          <button
+            type="button"
+            data-testid="claim-template-add"
+            disabled={fromTemplate.isPending}
+            onClick={() => {
+              save.reset();
+              submitFromTemplate({ template, user });
+            }}
+          >
+            Add from template
+          </button>
+        </>
+      )}
+      {(save.isError || fromTemplate.isError) && (
         <p role="alert" data-testid="claim-form-error">
           {save.error instanceof HttpError && save.error.status === 423
             ? 'Another user is editing this claim: it is locked until they save or cancel.'
