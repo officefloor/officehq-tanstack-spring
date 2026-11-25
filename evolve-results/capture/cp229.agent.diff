@@ -1,0 +1,1092 @@
+diff --git a/src/main/frontend/features/claims/totals.ts b/src/main/frontend/features/claims/totals.ts
+index 137a3340..5a146338 100644
+--- a/src/main/frontend/features/claims/totals.ts
++++ b/src/main/frontend/features/claims/totals.ts
+@@ -1,4 +1,4 @@
+-import { GRADES, claimedClaims, gradeOn, liveClaims, usePeople } from '../people/people';
++import { claimedClaims, gradeOn, liveClaims, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useRates } from '../rates/rates';
+ import type { Rate } from '../rates/rates';
+@@ -60,13 +60,13 @@ export function sheetFigures(data: { today: string; people: Person[]; claims: Cl
+   const lateTerms = lateTermsOf(data.settings, data.today);
+   const cap = capCents(data.settings);
+   const moves = shareMovesOf(claims, data.people, data.rates, floor, lateTerms);
+-  const gradeCents = Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<string, bigint>;
++  const gradeCents: Record<string, bigint> = { A: 0n, B: 0n, C: 0n };
+   for (const p of data.people) {
+     if (p.retired) continue;
+     const grade = data.today !== '' ? gradeOn(p.grades, data.today) : p.grade;
+-    if (!(grade in gradeCents)) continue;
++    if (!grade) continue;
+     const live = liveClaims(data.claims.filter((c) => c.personId === p.id), [p], data.today);
+-    gradeCents[grade] += cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(data.pools, p.id)) ?? 0n;
++    gradeCents[grade] = (gradeCents[grade] ?? 0n) + (cappedCents(personDueCents(live, data.rates, p.grades, data.today, floor, lateTerms, moves.get(p.id)), cap, personCutCents(data.pools, p.id)) ?? 0n);
+   }
+   // Each person's names (their name and aliases), so people can be matched across sheets.
+   const names = data.people.map((p) => [p.name, ...(p.aliases ?? [])]);
+diff --git a/src/main/frontend/features/compare/compare.slot.tsx b/src/main/frontend/features/compare/compare.slot.tsx
+index 2f24c853..cb69e7aa 100644
+--- a/src/main/frontend/features/compare/compare.slot.tsx
++++ b/src/main/frontend/features/compare/compare.slot.tsx
+@@ -4,13 +4,14 @@ import { asUser, currentAsOf, getJsonNow } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ import type { Sheet } from '../sheet/sheet';
+ import { useSheetToday } from '../sheet/sheet';
+-import { GRADES, usePeople } from '../people/people';
++import { usePeople } from '../people/people';
+ import { useClaims } from '../claims/claims';
+ import { fromCents, useRates } from '../rates/rates';
+ import { useSettings } from '../settings/settings';
+ import { sheetFigures } from '../claims/totals';
+ import { usePools } from '../pools/pools';
+ import { figuresOf } from '../consolidated/consolidated';
++import { useSheetGrades } from '../grades/grades';
+ 
+ const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
+ 
+@@ -28,6 +29,7 @@ async function otherGradeCents(other: string, user: string): Promise<Record<stri
+ // `<grade> <this sheet's summary due-total> <the other sheet's>` (0.00 for a grade the other sheet
+ // has no one on); a sheet that does not exist gives no lines.
+ function SheetCompare({ sheetId }: { sheetId: string }) {
++  const sheetGrades = useSheetGrades(sheetId);
+   const [user] = useCurrentUser();
+   const people = usePeople(sheetId).data;
+   const claims = useClaims(sheetId).data;
+@@ -57,7 +59,7 @@ function SheetCompare({ sheetId }: { sheetId: string }) {
+   const lines =
+     result === null || own === undefined
+       ? []
+-      : GRADES.map((g) => `${g} ${fromCents(own[g] ?? 0n)} ${fromCents(result[g] ?? 0n)}`);
++      : sheetGrades.map((g) => `${g} ${fromCents(own[g] ?? 0n)} ${fromCents(result[g] ?? 0n)}`);
+ 
+   return (
+     <section data-testid="compare-panel">
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 944ce15d..3cceb584 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -3,7 +3,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { fromCents } from '../rates/rates';
+ import { useConsolidatedFigures } from './consolidated';
+ import type { Figures } from './consolidated';
+-import { GRADES } from '../people/people';
++import { useSheetGrades } from '../grades/grades';
+ import { STATUSES, distinctPeople, trimmedSum } from '../claims/totals';
+ 
+ // The consolidated figures over the sheet and all its descendants: the number of people, each
+@@ -15,6 +15,9 @@ import { STATUSES, distinctPeople, trimmedSum } from '../claims/totals';
+ // tree. A sheet with no children shows its own figures.
+ function Consolidated({ sheetId }: { sheetId: string }) {
+   const all = useConsolidatedFigures(sheetId).data;
++  const own = useSheetGrades(sheetId);
++  // The sheet's own grades, then any other a sheet of the tree has a figure for.
++  const grades = [...own, ...[...new Set((all ?? []).flatMap((x) => Object.keys(x.gradeCents)))].filter((g) => !own.includes(g))];
+   const sum = (f: (x: Figures) => bigint) =>
+     all === undefined ? undefined : all.reduce((a, x) => a + f(x), 0n);
+   const count = all === undefined ? undefined : distinctPeople(all.flatMap((x) => x.names));
+@@ -31,7 +34,7 @@ function Consolidated({ sheetId }: { sheetId: string }) {
+           <tr><th>Grade</th><th>Due total</th></tr>
+         </thead>
+         <tbody>
+-          {GRADES.map((g) => {
++          {grades.map((g) => {
+             const v = sum((x) => x.gradeCents[g] ?? 0n);
+             return (
+               <tr key={g}>
+diff --git a/src/main/frontend/features/grades/grades.slot.tsx b/src/main/frontend/features/grades/grades.slot.tsx
+index facc7c24..0f697ca4 100644
+--- a/src/main/frontend/features/grades/grades.slot.tsx
++++ b/src/main/frontend/features/grades/grades.slot.tsx
+@@ -4,21 +4,32 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey } from '../sheet/sheet';
+-import { gradesKey, mergeGrade, retireGrade, useGrades } from './grades';
++import { addGrade, gradesKey, mergeGrade, retireGrade, useGrades, useSheetGrades } from './grades';
+ 
+-const GRADES = ['A', 'B', 'C'];
+-
+-// The grades: each with whether it is retired, and a select and button to retire one. A grade
++// The grades: each with whether it is retired, then an entry and button to add one (a code of one
++// to three capital letters not yet a grade; anything else is refused, with the error beside the
++// button), and a select and button to retire one. A grade
+ // already retired is refused, with the error beside the button. Below, two selects and a button
+ // for a steward to merge one grade into another (shown once done; refused for anyone else, or
+ // the same grade twice).
+ function Grades({ sheetId }: { sheetId: string }) {
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+-  const grades = useGrades(sheetId).data ?? GRADES.map((grade) => ({ grade, retired: false }));
++  const sheetGrades = useSheetGrades(sheetId);
++  const grades = useGrades(sheetId).data ?? sheetGrades.map((grade) => ({ grade, retired: false }));
+   const [grade, setGrade] = useState('A');
+   const submitOnce = useSubmitOnce();
+ 
++  const [code, setCode] = useState('');
++  const submitAddOnce = useSubmitOnce();
++  const add = useMutation({
++    mutationFn: (g: string) => addGrade(sheetId, g, user),
++    onSuccess: async () => {
++      setCode('');
++      await queryClient.invalidateQueries({ queryKey: gradesKey(sheetId) });
++    },
++  });
++
+   const retire = useMutation({
+     mutationFn: (g: string) => retireGrade(sheetId, g, user),
+     onSuccess: async () => {
+@@ -51,6 +62,37 @@ function Grades({ sheetId }: { sheetId: string }) {
+           ))}
+         </tbody>
+       </table>
++      <form
++        data-testid="grade-add-form"
++        onSubmit={(e) => {
++          e.preventDefault();
++          submitAddOnce(() => {
++            add.reset();
++            return add.mutateAsync(code);
++          });
++        }}
++      >
++        <label>
++          New grade{' '}
++          <input
++            data-testid="grade-add-code"
++            value={code}
++            maxLength={100}
++            onChange={(e) => {
++              setCode(e.target.value);
++              add.reset();
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="grade-add" disabled={add.isPending}>
++          Add grade
++        </button>
++        {add.isError && (
++          <span data-testid="grade-error" role="alert">
++            A grade is one to three capital letters, not already a grade.
++          </span>
++        )}
++      </form>
+       <form
+         data-testid="grade-retire-form"
+         onSubmit={(e) => {
+@@ -71,7 +113,7 @@ function Grades({ sheetId }: { sheetId: string }) {
+               retire.reset();
+             }}
+           >
+-            {GRADES.map((g) => (
++            {sheetGrades.map((g) => (
+               <option key={g} value={g}>
+                 {g}
+               </option>
+@@ -107,7 +149,7 @@ function Grades({ sheetId }: { sheetId: string }) {
+               merge.reset();
+             }}
+           >
+-            {GRADES.map((g) => (
++            {sheetGrades.map((g) => (
+               <option key={g} value={g}>
+                 {g}
+               </option>
+@@ -124,7 +166,7 @@ function Grades({ sheetId }: { sheetId: string }) {
+               merge.reset();
+             }}
+           >
+-            {GRADES.map((g) => (
++            {sheetGrades.map((g) => (
+               <option key={g} value={g}>
+                 {g}
+               </option>
+diff --git a/src/main/frontend/features/grades/grades.ts b/src/main/frontend/features/grades/grades.ts
+index 3b003be3..0c2ab17f 100644
+--- a/src/main/frontend/features/grades/grades.ts
++++ b/src/main/frontend/features/grades/grades.ts
+@@ -1,3 +1,4 @@
++import { useMemo } from 'react';
+ import { useQuery } from '@tanstack/react-query';
+ import { asUser, getJson, postJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+@@ -17,6 +18,22 @@ export function retireGrade(sheetId: string, grade: string, user: string): Promi
+   return postJson<GradeState>(`${base(sheetId)}/retire`, { grade }, asUser(user));
+ }
+ 
++/** Adds a grade (one to three capital letters, blanks around it ignored); the server refuses
++ *  anything else, and a code that is already a grade. */
++export function addGrade(sheetId: string, grade: string, user: string): Promise<GradeState> {
++  return postJson<GradeState>(base(sheetId), { grade }, asUser(user));
++}
++
++/** The grades every sheet starts with. */
++export const BASE_GRADES: readonly string[] = ['A', 'B', 'C'];
++
++/** The sheet's grade codes, in order: A, B and C, then those added, in the order added. Every
++ *  grade select, the summary, the rates and the rate calendar list these. */
++export function useSheetGrades(sheetId: string): readonly string[] {
++  const data = useGrades(sheetId).data;
++  return useMemo(() => (data === undefined ? BASE_GRADES : data.map((g) => g.grade)), [data]);
++}
++
+ /** The grades, in order, each with whether it is retired. */
+ export function useGrades(sheetId: string) {
+   const [user] = useCurrentUser();
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 3d48f9fa..bb154aa6 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,7 +9,7 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey, useRealToday, useSheet, useSheetToday } from '../sheet/sheet';
+ import { downloadCsv } from '../../api/csv';
+-import { GRADES, compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
++import { compareNames, addAlias, mergePerson, transferPerson, undoTransferPerson, showAliases, addPatron, bulkGradePeople, bulkRetirePeople, backingCents, patronShares, isActive, gradeOn, nameWithGrade, addPerson, liveClaims, peopleKey, retirePerson, unretirePerson, gradePerson, takeStatement, cancelStatement, watchPerson, flagPerson, flagShown, setPersonApprover, movePerson, addHold, updatePerson, usePeople, importPeople, claimedClaims } from './people';
+ import type { BulkGradeResult, BulkRetireResult, ImportResult, Person, PersonInput } from './people';
+ import { scoreBand, useActingRole, useCapCents, useFloorCents, useLateTerms, useRoles, useSettings } from '../settings/settings';
+ import { useCrews } from '../crews/crews';
+@@ -23,6 +23,7 @@ import { usePeopleDue } from './due';
+ import { fromCents, showDue, useRates } from '../rates/rates';
+ import { periodOf, personPeriodCarriedCents, personPeriodDueCents, usePeriods } from '../periods/periods';
+ import { personCutCents, usePools } from '../pools/pools';
++import { useSheetGrades } from '../grades/grades';
+ 
+ /** The row’s last action taken (hold, watch, retire or statement): only its error shows, so taking the
+  *  next action on a row removes the error an earlier one left. */
+@@ -60,6 +61,7 @@ const EMPTY: PersonInput = { name: '', grade: 'A', gradeFrom: '', terms: '', ter
+ // The people on the sheet: one form adds a person, or, with a person's editor open, saves their
+ // changes. The list shows everyone by their position in it (a new person goes to the end).
+ function People({ sheetId }: { sheetId: string }) {
++  const sheetGrades = useSheetGrades(sheetId);
+   const shows = useShowsColumn();
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+@@ -274,7 +276,7 @@ function People({ sheetId }: { sheetId: string }) {
+         <label>
+           Grade{' '}
+           <select data-testid="person-form-grade" value={form.grade} onChange={(e) => change({ grade: e.target.value })}>
+-            {GRADES.map((g) => (
++            {sheetGrades.map((g) => (
+               <option key={g} value={g}>
+                 {g}
+               </option>
+@@ -878,6 +880,7 @@ function BulkVoid({ sheetId, selected, onDone }: {
+ // (blank: the sheet's today) exactly as the person form would. Shows how many were changed; the
+ // count is cleared while it runs. A viewer changes nobody (0); a refusal (an archived sheet) shows the error.
+ function BulkGrade({ sheetId, selected, onDone }: { sheetId: string; selected: ReadonlySet<number>; onDone: () => void }) {
++  const sheetGrades = useSheetGrades(sheetId);
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const [grade, setGrade] = useState<string>('A');
+@@ -906,7 +909,7 @@ function BulkGrade({ sheetId, selected, onDone }: { sheetId: string; selected: R
+             apply.reset();
+           }}
+         >
+-          {GRADES.map((g) => (
++          {sheetGrades.map((g) => (
+             <option key={g} value={g}>
+               {g}
+             </option>
+@@ -1417,6 +1420,7 @@ function PersonRetire({ sheetId, person: p, lastAction, onAction }: { sheetId: s
+ // the person form would. A refusal (a viewer, an archived sheet, a stale row) shows the row's error.
+ function PersonInlineGrade({ sheetId, person: p, shown, lastAction, onAction }:
+   { sheetId: string; person: Person; shown: string } & RowAction) {
++  const sheetGrades = useSheetGrades(sheetId);
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const [grade, setGrade] = useState<string | undefined>(undefined);
+@@ -1439,7 +1443,7 @@ function PersonInlineGrade({ sheetId, person: p, shown, lastAction, onAction }:
+           save.reset();
+         }}
+       >
+-        {GRADES.map((g) => (
++        {sheetGrades.map((g) => (
+           <option key={g} value={g}>{g}</option>
+         ))}
+       </select>{' '}
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 39e89cac..cc121e6f 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -4,7 +4,6 @@ import { asUser, getJson, postJson, putJson } from '../../api/http';
+ import { useCurrentUser } from '../session/session';
+ import { sheetKey } from '../sheet/sheet';
+ 
+-export const GRADES = ['A', 'B', 'C'] as const;
+ 
+ /** A grade a person was given, in force from its from-date (YYYY-MM-DD; null: from the beginning of
+  *  time) until their next later one. */
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 311680fd..d2d813df 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -4,9 +4,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+-import { GRADES } from '../people/people';
+ import { sheetKey, useSheetToday } from '../sheet/sheet';
+ import { importRates, ownRates, previewRate, rateOn, ratesKey, setRate, useRates } from './rates';
++import { useSheetGrades } from '../grades/grades';
+ 
+ type RateInput = { grade: string; pct: string; from: string; to: string };
+ // The twelve months (YYYY-MM) of the calendar year of the given date.
+@@ -22,6 +22,7 @@ const EMPTY: RateInput = { grade: 'A', pct: '', from: '', to: '' };
+ // force on the sheet's today (n/a when none), another every rate the sheet holds, and a calendar
+ // of each grade's rate in force on the first day of each month of today's calendar year.
+ function Rates({ sheetId }: { sheetId: string }) {
++  const sheetGrades = useSheetGrades(sheetId);
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const rates = useRates(sheetId);
+@@ -72,7 +73,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+         <label>
+           Grade{' '}
+           <select data-testid="rate-form-grade" value={form.grade} onChange={(e) => change({ grade: e.target.value })}>
+-            {GRADES.map((g) => (
++            {sheetGrades.map((g) => (
+               <option key={g} value={g}>
+                 {g}
+               </option>
+@@ -121,7 +122,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+             value={previewForm.grade}
+             onChange={(e) => changePreview({ grade: e.target.value })}
+           >
+-            {GRADES.map((g) => (
++            {sheetGrades.map((g) => (
+               <option key={g} value={g}>
+                 {g}
+               </option>
+@@ -162,7 +163,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+           </tr>
+         </thead>
+         <tbody>
+-          {GRADES.map((g) => (
++          {sheetGrades.map((g) => (
+             <tr key={g}>
+               <td>{g}</td>
+               <td data-testid={`rate-current-${g}`}><Fig v={rateOn(rates.data, g, today) ?? 'n/a'} /></td>
+@@ -180,7 +181,7 @@ function Rates({ sheetId }: { sheetId: string }) {
+           </tr>
+         </thead>
+         <tbody>
+-          {GRADES.map((g) => (
++          {sheetGrades.map((g) => (
+             <tr key={g}>
+               <td>{g}</td>
+               {calendarMonths(today).map((m) => (
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index d29f3277..d942dde5 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -4,15 +4,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { useSubmitOnce } from '../../api/once';
+ import { useCurrentUser } from '../session/session';
+-import { GRADES } from '../people/people';
+ import { poolsKey } from '../pools/pools';
+ import { sheetKey } from '../sheet/sheet';
+ import { periodsKey } from '../periods/periods';
+ import { PERM_ACTIONS, PERM_PATTERN, rolesKey, setCap, setPermission, setProofKinds, setDefaultGrade, setScoreLog, setProofThreshold, setNoteThreshold, setReviewThreshold, setClerkLimit, setFloor, setGraceDays, setEscalateAfter, setMaxOpen, setReviewSla, setScoreThreshold, setGradeGrace, setGradeProofThreshold, setGradeClerkLimit, setGradeTerms, setLatePct, setPeriodNumberingFrom, setEntryDate, setPolicyDate, setRounding, setPot, setAlertThreshold, setParent, setFiscalStartMonth, setRole, setTerms, settingsKey, useRoles, useSettings, delegate, delegationsKey, useDelegations, type DelegateInput } from './settings';
++import { useSheetGrades } from '../grades/grades';
+ 
+ // The sheet's settings (the clerk limit: the highest due a clerk may settle; blank for no limit;
+ // and the floor: every live due is at least it) and the roles it gives user names (clerk, the default, or steward).
+ function Settings({ sheetId }: { sheetId: string }) {
++  const sheetGrades = useSheetGrades(sheetId);
+   const [user] = useCurrentUser();
+   const queryClient = useQueryClient();
+   const settings = useSettings(sheetId);
+@@ -88,9 +89,9 @@ function Settings({ sheetId }: { sheetId: string }) {
+       if (Object.values(f.from).some((d) => d.trim() !== '' && !validDate(d.trim()))) throw new Error('a from-date is blank or YYYY-MM-DD');
+       const hasFloor = f.floor.trim() !== '';
+       const hasTerms = f.terms.trim() !== '';
+-      const typedGradeTerms = GRADES.filter((g) => (f.gradeTerms[g] ?? '').trim() !== '');
++      const typedGradeTerms = sheetGrades.filter((g) => (f.gradeTerms[g] ?? '').trim() !== '');
+       const hasGradeTerms = typedGradeTerms.length > 0;
+-      const typedGradeGrace = GRADES.filter((g) => f.gradeGrace[g] !== undefined);
++      const typedGradeGrace = sheetGrades.filter((g) => f.gradeGrace[g] !== undefined);
+       const hasGradeGrace = typedGradeGrace.length > 0;
+       const hasLatePct = f.latePct.trim() !== '';
+       const hasPolicy = f.policy !== null;
+@@ -114,9 +115,9 @@ function Settings({ sheetId }: { sheetId: string }) {
+       const hasProofThreshold = f.proofThreshold !== null;
+       const hasNoteThreshold = f.noteThreshold !== null;
+       const hasReviewThreshold = f.reviewThreshold !== null;
+-      const typedGradeProof = GRADES.filter((g) => f.gradeProof[g] !== undefined);
++      const typedGradeProof = sheetGrades.filter((g) => f.gradeProof[g] !== undefined);
+       const hasGradeProof = typedGradeProof.length > 0;
+-      const typedGradeLimit = GRADES.filter((g) => f.gradeLimit[g] !== undefined);
++      const typedGradeLimit = sheetGrades.filter((g) => f.gradeLimit[g] !== undefined);
+       const hasGradeLimit = typedGradeLimit.length > 0;
+       const typedPerms = PERM_ACTIONS.filter((a) => f.perms[a] !== undefined);
+       const hasPerms = typedPerms.length > 0;
+@@ -139,7 +140,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+       if (hasScoreHigh && f.scoreHigh!.trim() !== '' && !/^-?\d{1,9}$/.test(f.scoreHigh!.trim())) throw new Error('a score threshold is blank or a whole number');
+       if (hasPot && f.pot!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.pot!.trim())) throw new Error('a pot is blank or 0.00 or more with up to two decimals');
+       if (hasProofKinds && !/^\s*$|^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/.test(f.proofKinds!)) throw new Error('proof kinds are blank or a comma separated list of receipt and photo');
+-      if (hasDefaultGrade && !/^\s*$|^\s*[ABC]\s*$/.test(f.defaultGrade!)) throw new Error('a default grade is blank or one of the grades');
++      if (hasDefaultGrade && !(f.defaultGrade!.trim() === '' || sheetGrades.includes(f.defaultGrade!.trim()))) throw new Error('a default grade is blank or one of the grades');
+       if (hasScoreLog && !/^\s*$|^\s*on\s*$/.test(f.scoreLog!)) throw new Error('the score log is on or blank');
+       if (hasAlertThreshold && f.alertThreshold!.trim() !== '' && !/^\d{1,12}(\.\d{1,2})?$/.test(f.alertThreshold!.trim())) throw new Error('an alert threshold is blank or 0.00 or more with up to two decimals');
+       if (hasParent && !/^[A-Za-z0-9_.-]{0,100}$/.test(f.parent!.trim())) throw new Error('a parent is blank or a sheet id');
+@@ -277,7 +278,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+             }}
+           />
+         </label>{' '}
+-        {GRADES.map((g) => {
++        {sheetGrades.map((g) => {
+           const inForce = settings.data?.gradeClerkLimit?.[g] ?? '';
+           return (
+             <span key={`clerk-limit-${g}`}>
+@@ -371,7 +372,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+             }}
+           />
+         </label>{' '}
+-        {GRADES.map((g) => (
++        {sheetGrades.map((g) => (
+           <span key={g}>
+             <label>
+               Terms for grade {g} (days; blank: the sheet's){' '}
+@@ -407,7 +408,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+             </label>{' '}
+           </span>
+         ))}
+-        {GRADES.map((g) => {
++        {sheetGrades.map((g) => {
+           const inForce = settings.data?.gradeGrace?.[g] == null ? '' : String(settings.data.gradeGrace[g]);
+           return (
+             <span key={`grace-${g}`}>
+@@ -854,7 +855,7 @@ function Settings({ sheetId }: { sheetId: string }) {
+             }}
+           />
+         </label>{' '}
+-        {GRADES.map((g) => {
++        {sheetGrades.map((g) => {
+           const inForce = settings.data?.gradeProofThreshold?.[g] ?? '';
+           return (
+             <span key={`proof-threshold-${g}`}>
+@@ -967,7 +968,6 @@ function Settings({ sheetId }: { sheetId: string }) {
+                   value={perms[a] ?? settings.data?.perms?.[a] ?? ''}
+                   onChange={(e) => {
+                     const value = e.target.value;
+-                    setGradeProofValue((v) => Object.fromEntries(Object.entries(v).filter(([g, t]) => t !== f.gradeProof[g])));
+       setPermsValue((v) => ({ ...v, [a]: value }));
+                     save.reset();
+                   }}
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index cfe4a70c..9812a326 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,6 +1,6 @@
+ import { Fig } from '../locale/locale';
+ import { HomeMain } from '../../slots/defs/homeMain';
+-import { GRADES, gradeOn, isActive, liveClaims, usePeople } from '../people/people';
++import { gradeOn, isActive, liveClaims, usePeople } from '../people/people';
+ import { fromCents, useRates } from '../rates/rates';
+ import { useSheetToday } from '../sheet/sheet';
+ import { useCapCents, useFloorCents, useLateTerms, useSettings } from '../settings/settings';
+@@ -9,6 +9,7 @@ import { STATUSES, statusCounts } from '../claims/totals';
+ import { useVoidReasons } from '../voidreasons/voidreasons';
+ import { personCutCents, usePools } from '../pools/pools';
+ import { classicPeriodDueCents, periodDueCents, usePeriods } from '../periods/periods';
++import { useSheetGrades } from '../grades/grades';
+ 
+ // The sheet's summary, computed from the same figures as the lists so it always agrees with them:
+ // per grade, the people on it on the sheet's today (retired people left out) and their due-totals
+@@ -17,6 +18,7 @@ import { classicPeriodDueCents, periodDueCents, usePeriods } from '../periods/pe
+ // status, how many of the sheet's claims have it; per void reason on the list, how many VOID claims
+ // were voided with it.
+ function Summary({ sheetId }: { sheetId: string }) {
++  const sheetGrades = useSheetGrades(sheetId);
+   const people = usePeople(sheetId).data ?? [];
+   const allClaims = useClaims(sheetId).data ?? [];
+   const periods = usePeriods(sheetId).data ?? [];
+@@ -30,7 +32,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+ 
+   const voidReasons = useVoidReasons(sheetId).data ?? [];
+   const byStatus = statusCounts(allClaims);
+-  const byGrade = new Map<string, { count: number; cents: bigint; active: number }>(GRADES.map((g) => [g, { count: 0, cents: 0n, active: 0 }]));
++  const byGrade = new Map<string, { count: number; cents: bigint; active: number }>(sheetGrades.map((g) => [g, { count: 0, cents: 0n, active: 0 }]));
+   const moves = shareMovesOf(liveClaims(allClaims, people, today), people, rates, floor, lateTerms);
+   for (const p of people) {
+     if (p.retired) continue;
+@@ -68,7 +70,7 @@ function Summary({ sheetId }: { sheetId: string }) {
+           <tr><th>Grade</th><th>People</th><th>Due total</th><th>Active</th></tr>
+         </thead>
+         <tbody>
+-          {GRADES.map((g) => (
++          {sheetGrades.map((g) => (
+             <tr key={g}>
+               <td>{g}</td>
+               <td data-testid={`summary-grade-${g}-count`}>{byGrade.get(g)!.count}</td>
+diff --git a/src/main/java/net/officefloor/hq/app/grade/AddedGrade.java b/src/main/java/net/officefloor/hq/app/grade/AddedGrade.java
+new file mode 100644
+index 00000000..ff1546bc
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/grade/AddedGrade.java
+@@ -0,0 +1,38 @@
++package net.officefloor.hq.app.grade;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** One of a sheet's added grades (beyond A, B and C): at most once per sheet. Not part of the
++ *  sheet's history (see V111). */
++@Entity
++@Table(name = "grade_added")
++public class AddedGrade {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_ref", nullable = false)
++    private String sheetId;
++
++    @Column(name = "grade", nullable = false)
++    private String grade;
++
++    protected AddedGrade() {}
++
++    public AddedGrade(String sheetId, String grade) {
++        this.sheetId = sheetId;
++        this.grade = grade;
++    }
++
++    public Long getId() { return id; }
++
++    public String getSheetId() { return sheetId; }
++
++    public String getGrade() { return grade; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/grade/AddedGradeRepository.java b/src/main/java/net/officefloor/hq/app/grade/AddedGradeRepository.java
+new file mode 100644
+index 00000000..e7f983b1
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/grade/AddedGradeRepository.java
+@@ -0,0 +1,11 @@
++package net.officefloor.hq.app.grade;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface AddedGradeRepository extends JpaRepository<AddedGrade, Long> {
++
++    List<AddedGrade> findBySheetIdOrderByIdAsc(String sheetId);
++
++    boolean existsBySheetIdAndGrade(String sheetId, String grade);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/grade/GradeController.java b/src/main/java/net/officefloor/hq/app/grade/GradeController.java
+index 4737eca6..11b452ec 100644
+--- a/src/main/java/net/officefloor/hq/app/grade/GradeController.java
++++ b/src/main/java/net/officefloor/hq/app/grade/GradeController.java
+@@ -16,16 +16,19 @@ import org.springframework.web.bind.annotation.RequestHeader;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+-/** The sheet's grades: listing them, retiring one and merging one into another. */
++/** The sheet's grades: listing them, adding one, retiring one and merging one into another. */
+ @RestController
+ @Validated
+ @RequestMapping("/api/sheets/{sheetId}/grades")
+ public class GradeController {
+ 
+-    public record RetireRequest(@NotNull @Pattern(regexp = "[ABC]") String grade) {}
++    public record RetireRequest(@NotNull @Pattern(regexp = GradeService.CODE) String grade) {}
+ 
+-    public record MergeRequest(@NotNull @Pattern(regexp = "[ABC]") String from,
+-            @NotNull @Pattern(regexp = "[ABC]") String into) {}
++    /** A grade to add: checked by the service (one to three capital letters, not yet a grade). */
++    public record AddRequest(@NotNull @Size(max = 100) String grade) {}
++
++    public record MergeRequest(@NotNull @Pattern(regexp = GradeService.CODE) String from,
++            @NotNull @Pattern(regexp = GradeService.CODE) String into) {}
+ 
+     private final GradeService service;
+     private final GradeMergeService merges;
+@@ -42,6 +45,15 @@ public class GradeController {
+         return service.list(sheetId, user.trim());
+     }
+ 
++    /** Adds a grade; refused when not one to three capital letters (400) or already a grade (409). */
++    @PostMapping
++    public GradeService.GradeState add(
++            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
++            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
++            @RequestBody @Valid AddRequest body) {
++        return service.add(sheetId, user.trim(), body.grade());
++    }
++
+     @PostMapping("/retire")
+     public GradeService.GradeState retire(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+diff --git a/src/main/java/net/officefloor/hq/app/grade/GradeService.java b/src/main/java/net/officefloor/hq/app/grade/GradeService.java
+index cecac89f..521e06f3 100644
+--- a/src/main/java/net/officefloor/hq/app/grade/GradeService.java
++++ b/src/main/java/net/officefloor/hq/app/grade/GradeService.java
+@@ -12,7 +12,8 @@ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+-/** The sheet's grades and which of them are retired. A retired grade cannot be chosen for a person
++/** The sheet's grades — A, B and C, then those added, in the order added — and which of them are
++ *  retired. A retired grade cannot be chosen for a person
+  *  (added, or given in an edit); people already on it keep it. */
+ @Service
+ public class GradeService {
+@@ -20,12 +21,17 @@ public class GradeService {
+     /** A grade and whether it is retired on the sheet. */
+     public record GradeState(String grade, boolean retired) {}
+ 
++    /** The code of an added grade: one to three capital letters. */
++    public static final String CODE = "[A-Z]{1,3}";
++
+     private final RetiredGradeRepository retired;
++    private final AddedGradeRepository added;
+     private final SheetService sheets;
+     private final Audit audit;
+ 
+-    public GradeService(RetiredGradeRepository retired, SheetService sheets, Audit audit) {
++    public GradeService(RetiredGradeRepository retired, AddedGradeRepository added, SheetService sheets, Audit audit) {
+         this.retired = retired;
++        this.added = added;
+         this.sheets = sheets;
+         this.audit = audit;
+     }
+@@ -34,7 +40,48 @@ public class GradeService {
+     public List<GradeState> list(String sheetId, String user) {
+         sheets.load(sheetId, user);
+         Set<String> gone = retiredGrades(sheetId);
+-        return Sheet.GRADES.stream().map(g -> new GradeState(g, gone.contains(g))).toList();
++        return grades(sheetId).stream().map(g -> new GradeState(g, gone.contains(g))).toList();
++    }
++
++    /** The sheet's grades: A, B and C, then those added, in the order added. */
++    @Transactional(readOnly = true)
++    public List<String> grades(String sheetId) {
++        List<String> all = new java.util.ArrayList<>(Sheet.GRADES);
++        added.findBySheetIdOrderByIdAsc(sheetId).forEach(g -> all.add(g.getGrade()));
++        return all;
++    }
++
++    /** Whether the grade is one of the sheet's grades. */
++    public boolean isGrade(String sheetId, String grade) {
++        return grade != null && (Sheet.GRADES.contains(grade) || added.existsBySheetIdAndGrade(sheetId, grade));
++    }
++
++    /** Refuses (400) a grade that is not one of the sheet's grades. */
++    public void requireGrade(String sheetId, String grade) {
++        if (!isGrade(sheetId, grade)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such grade");
++        }
++    }
++
++    /** Adds a grade (blanks around it ignored); refused when it is not one to three capital letters
++     *  (400) or already a grade of the sheet (409). */
++    @Transactional
++    public GradeState add(String sheetId, String user, String code) {
++        String grade = code == null ? "" : code.strip();
++        if (!grade.matches(CODE)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a grade is one to three capital letters");
++        }
++        sheets.lock(sheetId, user);
++        if (isGrade(sheetId, grade)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "already a grade");
++        }
++        try {
++            added.saveAndFlush(new AddedGrade(sheetId, grade));
++        } catch (DataIntegrityViolationException e) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "grade added meanwhile");
++        }
++        audit.recordChange("GRADE_ADDED sheet=" + sheetId + " by=" + user + " grade=" + grade);
++        return new GradeState(grade, false);
+     }
+ 
+     /** The sheet's retired grades. */
+@@ -48,8 +95,9 @@ public class GradeService {
+         return grade != null && retired.existsBySheetIdAndGrade(sheetId, grade);
+     }
+ 
+-    /** Refuses (409) a grade retired on the sheet. */
++    /** Refuses a grade that is not one of the sheet's (400) or is retired on it (409). */
+     public void requireNotRetired(String sheetId, String grade) {
++        requireGrade(sheetId, grade);
+         if (isRetired(sheetId, grade)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "grade " + grade + " is retired");
+         }
+@@ -66,9 +114,7 @@ public class GradeService {
+     @Transactional
+     public GradeState retire(String sheetId, String user, String grade) {
+         sheets.lock(sheetId, user);
+-        if (grade == null || !Sheet.GRADES.contains(grade)) {
+-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such grade");
+-        }
++        requireGrade(sheetId, grade);
+         if (retired.existsBySheetIdAndGrade(sheetId, grade)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "grade already retired");
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+index f9a433e9..60a50204 100644
+--- a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+@@ -44,9 +44,8 @@ public class GradeMergeService {
+     /** Not one transaction: each person is saved in its own (see PersonService.update), as the
+      *  person form would. */
+     public Result merge(String sheetId, String user, String from, String into) {
+-        if (from == null || into == null || !Sheet.GRADES.contains(from) || !Sheet.GRADES.contains(into)) {
+-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such grade");
+-        }
++        grades.requireGrade(sheetId, from);
++        grades.requireGrade(sheetId, into);
+         LocalDate today = sheets.load(sheetId, user).getToday();
+         if (roles.isArchived(sheetId)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet is archived");
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 23a9128f..6f0a57ff 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -99,12 +99,12 @@ public class PersonController {
+     /** The dates of a new hold: from (blank: the sheet's today) and to (blank: no end). */
+     public record HoldRequest(LocalDate from, LocalDate to) {}
+ 
+-    /** A name is required (blank is refused); the grade is one of A, B or C, given from the
++    /** A name is required (blank is refused); the grade is one of the sheet's grades, given from the
+      *  from-date (blank: the sheet's today; ignored when adding: a first grade applies from the
+      *  beginning of time). Terms are the person's own, a whole number of days (null: none). */
+     public record PersonRequest(
+             @NotBlank @Size(max = 200) String name,
+-            @NotNull @Pattern(regexp = "[ABC]") String grade,
++            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
+             LocalDate gradeFrom,
+             @Min(0) @Max(36500) Integer terms,
+             LocalDate termsFrom,
+@@ -116,7 +116,7 @@ public class PersonController {
+      *  (blank: the sheet's today). */
+     public record BulkGradeRequest(
+             @NotNull @Size(max = 10000) List<@NotNull Long> ids,
+-            @NotNull @Pattern(regexp = "[ABC]") String grade,
++            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
+             LocalDate from) {}
+ 
+     /** How many of the selected people a bulk grade changed. */
+@@ -256,7 +256,7 @@ public class PersonController {
+ 
+     /** The grade chosen on the person's row, recorded from the sheet's today, and the version of the
+      *  person the row shows (null: any). */
+-    public record GradeRequest(@NotNull @Pattern(regexp = "[ABC]") String grade, Long version) {}
++    public record GradeRequest(@NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade, Long version) {}
+ 
+     /** Records the grade from the sheet's today as the person form would. */
+     @PostMapping("/{id}/grade")
+diff --git a/src/main/java/net/officefloor/hq/app/rate/ImportRatesService.java b/src/main/java/net/officefloor/hq/app/rate/ImportRatesService.java
+index c4d6793c..9f565160 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/ImportRatesService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/ImportRatesService.java
+@@ -23,7 +23,11 @@ public class ImportRatesService {
+     private final RateService rates;
+     private final Validator validator;
+ 
+-    public ImportRatesService(SheetService sheets, RateService rates, Validator validator) {
++    private final net.officefloor.hq.app.grade.GradeService grades;
++
++    public ImportRatesService(SheetService sheets, RateService rates, Validator validator,
++            net.officefloor.hq.app.grade.GradeService grades) {
++        this.grades = grades;
+         this.sheets = sheets;
+         this.rates = rates;
+         this.validator = validator;
+@@ -43,7 +47,11 @@ public class ImportRatesService {
+             if (raw.isBlank()) {
+                 continue;
+             }
+-            lines.add(parse(number, raw));
++            Line line = parse(number, raw);
++            if (!grades.isGrade(sheetId, line.grade())) {
++                throw refused("line " + number + " has an unknown grade");
++            }
++            lines.add(line);
+         }
+         if (lines.isEmpty()) {
+             throw refused("nothing to import");
+@@ -61,7 +69,7 @@ public class ImportRatesService {
+             throw refused("line " + number + " needs grade,rate,from,to");
+         }
+         String grade = f[0].strip();
+-        if (!grade.matches("[ABC]")) {
++        if (!grade.matches("[A-Z]{1,3}")) {
+             throw refused("line " + number + " has an unknown grade");
+         }
+         BigDecimal pct;
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 19e1f8b5..430cbcb4 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -90,7 +90,7 @@ public class RateController {
+     @GetMapping("/{grade}/preview")
+     public RatePreviewView preview(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+-            @PathVariable @Pattern(regexp = "[ABC]") String grade,
++            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+             @RequestParam @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal pct) {
+         ClaimService.RatePreview p = claims.previewRate(sheetId, user.trim(), grade, pct.setScale(2));
+@@ -107,7 +107,7 @@ public class RateController {
+     @PutMapping("/{grade}")
+     public RateView set(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+-            @PathVariable @Pattern(regexp = "[ABC]") String grade,
++            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+             @RequestBody @Valid RateRequest body) {
+         return RateView.of(service.set(sheetId, user.trim(), grade, body.from(), body.to(), body.pct()));
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index b776592e..5fdb958e 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -25,9 +25,12 @@ public class RateService {
+     private final RateChain chain;
+     private final RateVersionRepository versions;
+     private final ClaimRepository claims;
++    private final net.officefloor.hq.app.grade.GradeService grades;
+ 
+     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
+-            RateLogRepository log, RateChain chain, RateVersionRepository versions, ClaimRepository claims) {
++            RateLogRepository log, RateChain chain, RateVersionRepository versions, ClaimRepository claims,
++            net.officefloor.hq.app.grade.GradeService grades) {
++        this.grades = grades;
+         this.claims = claims;
+         this.versions = versions;
+         this.chain = chain;
+@@ -52,6 +55,7 @@ public class RateService {
+     @Transactional
+     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
+         LocalDate today = sheets.load(sheetId, user).getToday();
++        grades.requireGrade(sheetId, grade);
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         BigDecimal scaled = pct.setScale(2, RoundingMode.UNNECESSARY);
+         Rate rate = rates.findExact(sheetId, grade, from).orElse(null);
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index 16f00d1f..82e85466 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -52,7 +52,7 @@ public class RoleController {
+         static SettingsView of(Sheet s) {
+             LocalDate today = s.getToday();
+             java.util.Map<String, Integer> gradeTerms = new java.util.TreeMap<>();
+-            for (String g : List.of("A", "B", "C")) {
++            for (String g : s.settingGrades()) {
+                 Integer own = s.gradeTermsOn(g, today);
+                 if (own != null) {
+                     gradeTerms.put(g, own);
+@@ -81,7 +81,7 @@ public class RoleController {
+         /** Each grade's own clerk limit in force on the sheet's today (a grade with none then is left out). */
+         private static java.util.Map<String, String> gradeClerkLimit(Sheet s) {
+             java.util.Map<String, String> limits = new java.util.TreeMap<>();
+-            for (String g : List.of("A", "B", "C")) {
++            for (String g : s.settingGrades()) {
+                 BigDecimal own = s.gradeClerkLimit(g);
+                 if (own != null) {
+                     limits.put(g, own.setScale(2).toPlainString());
+@@ -93,7 +93,7 @@ public class RoleController {
+         /** Each grade's grace days in force on the date (a grade with none then is left out). */
+         private static java.util.Map<String, Integer> gradeGrace(Sheet s, LocalDate date) {
+             java.util.Map<String, Integer> grace = new java.util.TreeMap<>();
+-            for (String g : List.of("A", "B", "C")) {
++            for (String g : s.settingGrades()) {
+                 Integer own = s.gradeGraceOn(g, date);
+                 if (own != null) {
+                     grace.put(g, own);
+@@ -105,7 +105,7 @@ public class RoleController {
+         /** Each grade's own proof threshold in force on the date (a grade with none then is left out). */
+         private static java.util.Map<String, String> gradeProofThreshold(Sheet s, LocalDate date) {
+             java.util.Map<String, String> thresholds = new java.util.TreeMap<>();
+-            for (String g : List.of("A", "B", "C")) {
++            for (String g : s.settingGrades()) {
+                 BigDecimal own = s.gradeProofThresholdOn(g, date);
+                 if (own != null) {
+                     thresholds.put(g, own.setScale(2).toPlainString());
+@@ -117,7 +117,7 @@ public class RoleController {
+         /** Each grade's grace days recorded, by from-date (a null value: none from then). */
+         private static java.util.Map<String, List<DatedValue>> gradeGraceFrom(Sheet s) {
+             java.util.Map<String, List<DatedValue>> from = new java.util.TreeMap<>();
+-            for (String g : List.of("A", "B", "C")) {
++            for (String g : s.settingGrades()) {
+                 List<DatedValue> h = history(s, Sheet.gradeGraceKey(g));
+                 if (!h.isEmpty()) {
+                     from.put(g, h);
+@@ -219,7 +219,7 @@ public class RoleController {
+ 
+     /** The default grade: one of the grades; blank for A. */
+     public record DefaultGradeRequest(@NotNull @Size(max = 10)
+-            @Pattern(regexp = "\\s*|\\s*[ABC]\\s*") String value) {}
++            @Pattern(regexp = "\\s*|\\s*[A-Z]{1,3}\\s*") String value) {}
+ 
+     public record RoleView(String user, String role) {
+         static RoleView of(SheetRole r) {
+@@ -312,7 +312,7 @@ public class RoleController {
+     @PutMapping("/settings/terms/{grade}")
+     public SettingsView setGradeTerms(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+-            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
++            @PathVariable @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+             @RequestBody @Valid TermsRequest body) {
+         return SettingsView.of(service.setGradeTerms(sheetId, user.trim(), grade, body.value(), body.from()));
+@@ -321,7 +321,7 @@ public class RoleController {
+     @PutMapping("/settings/grace/{grade}")
+     public SettingsView setGradeGrace(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+-            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
++            @PathVariable @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+             @RequestBody @Valid GradeGraceRequest body) {
+         return SettingsView.of(service.setGradeGrace(sheetId, user.trim(), grade, body.value(), body.from()));
+@@ -330,7 +330,7 @@ public class RoleController {
+     @PutMapping("/settings/clerk-limit/{grade}")
+     public SettingsView setGradeClerkLimit(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+-            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
++            @PathVariable @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+             @RequestBody @Valid ClerkLimitRequest body) {
+         return SettingsView.of(service.setGradeClerkLimit(sheetId, user.trim(), grade, body.value(), body.from()));
+@@ -339,7 +339,7 @@ public class RoleController {
+     @PutMapping("/settings/proof-threshold/{grade}")
+     public SettingsView setGradeProofThreshold(
+             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String sheetId,
+-            @PathVariable @NotNull @Pattern(regexp = "[ABC]") String grade,
++            @PathVariable @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
+             @RequestHeader("X-User") @NotBlank @Size(max = 100) String user,
+             @RequestBody @Valid ProofThresholdRequest body) {
+         return SettingsView.of(service.setGradeProofThreshold(sheetId, user.trim(), grade, body.value(), body.from()));
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 568d5eb6..09510ead 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -25,10 +25,12 @@ public class RoleService {
+     private final DelegationRepository delegationStore;
+     private final Delegations delegations;
+     private final net.officefloor.hq.app.rate.RateChain rateChain;
++    private final net.officefloor.hq.app.grade.GradeService grades;
+ 
+     public RoleService(SheetRoleRepository roles, SheetService sheets, Audit audit, RollupService rollup,
+             DelegationRepository delegationStore, Delegations delegations,
+-            net.officefloor.hq.app.rate.RateChain rateChain) {
++            net.officefloor.hq.app.rate.RateChain rateChain, net.officefloor.hq.app.grade.GradeService grades) {
++        this.grades = grades;
+         this.rateChain = rateChain;
+         this.rollup = rollup;
+         this.delegationStore = delegationStore;
+@@ -131,6 +133,7 @@ public class RoleService {
+     /** Sets a grade's own clerk limit (null: none, the sheet's applies) from a date. */
+     @Transactional
+     public Sheet setGradeClerkLimit(String sheetId, String user, String grade, BigDecimal limit, LocalDate from) {
++        grades.requireGrade(sheetId, grade);
+         return record(sheetId, user, Sheet.gradeClerkLimitKey(grade), amount(limit), from);
+     }
+ 
+@@ -158,6 +161,7 @@ public class RoleService {
+      *  person's grade on the claim's date has one in force then needs a proof above it instead. */
+     @Transactional
+     public Sheet setGradeProofThreshold(String sheetId, String user, String grade, BigDecimal threshold, LocalDate from) {
++        grades.requireGrade(sheetId, grade);
+         return record(sheetId, user, Sheet.gradeProofThresholdKey(grade), amount(threshold), from);
+     }
+ 
+@@ -187,6 +191,7 @@ public class RoleService {
+      *  (on the claim's date) is due by its date plus the grade's terms in force on it. */
+     @Transactional
+     public Sheet setGradeTerms(String sheetId, String user, String grade, int terms, LocalDate from) {
++        grades.requireGrade(sheetId, grade);
+         return record(sheetId, user, Sheet.gradeTermsKey(grade), Integer.toString(terms), from);
+     }
+ 
+@@ -195,6 +200,7 @@ public class RoleService {
+      *  from its due-by plus them. Moves live figures, so it is followed by how it moved the rollup. */
+     @Transactional
+     public Sheet setGradeGrace(String sheetId, String user, String grade, Integer days, LocalDate from) {
++        grades.requireGrade(sheetId, grade);
+         return record(sheetId, user, Sheet.gradeGraceKey(grade), days == null ? null : Integer.toString(days), from);
+     }
+ 
+@@ -418,7 +424,7 @@ public class RoleService {
+     @Transactional
+     public Sheet setDefaultGrade(String sheetId, String user, String grade) {
+         String value = grade == null ? "" : grade.strip();
+-        if (!value.isEmpty() && !Sheet.GRADES.contains(value)) {
++        if (!value.isEmpty() && !grades.isGrade(sheetId, value)) {
+             throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST,
+                     "a default grade is blank or one of the grades");
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index b508a11d..2c60b191 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -207,6 +207,24 @@ public class Sheet {
+         return v == null ? null : Integer.valueOf(v);
+     }
+ 
++    /** The grades the sheet's settings name: A, B and C, then any other grade with a setting of its
++     *  own (its terms, grace days, clerk limit or proof threshold), in code order. */
++    public java.util.List<String> settingGrades() {
++        java.util.Set<String> more = new java.util.TreeSet<>();
++        for (SheetSetting setting : settings) {
++            for (String prefix : java.util.List.of(gradeTermsKey(""), gradeGraceKey(""), gradeClerkLimitKey(""),
++                    gradeProofThresholdKey(""))) {
++                String key = setting.getKey();
++                if (key.startsWith(prefix) && key.substring(prefix.length()).matches("[A-Z]{1,3}")) {
++                    more.add(key.substring(prefix.length()));
++                }
++            }
++        }
++        java.util.List<String> all = new java.util.ArrayList<>(GRADES);
++        more.stream().filter(g -> !all.contains(g)).forEach(all::add);
++        return all;
++    }
++
+     /** The key of a grade's own terms. */
+     public static String gradeTermsKey(String grade) {
+         return TERMS + "-" + grade;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index 156e77a6..5604b81b 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -103,6 +103,9 @@ public class SheetCloneService {
+         }
+         // The sheet it was cloned from: a grade with no rate in force here nor on its parents takes its.
+         jdbc.update("INSERT INTO sheet_source (sheet_ref, source_ref) VALUES (?, ?)", to, from);
++        // Its added grades, in the order added.
++        jdbc.update("INSERT INTO grade_added (sheet_ref, grade) SELECT ?, grade FROM grade_added WHERE sheet_ref = ? ORDER BY id",
++                to, from);
+ 
+         // What the sheet keeps on its own: settings, roles, rates, holidays, void reasons, templates, tags.
+         for (String table : List.of("sheet_setting", "sheet_setting_log")) {
+diff --git a/src/main/resources/db/migration/V111__grade_added.sql b/src/main/resources/db/migration/V111__grade_added.sql
+new file mode 100644
+index 00000000..6a7fe71f
+--- /dev/null
++++ b/src/main/resources/db/migration/V111__grade_added.sql
+@@ -0,0 +1,17 @@
++-- A sheet's added grades: beyond A, B and C, each a code of one to three capital letters, at most
++-- once per sheet, listed after A, B and C in the order added. Not dated: kept apart from the sheet and
++-- referencing no sheet, as sheet_source is, so it is not part of the sheet's history (a grade once
++-- added is a grade of the sheet on every date). A grade is therefore no longer limited
++-- to A, B or C: the checks go and the grade columns take up to three letters.
++CREATE TABLE grade_added (
++    id       BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_ref VARCHAR(100) NOT NULL,
++    grade     VARCHAR(3)   NOT NULL,
++    CONSTRAINT grade_added_unique UNIQUE (sheet_ref, grade)
++);
++ALTER TABLE rate DROP CONSTRAINT rate_grade;
++ALTER TABLE person_grade DROP CONSTRAINT person_grade_grade;
++ALTER TABLE rate ALTER COLUMN grade SET DATA TYPE VARCHAR(3);
++ALTER TABLE person_grade ALTER COLUMN grade SET DATA TYPE VARCHAR(3);
++ALTER TABLE rate_version ALTER COLUMN grade SET DATA TYPE VARCHAR(3);
++ALTER TABLE rate_log ALTER COLUMN grade SET DATA TYPE VARCHAR(3);

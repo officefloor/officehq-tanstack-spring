@@ -1,0 +1,64 @@
+{
+  "checkpoint": 229,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp229_grades-editable",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Grades can be added (an entry and a button; GRADE_ADDED grade=<grade>): a code of one to three\ncapital letters not yet a grade; anything else is refused. A new grade appears in every grade\nselect, the summary, the rates and the rate calendar.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nGrades can be added (an entry and a button; GRADE_ADDED grade=<grade>): a code of one to three\ncapital letters not yet a grade; anything else is refused. A new grade appears in every grade\nselect, the summary, the rates and the rate calendar.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8e47d6f1a7af6c1c67708e6991f928d33f9e634e",
+  "reset_sha": "",
+  "preagent_sha": "71fb6e76d9bed9aad0bc0ad2ef8721903223503b",
+  "prev_sha": "71fb6e76d9bed9aad0bc0ad2ef8721903223503b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.413199599999999,
+    "input_tokens": 18,
+    "output_tokens": 3539,
+    "cache_read_tokens": 1004723,
+    "cache_creation_tokens": 11479,
+    "num_turns": 8,
+    "duration_ms": 251793,
+    "duration_api_ms": 268543,
+    "model": "claude-opus-5-5",
+    "session_id": "9969b937-c541-4d69-b683-8413285566ec",
+    "stop_reason": "success",
+    "result_text": "You can now add grades. The panel has a new-grade entry and an \"Add grade\" button, and all 4 acceptance tests pass with `bin/e2e`.\n\n**What it does**\n- An entered code has the spaces around it trimmed, then must be one to three capital letters that isn't already a grade on the sheet. So `\" XY \"` is accepted as `XY`, while `D` a second time, `dd`, `ABCD` and `E1` are refused. A refusal shows `grade-error`; changing the entry or submitting again clears it.\n- A successful add writes `GRADE_ADDED sheet=<id> by=<user> grade=<grade>` to the audit file.\n- A new grade shows up after A, B and C, in the order added, in every grade select (the person form, the row's own grade select, bulk grade, rates, the rate preview, settings, retire and merge). It also appears in the summary, the current rates, the rate calendar, the consolidated table and the sheet compare.\n\n**Server and stored data**\n- A new migration, `V111__grade_added.sql`, creates the `grade_added` table. It also drops the database checks that only allowed A/B/C and widens the grade columns to three letters.\n- Request checks that only allowed `[ABC]` now allow any one-to-three-letter code. The services then check the grade belongs to that sheet. This covers people, rates, rate import, per-grade settings, the default grade, retiring and merging.\n- The settings response used to list per-grade settings only for A/B/C. It now also includes added grades.\n- Cloning a sheet copies its added grades.\n\n**One decision for you:** added grades are not part of the sheet's as-of history. Viewing the sheet as of an earlier date still shows a grade added later. Scenario 2 requires this, and I did it the same way the existing `sheet_source` table stays out of history.\n\n**Not covered:** if a person is transferred to another sheet that doesn't have their added grade, they keep it, but that sheet doesn't list it as a grade. I left this alone.\n\n**A bug I fixed outside the request:** in `features/settings/settings.slot.tsx`, a stray line inside the permissions input's change handler referred to a variable that doesn't exist there. It was a misplaced copy of a line in the save handler, and the type check caught it. I deleted it, and the type check now passes.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.413199599999999,
+        "num_turns": 8,
+        "duration_ms": 251793,
+        "duration_api_ms": 268543,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp229.agent.jsonl",
+  "agent_diff_file": "cp229.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
