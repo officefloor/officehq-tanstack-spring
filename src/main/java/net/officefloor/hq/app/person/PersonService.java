@@ -85,6 +85,18 @@ public class PersonService {
         return edit(sheetId, user, id, version, name, grade, gradeFrom, terms, contact, null);
     }
 
+    /**
+     * Gives a person a grade from the sheet's today, saved exactly as the person form would save it
+     * with their name, terms, contact and tags kept. {@code version} as for {@link #edit}.
+     */
+    @Transactional
+    public Person grade(String sheetId, String user, Long id, Long version, String grade) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        return edit(sheetId, user, id, version, person.getName(), grade, null, person.getTerms(),
+                person.getContact());
+    }
+
     /** As {@link #edit}, also setting the person's tags (already cleaned); null keeps those held. */
     @Transactional
     public Person edit(String sheetId, String user, Long id, Long version, String name, String grade,

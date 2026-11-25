@@ -157,6 +157,21 @@ public class PersonController {
         return bulkGrade.grade(sheetId, form.user(), form.ids(), form.grade(), form.from());
     }
 
+    /** A grade to give one person from the sheet's today; {@code version} is the version the row shows. */
+    public record GradeForm(@NotNull @Pattern(regexp = "[ABC]") String grade, Long version,
+                            @NotBlank @Size(max = 100) String user) {}
+
+    /**
+     * Gives one person a grade from the sheet's today, saved exactly as the person form would save it
+     * (name, terms, contact and tags kept), so it writes its PERSON_EDITED and rollup lines.
+     */
+    @PostMapping("/{id}/grade")
+    public PersonView gradeOne(@PathVariable String sheetId, @PathVariable Long id,
+                               @Valid @RequestBody GradeForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(sheetId, service.grade(sheetId, form.user(), id, form.version(), form.grade()));
+    }
+
     /** The selected people to retire together, from {@code date} (none: the sheet's today). */
     public record BulkRetireForm(@NotNull List<Long> ids, LocalDate date, @NotBlank @Size(max = 100) String user) {}
 
