@@ -44,13 +44,15 @@ public class ClaimService {
     private final SheetTagRepository sheetTags;
     private final net.officefloor.hq.app.voidreason.VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
                         Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles,
                         ClaimLogRepository log, WatchService watches, net.officefloor.hq.app.holiday.HolidayService holidays,
                         SheetTagRepository sheetTags, net.officefloor.hq.app.voidreason.VoidReasonService voidReasons,
-                        ClaimCommentRepository comments) {
+                        ClaimCommentRepository comments, ClaimLineRepository lines) {
         this.comments = comments;
+        this.lines = lines;
         this.voidReasons = voidReasons;
         this.sheetTags = sheetTags;
         this.watches = watches;
@@ -183,6 +185,12 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         requireNotRetired(person, on);
+        // A claim with lines takes its amount from them: an edit may not type another.
+        List<ClaimLine> itsLines = lines.findByClaimIdOrderByIdAsc(claim.getId());
+        if (!itsLines.isEmpty() && money(amount).compareTo(linesTotal(itsLines)) != 0) {
+            throw new ClaimLineException("Claim " + id + " has lines: its amount is theirs, "
+                    + linesTotal(itsLines).toPlainString());
+        }
         corrects = cleanNumber(corrects);
         requireValidCorrection(sheetId, person.getId(), amount, corrects);
         ref = cleanRef(ref);
@@ -765,6 +773,63 @@ public class ClaimService {
         comments.save(new ClaimComment(sheetId, claim.getId(), user.strip(), sheets.today(sheetId), clean));
         audit.recordOnCommit(record("COMMENT_ADDED", sheetId, user, person, claim) + " text=" + clean);
         return claim;
+    }
+
+    /**
+     * Adds a line to a DRAFT claim: the claim's amount becomes its lines' quantities times unit
+     * amounts added up. Counts as editing the claim. Refused (409) for a claim that is not a DRAFT or
+     * whose due-by is in a closed period, (423) while another user has its editor open, and (422) for
+     * an empty label or a quantity below 1. Written as CLAIM_LINE_ADDED with the claim's new amount,
+     * ending label=<label> qty=<qty> unit=<unit>.
+     */
+    @Transactional
+    public Claim addLine(String sheetId, String user, Long id, String label, int qty, BigDecimal unit) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ClaimNotEditableException(id, claim.getStatus());
+        }
+        String by = user.strip();
+        if (claim.isLockedAgainst(by)) {
+            throw new ClaimLockedException(id, claim.getLockedBy());
+        }
+        requireOpenPeriod(sheetId, claim.getDueBy());
+        String clean = label == null ? "" : label.strip();
+        if (clean.isEmpty()) {
+            throw new ClaimLineException("A line needs a label");
+        }
+        if (qty < 1) {
+            throw new ClaimLineException("A line's quantity is a whole number, at least 1");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        ClaimLine line = lines.save(new ClaimLine(sheetId, claim.getId(), clean, qty, money(unit)));
+        claim.setAmount(linesTotal(lines.findByClaimIdOrderByIdAsc(claim.getId())));
+        claim.setEditedBy(by);
+        claims.flush();
+        audit.recordOnCommit(record("CLAIM_LINE_ADDED", sheetId, user, person, claim)
+                + " label=" + line.getLabel() + " qty=" + line.getQty() + " unit=" + line.getUnit().toPlainString());
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
+    /** A claim's lines, in the order added. */
+    @Transactional(readOnly = true)
+    public List<ClaimLine> lines(Long claimId) {
+        return lines.findByClaimIdOrderByIdAsc(claimId);
+    }
+
+    /** Every line on the sheet's claims, in the order added. */
+    @Transactional(readOnly = true)
+    public List<ClaimLine> sheetLines(String sheetId) {
+        return lines.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    private static BigDecimal linesTotal(List<ClaimLine> its) {
+        return its.stream().map(ClaimLine::total).reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.UNNECESSARY);
     }
 
     /** A claim's comments, oldest first. */

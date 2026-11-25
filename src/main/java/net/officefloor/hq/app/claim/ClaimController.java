@@ -5,6 +5,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -74,25 +76,42 @@ public class ClaimController {
                             String corrects, LocalDate roundsOn, LocalDate dueBy, List<String> log,
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
-                            List<String> comments, Integer settleBatch) {
+                            List<String> comments, Integer settleBatch, List<String> lines) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return of(c, roundsOn, log, List.of());
         }
 
-        /** {@code comments}: its comments, oldest first, each {@code <user> on <date>: <text>}. */
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log, List<String> comments) {
+            return of(c, roundsOn, log, comments, List.of());
+        }
+
+        /**
+         * {@code comments}: its comments, oldest first, each {@code <user> on <date>: <text>};
+         * {@code lines}: its lines, in the order added, each {@code <label> <qty> x <unit>}.
+         */
+        public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log, List<String> comments,
+                                   List<String> lines) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
-                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch());
+                    c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines);
         }
     }
 
     /** Who comments on a claim, and the comment (refused, 422, when empty). */
     public record CommentForm(@NotBlank @Size(max = 100) String user, @Size(max = 1000) String text) {}
+
+    /**
+     * A line added to a DRAFT claim: a label (required), a quantity (a whole number, at least 1) and
+     * a unit amount (at most two decimals, not negative); otherwise 400.
+     */
+    public record LineForm(@NotBlank @Size(max = 100) String user,
+                           @NotBlank @Size(max = 200) String label,
+                           @NotBlank @Pattern(regexp = "\\s*[0-9]{1,6}\\s*") String qty,
+                           @NotNull @PositiveOrZero @Digits(integer = 12, fraction = 2) BigDecimal unit) {}
 
     /** Who splits a claim, and the amount (above 0.00, below the claim's) split off it. */
     public record SplitForm(@NotBlank @Size(max = 100) String user,
@@ -175,16 +194,22 @@ public class ClaimController {
         for (ClaimComment cc : service.sheetComments(sheetId)) {
             comments.computeIfAbsent(cc.getClaimId(), k -> new ArrayList<>()).add(cc.line());
         }
+        Map<Long, List<String>> lines = new HashMap<>();
+        for (ClaimLine l : service.sheetLines(sheetId)) {
+            lines.computeIfAbsent(l.getClaimId(), k -> new ArrayList<>()).add(l.line());
+        }
         return all.stream().map(c -> ClaimView.of(c, c.isCorrection() && c.getCorrects() != null
                 ? dates.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate())
                 : c.getDate(), logs.getOrDefault(c.getId(), List.of()),
-                comments.getOrDefault(c.getId(), List.of()))).toList();
+                comments.getOrDefault(c.getId(), List.of()),
+                lines.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     private ClaimView view(Claim c) {
         return ClaimView.of(c, service.roundsOn(c),
                 service.log(c.getId()).stream().map(ClaimLogEntry::line).toList(),
-                service.comments(c.getId()).stream().map(ClaimComment::line).toList());
+                service.comments(c.getId()).stream().map(ClaimComment::line).toList(),
+                service.lines(c.getId()).stream().map(ClaimLine::line).toList());
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -319,6 +344,17 @@ public class ClaimController {
     public ClaimView split(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody SplitForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.split(sheetId, form.user(), id, form.amount()));
+    }
+
+    /**
+     * Adds a line to a DRAFT claim, its amount becoming its lines' added up; refused (409) for any
+     * other status or one in a closed period, (423) while another user has it locked, (403) to a viewer.
+     */
+    @PostMapping("/claims/{id}/lines")
+    public ClaimView addLine(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody LineForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.addLine(sheetId, form.user(), id, form.label(), Integer.parseInt(form.qty().strip()),
+                form.unit()));
     }
 
     /** Comments on a claim; refused (422) when empty, (403) to a viewer, (409) on an archived sheet. */

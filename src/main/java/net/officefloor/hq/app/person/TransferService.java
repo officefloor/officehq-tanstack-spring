@@ -7,6 +7,8 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimCommentRepository;
+import net.officefloor.hq.app.claim.ClaimLine;
+import net.officefloor.hq.app.claim.ClaimLineRepository;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
@@ -39,6 +41,7 @@ public class TransferService {
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
     private final SheetTagRepository sheetTags;
     private final ClaimService claimService;
     private final PatronRepository patrons;
@@ -51,7 +54,7 @@ public class TransferService {
     private final Audit audit;
 
     public TransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository logs,
-                           ClaimCommentRepository comments, SheetTagRepository sheetTags,
+                           ClaimCommentRepository comments, ClaimLineRepository lines, SheetTagRepository sheetTags,
                            ClaimService claimService, PatronRepository patrons, PoolRepository pools,
                            StatementService statementService,
                            WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup, Audit audit) {
@@ -59,6 +62,7 @@ public class TransferService {
         this.claims = claims;
         this.logs = logs;
         this.comments = comments;
+        this.lines = lines;
         this.sheetTags = sheetTags;
         this.claimService = claimService;
         this.patrons = patrons;
@@ -180,6 +184,10 @@ public class TransferService {
             for (ClaimLogEntry e : log) {
                 logs.save(new ClaimLogEntry(to, copy.getId(), e.getStatus(), e.getBy(), e.getOn(), e.getDue()));
             }
+            // Its lines go along with it.
+            for (ClaimLine l : lines.findByClaimIdOrderByIdAsc(c.getId())) {
+                lines.save(new ClaimLine(to, copy.getId(), l.getLabel(), l.getQty(), l.getUnit()));
+            }
             for (String tag : c.getTags()) {
                 if (!sheetTags.existsBySheetIdAndTag(to, tag)) {
                     sheetTags.saveAndFlush(new SheetTag(to, tag));
@@ -212,6 +220,7 @@ public class TransferService {
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
         for (Claim c : theirs) {
             comments.deleteAll(comments.findByClaimIdOrderByIdAsc(c.getId()));
+            lines.deleteAll(lines.findByClaimIdOrderByIdAsc(c.getId()));
             logs.deleteAll(logs.findByClaimIdOrderByIdAsc(c.getId()));
         }
         logs.flush();

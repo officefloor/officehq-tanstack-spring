@@ -60,6 +60,8 @@ export type Claim = {
   log: string[];
   /** Its comments, oldest first: one line each, `<user> on <date>: <text>`. */
   comments: string[];
+  /** Its lines, in the order added: one each, `<label> <qty> x <unit>`; a claim with lines has their total as its amount. */
+  lines: string[];
   /** The date it was last deferred until (yyyy-mm-dd); null when never deferred. */
   deferredUntil: string | null;
   /** The last sheet-today on which a reminder was written for it (yyyy-mm-dd); null when never reminded. */
