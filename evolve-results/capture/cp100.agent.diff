@@ -1,0 +1,101 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+index 031c66ac..4f22efa6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkSettleService.java
+@@ -8,13 +8,16 @@ import net.officefloor.hq.app.period.ClosedPeriodException;
+ import net.officefloor.hq.app.person.PersonNotFoundException;
+ import net.officefloor.hq.app.role.RoleService;
+ import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.transaction.interceptor.TransactionAspectSupport;
+ 
+ /**
+- * Settles a selection of claims together. Each is settled one at a time, in its own transaction, in
+- * list order (people in the order the sheet lists them, newest claim first within a person), by
+- * exactly the rules of settling one claim. A claim a clerk's settle makes PENDING counts as settled;
+- * a claim that cannot be settled (not OPEN, deferred, opened by the same user, dated in a closed period, or not
+- * on the sheet) is left as it is and counted as refused.
++ * Settles a selection of claims together, all or nothing. The claims are settled in list order
++ * (people in the order the sheet lists them, newest claim first within a person), by exactly the
++ * rules of settling one claim, in one transaction. A claim a clerk's settle makes PENDING counts as
++ * settled; if any one cannot be settled (not OPEN, deferred, opened by the same user, dated in a
++ * closed period, or not on the sheet) none of them is: every one counts as refused and nothing is
++ * written.
+  */
+ @Service
+ public class BulkSettleService {
+@@ -32,6 +35,7 @@ public class BulkSettleService {
+         this.bulkOpen = bulkOpen;
+     }
+ 
++    @Transactional
+     public Result settle(String sheetId, String user, Collection<Long> ids) {
+         Set<Long> selected = Set.copyOf(ids);
+         if (roles.isReadOnlyFor(sheetId, user)) {
+@@ -39,8 +43,11 @@ public class BulkSettleService {
+             return new Result(0, selected.size());
+         }
+         List<Long> ordered = bulkOpen.inListOrder(sheetId, selected);
++        if (ordered.size() != selected.size()) {
++            // a selected id not on this sheet is refused, so none is settled
++            return new Result(0, selected.size());
++        }
+         List<Long> settledIds = new ArrayList<>();
+-        int refused = selected.size() - ordered.size(); // selected ids not on this sheet
+         for (Long id : ordered) {
+             try {
+                 claimService.changeStatus(sheetId, user, id, ClaimStatus.SETTLED);
+@@ -48,11 +55,13 @@ public class BulkSettleService {
+             } catch (ClaimStatusChangeException | SelfSettleException | ClosedPeriodException
+                      | ClaimNotFoundException | PersonNotFoundException | DeferException
+                      | ProofRequiredException | net.officefloor.hq.app.role.PermissionDeniedException e) {
+-                refused++;
++                // one refusal refuses them all: undo every settle made so far (their audit lines too)
++                TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
++                return new Result(0, selected.size());
+             }
+         }
+-        // a bulk settle that settled at least one claim is the sheet's next batch
+-        claimService.markSettleBatch(sheetId, settledIds);
+-        return new Result(settledIds.size(), refused);
++        // a bulk settle that settled its claims is the sheet's next batch
++        claimService.markSettleBatch(sheetId, user, settledIds);
++        return new Result(settledIds.size(), 0);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index add6afb9..fd230a97 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -68,17 +68,28 @@ public class ClaimService {
+ 
+     /**
+      * Makes the claims a bulk settle settled (SETTLED or PENDING) the sheet's next settle batch,
+-     * each claim showing its number. Nothing when none were settled.
++     * each claim showing its number, and records BATCH_SETTLED with how many are in the batch and
++     * the frozen figures of those SETTLED added up. Nothing when none were settled.
+      */
+     @Transactional
+-    public void markSettleBatch(String sheetId, List<Long> settledIds) {
++    public void markSettleBatch(String sheetId, String user, List<Long> settledIds) {
+         if (settledIds.isEmpty()) {
+             return;
+         }
+         int batch = sheets.takeSettleBatch(sheetId);
++        BigDecimal total = BigDecimal.ZERO.setScale(2);
+         for (Long id : settledIds) {
+-            claims.findByIdAndSheetId(id, sheetId).ifPresent(c -> c.setSettleBatch(batch));
++            Claim claim = claims.findByIdAndSheetId(id, sheetId).orElse(null);
++            if (claim == null) {
++                continue;
++            }
++            claim.setSettleBatch(batch);
++            if (claim.getStatus() == ClaimStatus.SETTLED && claim.getSettledDue() != null) {
++                total = total.add(claim.getSettledDue());
++            }
+         }
++        audit.recordOnCommit("BATCH_SETTLED sheet=" + sheetId + " by=" + user.strip() + " batch=" + batch
++                + " count=" + settledIds.size() + " total=" + total.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString());
+     }
+ 
+     @Transactional(readOnly = true)
