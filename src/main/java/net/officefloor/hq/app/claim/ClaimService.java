@@ -1033,7 +1033,7 @@ public class ClaimService {
 
     /** An external reference as typed: trimmed; none when blank. */
     /** The tags in {@code text}: comma-separated, each trimmed and lower-cased, blanks and repeats dropped, sorted. */
-    static List<String> cleanTags(String text) {
+    public static List<String> cleanTags(String text) {
         if (text == null) return List.of();
         return java.util.Arrays.stream(text.split(","))
                 .map(t -> t.strip().toLowerCase(java.util.Locale.ROOT))

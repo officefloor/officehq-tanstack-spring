@@ -47,12 +47,15 @@ function Summary({ sheetId }: { sheetId: string }) {
 
   const usedTags = useTags(sheetId).data ?? [];
   const byId = new Map(people.map((p) => [p.id, p]));
-  const tags = [...new Set([...usedTags, ...claims.flatMap((c) => c.tags ?? [])])].sort();
+  const tags = [...new Set([...usedTags, ...claims.flatMap((c) => c.tags ?? []),
+    ...people.flatMap((p) => p.tags ?? [])])].sort();
   const tagTotals = tags.map((tag) => {
     let due = 0n;
     for (const c of claims) {
       const person = byId.get(c.personId);
-      if (person === undefined || !(c.tags ?? []).includes(tag) || !counts(c, person, today)) continue;
+      // A claim counts (once) when it or its person carries the tag.
+      const carries = (c.tags ?? []).includes(tag) || (person?.tags ?? []).includes(tag);
+      if (person === undefined || !carries || !counts(c, person, today)) continue;
       due += claimDue(c, person, rates, floor, late) ?? 0n;
     }
     return { tag, due };

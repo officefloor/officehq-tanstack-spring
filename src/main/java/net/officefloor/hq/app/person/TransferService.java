@@ -151,10 +151,16 @@ public class TransferService {
             from.getGradesFrom().forEach(arrived::setGradeFrom);
             arrived.setTerms(from.getTerms());
             arrived.setContact(from.getContact());
+            arrived.setTags(from.getTags());
             from.getAliases().forEach(arrived::addAlias);
             arrived.setPosition(people.nextPosition(to));
             arrived.setOriginSheetId(sheetId);
             arrived = people.saveAndFlush(arrived);
+            for (String tag : arrived.getTags()) {
+                if (!sheetTags.existsBySheetIdAndTag(to, tag)) {
+                    sheetTags.saveAndFlush(new SheetTag(to, tag));
+                }
+            }
         }
 
         // Their claims, in the order they were added, listed in that order (the newest still first).

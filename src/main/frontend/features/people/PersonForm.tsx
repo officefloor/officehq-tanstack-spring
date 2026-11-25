@@ -36,11 +36,13 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
   // The person's contact; blank for none. Stored trimmed and lower-cased; one another person on the
   // sheet already has is refused (409).
   const [contact, setContact] = useState(editing?.contact ?? '');
+  // The person's tags, comma separated; stored trimmed, lower-cased, repeats dropped and sorted.
+  const [tags, setTags] = useState(editing?.tags?.join(', ') ?? '');
   const [version, setVersion] = useState(editing?.version);
   const queryClient = useQueryClient();
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
   const [save, submit] = useSubmitOnce({
-    mutationFn: (body: { name: string; grade: Grade; gradeFrom: string | null; terms: string | null; contact: string | null; user: string }) =>
+    mutationFn: (body: { name: string; grade: Grade; gradeFrom: string | null; terms: string | null; contact: string | null; tags: string; user: string }) =>
       editing
         ? putJson<Person>(`${base}/${editing.id}`, { ...body, version })
         : postJson<Person>(base, body),
@@ -60,6 +62,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         setGradeFrom('');
         setTerms(current.terms != null ? String(current.terms) : '');
         setContact(current.contact ?? '');
+        setTags(current.tags?.join(', ') ?? '');
         setVersion(current.version);
       }
     },
@@ -72,6 +75,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         setGradeFrom('');
         setTerms('');
         setContact('');
+        setTags('');
       }
     },
   });
@@ -86,7 +90,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
         // else has replaced (412) is refused by the server, which shows the form's error.
         submit({ name, grade, gradeFrom: gradeFrom.trim() === '' ? null : gradeFrom,
           terms: terms.trim() === '' ? null : terms.trim(),
-          contact: contact.trim() === '' ? null : contact.trim(), user });
+          contact: contact.trim() === '' ? null : contact.trim(), tags, user });
       }}
     >
       <h3>{editing ? 'Edit person' : 'Add a person'}</h3>
@@ -153,6 +157,18 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
           value={contact}
           onChange={(e) => {
             setContact(e.target.value);
+            save.reset();
+            onClearRefusal?.();
+          }}
+        />
+      </label>{' '}
+      <label>
+        Tags{' '}
+        <input
+          data-testid="person-form-tags"
+          value={tags}
+          onChange={(e) => {
+            setTags(e.target.value);
             save.reset();
             onClearRefusal?.();
           }}

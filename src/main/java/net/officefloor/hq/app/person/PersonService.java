@@ -5,6 +5,8 @@ import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.SheetTag;
+import net.officefloor.hq.app.claim.SheetTagRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -22,9 +24,11 @@ public class PersonService {
     private final EntityManager entityManager;
     private final RollupService rollup;
     private final SheetRepository sheetRepository;
+    private final SheetTagRepository sheetTags;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager,
-                         RollupService rollup, SheetRepository sheetRepository) {
+                         RollupService rollup, SheetRepository sheetRepository, SheetTagRepository sheetTags) {
+        this.sheetTags = sheetTags;
         this.sheetRepository = sheetRepository;
         this.people = people;
         this.sheets = sheets;
@@ -42,6 +46,13 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, String grade, Integer terms,
                       String contact) {
+        return add(sheetId, user, name, grade, terms, contact, List.of());
+    }
+
+    /** Adds a person with these tags (already cleaned). */
+    @Transactional
+    public Person add(String sheetId, String user, String name, String grade, Integer terms,
+                      String contact, List<String> tags) {
         sheets.get(sheetId);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
@@ -51,6 +62,8 @@ public class PersonService {
         Person fresh = new Person(sheetId, trimmed, grade);
         fresh.setTerms(terms);
         fresh.setContact(contactValue);
+        fresh.setTags(tags);
+        useTags(sheetId, tags);
         fresh.setPosition(people.nextPosition(sheetId));
         Person person = people.saveAndFlush(fresh);
         audit.recordOnCommit(record("PERSON_ADDED", sheetId, user, person.getName(), person.getFirstGrade())
@@ -69,6 +82,13 @@ public class PersonService {
     @Transactional
     public Person edit(String sheetId, String user, Long id, Long version, String name, String grade,
                        LocalDate gradeFrom, Integer terms, String contact) {
+        return edit(sheetId, user, id, version, name, grade, gradeFrom, terms, contact, null);
+    }
+
+    /** As {@link #edit}, also setting the person's tags (already cleaned); null keeps those held. */
+    @Transactional
+    public Person edit(String sheetId, String user, Long id, Long version, String name, String grade,
+                       LocalDate gradeFrom, Integer terms, String contact, List<String> tags) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
@@ -104,6 +124,10 @@ public class PersonService {
         // The person's contact: audited only when it differs from the one held (empty when cleared).
         boolean contactChanged = !java.util.Objects.equals(contactValue, person.getContact());
         person.setContact(contactValue);
+        if (tags != null) {
+            person.setTags(tags);
+            useTags(sheetId, tags);
+        }
         people.flush();
         audit.recordOnCommit(record("PERSON_EDITED", sheetId, user, person.getName(), person.gradeOn(today))
                 + (termsChanged ? " terms=" + (terms != null ? terms : "") : "")
@@ -236,6 +260,15 @@ public class PersonService {
     private static String record(String event, String sheetId, String user, String name, String grade) {
         return event + " sheet=" + sheetId + " by=" + user.strip()
                 + " name=" + name + " grade=" + grade;
+    }
+
+    /** Keeps every tag in {@code tags} among those ever used on the sheet. */
+    private void useTags(String sheetId, List<String> tags) {
+        for (String t : tags) {
+            if (!sheetTags.existsBySheetIdAndTag(sheetId, t)) {
+                sheetTags.save(new SheetTag(sheetId, t));
+            }
+        }
     }
 
     /** A contact as stored: trimmed and lower-cased; a blank one (or none) is null. */

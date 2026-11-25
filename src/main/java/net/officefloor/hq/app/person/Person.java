@@ -57,6 +57,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's tags: trimmed, lower-cased, repeats dropped, sorted and comma-separated; null when none. */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     /** The date the person is retired from; null when not retired. Set at all means retired. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
@@ -137,6 +141,16 @@ public class Person {
     public String getContact() { return contact; }
 
     public void setContact(String contact) { this.contact = contact; }
+
+    /** The person's tags, sorted; empty when they have none. */
+    public List<String> getTags() {
+        return tags == null || tags.isEmpty() ? List.of() : List.of(tags.split(","));
+    }
+
+    /** Sets the person's tags, already cleaned; empty is none. */
+    public void setTags(List<String> tags) {
+        this.tags = tags == null || tags.isEmpty() ? null : String.join(",", tags);
+    }
 
     public LocalDate getRetiredFrom() { return retiredFrom; }
 

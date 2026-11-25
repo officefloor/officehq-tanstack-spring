@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -42,6 +43,7 @@ public class PersonController {
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
             @Size(max = 200) String contact,
+            @Size(max = 1000) String tags,
             Long version,
             @NotBlank @Size(max = 100) String user) {}
 
@@ -63,7 +65,7 @@ public class PersonController {
      */
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds,
-                             Integer terms, String contact, List<String> aliases, boolean clashing,
+                             Integer terms, String contact, List<String> tags, List<String> aliases, boolean clashing,
                              String originSheetId, List<RetirementView> retirements) {
         static PersonView of(Person p, LocalDate today, Set<String> treeNames) {
             List<GradeView> grades = new ArrayList<>();
@@ -73,7 +75,7 @@ public class PersonController {
                     grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(),
-                    p.getTerms(), p.getContact(), p.getAliases(), PersonService.clashes(p, treeNames),
+                    p.getTerms(), p.getContact(), p.getTags(), p.getAliases(), PersonService.clashes(p, treeNames),
                     p.getOriginSheetId(),
                     p.getRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList());
         }
@@ -117,7 +119,7 @@ public class PersonController {
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.add(sheetId, form.user(), form.name(), form.grade(), form.terms(),
-                form.contact()));
+                form.contact(), ClaimService.cleanTags(form.tags())));
     }
 
     @PutMapping("/{id}")
@@ -125,7 +127,8 @@ public class PersonController {
                            @Valid @RequestBody PersonForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.edit(sheetId, form.user(), id, form.version(), form.name(), form.grade(),
-                form.gradeFrom(), form.terms(), form.contact()));
+                form.gradeFrom(), form.terms(), form.contact(),
+                ClaimService.cleanTags(form.tags())));
     }
 
     @PostMapping("/{id}/retire")
