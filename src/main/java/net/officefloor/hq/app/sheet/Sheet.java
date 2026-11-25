@@ -77,6 +77,13 @@ public class Sheet {
     @Column(name = "entry_date")
     private LocalDate entryDate;
 
+    /**
+     * The parent sheet's id (none: no parent): a grade with no rate in force on a date here takes
+     * the parent's rate for that date, then its parent's, up to three levels up. Not dated.
+     */
+    @Column(name = "parent_id")
+    private String parentId;
+
     /** The pot (none: no pot): shared out over each balanced pool's members as their cuts. */
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
@@ -151,6 +158,10 @@ public class Sheet {
 
     /** A new claim's default date: the entry date when set, else the sheet's today. */
     public LocalDate entryDateInForce() { return entryDate != null ? entryDate : today; }
+
+    public String getParentId() { return parentId; }
+
+    public void setParentId(String parentId) { this.parentId = parentId; }
 
     public java.math.BigDecimal getPot() { return pot; }
 

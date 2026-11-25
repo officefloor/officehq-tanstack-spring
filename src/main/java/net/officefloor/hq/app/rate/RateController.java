@@ -41,11 +41,16 @@ public class RateController {
 
     /**
      * A rate; {@code from} is its from-date, or null when it applies from the beginning of time;
-     * {@code to} its to-date, or null when it has no end.
+     * {@code to} its to-date, or null when it has no end; {@code level} 0 for the sheet's own, 1 for
+     * its parent's, 2 for the parent's parent's, and so on.
      */
-    public record RateView(String grade, LocalDate from, LocalDate to, String pct) {
+    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getFrom(), r.getTo(), r.getPct().toPlainString());
+            return of(r, 0);
+        }
+
+        static RateView of(Rate r, int level) {
+            return new RateView(r.getGrade(), r.getFrom(), r.getTo(), r.getPct().toPlainString(), level);
         }
     }
 
@@ -61,9 +66,18 @@ public class RateController {
         this.service = service;
     }
 
+    /**
+     * The sheet's own rates (level 0), then those of its parent (level 1), the parent's parent
+     * (level 2) and so on up to three levels up, each sheet's by grade then from-date.
+     */
     @GetMapping
     public List<RateView> list(@PathVariable String sheetId) {
-        return service.list(sheetId).stream().map(RateView::of).toList();
+        List<List<Rate>> levels = service.listWithAncestors(sheetId);
+        List<RateView> out = new java.util.ArrayList<>();
+        for (int level = 0; level < levels.size(); level++) {
+            for (Rate r : levels.get(level)) out.add(RateView.of(r, level));
+        }
+        return out;
     }
 
     @PutMapping("/{grade}")

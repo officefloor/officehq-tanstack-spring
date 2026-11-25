@@ -83,10 +83,13 @@ public class AsOfTables {
 
     /**
      * A scratch database holding only {@code rows} (from {@link #dump} or {@link #empty}), with the
-     * sheet's today set to {@code today}. It lasts until it is closed.
+     * sheet's today set to {@code today} and its parent sheet as it stands now (the parent is not
+     * dated; the parent's own rows are not in the scratch). It lasts until it is closed.
      */
     public Scratch restore(String rows, String sheetId, LocalDate today) {
         List<String> ddl = schema();
+        String parent = jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?",
+                rs -> rs.next() ? rs.getString(1) : null, sheetId);
         Map<String, List<LinkedHashMap<String, String>>> data = json.readValue(rows, ROWS);
         DriverManagerDataSource ds = new DriverManagerDataSource(
                 "jdbc:h2:mem:asof_" + UUID.randomUUID().toString().replace("-", ""), "sa", "");
@@ -113,9 +116,10 @@ public class AsOfTables {
                     }
                 }
             }
-            try (PreparedStatement ps = keeper.prepareStatement("UPDATE SHEET SET TODAY = ? WHERE ID = ?")) {
+            try (PreparedStatement ps = keeper.prepareStatement("UPDATE SHEET SET TODAY = ?, PARENT_ID = ? WHERE ID = ?")) {
                 ps.setObject(1, today);
-                ps.setString(2, sheetId);
+                ps.setString(2, parent);
+                ps.setString(3, sheetId);
                 ps.executeUpdate();
             }
             return new Scratch(ds, keeper);

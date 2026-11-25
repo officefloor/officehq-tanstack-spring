@@ -36,6 +36,8 @@ export type Settings = {
   entryDate: string | null;
   /** The pot, a two-decimal string, shared out over each balanced pool as its members' cuts; null: none. */
   pot: string | null;
+  /** The parent sheet's id (a grade with no rate here takes the parent's, up to three levels up); null: none. */
+  parent: string | null;
 };
 
 /** The actions the permission matrix covers, in the order they are shown. */

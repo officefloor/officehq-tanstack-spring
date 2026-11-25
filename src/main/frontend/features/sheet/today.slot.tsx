@@ -54,6 +54,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
         Set today
       </button>{' '}
       Archived: <strong data-testid="sheet-archived">{sheet.data ? (sheet.data.archived ? 'yes' : 'no') : ''}</strong>{' '}
+      Parent: <strong data-testid="sheet-parent">{sheet.data?.parent ?? ''}</strong>{' '}
       <button
         type="button"
         data-testid="sheet-archive"

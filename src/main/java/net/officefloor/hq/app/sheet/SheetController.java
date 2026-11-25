@@ -28,10 +28,14 @@ public class SheetController {
 
     public record Archive(@NotBlank @Size(max = 100) String user) {}
 
-    /** The sheet; {@code lastSettleBatch} the number of its last settle batch (null: none yet). */
-    public record SheetView(String id, LocalDate today, boolean archived, Integer lastSettleBatch) {
+    /**
+     * The sheet; {@code lastSettleBatch} the number of its last settle batch (null: none yet);
+     * {@code parent} its parent sheet's id (null: none).
+     */
+    public record SheetView(String id, LocalDate today, boolean archived, Integer lastSettleBatch, String parent) {
         static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(), sheet.getLastSettleBatch());
+            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(), sheet.getLastSettleBatch(),
+                    sheet.getParentId());
         }
     }
 

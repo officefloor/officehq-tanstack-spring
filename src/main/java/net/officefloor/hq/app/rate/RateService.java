@@ -38,6 +38,13 @@ public class RateService {
         return rates.listBySheet(sheetId);
     }
 
+    /** The rates of the sheet, then of each of its parents up the line (see {@link RateRepository#lineage}). */
+    @Transactional(readOnly = true)
+    public List<List<Rate>> listWithAncestors(String sheetId) {
+        sheets.get(sheetId);
+        return rates.lineage(sheetId).stream().map(rates::listBySheet).toList();
+    }
+
     @Transactional
     public Rate set(String sheetId, String user, String grade, LocalDate from, LocalDate to, BigDecimal pct) {
         sheets.get(sheetId);

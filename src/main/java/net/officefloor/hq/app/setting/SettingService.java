@@ -31,8 +31,11 @@ public class SettingService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final net.officefloor.hq.app.sheet.SheetRepository sheetRepository;
 
-    public SettingService(SheetService sheets, Audit audit, RollupService rollup) {
+    public SettingService(SheetService sheets, Audit audit, RollupService rollup,
+                          net.officefloor.hq.app.sheet.SheetRepository sheetRepository) {
+        this.sheetRepository = sheetRepository;
         this.sheets = sheets;
         this.audit = audit;
         this.rollup = rollup;
@@ -59,6 +62,9 @@ public class SettingService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Sheet sheet = sheets.get(sheetId);
         String prefix = "SETTING_CHANGED sheet=" + sheetId + " by=" + user.strip();
+        if (change.parent()) {
+            requireParentAllowed(sheetId, change.parentValue());
+        }
         if (change.clerkLimit()) {
             dated(sheet, prefix, Sheet.CLERK_LIMIT, money(change.clerkLimitValue()), change);
         }
@@ -113,6 +119,10 @@ public class SettingService {
             sheet.setPot(pot == null ? null : new BigDecimal(pot));
             audit.recordOnCommit(prefix + " key=pot value=" + (pot == null ? "" : pot));
         }
+        if (change.parent()) {
+            sheet.setParentId(change.parentValue());
+            audit.recordOnCommit(prefix + " key=parent value=" + (change.parentValue() == null ? "" : change.parentValue()));
+        }
         change.gradeGrace().forEach((grade, days) ->
                 dated(sheet, prefix, Sheet.gradeGraceKey(grade), days == null ? null : String.valueOf(days), change));
         rollup.recordChanges(sheetId, user, before);
@@ -125,6 +135,34 @@ public class SettingService {
         sheet.record(key, given != null ? given : sheet.getToday(), value);
         audit.recordOnCommit(prefix + " key=" + key + " value=" + (value == null ? "" : value)
                 + (given != null ? " from=" + given : ""));
+    }
+
+    /**
+     * Refuses (400) a parent that is the sheet itself, a sheet never loaded, or a sheet that has
+     * this sheet as an ancestor (its parent, its parent's parent, ...). None (null) is always allowed.
+     */
+    private void requireParentAllowed(String sheetId, String parentId) {
+        if (parentId == null) return;
+        if (parentId.equals(sheetId)) throw new BadParentException("A sheet cannot be its own parent");
+        if (sheetRepository.findById(parentId).isEmpty()) {
+            throw new BadParentException("No sheet " + parentId + " has been loaded");
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        String at = parentId;
+        while (at != null && seen.add(at)) {
+            if (at.equals(sheetId)) {
+                throw new BadParentException("Sheet " + parentId + " has this sheet as an ancestor");
+            }
+            at = sheetRepository.findById(at).map(Sheet::getParentId).orElse(null);
+        }
+    }
+
+    /** A parent refused: the sheet itself, an unknown sheet, or one descended from this sheet (400). */
+    @org.springframework.web.bind.annotation.ResponseStatus(org.springframework.http.HttpStatus.BAD_REQUEST)
+    public static class BadParentException extends RuntimeException {
+        BadParentException(String message) {
+            super(message);
+        }
     }
 
     /** An amount as recorded: two decimals; none stays none. */
@@ -151,5 +189,6 @@ public class SettingService {
                                  boolean entryDate, LocalDate entryDateValue,
                                  Map<String, Integer> gradeGrace,
                                  Map<String, BigDecimal> gradeProofThreshold,
-                                 boolean pot, BigDecimal potValue) {}
+                                 boolean pot, BigDecimal potValue,
+                                 boolean parent, String parentValue) {}
 }

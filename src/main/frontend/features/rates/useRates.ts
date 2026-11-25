@@ -7,11 +7,18 @@ import type { Grade } from '../people/usePeople';
  * its from-date (yyyy-mm-dd; null: from the beginning of time) until the grade's next rate, and no
  * further than its to-date (null: no end), both days included.
  */
-export type Rate = { grade: Grade; from: string | null; to: string | null; pct: string };
+export type Rate = {
+  grade: Grade; from: string | null; to: string | null; pct: string;
+  /** Whose rate it is: 0 the sheet's own, 1 its parent's, 2 the parent's parent's, 3 the next one up. */
+  level: number;
+};
 
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
 
-/** The sheet's rates, by grade then from-date (the one with none first). */
+/**
+ * The sheet's own rates (level 0), then its parent's (level 1) and so on up to three levels up,
+ * each sheet's by grade then from-date (the one with none first).
+ */
 export function useRates(sheetId: string) {
   return useQuery({
     queryKey: ratesKey(sheetId),
@@ -20,15 +27,29 @@ export function useRates(sheetId: string) {
 }
 
 /**
- * The grade's rate in force on a date (yyyy-mm-dd): the one with the latest from-date on or before
- * it, else the one with no from-date; undefined when none applies, when that rate's to-date is
- * before the date, or when the date is not known yet.
+ * The grade's rate in force on a date (yyyy-mm-dd): the sheet's own ({@link levelRateOn} at level
+ * 0); when it has none, its parent's for that grade and date, then the parent's parent's, up to
+ * three levels up. Undefined when none applies, or when the date is not known yet.
  */
 export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined): string | undefined {
   if (rates === undefined || date === undefined) return undefined;
+  const levels = [...new Set(rates.map((r) => r.level ?? 0))].sort((a, b) => a - b);
+  for (const level of levels) {
+    const pct = levelRateOn(rates, level, grade, date);
+    if (pct !== undefined) return pct;
+  }
+  return undefined;
+}
+
+/**
+ * One level's rate for the grade in force on a date: the one with the latest from-date on or
+ * before it, else the one with no from-date; undefined when none applies or when that rate's
+ * to-date is before the date.
+ */
+function levelRateOn(rates: Rate[], level: number, grade: Grade, date: string): string | undefined {
   let best: Rate | undefined;
   for (const r of rates) {
-    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if ((r.level ?? 0) !== level || r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
   if (best === undefined || (best.to !== null && best.to < date)) return undefined;
