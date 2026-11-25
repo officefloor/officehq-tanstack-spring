@@ -1,0 +1,64 @@
+{
+  "checkpoint": 149,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp149_period-claim-cap",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A period may cap the number of open claims per person (a whole number on the period form, blank\nfor none; PERIOD_ADDED gains cap=<n> at the end when given). Opening a claim that belongs to the\nperiod, alone or by the bulk button, is refused with an error on the claim when the person already\nhas that many OPEN or PENDING claims in it.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA period may cap the number of open claims per person (a whole number on the period form, blank\nfor none; PERIOD_ADDED gains cap=<n> at the end when given). Opening a claim that belongs to the\nperiod, alone or by the bulk button, is refused with an error on the claim when the person already\nhas that many OPEN or PENDING claims in it.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2b42348b3e2a525eb482fcdf48ddd3c3fc6d9e43",
+  "reset_sha": "",
+  "preagent_sha": "1d1c7de8f083389f73e992e0fb0f1f8ec5929721",
+  "prev_sha": "1d1c7de8f083389f73e992e0fb0f1f8ec5929721",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.048328,
+    "input_tokens": 58,
+    "output_tokens": 10136,
+    "cache_read_tokens": 1470520,
+    "cache_creation_tokens": 68909,
+    "num_turns": 30,
+    "duration_ms": 367682,
+    "duration_api_ms": 109082,
+    "model": "claude-opus-5-5",
+    "session_id": "1575d7c1-75b0-452b-92e0-2285009c8ea1",
+    "stop_reason": "success",
+    "result_text": "All 4 tests in `e2e/specs/acceptance.spec.ts` pass with `bin/e2e`. One gap: no test actually has a claim refused for hitting a cap. The only refusals in the spec are claims that were already OPEN, and I didn't try a refusal by hand. So the cap refusal itself is unchecked.\n\n**What I changed:**\n- **Stored data:** a new migration, `V84__period_claim_cap.sql`, adds a `claim_cap` column to `period`. It's empty when there's no cap. Copying a sheet already copies every period column, so caps carry over.\n- **Server, adding a period:** the period form takes an optional `cap`. A blank cap means no cap; 0 or less is refused. `PERIOD_ADDED` gets ` cap=<n>` at the end only when a cap is given, and each period now returns its cap. Periods made by the generate buttons have no cap.\n- **Server, opening a claim:** a claim's period is the one containing its due-by date, the same rule the app already uses elsewhere. When that period has a cap and the person already has that many OPEN or PENDING claims due in it, opening is refused with a 409. The claim isn't changed and nothing goes to the audit file. The bulk open button counts these refusals in its \"refused\" number.\n- **Front end:** the period form has a new `period-form-cap` field, and each period row shows its cap in `period-cap` (empty when none). A refused open shows the claim's usual `claim-error` message, which doesn't say the cap was the reason.\n\nTwo behaviours to be aware of:\n- Only opening a claim checks the cap. Splitting an open claim, or rejecting a PENDING claim back to OPEN, can still put a person over it.\n- The cap field sends what's typed straight to the server, which refuses anything that isn't a whole number.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.048328,
+        "num_turns": 30,
+        "duration_ms": 367682,
+        "duration_api_ms": 109082,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp149.agent.jsonl",
+  "agent_diff_file": "cp149.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
