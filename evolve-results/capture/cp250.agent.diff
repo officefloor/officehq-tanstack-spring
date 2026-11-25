@@ -1,0 +1,86 @@
+diff --git a/src/main/frontend/features/policyexport/policyexport.slot.tsx b/src/main/frontend/features/policyexport/policyexport.slot.tsx
+new file mode 100644
+index 00000000..f0df1530
+--- /dev/null
++++ b/src/main/frontend/features/policyexport/policyexport.slot.tsx
+@@ -0,0 +1,30 @@
++import { useState } from 'react';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { downloadCsv } from '../../api/csv';
++import { useCurrentUser } from '../session/session';
++import { policyLines } from './policyexport';
++
++// Downloads the sheet's policy versions as a CSV file: each with its claims' count and the due of
++// those that count, added up.
++function PolicyExport({ sheetId }: { sheetId: string }) {
++  const [user] = useCurrentUser();
++  const [busy, setBusy] = useState(false);
++  const run = async () => {
++    if (busy) return;
++    setBusy(true);
++    try {
++      downloadCsv(await policyLines(sheetId, user), `policy-${sheetId}.csv`);
++    } finally {
++      setBusy(false);
++    }
++  };
++  return (
++    <section data-testid="policy-export">
++      <button type="button" data-testid="export-policy" onClick={run} disabled={busy}>
++        Export policy versions
++      </button>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 7.1, Component: PolicyExport });
+diff --git a/src/main/frontend/features/policyexport/policyexport.ts b/src/main/frontend/features/policyexport/policyexport.ts
+new file mode 100644
+index 00000000..dbaa6e12
+--- /dev/null
++++ b/src/main/frontend/features/policyexport/policyexport.ts
+@@ -0,0 +1,44 @@
++import { asUser, currentAsOf, getJson, getJsonNow } from '../../api/http';
++import type { Sheet } from '../sheet/sheet';
++import type { Person } from '../people/people';
++import { claimDueCents, counts } from '../claims/claims';
++import type { Claim } from '../claims/claims';
++import { showDue } from '../rates/rates';
++import type { Rate } from '../rates/rates';
++import { floorCents, lateTerms as lateTermsOf, policyVersionOn } from '../settings/settings';
++import type { PolicyVersion, Settings } from '../settings/settings';
++
++const base = (sheetId: string) => `/api/sheets/${encodeURIComponent(sheetId)}`;
++
++/** The sheet's policy versions as CSV lines, oldest first: each with how many of the sheet's claims
++ *  are under it (the version in force on their date) and the due of those of them that count
++ *  (OPEN, PENDING and SETTLED), added up, as each claim's row shows it. */
++export async function policyLines(sheetId: string, user: string): Promise<string[][]> {
++  const asOf = currentAsOf();
++  const get = asOf === '' ? getJsonNow : getJson;
++  const [sheet, versions, people, claims, rates, settings] = await Promise.all([
++    get<Sheet>(base(sheetId), asUser(user)),
++    get<PolicyVersion[]>(`${base(sheetId)}/policy`, asUser(user)),
++    get<Person[]>(`${base(sheetId)}/people`, asUser(user)),
++    get<Claim[]>(`${base(sheetId)}/claims`, asUser(user)),
++    get<Rate[]>(`${base(sheetId)}/rates`, asUser(user)),
++    get<Settings>(`${base(sheetId)}/settings`, asUser(user)),
++  ]);
++  const today = asOf !== '' ? asOf : sheet.today;
++  const floor = floorCents(settings);
++  const late = lateTermsOf(settings, today);
++  const grades = new Map(people.map((p) => [p.id, p.grades]));
++  const totals = new Map<number, bigint>();
++  for (const c of claims) {
++    if (!counts(c)) continue;
++    const due = claimDueCents(c, rates, grades.get(c.personId) ?? [], floor, late);
++    if (due === undefined) continue;
++    const v = policyVersionOn(settings, c.date);
++    totals.set(v, (totals.get(v) ?? 0n) + due);
++  }
++  const lines = [['version', 'from', 'key', 'value', 'claims', 'due-total']];
++  for (const v of versions) {
++    lines.push([String(v.version), v.from ?? '', v.key, v.value ?? '', String(v.claims), showDue(totals.get(v.version) ?? 0n)]);
++  }
++  return lines;
++}
