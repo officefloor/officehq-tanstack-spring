@@ -1,0 +1,50 @@
+import { SheetBody } from '../../slots/defs/sheetBody';
+import { asString, useSearchParam } from '../../url/useSearchParam';
+import { PersonForm } from './PersonForm';
+import { usePeople } from './usePeople';
+
+/** The people on the sheet, in the order they were added, with the form that adds or edits them. */
+function People({ sheetId, user }: { sheetId: string; user: string }) {
+  const people = usePeople(sheetId);
+  // Which person's editor is open lives in the URL (`editPerson`).
+  const [editId, setEditId] = useSearchParam('editPerson', asString);
+  const editing = people.data?.find((p) => String(p.id) === editId);
+
+  return (
+    <section data-testid="people">
+      <h2>People</h2>
+      <PersonForm
+        key={editing ? `edit-${editing.id}` : 'add'}
+        sheetId={sheetId}
+        user={user}
+        editing={editing}
+        onDone={() => setEditId(undefined)}
+      />
+      {people.isError && <p role="alert" data-testid="people-error">The people could not be read.</p>}
+      <table data-testid="people-list">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Grade</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {(people.data ?? []).map((p) => (
+            <tr key={p.id} data-testid={`person-row-${p.id}`}>
+              <td data-testid="person-name">{p.name}</td>
+              <td data-testid="person-grade">{p.grade}</td>
+              <td>
+                <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => setEditId(String(p.id))}>
+                  Edit
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contribution = SheetBody.fill({ order: 10, Component: People });
