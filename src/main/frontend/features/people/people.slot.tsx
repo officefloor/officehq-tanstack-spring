@@ -12,6 +12,7 @@ import { useClaims } from '../claims/useClaims';
 import { dueTotalOf } from '../claims/dueTotal';
 import { useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
+import { useColumnShown } from '../columns/useColumns';
 
 /** How the list can be ordered on this screen. `added` is the list order itself. */
 const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
@@ -55,6 +56,8 @@ function useSortedPeople(sheetId: string, people: Person[], sortBy: SortKey, tod
 /** The people on the sheet, in list order, with the form that adds or edits them. */
 function People({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
+  // Which columns this user's screen shows (a column switched off has no cell at all).
+  const shown = useColumnShown(sheetId, user);
   // The grade shown is the one in force on the sheet's today.
   const today = useSheetToday(sheetId);
   // Which person's editor is open lives in the URL (`editPerson`).
@@ -118,12 +121,12 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           <tr>
             <th>Name</th>
             <th>Grade</th>
-            <th>Terms</th>
-            <th>Contact</th>
+            {shown('terms') && <th>Terms</th>}
+            {shown('contact') && <th>Contact</th>}
             <th>Tags</th>
             <th>From sheet</th>
             <th />
-            <PersonColumns.Slot sheetId={sheetId} />
+            <PersonColumns.Slot sheetId={sheetId} user={user} />
           </tr>
         </thead>
         <tbody>
@@ -131,8 +134,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{gradeOn(p, today)}</td>
-              <td data-testid="person-terms">{p.terms ?? ''}</td>
-              <td data-testid="person-contact">{p.contact ?? ''}</td>
+              {shown('terms') && <td data-testid="person-terms">{p.terms ?? ''}</td>}
+              {shown('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}
               <td data-testid="person-tags">{(p.tags ?? []).join(', ')}</td>
               <td data-testid="person-origin">{p.originSheetId ?? ''}</td>
               <td>

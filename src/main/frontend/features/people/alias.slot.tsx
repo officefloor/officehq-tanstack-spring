@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColumnShown } from '../columns/useColumns';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -14,6 +15,7 @@ import type { Person } from './usePeople';
  * the row is taken.
  */
 function PersonAliases({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shown = useColumnShown(sheetId, user);
   const [alias, setAlias] = useState('');
   const queryClient = useQueryClient();
   const [add, submit] = useSubmitOnce({
@@ -27,8 +29,9 @@ function PersonAliases({ sheetId, user, person }: { sheetId: string; user: strin
   const taken = useRowAction(person.id, add.reset);
 
   return (
+    <>
+    {shown('aliases') && <td data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</td>}
     <td>
-      <span data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</span>{' '}
       <input
         data-testid="person-alias-input"
         aria-label="Alias"
@@ -51,10 +54,22 @@ function PersonAliases({ sheetId, user, person }: { sheetId: string; user: strin
       </button>
       {add.isError && <span role="alert" data-testid="person-error"> The alias could not be added.</span>}
     </td>
+    </>
   );
 }
 
 export const contributions = [
-  PersonColumns.fill({ order: 5, Component: () => <th>Aliases</th> }),
+  PersonColumns.fill({
+    order: 5,
+    Component: ({ sheetId, user }: { sheetId: string; user: string }) => {
+      const shown = useColumnShown(sheetId, user);
+      return (
+      <>
+        {shown('aliases') && <th>Aliases</th>}
+        <th />
+      </>
+      );
+    },
+  }),
   PersonCells.fill({ order: 5, Component: PersonAliases }),
 ];

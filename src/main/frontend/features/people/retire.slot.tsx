@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColumnShown } from '../columns/useColumns';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -17,6 +18,7 @@ import type { Person } from './usePeople';
  * unretired. Unretiring anyone not retired is refused with the person's error.
  */
 function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shown = useColumnShown(sheetId, user);
   const [date, setDate] = useState('');
   const queryClient = useQueryClient();
   const [retire, submit] = useSubmitOnce({
@@ -42,7 +44,7 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-retired">{person.retired ? 'yes' : 'no'}</td>
+      {shown('retired') && <td data-testid="person-retired">{person.retired ? 'yes' : 'no'}</td>}
       <td data-testid="person-retired-from">{person.retiredFrom ?? ''}</td>
       <td>
         <ul>
@@ -99,14 +101,17 @@ function PersonRetire({ sheetId, user, person }: { sheetId: string; user: string
 export const contributions = [
   PersonColumns.fill({
     order: 30,
-    Component: () => (
+    Component: ({ sheetId, user }: { sheetId: string; user: string }) => {
+      const shown = useColumnShown(sheetId, user);
+      return (
       <>
-        <th>Retired</th>
+        {shown('retired') && <th>Retired</th>}
         <th>Retired from</th>
         <th>Past retirements</th>
         <th />
       </>
-    ),
+      );
+    },
   }),
   PersonCells.fill({ order: 30, Component: PersonRetire }),
 ];

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useColumnShown } from '../columns/useColumns';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -16,6 +17,7 @@ import type { Person } from './usePeople';
  * a date is changed or the next action on the row is taken.
  */
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shown = useColumnShown(sheetId, user);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const queryClient = useQueryClient();
@@ -39,7 +41,7 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
 
   return (
     <>
-      <td data-testid="person-hold">{person.held ? 'yes' : 'no'}</td>
+      {shown('hold') && <td data-testid="person-hold">{person.held ? 'yes' : 'no'}</td>}
       <td>
         <ul>
           {person.holds.map((h, i) => (
@@ -70,12 +72,15 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
 export const contributions = [
   PersonColumns.fill({
     order: 40,
-    Component: () => (
+    Component: ({ sheetId, user }: { sheetId: string; user: string }) => {
+      const shown = useColumnShown(sheetId, user);
+      return (
       <>
-        <th>On hold</th>
+        {shown('hold') && <th>On hold</th>}
         <th>Holds</th>
       </>
-    ),
+      );
+    },
   }),
   PersonCells.fill({ order: 40, Component: PersonHold }),
 ];

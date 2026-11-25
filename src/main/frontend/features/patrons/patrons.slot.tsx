@@ -1,4 +1,5 @@
 import { useFigure } from '../locale/useLocale';
+import { useColumnShown } from '../columns/useColumns';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
@@ -65,11 +66,12 @@ function backingOf(patronIds: number[], shares: bigint[], claims: Claim[], today
 }
 
 function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shown = useColumnShown(sheetId, user);
   const fig = useFigure();
   const people = usePeople(sheetId).data ?? [];
   const patronIds = (usePatrons(sheetId).data ?? []).filter((p) => p.personId === person.id).map((p) => p.patronId);
   const shares = sharesOf(patronIds.length);
-  const shown = patronIds
+  const patronNames = patronIds
     .map((id, i) => ({ name: people.find((p) => p.id === id)?.name, share: shares[i] }))
     .filter((p): p is { name: string; share: bigint } => p.name !== undefined)
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
@@ -92,8 +94,8 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
 
   return (
     <>
-      <td data-testid="person-patrons">{shown.join(', ')}</td>
-      <td data-testid="person-backing">{fig(showHundredths(backing))}</td>
+      {shown('patrons') && <td data-testid="person-patrons">{patronNames.join(', ')}</td>}
+      {shown('backing') && <td data-testid="person-backing">{fig(showHundredths(backing))}</td>}
       <td>
         <select
           data-testid="person-patron-select"
@@ -127,13 +129,16 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
 export const contributions = [
   PersonColumns.fill({
     order: 50,
-    Component: () => (
+    Component: ({ sheetId, user }: { sheetId: string; user: string }) => {
+      const shown = useColumnShown(sheetId, user);
+      return (
       <>
-        <th>Patrons</th>
-        <th>Backing</th>
+        {shown('patrons') && <th>Patrons</th>}
+        {shown('backing') && <th>Backing</th>}
         <th />
       </>
-    ),
+      );
+    },
   }),
   PersonCells.fill({ order: 50, Component: PersonPatrons }),
 ];

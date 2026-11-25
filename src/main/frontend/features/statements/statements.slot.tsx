@@ -1,4 +1,5 @@
 import { useFigure } from '../locale/useLocale';
+import { useColumnShown } from '../columns/useColumns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
@@ -17,6 +18,7 @@ import { statementsKey, useStatements } from './useStatements';
  * the sheet's today; blank: now): the claims are bound to their figures as they stood at its end.
  */
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const shown = useColumnShown(sheetId, user);
   const fig = useFigure();
   const summary = useStatements(sheetId).data?.find((s) => s.personId === person.id);
   const [asOf, setAsOf] = useState('');
@@ -47,9 +49,9 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
 
   return (
     <>
-      <td data-testid="person-statement-count">{summary?.count ?? 0}</td>
-      <td data-testid="person-stated-total">{fig(summary ? (summary.lastDueTotal ?? 'n/a') : '')}</td>
-      <td data-testid="person-statement-date">{summary?.lastDate ?? ''}</td>
+      {shown('statement-count') && <td data-testid="person-statement-count">{summary?.count ?? 0}</td>}
+      {shown('stated-total') && <td data-testid="person-stated-total">{fig(summary ? (summary.lastDueTotal ?? 'n/a') : '')}</td>}
+      {shown('statement-date') && <td data-testid="person-statement-date">{summary?.lastDate ?? ''}</td>}
       <td>
         <input
           type="date"
@@ -97,14 +99,17 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
 export const contributions = [
   PersonColumns.fill({
     order: 20,
-    Component: () => (
+    Component: ({ sheetId, user }: { sheetId: string; user: string }) => {
+      const shown = useColumnShown(sheetId, user);
+      return (
       <>
-        <th>Statements</th>
-        <th>Stated total</th>
-        <th>Stated on</th>
+        {shown('statement-count') && <th>Statements</th>}
+        {shown('stated-total') && <th>Stated total</th>}
+        {shown('statement-date') && <th>Stated on</th>}
         <th />
       </>
-    ),
+      );
+    },
   }),
   PersonCells.fill({ order: 20, Component: PersonStatements }),
 ];

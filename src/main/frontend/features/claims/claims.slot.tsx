@@ -1,4 +1,5 @@
 import { useFigure } from '../locale/useLocale';
+import { useColumnShown } from '../columns/useColumns';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { asString, useSearchParam } from '../../url/useSearchParam';
@@ -19,6 +20,7 @@ import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from 
 /** A person's claims, newest first, with the form that adds or edits them. */
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const fig = useFigure();
+  const shown = useColumnShown(sheetId, user);
   const claims = (useClaims(sheetId).data ?? []).filter((c) => c.personId === person.id);
   // Which claim's editor is open lives in the URL (`editClaim`).
   const [editId, setEditId] = useSearchParam('editClaim', asString);
@@ -40,11 +42,11 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-claimed">{fig(claimed)}</td>
-      <td data-testid="person-due-total">{fig(dueTotal === undefined ? 'n/a' : showHundredths(dueTotal))}</td>
-      <td data-testid="person-excess">{fig(showHundredths(excess))}</td>
-      <td data-testid="person-overdue-count">{late.count}</td>
-      <td data-testid="person-overdue-total">{fig(showHundredths(late.total))}</td>
+      {shown('claimed') && <td data-testid="person-claimed">{fig(claimed)}</td>}
+      {shown('due-total') && <td data-testid="person-due-total">{fig(dueTotal === undefined ? 'n/a' : showHundredths(dueTotal))}</td>}
+      {shown('excess') && <td data-testid="person-excess">{fig(showHundredths(excess))}</td>}
+      {shown('overdue-count') && <td data-testid="person-overdue-count">{late.count}</td>}
+      {shown('overdue-total') && <td data-testid="person-overdue-total">{fig(showHundredths(late.total))}</td>}
       <td data-testid="person-aged-0-30">{fig(showHundredths(aged.d0to30))}</td>
       <td data-testid="person-aged-31-60">{fig(showHundredths(aged.d31to60))}</td>
       <td data-testid="person-aged-61">{fig(showHundredths(aged.d61))}</td>
@@ -114,13 +116,15 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
 export const contributions = [
   PersonColumns.fill({
     order: 10,
-    Component: () => (
+    Component: ({ sheetId, user }: { sheetId: string; user: string }) => {
+      const shown = useColumnShown(sheetId, user);
+      return (
       <>
-        <th>Claimed</th>
-        <th>Due</th>
-        <th>Excess</th>
-        <th>Overdue</th>
-        <th>Overdue total</th>
+        {shown('claimed') && <th>Claimed</th>}
+        {shown('due-total') && <th>Due</th>}
+        {shown('excess') && <th>Excess</th>}
+        {shown('overdue-count') && <th>Overdue</th>}
+        {shown('overdue-total') && <th>Overdue total</th>}
         <th>Aged 0–30</th>
         <th>Aged 31–60</th>
         <th>Aged 61+</th>
@@ -128,7 +132,8 @@ export const contributions = [
         <th>Open total</th>
         <th>Claims</th>
       </>
-    ),
+      );
+    },
   }),
   PersonCells.fill({ order: 10, Component: PersonClaims }),
   SheetBody.fill({ order: 20, Component: ClaimedTotal }),
