@@ -106,6 +106,8 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=entry-date value="
                     + (change.entryDateValue() == null ? "" : change.entryDateValue()));
         }
+        change.gradeGrace().forEach((grade, days) ->
+                dated(sheet, prefix, Sheet.gradeGraceKey(grade), days == null ? null : String.valueOf(days), change));
         rollup.recordChanges(sheetId, user, before);
         return sheet;
     }
@@ -139,5 +141,6 @@ public class SettingService {
                                  Map<String, LocalDate> from,
                                  Map<String, String> permissions,
                                  boolean graceDays, Integer graceDaysValue,
-                                 boolean entryDate, LocalDate entryDateValue) {}
+                                 boolean entryDate, LocalDate entryDateValue,
+                                 Map<String, Integer> gradeGrace) {}
 }

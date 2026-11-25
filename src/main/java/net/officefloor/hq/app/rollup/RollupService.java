@@ -168,9 +168,9 @@ public class RollupService {
             }
             if (figure != null) {
                 anyFigure = true;
-                BigDecimal withCharge = LateCharge.withCharge(c, figure, sheet);
+                BigDecimal withCharge = LateCharge.withCharge(c, figure, sheet, person.gradeOn(c.getDate()));
                 sum = sum.add(withCharge);
-                if (isOverdue(c, today)) {
+                if (LateCharge.isOverdue(c, sheet, person.gradeOn(c.getDate()), today)) {
                     overdue[0] = overdue[0].add(withCharge);
                 }
             }
@@ -178,10 +178,6 @@ public class RollupService {
         return rateToday || anyFixed || anyFigure ? sum : null;
     }
 
-    /** Whether a claim is overdue: OPEN or PENDING and not deferred, with its due-by before the sheet's today. */
-    private static boolean isOverdue(Claim c, LocalDate today) {
-        return today != null && c.getStatus().isOpen() && !c.isDeferredOn(today) && c.getDueBy() != null && c.getDueBy().isBefore(today);
-    }
 
     private static BigDecimal money(BigDecimal value) {
         return value.setScale(2, RoundingMode.UNNECESSARY);

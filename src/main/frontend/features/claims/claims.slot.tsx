@@ -60,7 +60,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               late={charges}
               period={periodOf(periods, c.dueBy)?.name ?? ''}
               dueBy={dueBy(c)}
-              overdue={overdue(c, today)}
+              overdue={overdue(c, today, charges.grace)}
               deferred={deferredOn(c, today)}
               editing={editing?.id === c.id}
               onEdit={() => setEditId(String(c.id))}

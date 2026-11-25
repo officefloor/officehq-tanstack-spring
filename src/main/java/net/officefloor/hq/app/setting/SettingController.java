@@ -48,12 +48,16 @@ public class SettingController {
     static final String TERMS_A = "terms-A";
     static final String TERMS_B = "terms-B";
     static final String TERMS_C = "terms-C";
+    /** A grade's grace days: {@code grace-<grade>} (blank: none); dated. */
+    static final String GRACE_A = "grace-A";
+    static final String GRACE_B = "grace-B";
+    static final String GRACE_C = "grace-C";
     /** A permission matrix entry: {@code perm-<action>}. */
     static final String PERM = "perm-";
     /** The roles an entry may list. */
     static final Set<String> ROLES = Set.of("clerk", "steward");
     /** The keys whose values are dated (recorded from a from-date). */
-    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD);
+    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_A, GRACE_B, GRACE_C);
 
     /**
      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
@@ -80,6 +84,9 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal noteThreshold,
             @Min(0) @Max(36500) Integer graceDays,
             LocalDate entryDate,
+            @Min(0) @Max(36500) Integer graceA,
+            @Min(0) @Max(36500) Integer graceB,
+            @Min(0) @Max(36500) Integer graceC,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             Map<String, String> permissions,
@@ -89,10 +96,10 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days and entry-date can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, grace-<grade> and entry-date can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
-                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ENTRY_DATE));
+                    PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
         }
@@ -132,7 +139,7 @@ public class SettingController {
             return out;
         }
 
-        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold and note threshold take a from-date")
+        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold, note threshold and a grade's grace take a from-date")
         public boolean isDatedFroms() {
             return DATED.containsAll(froms().keySet());
         }
@@ -236,7 +243,16 @@ public class SettingController {
                 keys.contains(PROOF_THRESHOLD), form.proofThreshold(),
                 keys.contains(NOTE_THRESHOLD), form.noteThreshold(), form.froms(),
                 form.savedPermissions(), keys.contains(GRACE_DAYS), form.graceDays(),
-                keys.contains(ENTRY_DATE), form.entryDate())));
+                keys.contains(ENTRY_DATE), form.entryDate(), gradeGrace(keys, form))));
+    }
+
+    /** The grades whose grace days the save names, each with its value (null: none). */
+    private static Map<String, Integer> gradeGrace(Set<String> keys, SettingsForm form) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        if (keys.contains(GRACE_A)) out.put("A", form.graceA());
+        if (keys.contains(GRACE_B)) out.put("B", form.graceB());
+        if (keys.contains(GRACE_C)) out.put("C", form.graceC());
+        return out;
     }
 
     /** The grades whose own terms the save names, each with its value (null: use the sheet's terms). */

@@ -105,9 +105,16 @@ export function dueBy(claim: Claim): string {
   return claim.dueBy;
 }
 
-/** Whether a claim is overdue: OPEN or PENDING and not deferred, with its due-by before the sheet's today. */
-export function overdue(claim: Claim, today: string | undefined): boolean {
-  return isOpen(claim) && today !== undefined && !deferredOn(claim, today) && dueBy(claim) < today;
+/**
+ * Whether a claim is overdue: OPEN or PENDING and not deferred, with its due-by plus its grace days
+ * (`grace`: its person's grade's, in force on its date) before the sheet's today.
+ */
+export function overdue(claim: Claim, today: string | undefined, grace?: (claim: Claim) => number): boolean {
+  if (!isOpen(claim) || today === undefined || deferredOn(claim, today)) return false;
+  const days = grace?.(claim) ?? 0;
+  const from = days === 0 ? dueBy(claim)
+    : new Date(Date.parse(`${dueBy(claim)}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+  return from < today;
 }
 
 /** The people by id, to tell which of their OPEN claims count. */

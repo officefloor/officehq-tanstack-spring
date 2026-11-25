@@ -164,7 +164,7 @@ public class StatementService {
             counted++;
             if (figure != null) {
                 anyFixed = true;
-                total = total.add(LateCharge.withCharge(was, figure, sheetThen));
+                total = total.add(LateCharge.withCharge(was, figure, sheetThen, then.gradeOn(was.getDate())));
             }
         }
         boolean noRate = state.rateInForce(then.gradeOn(asOf), asOf).isEmpty();

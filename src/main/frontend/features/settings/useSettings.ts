@@ -3,6 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { FloorOn } from '../claims/figure';
 import { hundredths } from '../rates/useRates';
+import { gradeOn, usePeople } from '../people/usePeople';
+import type { Claim } from '../claims/useClaims';
 
 /**
  * The sheet's settings, each as in force on the sheet's today (the dated ones in full in `dated`): the clerk limit is a two-decimal string, or null for no limit; the floor
@@ -51,7 +53,8 @@ export function useSettings(sheetId: string) {
 export type DatedValue = { from: string; value: string | null };
 
 /** The keys whose values are dated. */
-export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap' | 'proof-threshold' | 'note-threshold';
+export type DatedKey = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'terms-A' | 'terms-B' | 'terms-C' | 'cap' | 'proof-threshold' | 'note-threshold'
+  | 'grace-A' | 'grace-B' | 'grace-C';
 
 /** The value each dated key starts with, before its first from-date (none for the others). */
 const START: Partial<Record<DatedKey, string>> = { floor: '1.00', 'late-pct': '0.00', terms: '14' };
@@ -95,12 +98,30 @@ export function useCap(sheetId: string, today: string | undefined): bigint | und
 }
 
 /**
+ * A claim's grace days: those of its person's grade on the claim's date, in force on the claim's
+ * date (0 when that grade has none then). It is overdue only once its due-by plus them is before
+ * the sheet's today, and its late charge's 30-day boundaries are counted from there.
+ */
+export function useGrace(sheetId: string): (claim: Claim) => number {
+  const settings = useSettings(sheetId).data;
+  const people = usePeople(sheetId).data;
+  return useCallback((claim: Claim) => {
+    const person = people?.find((p) => p.id === claim.personId);
+    if (person === undefined) return 0;
+    const grade = gradeOn(person, claim.date);
+    const v = valueOn(settings, `grace-${grade}` as DatedKey, claim.date);
+    return v === null || v === '' ? 0 : Number(v);
+  }, [settings, people]);
+}
+
+/**
  * What a claim's late charge and rounding depend on: today, the late percent by date and the
- * policy date (a claim's due-by is its own); and the cap in force today a due-total is held to.
+ * policy date (a claim's due-by is its own); its grade's grace days; and the cap in force today a due-total is held to.
  */
 export function useLate(sheetId: string, today: string | undefined) {
   const pct = useLatePct(sheetId);
   const policyDate = usePolicyDate(sheetId);
   const cap = useCap(sheetId, today);
-  return useMemo(() => ({ today, pct, policyDate, cap }), [today, pct, policyDate, cap]);
+  const grace = useGrace(sheetId);
+  return useMemo(() => ({ today, pct, policyDate, cap, grace }), [today, pct, policyDate, cap, grace]);
 }

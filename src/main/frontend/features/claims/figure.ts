@@ -39,7 +39,17 @@ export type FloorOn = (date: string) => bigint;
  * percent (hundredths) in force on a date (a claim's charge uses the one on its date) and policy date (undefined: none set, its today is the policy date); and
  * the sheet's cap on a due-total (hundredths; undefined: no cap).
  */
-export type Late = { today: string | undefined; pct: (date: string) => bigint; policyDate: string | undefined; cap?: bigint };
+export type Late = {
+  today: string | undefined; pct: (date: string) => bigint; policyDate: string | undefined; cap?: bigint;
+  /** A claim's grace days (its person's grade's, in force on its date); absent: none. */
+  grace?: (claim: Claim) => number;
+};
+
+/** The date a claim's lateness counts from: its due-by plus its grace days (the due-by shown is unchanged). */
+export function graceDueBy(claim: Claim, late: Pick<Late, 'grace'> | undefined): string {
+  const days = late?.grace?.(claim) ?? 0;
+  return days === 0 ? dueBy(claim) : addDays(dueBy(claim), days);
+}
 
 /** Whole days from one yyyy-mm-dd date to another. */
 function daysBetween(from: string, to: string): number {
@@ -48,18 +58,19 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN or PENDING and overdue,
- * for each full 30 days past its due-by, the late percent in force on that boundary date (due-by plus 30, 60, ...
+ * for each full 30 days past its due-by plus its grace days, the late percent in force on that boundary date (that date plus 30, 60, ...
  * days) of the figure, each rounded like a due, added up (a boundary at 0.00 adds nothing). Never
  * bound by a statement: it follows the sheet's today. Zero otherwise, always on a correction, and while deferred.
  */
 export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
   if (!isOpen(claim) || late.today === undefined || isCorrection(claim) || deferredOn(claim, late.today)) return 0n;
-  const days = daysBetween(dueBy(claim), late.today);
+  const from = graceDueBy(claim, late);
+  const days = daysBetween(from, late.today);
   const periods = days > 0 ? Math.floor(days / 30) : 0;
   const half = halfOf(claim.date, late);
   let total = 0n;
   for (let n = 1; n <= periods; n++) {
-    const pct = late.pct(addDays(dueBy(claim), 30 * n));
+    const pct = late.pct(addDays(from, 30 * n));
     if (pct !== 0n) total += dueOf(figure, pct, half);
   }
   return total;

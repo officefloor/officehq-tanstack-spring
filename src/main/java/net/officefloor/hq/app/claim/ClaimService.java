@@ -365,7 +365,7 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         String old = shownSettledDue(claim);
         BigDecimal figure = liveFigure(claim, person);
-        claim.setSettledDue(LateCharge.withChargeAsOpen(claim, figure, sheets.get(sheetId)));
+        claim.setSettledDue(LateCharge.withChargeAsOpen(claim, figure, sheets.get(sheetId), person.gradeOn(claim.getDate())));
         claims.flush();
         logStatus(claim, by, person);
         audit.recordOnCommit(record("CLAIM_RESETTLED", sheetId, user, person, claim)
@@ -674,7 +674,7 @@ public class ClaimService {
      */
     public BigDecimal due(Claim claim, Person person) {
         BigDecimal figure = figure(claim, person);
-        return LateCharge.withCharge(claim, figure, sheets.get(claim.getSheetId()));
+        return LateCharge.withCharge(claim, figure, sheets.get(claim.getSheetId()), person.gradeOn(claim.getDate()));
     }
 
     /**

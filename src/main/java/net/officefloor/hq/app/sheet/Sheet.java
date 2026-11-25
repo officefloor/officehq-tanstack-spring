@@ -160,6 +160,9 @@ public class Sheet {
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) { return "terms-" + grade; }
 
+    /** The key of a grade's grace days. */
+    public static String gradeGraceKey(String grade) { return "grace-" + grade; }
+
     private static final BigDecimal START_FLOOR = new BigDecimal("1.00");
     private static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
     private static final int START_TERMS = 14;
@@ -225,6 +228,15 @@ public class Sheet {
     public int termsFor(String grade, LocalDate date) {
         Integer own = grade == null ? null : gradeTermsOn(grade, date);
         return own != null ? own : termsOn(date);
+    }
+
+    /**
+     * A grade's grace days in force on a date (a claim of that grade on that date is overdue only once
+     * its due-by plus them is before the sheet's today); none when it has none then.
+     */
+    public Integer gradeGraceOn(String grade, LocalDate date) {
+        String v = grade == null ? null : valueOn(gradeGraceKey(grade), date);
+        return v == null ? null : Integer.valueOf(v);
     }
 
     /** The floor in force on the sheet's today. */
