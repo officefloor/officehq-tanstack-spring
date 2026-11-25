@@ -1,0 +1,218 @@
+diff --git a/src/main/frontend/features/rates/importRates.slot.tsx b/src/main/frontend/features/rates/importRates.slot.tsx
+new file mode 100644
+index 00000000..2dbd63a0
+--- /dev/null
++++ b/src/main/frontend/features/rates/importRates.slot.tsx
+@@ -0,0 +1,65 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { SheetBody } from '../../slots/defs/sheetBody';
++
++type Result = { set: number };
++
++/**
++ * The rate import box: one rate per line, `grade,rate,from,to` (the from- and to-dates may be absent
++ * or blank). Every line is checked with the rate form's rules first: when any is refused, the box
++ * shows its error and nothing is set; otherwise each line is set in order as the rate form would.
++ * Shows how many were set; the count goes while the next press runs.
++ */
++function ImportRates({ sheetId, user }: { sheetId: string; user: string }) {
++  const [text, setText] = useState('');
++  const queryClient = useQueryClient();
++  const [imp, submit] = useSubmitOnce({
++    mutationFn: (body: { text: string; user: string }) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/import`, body),
++    onSuccess: () => {
++      void queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++
++  return (
++    <form
++      data-testid="import-rates-box"
++      onSubmit={(e) => {
++        e.preventDefault();
++        submit({ text, user });
++      }}
++    >
++      <h3>Import rates</h3>
++      <textarea
++        data-testid="import-rates"
++        rows={4}
++        cols={60}
++        placeholder="grade,rate,from,to — one rate per line"
++        value={text}
++        onChange={(e) => {
++          setText(e.target.value);
++          imp.reset();
++        }}
++      />
++      <br />
++      <button type="submit" data-testid="import-rates-submit" disabled={imp.isPending}>
++        Set rates
++      </button>
++      {imp.isSuccess && (
++        <>
++          {' '}Set: <strong data-testid="import-rates-set">{imp.data.set}</strong>
++        </>
++      )}
++      {imp.isError && (
++        <p role="alert" data-testid="import-rates-error">
++          Nothing was set: every line needs a grade (A, B or C), a rate of 0.00 or more with at most two
++          decimals, and optional valid from- and to-dates (yyyy-mm-dd), the to-date not before the from-date.
++        </p>
++      )}
++    </form>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 5.5, Component: ImportRates });
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateImportController.java b/src/main/java/net/officefloor/hq/app/rate/RateImportController.java
+new file mode 100644
+index 00000000..1d323642
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateImportController.java
+@@ -0,0 +1,38 @@
++package net.officefloor.hq.app.rate;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import net.officefloor.hq.app.role.RoleService;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The rate import box: lines of grade,rate,from,to each set a rate (see {@link RateImportService}). */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/rates/import")
++public class RateImportController {
++
++    /** The pasted text, one rate per line. */
++    public record ImportForm(@NotNull @Size(max = 200_000) String text, @NotBlank @Size(max = 100) String user) {}
++
++    /** How many rates the import set. */
++    public record Result(int set) {}
++
++    private final RateImportService service;
++    private final RoleService roles;
++
++    public RateImportController(RateImportService service, RoleService roles) {
++        this.service = service;
++        this.roles = roles;
++    }
++
++    @PostMapping
++    public Result importRates(@PathVariable String sheetId, @Valid @RequestBody ImportForm form) {
++        roles.requireEditor(sheetId, form.user());
++        return new Result(service.importRates(sheetId, form.user(), form.text()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateImportService.java b/src/main/java/net/officefloor/hq/app/rate/RateImportService.java
+new file mode 100644
+index 00000000..a7bcb95f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateImportService.java
+@@ -0,0 +1,97 @@
++package net.officefloor.hq.app.rate;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
++import java.util.List;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/**
++ * The rate import box: each non-blank line {@code grade,rate,from,to} (the from- and to-dates may be
++ * absent or blank) sets a rate, in order, exactly as the rate form would ({@link RateService#set}).
++ * Every line is first checked with the rate form's rules; when any is refused, nothing is set or
++ * audited.
++ */
++@Service
++public class RateImportService {
++
++    private record Line(String grade, BigDecimal pct, LocalDate from, LocalDate to) {}
++
++    private final RateService rates;
++    private final SheetService sheets;
++
++    public RateImportService(RateService rates, SheetService sheets) {
++        this.rates = rates;
++        this.sheets = sheets;
++    }
++
++    /** Sets every line's rate; returns how many were set. */
++    @Transactional
++    public int importRates(String sheetId, String user, String text) {
++        sheets.get(sheetId);
++        List<Line> lines = new ArrayList<>();
++        for (String raw : text.split("\\R")) {
++            if (!raw.isBlank()) {
++                lines.add(parse(raw));
++            }
++        }
++        if (lines.isEmpty()) {
++            throw new BadRateImportException("Nothing to import");
++        }
++        for (Line line : lines) {
++            rates.set(sheetId, user, line.grade(), line.from(), line.to(), line.pct());
++        }
++        return lines.size();
++    }
++
++    private static Line parse(String raw) {
++        String[] parts = raw.split(",", -1);
++        if (parts.length < 2 || parts.length > 4) {
++            throw new BadRateImportException("A line is grade,rate,from,to: " + raw);
++        }
++        String grade = parts[0].strip();
++        if (!grade.matches("[ABC]")) {
++            throw new BadRateImportException("No grade " + grade);
++        }
++        BigDecimal pct;
++        try {
++            pct = new BigDecimal(parts[1].strip());
++        } catch (NumberFormatException e) {
++            throw new BadRateImportException("Not a rate: " + raw);
++        }
++        // The rate form's rules: 0.00 or more, at most two decimals and five integer digits.
++        if (pct.signum() < 0 || pct.scale() > 2 || pct.precision() - pct.scale() > 5) {
++            throw new BadRateImportException("A rate is 0.00 or more with at most two decimals: " + raw);
++        }
++        LocalDate from = parts.length > 2 ? date(parts[2].strip(), raw) : null;
++        LocalDate to = parts.length > 3 ? date(parts[3].strip(), raw) : null;
++        if (from != null && to != null && to.isBefore(from)) {
++            throw new BadRateImportException("A to-date before the from-date: " + raw);
++        }
++        return new Line(grade, pct, from, to);
++    }
++
++    private static LocalDate date(String text, String raw) {
++        if (text.isEmpty()) {
++            return null;
++        }
++        try {
++            return LocalDate.parse(text);
++        } catch (DateTimeParseException e) {
++            throw new BadRateImportException("Not a date (yyyy-mm-dd): " + raw);
++        }
++    }
++
++    /** A pasted line the rate form would refuse, or nothing to import: 400, nothing set. */
++    @ResponseStatus(HttpStatus.BAD_REQUEST)
++    public static class BadRateImportException extends RuntimeException {
++        BadRateImportException(String message) {
++            super(message);
++        }
++    }
++}
