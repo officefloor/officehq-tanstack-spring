@@ -77,6 +77,17 @@ public class SheetController {
         return SheetView.of(service.load(id, user.trim()));
     }
 
+    /** {@code exists}: whether a sheet with the id is held in the store. */
+    public record ExistsView(boolean exists) {}
+
+    /** Whether the sheet has been loaded (a read that never starts a sheet). */
+    @org.springframework.web.bind.annotation.GetMapping("/{id}/exists")
+    public ExistsView exists(
+            @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,
+            @RequestHeader("X-User") @NotBlank @Size(max = 100) String user) {
+        return new ExistsView(service.exists(id));
+    }
+
     @PostMapping("/{id}/today")
     public SheetView setToday(
             @PathVariable @NotBlank @Size(max = 100) @Pattern(regexp = "[A-Za-z0-9_.-]+") String id,

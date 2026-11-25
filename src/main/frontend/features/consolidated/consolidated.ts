@@ -32,7 +32,7 @@ export type Figures = {
 
 /** The figures of one sheet as that sheet itself shows them now (at its own today); while an
  *  as-of date is set, as it stood at the end of that date, with that date as its today. */
-async function figuresOf(sheetId: string, today: string, user: string, asOf: string): Promise<Figures> {
+export async function figuresOf(sheetId: string, today: string, user: string, asOf: string): Promise<Figures> {
   // While an as-of date is set, every read carries it (the server answers as of then).
   const get = asOf === '' ? getJsonNow : getJson;
   const [people, claims, rates, settings] = await Promise.all([
