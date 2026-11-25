@@ -3,16 +3,18 @@ import { getJson } from '../../api/http';
 import { claimDue } from '../claims/figure';
 import type { Late } from '../claims/figure';
 import type { Claim } from '../claims/useClaims';
-import { counts, peopleById } from '../claims/useClaims';
+import { counts } from '../claims/useClaims';
 import type { Person } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
-import { showHundredths } from '../rates/useRates';
+import { hundredths, showHundredths } from '../rates/useRates';
 
 /**
  * One of the sheet's periods: a name and a from and to date (yyyy-mm-dd), both inclusive. A closed
- * period keeps the due-total fixed when it was closed (`closedTotal`, a two-decimal string).
+ * period keeps the due-total fixed when it was closed (`closedTotal`, a two-decimal string) and each
+ * person's due-total for it (`personTotals`, by person id).
  */
-export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null };
+export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
+  personTotals?: Record<string, string> };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
 
@@ -30,20 +32,23 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
 }
 
 /**
- * A period's due-total, as shown: the total fixed when it was closed, else the figures (late
- * charge included) of the claims that count whose date falls in it, as their people's due-totals
- * add them.
+ * A person's due-total for a period, in hundredths: while the period is closed, the figure fixed
+ * for them when it was closed (0 for someone added since); else the figures (late charge included)
+ * of their claims that count whose date falls in it.
  */
+export function personPeriodDue(period: Period, person: Person, claims: Claim[], rates: Rate[] | undefined,
+                                floor: bigint, late: Late): bigint {
+  if (period.closed) {
+    const fixed = period.personTotals?.[String(person.id)];
+    return fixed === undefined ? 0n : hundredths(fixed);
+  }
+  return claims
+    .filter((c) => c.personId === person.id && counts(c, person) && period.from <= c.date && c.date <= period.to)
+    .reduce((sum, c) => sum + (claimDue(c, person, rates, floor, late) ?? 0n), 0n);
+}
+
+/** A period's due-total, as shown: the sum of everyone's due-total for it. */
 export function periodDueTotal(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
                                floor: bigint, late: Late): string {
-  if (period.closed && period.closedTotal !== null) return period.closedTotal;
-  const byId = peopleById(people);
-  const total = claims
-    .filter((c) => counts(c, byId.get(c.personId)) && period.from <= c.date && c.date <= period.to)
-    .reduce((sum, c) => {
-      const person = people.find((x) => x.id === c.personId);
-      const figure = person ? claimDue(c, person, rates, floor, late) : undefined;
-      return figure === undefined ? sum : sum + figure;
-    }, 0n);
-  return showHundredths(total);
+  return showHundredths(people.reduce((sum, p) => sum + personPeriodDue(period, p, claims, rates, floor, late), 0n));
 }

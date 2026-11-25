@@ -6,6 +6,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -35,11 +37,17 @@ public class PeriodController {
     /** Who is closing a period. */
     public record CloseForm(@NotBlank @Size(max = 100) String user) {}
 
-    /** A period; {@code closedTotal} is the due-total fixed when it was closed (null while open). */
-    public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal) {
+    /**
+     * A period; {@code closedTotal} is the due-total fixed when it was closed (null while open), and
+     * {@code personTotals} each person's due-total for it fixed then (by person id; empty while open).
+     */
+    public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
+                             Map<Long, String> personTotals) {
         static PeriodView of(Period p) {
+            Map<Long, String> perPerson = new TreeMap<>();
+            p.getPersonTotals().forEach((person, total) -> perPerson.put(person, total.toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString());
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(), perPerson);
         }
     }
 

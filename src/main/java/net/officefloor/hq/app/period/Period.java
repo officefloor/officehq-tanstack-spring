@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.period;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,6 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
 
 /** One of the sheet's periods: a name and a from and to date, both inclusive. */
 @Entity
@@ -38,6 +45,13 @@ public class Period {
     @Column(name = "closed_total", precision = 16, scale = 2)
     private BigDecimal closedTotal;
 
+    /** Each person's due-total for the period (by person id), fixed when it was closed; empty while open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_total", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "total", precision = 16, scale = 2, nullable = false)
+    private Map<Long, BigDecimal> personTotals = new HashMap<>();
+
     protected Period() {}
 
     public Period(String sheetId, String name, LocalDate from, LocalDate to) {
@@ -61,16 +75,21 @@ public class Period {
 
     public BigDecimal getClosedTotal() { return closedTotal; }
 
-    /** Closes the period, fixing its due-total. */
-    public void close(BigDecimal total) {
+    public Map<Long, BigDecimal> getPersonTotals() { return personTotals; }
+
+    /** Closes the period, fixing its due-total and each person's (by person id). */
+    public void close(BigDecimal total, Map<Long, BigDecimal> perPerson) {
         this.closed = true;
         this.closedTotal = total;
+        this.personTotals.clear();
+        this.personTotals.putAll(perPerson);
     }
 
     /** Reopens the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;
         this.closedTotal = null;
+        this.personTotals.clear();
     }
 
     /** Whether the date falls in the period (both ends included). */

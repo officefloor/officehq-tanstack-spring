@@ -46,7 +46,7 @@ public class PeriodService {
 
     /**
      * Closes a period, fixing its due-total as it stands now: the figures of the claims that count
-     * (OPEN and SETTLED) dated inside it. Closing a closed period is refused.
+     * (OPEN and SETTLED) dated inside it, and each person's share of it. Closing a closed period is refused.
      */
     @Transactional
     public Period close(String sheetId, String user, Long id) {
@@ -58,8 +58,10 @@ public class PeriodService {
             throw new ClosedPeriodException("The period '" + period.getName() + "' is already closed");
         }
         Map<Long, Person> byId = new HashMap<>();
+        Map<Long, BigDecimal> perPerson = new HashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             byId.put(p.getId(), p);
+            perPerson.put(p.getId(), BigDecimal.ZERO.setScale(2));
         }
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
@@ -70,9 +72,10 @@ public class PeriodService {
             BigDecimal figure = claimService.due(c, person);
             if (figure != null) {
                 total = total.add(figure);
+                perPerson.merge(person.getId(), figure, BigDecimal::add);
             }
         }
-        period.close(total);
+        period.close(total, perPerson);
         periods.flush();
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user.strip()
                 + " period=" + period.getName() + " total=" + total.toPlainString());
