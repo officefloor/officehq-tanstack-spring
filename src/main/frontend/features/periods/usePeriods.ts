@@ -19,6 +19,8 @@ export type PeriodView = {
   personTotals: Record<string, string> | null;
   /** Soft-closed: its figures are fixed as for a closed period, but `closed` is false (its claims can still change). */
   soft: boolean;
+  /** The fiscal year (FY<yyyy>) its from-date falls in, by the sheet's fiscal start month. */
+  fy: string;
 };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;

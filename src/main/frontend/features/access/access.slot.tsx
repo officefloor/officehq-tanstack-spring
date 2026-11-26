@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { poolsKey } from '../pools/usePools';
+import { periodsKey } from '../periods/usePeriods';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
@@ -42,6 +43,8 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // The settings that carry a figure are dated: each is saved from a from-date (blank: the sheet's
 // today), keeping the values recorded from other dates; the panel shows the value in force on the
 // sheet's today. The policy date, the period-numbering-from date, the entry date and the grace days are not dated.
+// Its fiscal year start month (1 to 12; 1 unless set; not dated): each period shows the fiscal year its
+// from-date falls in, FY<yyyy> by the calendar year of that fiscal year's first day.
 // Its grace days (whole days; blank: off): when the sheet's today changes, each open period whose
 // to-date plus the grace days is before the new today closes, as a close by hand would.
 type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'noteThreshold' | 'graceA' | 'graceB' | 'graceC';
@@ -61,15 +64,16 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
 const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, graceA: null, graceB: null, graceC: null, parent: null,
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, graceA: null, graceB: null, graceC: null, parent: null,
   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
   clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '',
 };
 const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TERMS = /^\d{1,5}$/;
+const MONTH = /^(0?[1-9]|1[0-2])$/;
 const gradeGraceKey = (g: string) => `grace${g}` as 'graceA' | 'graceB' | 'graceC';
 const gradeProofKey = (g: string) => `proofThreshold${g}` as 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC';
 
@@ -79,7 +83,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'pot', 'parent', ...PERMS.map((p) => p.key)];
+      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'pot', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
@@ -96,6 +100,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.entryDate !== null && f.entryDate !== '' && !DATE.test(f.entryDate)) return Promise.reject(new Error('invalid entry date'));
       if (f.graceDays !== null && f.graceDays !== '' && !TERMS.test(f.graceDays)) return Promise.reject(new Error('invalid grace days'));
       if (f.pot !== null && f.pot !== '' && !LIMIT.test(f.pot)) return Promise.reject(new Error('invalid pot'));
+      if (f.fiscalStartMonth !== null && !MONTH.test(f.fiscalStartMonth)) return Promise.reject(new Error('invalid fiscal start month'));
       if (PERMS.some(({ key }) => { const v = f[key]; return v !== null && v !== '' && !PERM_ROLES.test(v); })) return Promise.reject(new Error('invalid roles'));
       if (DATED.some((k) => f[fromKey(k)] !== '' && !DATE.test(f[fromKey(k)]))) return Promise.reject(new Error('invalid from-date'));
       const body: Record<string, string | null> = { ...f };
@@ -109,6 +114,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
       // The pools' cuts follow the pot.
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+      // Each period's fiscal year follows the fiscal start month.
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
       // The rates a grade falls back on follow the parent sheet.
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
     },
@@ -155,6 +162,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             entryDate: fields.entryDate?.trim() ?? null,
             graceDays: fields.graceDays?.trim() ?? null,
             pot: fields.pot?.trim() ?? null,
+            fiscalStartMonth: fields.fiscalStartMonth?.trim() ?? null,
             parent: fields.parent?.trim() ?? null,
             termsA: fields.termsA?.trim() ?? null,
             termsB: fields.termsB?.trim() ?? null,
@@ -218,6 +226,9 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           Grace days: <strong data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</strong>
           {' · '}
           Pot: <strong data-testid="setting-pot-current">{settings.data?.pot ?? ''}</strong>
+          {' · '}
+          Fiscal year starts in month:{' '}
+          <strong data-testid="setting-fiscal-start-month-current">{settings.data?.fiscalStartMonth ?? ''}</strong>
           {' · '}
           Parent sheet: <strong data-testid="setting-parent-current">{settings.data?.parent ?? ''}</strong>
           {GRADES.map((g) => (
@@ -375,6 +386,17 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             value={fields.pot ?? ''}
             onFocus={touch('pot')}
             onChange={change('pot')}
+          />
+        </label>{' '}
+        <label>
+          New fiscal start month{' '}
+          <input
+            data-testid="setting-fiscal-start-month"
+            inputMode="numeric"
+            placeholder="1 to 12"
+            value={fields.fiscalStartMonth ?? ''}
+            onFocus={touch('fiscalStartMonth')}
+            onChange={change('fiscalStartMonth')}
           />
         </label>{' '}
         <label>

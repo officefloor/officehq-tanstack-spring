@@ -39,11 +39,12 @@ public class PeriodController {
      * A period; {@code closedTotal} is the due-total fixed when it was closed, null while open, and
      * {@code personTotals} each person's due-total for it fixed then (by person id; null while open —
      * a person missing from it shows 0.00); {@code soft} whether it is soft-closed (its figures fixed as
-     * above, but {@code closed} false: its claims can still change).
+     * above, but {@code closed} false: its claims can still change); {@code fy} the fiscal year
+     * (FY<yyyy>) its from-date falls in.
      */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
-            Map<Long, String> personTotals, boolean soft) {
-        static PeriodView of(Period p, Map<Long, BigDecimal> fixed) {
+            Map<Long, String> personTotals, boolean soft, String fy) {
+        static PeriodView of(Period p, Map<Long, BigDecimal> fixed, String fy) {
             Map<Long, String> totals = null;
             if (p.isFixed()) {
                 totals = new LinkedHashMap<>();
@@ -55,12 +56,13 @@ public class PeriodController {
             }
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), totals,
-                    p.isSoftClosed());
+                    p.isSoftClosed(), fy);
         }
     }
 
     private PeriodView view(Period p) {
-        return PeriodView.of(p, service.fixedPersonTotals(List.of(p)).get(p.getId()));
+        return PeriodView.of(p, service.fixedPersonTotals(List.of(p)).get(p.getId()),
+                service.fiscalYears(p.getSheetId(), List.of(p)).get(p.getId()));
     }
 
     private final PeriodService service;
@@ -76,7 +78,8 @@ public class PeriodController {
     public List<PeriodView> list(@PathVariable String sheetId) {
         List<Period> all = service.list(sheetId);
         Map<Long, Map<Long, BigDecimal>> fixed = service.fixedPersonTotals(all);
-        return all.stream().map(p -> PeriodView.of(p, fixed.get(p.getId()))).toList();
+        Map<Long, String> fy = service.fiscalYears(sheetId, all);
+        return all.stream().map(p -> PeriodView.of(p, fixed.get(p.getId()), fy.get(p.getId()))).toList();
     }
 
     @PostMapping
@@ -99,6 +102,23 @@ public class PeriodController {
     public GenerateResult generate(@PathVariable String sheetId, @Valid @RequestBody GenerateRequest request) {
         access.requireEditor(sheetId, request.user());
         return new GenerateResult(service.generate(sheetId, request.from(), request.to(), request.user()));
+    }
+
+    /** A request to generate a fiscal year's monthly periods: the calendar year its first day falls in. */
+    public record GenerateFiscalYearRequest(@NotBlank @jakarta.validation.constraints.Pattern(regexp = "\\s*\\d{4}\\s*") String year,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** Generate the twelve monthly periods of fiscal year FY<year>, as the period generator does. */
+    @PostMapping("/generate-fy")
+    public GenerateResult generateFiscalYear(@PathVariable String sheetId,
+            @Valid @RequestBody GenerateFiscalYearRequest request) {
+        access.requireEditor(sheetId, request.user());
+        int year = Integer.parseInt(request.year().strip());
+        if (year < 1) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a year");
+        }
+        return new GenerateResult(service.generateFiscalYear(sheetId, year, request.user()));
     }
 
     /** Close a period, fixing its due-total. */

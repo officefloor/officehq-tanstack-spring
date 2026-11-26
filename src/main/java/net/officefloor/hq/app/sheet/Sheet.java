@@ -61,6 +61,10 @@ public class Sheet {
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
 
+    /** The sheet's fiscal year start month (not dated, 1 to 12); null: 1 (January). */
+    @Column(name = "fiscal_start_month")
+    private Integer fiscalStartMonth;
+
     /** Whether a steward has archived the sheet: it stays visible, and every change to it is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -122,6 +126,27 @@ public class Sheet {
 
     public void setGraceDays(Integer graceDays) {
         this.graceDays = graceDays;
+    }
+
+    /** The fiscal year start month in force: 1 to 12, 1 unless set. */
+    public int getFiscalStartMonth() {
+        return fiscalStartMonth == null ? 1 : fiscalStartMonth;
+    }
+
+    public void setFiscalStartMonth(Integer fiscalStartMonth) {
+        this.fiscalStartMonth = fiscalStartMonth;
+    }
+
+    /** The first day of the fiscal year the date falls in. */
+    public LocalDate fiscalYearStart(LocalDate date) {
+        int m = getFiscalStartMonth();
+        int year = date.getMonthValue() >= m ? date.getYear() : date.getYear() - 1;
+        return LocalDate.of(year, m, 1);
+    }
+
+    /** The name of the fiscal year the date falls in: FY and the calendar year of its first day. */
+    public String fiscalYearOf(LocalDate date) {
+        return "FY" + fiscalYearStart(date).getYear();
     }
 
     public java.math.BigDecimal getPot() {

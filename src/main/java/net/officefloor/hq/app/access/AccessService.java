@@ -287,12 +287,12 @@ public class AccessService {
      * recorded from its from-date (a value already recorded from that date is replaced; the values
      * recorded from other dates are kept), then the policy date when {@code setPolicyDate} (null
      * clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears
-     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the pot when {@code setPot} (null: none), then the parent sheet when {@code setParent} (null: none; refused, before anything is saved, when it is the sheet itself, a sheet never loaded, or one that has this sheet as an ancestor). Each change is followed by the rollup lines of the figures it moved.
+     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the pot when {@code setPot} (null: none), then the fiscal year start month when not null, then the parent sheet when {@code setParent} (null: none; refused, before anything is saved, when it is the sheet itself, a sheet never loaded, or one that has this sheet as an ancestor). Each change is followed by the rollup lines of the figures it moved.
      */
     @Transactional
     public SheetSettings saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate, LocalDate entryDate,
-            boolean setGraceDays, Integer graceDays, boolean setPot, BigDecimal pot,
+            boolean setGraceDays, Integer graceDays, boolean setPot, BigDecimal pot, Integer fiscalStartMonth,
             List<Permission> permissions, boolean setParent, String parent, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
@@ -350,6 +350,13 @@ public class AccessService {
             entityManager.flush();
             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                     "key=pot", "value=" + (pot == null ? "" : pot.toPlainString())));
+        }
+        if (fiscalStartMonth != null) {
+            // Decides only which fiscal year a period is shown in: no figure moves.
+            sheet.setFiscalStartMonth(fiscalStartMonth);
+            entityManager.flush();
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=fiscal-start-month", "value=" + fiscalStartMonth));
         }
         for (Permission p : permissions) {
             // Decides only who may take an action from now on: no figure moves.

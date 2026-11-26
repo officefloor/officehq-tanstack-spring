@@ -65,6 +65,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>To</th>
             <th>Due total</th>
             <th>Closed</th>
+            <th>Fiscal year</th>
             <th></th>
           </tr>
         </thead>
@@ -108,14 +109,18 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
 
 type GenerateFields = { from: string; to: string };
 const NO_DATES: GenerateFields = { from: '', to: '' };
+const YEAR = /^\d{4}$/;
 
 // Generate monthly periods: one per calendar month from the from-date's month to the to-date's month,
 // each from the first to the last day of its month and named yyyy-mm. The server leaves out a month
 // whose name is taken or whose days overlap a period. A blank from-date takes the sheet's today; a
-// to-date before the from-date is refused (the error). The count made shows once it is done, and goes
-// while the next generate runs.
+// to-date before the from-date is refused (the error). A year entry and its own button generate the
+// twelve months of fiscal year FY<yyyy> (from the first of the sheet's fiscal start month in that year)
+// the same way; a year that is not four digits is refused. The count the last press made shows once it
+// is done, and goes while the next generate runs.
 function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
   const [fields, setFields] = useState<GenerateFields>(NO_DATES);
+  const [year, setYear] = useState('');
   const queryClient = useQueryClient();
   const generate = useSingleFlightMutation({
     mutationFn: (f: GenerateFields) => {
@@ -132,15 +137,27 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
       void queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
   });
+  const generateFy = useSingleFlightMutation({
+    mutationFn: (y: string) => {
+      if (!YEAR.test(y)) return Promise.reject(new Error('invalid year'));
+      return postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/generate-fy`, { year: y, user });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
   const change = (key: keyof GenerateFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setFields({ ...fields, [key]: e.target.value });
     generate.reset();
+    generateFy.reset();
   };
+  const made = generate.isSuccess ? generate.data.made : generateFy.isSuccess ? generateFy.data.made : null;
   return (
     <form
       data-testid="period-generate-form"
       onSubmit={(e) => {
         e.preventDefault();
+        generateFy.reset();
         generate.reset();
         generate.mutate({ from: fields.from.trim(), to: fields.to.trim() });
       }}
@@ -153,15 +170,46 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
       </label>{' '}
       <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
         Generate monthly periods
+      </button>{' '}
+      <label>
+        Fiscal year FY
+        <input
+          data-testid="period-generate-fy-year"
+          inputMode="numeric"
+          placeholder="yyyy"
+          value={year}
+          onChange={(e) => {
+            setYear(e.target.value);
+            generate.reset();
+            generateFy.reset();
+          }}
+        />
+      </label>{' '}
+      <button
+        type="button"
+        data-testid="period-generate-fy"
+        disabled={generateFy.isPending}
+        onClick={() => {
+          generate.reset();
+          generateFy.reset();
+          generateFy.mutate(year.trim());
+        }}
+      >
+        Generate fiscal year
       </button>
-      {generate.isSuccess && (
+      {made !== null && (
         <p>
-          Made <span data-testid="period-generated">{generate.data.made}</span>.
+          Made <span data-testid="period-generated">{made}</span>.
         </p>
       )}
       {generate.isError && (
         <p role="alert" data-testid="period-generate-error">
           Nothing was made: the to-date cannot be before the from-date.
+        </p>
+      )}
+      {generateFy.isError && (
+        <p role="alert" data-testid="period-generate-error">
+          Nothing was made: a fiscal year is named by a four-digit year.
         </p>
       )}
     </form>
@@ -205,6 +253,7 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
       <td data-testid="period-to">{p.to}</td>
       <td data-testid="period-due-total">{dueTotal}</td>
       <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
+      <td data-testid="period-fy">{p.fy}</td>
       <td>
         <button
           type="button"

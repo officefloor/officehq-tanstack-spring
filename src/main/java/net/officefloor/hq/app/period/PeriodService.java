@@ -128,6 +128,28 @@ public class PeriodService {
     }
 
     /**
+     * Generate the twelve monthly periods of the fiscal year named FY{@code year} (the one whose first
+     * day falls in that calendar year, starting on the first of the sheet's fiscal start month), exactly
+     * as {@link #generate} does for its first to its last day. Returns how many were made.
+     */
+    @Transactional
+    public int generateFiscalYear(String sheetId, int year, String user) {
+        LocalDate first = LocalDate.of(year, sheets.get(sheetId).getFiscalStartMonth(), 1);
+        return generate(sheetId, first, first.plusYears(1).minusDays(1), user);
+    }
+
+    /** The fiscal year (FY<yyyy>) each period's from-date falls in, by period id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, String> fiscalYears(String sheetId, List<Period> list) {
+        Sheet sheet = sheets.get(sheetId);
+        java.util.Map<Long, String> out = new java.util.HashMap<>();
+        for (Period p : list) {
+            out.put(p.getId(), sheet.fiscalYearOf(p.getFromDate()));
+        }
+        return out;
+    }
+
+    /**
      * Close a period, fixing its due-total at this moment. Refused when the user's role may not close (the permission matrix), there is no such period on the
      * sheet, or it is already closed.
      */
