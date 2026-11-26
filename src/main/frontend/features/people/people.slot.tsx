@@ -7,6 +7,7 @@ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
 import { QuickAdd } from './QuickAdd';
+import { ColumnChooser, useColumnShown } from './columns';
 import { SortSelect, useSortedPeople } from './sort';
 import { tagsKey } from '../claims/useClaims';
 
@@ -34,6 +35,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   const shown = useSortedPeople(sheetId, (people.data ?? []).filter((p) => showRetired || !p.retired));
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [version, setVersion] = useState<number | undefined>(undefined);
+  const showTerms = useColumnShown(user, 'terms');
+  const showContact = useColumnShown(user, 'contact');
   const queryClient = useQueryClient();
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 
@@ -206,13 +209,14 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         Show retired
       </label>{' '}
       <SortSelect />
+      <ColumnChooser user={user} />
       <table data-testid="people-list">
         <thead>
           <tr>
             <th>Name</th>
             <th>Grade</th>
-            <th>Terms</th>
-            <th>Contact</th>
+            {showTerms && <th>Terms</th>}
+            {showContact && <th>Contact</th>}
             <th>Tags</th>
             <th>From sheet</th>
             <th />
@@ -226,8 +230,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
                 {p.name}
               </td>
               <td data-testid="person-grade">{p.grade}</td>
-              <td data-testid="person-terms">{p.terms ?? ''}</td>
-              <td data-testid="person-contact">{p.contact ?? ''}</td>
+              {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}
+              {showContact && <td data-testid="person-contact">{p.contact ?? ''}</td>}
               <td data-testid="person-tags">{p.tags}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>
               <td>

@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { useColumnShown } from './columns';
 import { useSettings } from '../access/useAccess';
 import { useClaims } from '../claims/useClaims';
 import { addDays, claimDue, format, hundredths, useLate, useRates } from '../rates/useRates';
@@ -29,11 +30,12 @@ export function patronShares(count: number): bigint[] {
   return shares;
 }
 
-function PatronsHead() {
+function PatronsHead({ user }: { sheetId: string; user: string }) {
+  const showBacking = useColumnShown(user, 'backing');
   return (
     <>
       <th>Patrons</th>
-      <th>Backing</th>
+      {showBacking && <th>Backing</th>}
     </>
   );
 }
@@ -44,6 +46,8 @@ function PatronsHead() {
 // up exactly and rounded half to even (0.00 with none). The server refuses the person
 // themselves and a patron they already have.
 function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const showPatrons = useColumnShown(user, 'patrons');
+  const showBacking = useColumnShown(user, 'backing');
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
   const rates = useRates(sheetId);
@@ -93,7 +97,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
   return (
     <>
       <td>
-        <span data-testid="person-patrons">{labels.join(', ')}</span>{' '}
+        {showPatrons && <span data-testid="person-patrons">{labels.join(', ')}</span>}{' '}
         <select
           data-testid="person-patron-select"
           aria-label="Patron"
@@ -127,7 +131,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
           </p>
         )}
       </td>
-      <td data-testid="person-backing">{backing}</td>
+      {showBacking && <td data-testid="person-backing">{backing}</td>}
     </>
   );
 }

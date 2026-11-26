@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { useColumnShown } from './columns';
 import { usePersonRowAction } from './usePersonRowAction';
 import { peopleKey, type PersonView } from './usePeople';
 
@@ -15,6 +16,7 @@ function RetiredHead() {
 // as retired at once, whatever the date. Unretiring a retired person (on the sheet's today) keeps
 // the retirement as a past one, shown one line each.
 function PersonRetired({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const showColumn = useColumnShown(user, 'retired');
   const [date, setDate] = useState('');
   const queryClient = useQueryClient();
 
@@ -48,7 +50,7 @@ function PersonRetired({ sheetId, user, person }: { sheetId: string; user: strin
 
   return (
     <td>
-      <span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>{' '}
+      {showColumn && <span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>}{' '}
       <span data-testid="person-retired-from">{person.retiredFrom ?? ''}</span>{' '}
       <input
         type="date"

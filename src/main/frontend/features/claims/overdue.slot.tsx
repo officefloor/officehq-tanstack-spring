@@ -1,5 +1,6 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { useColumnShown } from '../people/columns';
 import { gradeOn, holdsOf, usePeople, type PersonView } from '../people/usePeople';
 import { counts, useClaims, type ClaimView } from './useClaims';
 import { claimDue, sumSkippingNa, sumTrimmed, useLate, useRates, type Late, type RateView } from '../rates/useRates';
@@ -38,23 +39,27 @@ function useOverdueInputs(sheetId: string) {
   };
 }
 
-function OverdueHead() {
+function OverdueHead({ user }: { sheetId: string; user: string }) {
+  const showCount = useColumnShown(user, 'overdue-count');
+  const showTotal = useColumnShown(user, 'overdue-total');
   return (
     <>
-      <th>Overdue</th>
-      <th>Overdue total</th>
+      {showCount && <th>Overdue</th>}
+      {showTotal && <th>Overdue total</th>}
     </>
   );
 }
 
-function PersonOverdue({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
+function PersonOverdue({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const showCount = useColumnShown(user, 'overdue-count');
+  const showTotal = useColumnShown(user, 'overdue-total');
   const { claims, rates, today, floor, late } = useOverdueInputs(sheetId);
   const mine = claims.filter((c) => c.personId === person.id);
   const { count, total } = overdueOf(person, mine, rates, today, floor, late);
   return (
     <>
-      <td data-testid="person-overdue-count">{count}</td>
-      <td data-testid="person-overdue-total">{total}</td>
+      {showCount && <td data-testid="person-overdue-count">{count}</td>}
+      {showTotal && <td data-testid="person-overdue-total">{total}</td>}
     </>
   );
 }

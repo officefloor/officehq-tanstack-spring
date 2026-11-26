@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { useColumnShown } from './columns';
 import { usePersonRowAction } from './usePersonRowAction';
 import { peopleKey, type PersonView } from './usePeople';
 
@@ -15,6 +16,7 @@ function AliasesHead() {
 // refuses a blank alias and one equal (ignoring case) to any name or alias on the sheet
 // or on any other sheet of its tree.
 function PersonAliases({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const showColumn = useColumnShown(user, 'aliases');
   const [alias, setAlias] = useState('');
   const queryClient = useQueryClient();
 
@@ -36,7 +38,7 @@ function PersonAliases({ sheetId, user, person }: { sheetId: string; user: strin
 
   return (
     <td>
-      <span data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</span>{' '}
+      {showColumn && <span data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</span>}{' '}
       <input
         data-testid="person-alias-input"
         aria-label="Alias"

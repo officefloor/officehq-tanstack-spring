@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { useColumnShown } from '../people/columns';
 import { gradeOn, holdsOf, retiredAround, usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { claimed, claimsKey, commentLine, lineLine, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
@@ -36,10 +37,11 @@ function refInUse(claims: ClaimView[], ref: string, self: number | undefined): b
   return r !== '' && claims.some((c) => c.id !== self && (c.ref ?? '').toLowerCase() === r);
 }
 
-function ClaimsHead() {
+function ClaimsHead({ user }: { sheetId: string; user: string }) {
+  const showClaimed = useColumnShown(user, 'claimed');
   return (
     <>
-      <th>Claimed</th>
+      {showClaimed && <th>Claimed</th>}
       <th>Claims</th>
     </>
   );
@@ -48,6 +50,7 @@ function ClaimsHead() {
 // A person's claims: their claimed total, a form that adds a claim (or saves the one whose editor
 // is open), and their claims, newest first.
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const showClaimed = useColumnShown(user, 'claimed');
   const all = useClaims(sheetId);
   const mine = (all.data ?? []).filter((c) => c.personId === person.id);
   const rates = useRates(sheetId);
@@ -154,7 +157,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-claimed">{claimed(mine, holdsOf([person]))}</td>
+      {showClaimed && <td data-testid="person-claimed">{claimed(mine, holdsOf([person]))}</td>}
       <td>
         <form
           data-testid="claim-form"

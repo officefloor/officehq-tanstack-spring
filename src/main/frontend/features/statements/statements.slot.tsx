@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { useColumnShown } from '../people/columns';
 import { usePersonRowAction } from '../people/usePersonRowAction';
 import type { PersonView } from '../people/usePeople';
 import { claimsKey } from '../claims/useClaims';
@@ -16,6 +17,9 @@ function StatementsHead() {
 // that take one (binding their counting claims to the figures they show now, or — with a date on or before
 // the sheet's today — to the figures they had at the end of that date; a blank date takes it now).
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const showCount = useColumnShown(user, 'statement-count');
+  const showTotal = useColumnShown(user, 'stated-total');
+  const showDate = useColumnShown(user, 'statement-date');
   const statements = useStatements(sheetId);
   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
   const last = mine[mine.length - 1];
@@ -58,9 +62,9 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
 
   return (
     <td>
-      <span data-testid="person-statement-count">{mine.length}</span>{' '}
-      <span data-testid="person-stated-total">{last?.dueTotal ?? ''}</span>{' '}
-      <span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}
+      {showCount && <span data-testid="person-statement-count">{mine.length}</span>}{' '}
+      {showTotal && <span data-testid="person-stated-total">{last?.dueTotal ?? ''}</span>}{' '}
+      {showDate && <span data-testid="person-statement-date">{last?.date ?? ''}</span>}{' '}
       <input
         type="date"
         data-testid="person-statement-asof"

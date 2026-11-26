@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { useColumnShown } from './columns';
 import { usePersonRowAction } from './usePersonRowAction';
 import { peopleKey, type PersonView } from './usePeople';
 import { poolsKey } from '../pools/usePools';
@@ -16,6 +17,7 @@ function HoldHead() {
 // (a hold ends on its to-date, there is no release). Only the person's open (OPEN/PENDING) claims dated
 // within a hold, and not bound by a statement, are left out of the live totals.
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const showColumn = useColumnShown(user, 'hold');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const queryClient = useQueryClient();
@@ -40,7 +42,7 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
 
   return (
     <td>
-      <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>
+      {showColumn && <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>}
       <ul>
         {(person.holds ?? []).map((h, i) => (
           <li key={i} data-testid="person-hold-line">

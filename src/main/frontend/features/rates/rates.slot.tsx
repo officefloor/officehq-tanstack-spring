@@ -4,6 +4,7 @@ import { putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { useColumnShown } from '../people/columns';
 import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { useSheetToday } from '../sheet/useSheet';
@@ -294,16 +295,20 @@ function RatePreview({ sheetId }: { sheetId: string; user: string }) {
   );
 }
 
-function DueHead() {
+function DueHead({ user }: { sheetId: string; user: string }) {
+  const showDue = useColumnShown(user, 'due-total');
+  const showExcess = useColumnShown(user, 'excess');
   return (
     <>
-      <th>Due total</th>
-      <th>Excess</th>
+      {showDue && <th>Due total</th>}
+      {showExcess && <th>Excess</th>}
     </>
   );
 }
 
-function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
+function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const showDue = useColumnShown(user, 'due-total');
+  const showExcess = useColumnShown(user, 'excess');
   const claims = useClaims(sheetId);
   const rates = useRates(sheetId);
   const today = useSheetToday(sheetId);
@@ -313,8 +318,8 @@ function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; pe
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
   return (
     <>
-      <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late, cap)}</td>
-      <td data-testid="person-excess">{personExcess(person, mine, rates.data, today, floor, late, cap)}</td>
+      {showDue && <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late, cap)}</td>}
+      {showExcess && <td data-testid="person-excess">{personExcess(person, mine, rates.data, today, floor, late, cap)}</td>}
     </>
   );
 }
