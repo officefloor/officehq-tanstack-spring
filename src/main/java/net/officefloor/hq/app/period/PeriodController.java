@@ -115,6 +115,20 @@ public class PeriodController {
         return new GenerateResult(service.generateFiscalYear(sheetId, form.user(), form.year()).size());
     }
 
+    /** The fiscal year to roll over: FY<year>, a whole number (else 400). */
+    public record RolloverForm(@NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(9997) Integer year,
+                               @NotBlank @Size(max = 100) String user) {}
+
+    /**
+     * Rolls the fiscal year over (stewards only, else 403): generates the next fiscal year's periods
+     * and carries each person's open figure into its first period; a year with no periods is refused (409).
+     */
+    @PostMapping("/rollover")
+    public GenerateResult rollover(@PathVariable String sheetId, @Valid @RequestBody RolloverForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return new GenerateResult(service.rollover(sheetId, form.user(), form.year()).size());
+    }
+
     /** The calendar year to generate quarters for: a whole number (else 400). */
     public record GenerateQuartersForm(@NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(9999) Integer year,
                                        @NotBlank @Size(max = 100) String user) {}
