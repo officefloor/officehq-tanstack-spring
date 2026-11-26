@@ -32,7 +32,24 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
       ]),
   });
 
-  const announce = usePersonRowAction(person.id, take.reset);
+  const cancel = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<StatementView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements/cancel`,
+        { user },
+      ),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]),
+  });
+
+  const resetAll = () => {
+    take.reset();
+    cancel.reset();
+  };
+  const announce = usePersonRowAction(person.id, resetAll);
 
   return (
     <td>
@@ -45,15 +62,32 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         disabled={take.isPending}
         onClick={() => {
           announce();
-          take.reset();
+          resetAll();
           take.mutate();
         }}
       >
         Statement
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-unstate"
+        disabled={cancel.isPending}
+        onClick={() => {
+          announce();
+          resetAll();
+          cancel.mutate();
+        }}
+      >
+        Cancel statement
       </button>
       {take.isError && (
         <p role="alert" data-testid="person-error">
           The statement could not be taken.
+        </p>
+      )}
+      {cancel.isError && (
+        <p role="alert" data-testid="person-error">
+          The statement could not be cancelled.
         </p>
       )}
     </td>

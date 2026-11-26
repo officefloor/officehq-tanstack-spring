@@ -163,7 +163,7 @@ public class PeriodService {
     }
 
     /**
-     * Once the sheet's today has changed, close every open period whose to-date plus the sheet's grace
+     * Once the sheet's today has changed, close every open (neither closed nor soft-closed) period whose to-date plus the sheet's grace
      * days is before the new today, in order of their to-dates, exactly as a close by hand would (its
      * audit line marked auto=yes). Nothing closes while the sheet has no grace days. Runs in the today
      * change's transaction.
@@ -178,7 +178,7 @@ public class PeriodService {
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         LocalDate today = sheet.getToday();
         List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
-                .filter(p -> !p.isClosed() && p.getToDate().plusDays(grace).isBefore(today))
+                .filter(p -> !p.isFixed() && p.getToDate().plusDays(grace).isBefore(today))
                 .sorted(java.util.Comparator.comparing(Period::getToDate))
                 .toList();
         for (Period p : due) {

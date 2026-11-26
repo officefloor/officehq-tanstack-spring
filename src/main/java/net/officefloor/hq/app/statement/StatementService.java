@@ -93,6 +93,32 @@ public class StatementService {
         });
     }
 
+    /**
+     * Cancel the person's last statement: the claims it bound become live again (a figure bound by a statement
+     * before it is not restored), and the statement is removed. Refused (409) when the person has none.
+     */
+    @Transactional
+    public Statement cancel(String sheetId, Long personId, String user) {
+        return rollup.tracking(sheetId, user, () -> {
+            Person person = people.lockByIdAndSheetId(personId, sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+            Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The person has no statement"));
+            // Every statement re-binds all of the person's claims, so the claims bound now are those the last bound.
+            List<Claim> mine = claims.findBySheetIdAndPersonId(sheetId, personId);
+            for (Claim c : mine) {
+                if (c.isStated()) {
+                    c.bind(false, null);
+                }
+            }
+            claims.saveAll(mine);
+            statements.delete(last);
+            events.publishEvent(new AuditEvent("STATEMENT_CANCELLED", sheetId, user.strip(),
+                    "name=" + person.getName(), "due-total=" + last.getDueTotal()));
+            return last;
+        });
+    }
+
     /** The figure a claim shows now: its settled due, else its bound figure, else its rate figure — no floor, no late charge (null: n/a). */
     private BigDecimal figure(String sheetId, Person person, Claim c) {
         if (c.getSettledDue() != null) {

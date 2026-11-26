@@ -52,4 +52,13 @@ public class StatementController {
         access.requireEditor(sheetId, request.user());
         return StatementView.of(service.take(sheetId, personId, request.user()));
     }
+
+    /** Cancel a person's last statement: a steward only. */
+    @PostMapping("/people/{personId}/statements/cancel")
+    public StatementView cancel(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody StatementRequest request) {
+        access.requireEditor(sheetId, request.user());
+        access.requireSteward(sheetId, request.user(), "Only a steward can cancel a statement");
+        return StatementView.of(service.cancel(sheetId, personId, request.user()));
+    }
 }
