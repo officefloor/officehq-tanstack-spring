@@ -1,0 +1,256 @@
+diff --git a/src/main/frontend/features/people/bulkGrade.slot.tsx b/src/main/frontend/features/people/bulkGrade.slot.tsx
+new file mode 100644
+index 00000000..9e5db5d8
+--- /dev/null
++++ b/src/main/frontend/features/people/bulkGrade.slot.tsx
+@@ -0,0 +1,119 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
++import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { GRADES, type Grade, type PersonView } from './usePeople';
++import { usePersonSelection } from './usePersonSelection';
++
++type BulkGradeResult = { changed: number; refused: number };
++
++function SelectHead() {
++  return <th>Select</th>;
++}
++
++// The checkbox that ticks the person for a bulk grade.
++function PersonSelect({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
++  const selection = usePersonSelection(sheetId);
++  return (
++    <td>
++      <input
++        type="checkbox"
++        data-testid="person-select"
++        aria-label="Select person"
++        checked={selection.selected.has(person.id)}
++        onChange={(e) => selection.toggle(person.id, e.target.checked)}
++      />
++    </td>
++  );
++}
++
++// Give the ticked people a grade from a date (blank: the sheet's today, decided by the server). Each
++// is given it in list order exactly as the person form would; shows how many were changed. The
++// count goes while it runs.
++function BulkGrade({ sheetId, user }: { sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const { selected, clear } = usePersonSelection(sheetId);
++  const [grade, setGrade] = useState<Grade>('A');
++  const [from, setFrom] = useState('');
++  const apply = useSingleFlightMutation({
++    mutationFn: (v: { ids: number[]; grade: Grade; from: string }) =>
++      postJson<BulkGradeResult>(`/api/sheets/${encodeURIComponent(sheetId)}/people/bulk-grade`, {
++        ids: v.ids,
++        grade: v.grade,
++        from: v.from || null,
++        user,
++      }),
++    onSuccess: () => {
++      clear();
++      setFrom('');
++    },
++    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
++  });
++
++  return (
++    <section data-testid="bulk-grade-section">
++      <h2>Grade selected people</h2>
++      <p>
++        {selected.size} selected{' '}
++        <label>
++          Grade{' '}
++          <select
++            data-testid="bulk-grade"
++            value={grade}
++            onChange={(e) => {
++              setGrade(e.target.value as Grade);
++              apply.reset();
++            }}
++          >
++            {GRADES.map((g) => (
++              <option key={g} value={g}>
++                {g}
++              </option>
++            ))}
++          </select>
++        </label>{' '}
++        <label>
++          From{' '}
++          <input
++            type="date"
++            data-testid="bulk-grade-from"
++            value={from}
++            onChange={(e) => {
++              setFrom(e.target.value);
++              apply.reset();
++            }}
++          />
++        </label>{' '}
++        <button
++          type="button"
++          data-testid="bulk-grade-apply"
++          disabled={apply.isPending}
++          onClick={() => {
++            apply.reset();
++            apply.mutate({ ids: [...selected], grade, from: from.trim() });
++          }}
++        >
++          Grade selected
++        </button>
++      </p>
++      {apply.isSuccess && (
++        <p>
++          Changed <span data-testid="bulk-graded">{apply.data.changed}</span>.
++        </p>
++      )}
++      {apply.isError && (
++        <p role="alert" data-testid="person-error">
++          The selected people could not be given the grade.
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 1, Component: SelectHead }),
++  PersonCells.fill({ order: 1, Component: PersonSelect }),
++  SheetBody.fill({ order: 11.5, Component: BulkGrade }),
++];
+diff --git a/src/main/frontend/features/people/usePersonSelection.ts b/src/main/frontend/features/people/usePersonSelection.ts
+new file mode 100644
+index 00000000..0d5bc0f2
+--- /dev/null
++++ b/src/main/frontend/features/people/usePersonSelection.ts
+@@ -0,0 +1,31 @@
++import { useSyncExternalStore } from 'react';
++
++// The people ticked for a bulk grade, per sheet. The selection belongs to the screen, not the store:
++// it is shared between every person row's checkbox and the bulk grade that acts on it.
++const selections = new Map<string, ReadonlySet<number>>();
++const listeners = new Set<() => void>();
++const NONE: ReadonlySet<number> = new Set();
++
++function subscribe(listener: () => void) {
++  listeners.add(listener);
++  return () => listeners.delete(listener);
++}
++
++function set(sheetId: string, next: ReadonlySet<number>) {
++  selections.set(sheetId, next);
++  listeners.forEach((l) => l());
++}
++
++export function usePersonSelection(sheetId: string) {
++  const selected = useSyncExternalStore(subscribe, () => selections.get(sheetId) ?? NONE);
++  return {
++    selected,
++    toggle: (id: number, on: boolean) => {
++      const next = new Set(selections.get(sheetId) ?? NONE);
++      if (on) next.add(id);
++      else next.delete(id);
++      set(sheetId, next);
++    },
++    clear: () => set(sheetId, NONE),
++  };
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java b/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java
+new file mode 100644
+index 00000000..da7ed137
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java
+@@ -0,0 +1,47 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import java.util.Collection;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Gives many people a grade at once. Each selected person, in list order, is given the grade from the
++ * date exactly as saving the person form would ({@link PersonService#update}), each in its own
++ * transaction, with the same PERSON_EDITED and rollup lines; one that is refused changes nothing.
++ */
++@Service
++public class BulkGradeService {
++
++    /** How many people were given the grade and how many were refused. */
++    public record Result(int changed, int refused) {
++    }
++
++    private final PersonService service;
++    private final PersonRepository people;
++
++    public BulkGradeService(PersonService service, PersonRepository people) {
++        this.service = service;
++        this.people = people;
++    }
++
++    /** {@code from} null: the sheet's today, as the person form takes a blank from-date. */
++    public Result grade(String sheetId, Collection<Long> ids, String grade, LocalDate from, String user) {
++        Set<Long> wanted = new HashSet<>(ids);
++        List<Person> ordered = service.list(sheetId).stream().filter(p -> wanted.contains(p.getId())).toList();
++        int changed = 0;
++        int refused = wanted.size() - ordered.size();
++        for (Person p : ordered) {
++            try {
++                service.update(sheetId, p.getId(), p.getName(), grade, from, p.getTerms(), user, null);
++                changed++;
++            } catch (ResponseStatusException | org.springframework.dao.OptimisticLockingFailureException e) {
++                refused++;
++            }
++        }
++        return new Result(changed, refused);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index c501c071..c4db7265 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -81,14 +81,35 @@ public class PersonController {
+     public record GradeView(LocalDate from, String grade) {
+     }
+ 
++    /** The people (by id) to give {@code grade} from {@code from} (missing: the sheet's today), and who asks. */
++    public record BulkGradeRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
++            @NotNull @Pattern(regexp = "[ABC]") String grade,
++            LocalDate from,
++            @NotBlank @Size(max = 200) String user) {
++    }
++
++    /** How many people a bulk grade changed and how many it refused. */
++    public record BulkGradeView(int changed, int refused) {
++    }
++
+     private final PersonService service;
++    private final BulkGradeService bulk;
+     private final AccessService access;
+ 
+-    public PersonController(PersonService service, AccessService access) {
++    public PersonController(PersonService service, BulkGradeService bulk, AccessService access) {
+         this.service = service;
++        this.bulk = bulk;
+         this.access = access;
+     }
+ 
++    /** Give each selected person the grade from the date, in list order, as the person form would. */
++    @PostMapping("/bulk-grade")
++    public BulkGradeView bulkGrade(@PathVariable String sheetId, @Valid @RequestBody BulkGradeRequest request) {
++        access.requireEditor(sheetId, request.user());
++        BulkGradeService.Result r = bulk.grade(sheetId, request.ids(), request.grade(), request.from(), request.user());
++        return new BulkGradeView(r.changed(), r.refused());
++    }
++
+     /** The sheet's people, in the order they were added. */
+     @GetMapping
+     public List<PersonView> list(@PathVariable String sheetId) {
