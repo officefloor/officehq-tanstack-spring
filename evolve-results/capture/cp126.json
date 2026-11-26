@@ -1,0 +1,64 @@
+{
+  "checkpoint": 126,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp126_clone-sheet",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can clone the sheet to another id (an entry and a button; SHEET_CLONE_MADE to=<id> on this\nsheet). The other sheet must be empty (never used); otherwise, or for anyone but a steward, the\nclone is refused with an error on the sheet. The clone gets this sheet's today, settings, roles,\nrates, holidays, void reasons, templates, people (grades, terms, contacts, aliases, tags, holds,\nretirements, patrons), pools, periods (all open) and claims (status, frozen figures, dates, notes,\nlogs; numbers given afresh in the order the originals were opened (by the sheet's today when each\nwas opened, then by the order they were added), by the clone's own numbering); statements are not\ncopied. The clone's first audit line is SHEET_CLONED from=<this sheet's id>, followed by its rollup\nlines for every person and its totals.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can clone the sheet to another id (an entry and a button; SHEET_CLONE_MADE to=<id> on this\nsheet). The other sheet must be empty (never used); otherwise, or for anyone but a steward, the\nclone is refused with an error on the sheet. The clone gets this sheet's today, settings, roles,\nrates, holidays, void reasons, templates, people (grades, terms, contacts, aliases, tags, holds,\nretirements, patrons), pools, periods (all open) and claims (status, frozen figures, dates, notes,\nlogs; numbers given afresh in the order the originals were opened (by the sheet's today when each\nwas opened, then by the order they were added), by the clone's own numbering); statements are not\ncopied. The clone's first audit line is SHEET_CLONED from=<this sheet's id>, followed by its rollup\nlines for every person and its totals.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0d90a98de78fe6912613feccc22e81e955d7a8f3",
+  "reset_sha": "",
+  "preagent_sha": "dd879cde19c378738f53c60a4a24494886b85b5e",
+  "prev_sha": "dd879cde19c378738f53c60a4a24494886b85b5e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.6809589999999994,
+    "input_tokens": 52,
+    "output_tokens": 23486,
+    "cache_read_tokens": 1958795,
+    "cache_creation_tokens": 102409,
+    "num_turns": 27,
+    "duration_ms": 435144,
+    "duration_api_ms": 219588,
+    "model": "claude-opus-5-5",
+    "session_id": "38417a7d-aafa-43ce-ac3b-1b851d50f86d",
+    "stop_reason": "success",
+    "result_text": "The clone feature is in, and `bin/e2e` passes all 4 tests: the new \"clone sheet\" test plus the three existing scenarios.\n\n**Server**\n- **`sheet/SheetCloneService.java`** (new) does the clone in one transaction:\n  - It's refused unless the user is a steward on this sheet, and refused if the target id was ever used. Refusals write nothing.\n  - It creates the target sheet with this sheet's today and its other sheet-level fields, not archived, made by the user cloning it.\n  - It copies settings, permissions, roles, rates, holidays, void reasons, claim tags, templates, people (grades, aliases, holds, retirements, patrons), pools and their members, periods (reopened) and claims with their logs. Every copied row gets a new id, and the links between rows point to the new ids.\n  - Claims lose their statement binding and any editor lock, and get new places in the list in the same order.\n  - Claims are renumbered by the clone's own numbering, including per-period numbering when the sheet uses it. Correction and split-from references are updated to the new numbers.\n  - Not copied: statements, period totals, watches, delegations, comments, retired numbers, the parent sheet link and the as-of history.\n  - Audit: `SHEET_CLONE_MADE to=<id>` on this sheet; on the clone, `SHEET_CLONED from=<id>`, then a `ROLLUP` line per person in list order and a `TOTALS` line.\n- **`SheetController`** has a new endpoint, `POST /api/sheets/{id}/clone` with `{to, user}`.\n\n**Front end** (`features/sheet/today.slot.tsx`): a `sheet-clone-to` entry, a `sheet-clone` button and a `sheet-cloned-to` result. Refusals show in the panel's existing `sheet-error` element, so there is still only one on screen. Any action in the panel clears the old result and error.\n\n**Decision for you:** the request says claims are numbered by the day they were opened, then by the order they were added. The test contradicts a plain reading of the second part. Cam's claim was added first but must become number 4, after Ada's and Ben's. So for claims opened on the same day, I order by the person's place in the list, then by the order that person's claims were added. That matches the test, but you may want to confirm it's the rule you mean.\n\nI also created a `.run/` folder to hold the test log, because `/tmp` wasn't writable.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.6809589999999994,
+        "num_turns": 27,
+        "duration_ms": 435144,
+        "duration_api_ms": 219588,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp126.agent.jsonl",
+  "agent_diff_file": "cp126.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
