@@ -296,16 +296,18 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   );
 }
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore' | 'review';
 
 const DONE: Record<StatusAction, string> = {
   open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', resettle: 're-settled',
-  delete: 'deleted', restore: 'restored',
+  delete: 'deleted', restore: 'restored', review: 'reviewed',
 };
 
 // One claim: its fields, its status, and the buttons that edit it or change its status. A clerk's
 // settle of a claim above the clerk limit leaves it PENDING, for a steward (not its opener) to approve
-// or to reject with a reason (the reject-reason field, cleared once the rejection goes through). A status
+// or to reject with a reason (the reject-reason field, cleared once the rejection goes through). A claim
+// opened with its due above the review threshold waits in REVIEW, unnumbered, until a steward's review
+// opens it. A status
 // change the claim's status does not allow is refused by the server and shown as the row's error,
 // which goes as soon as the next action on the row is taken. Only a draft can be edited: Edit on
 // any other claim shows the row's error instead of opening the editor.
@@ -761,6 +763,9 @@ function ClaimRow({
       <button type="button" data-testid="claim-restore" disabled={status.isPending} onClick={() => act('restore')}>
         Restore
       </button>{' '}
+      <button type="button" data-testid="claim-review" disabled={status.isPending} onClick={() => act('review')}>
+        Review
+      </button>{' '}
       <button type="button" data-testid="claim-approve" disabled={status.isPending} onClick={() => act('approve')}>
         Approve
       </button>{' '}
@@ -1064,6 +1069,9 @@ function ClaimRow({
             : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING'
                 && status.error instanceof HttpError && status.error.status === 403
             ? `Only a steward can ${status.variables} a pending claim.`
+            : status.variables === 'review' && c.status === 'REVIEW'
+                && status.error instanceof HttpError && status.error.status === 403
+            ? 'Only a steward can review a claim.'
             : status.variables === 'resettle' && c.status === 'SETTLED'
                 && status.error instanceof HttpError && status.error.status === 403
             ? 'Only a steward can re-settle a claim.'

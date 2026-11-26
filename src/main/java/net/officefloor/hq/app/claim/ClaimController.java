@@ -334,6 +334,14 @@ public class ClaimController {
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.SETTLED, request.user()));
     }
 
+    /** A steward reviews a REVIEW claim: it becomes OPEN, taking its number. */
+    @PostMapping("/claims/{id}/review")
+    public ClaimView review(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.review(sheetId, id, request.user()));
+    }
+
     /** A steward approves a PENDING claim (not one they opened): it becomes SETTLED. */
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable long id,

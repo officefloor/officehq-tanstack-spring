@@ -204,6 +204,7 @@ public class Sheet {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    public static final String REVIEW_THRESHOLD = "review-threshold";
     public static final String ROUNDING = "rounding";
 
     /**
@@ -341,6 +342,20 @@ public class Sheet {
      */
     public boolean needsNote(LocalDate date, java.math.BigDecimal due) {
         java.math.BigDecimal threshold = settingOn(NOTE_THRESHOLD, date);
+        return threshold != null && due != null && due.compareTo(threshold) > 0;
+    }
+
+    /** The review threshold in force on the sheet's today; null: none. */
+    public java.math.BigDecimal getReviewThreshold() {
+        return settingOn(REVIEW_THRESHOLD, today);
+    }
+
+    /**
+     * Whether a claim of this date and due goes to REVIEW when opened: its due is above the review
+     * threshold in force on its date (none in force, or a due of n/a, needs no review).
+     */
+    public boolean needsReview(LocalDate date, java.math.BigDecimal due) {
+        java.math.BigDecimal threshold = settingOn(REVIEW_THRESHOLD, date);
         return threshold != null && due != null && due.compareTo(threshold) > 0;
     }
 

@@ -9,7 +9,7 @@ import { isActive } from '../people/active.slot';
 import { useVoidReasons } from '../voidReasons/useVoidReasons';
 
 /** Every claim status the summary counts, in the order it shows them. */
-export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 /** How many of the sheet's claims have each status, in the order of STATUSES. */
 export function useStatusCounts(sheetId: string): { status: (typeof STATUSES)[number]; count: number }[] {

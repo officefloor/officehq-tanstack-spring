@@ -326,6 +326,16 @@ public class ClaimService {
             if (next == ClaimStatus.VOID) {
                 claim.setVoidReason(reason);
             }
+            if (next == ClaimStatus.OPEN
+                    && sheets.get(sheetId).needsReview(claim.getDate(), rollup.due(sheetId, person, claim))) {
+                // Above the review threshold in force on its date: it waits, unnumbered, for a steward's review.
+                claim.setStatus(ClaimStatus.REVIEW);
+                claim.setOpenedBy(user.strip());
+                Claim saved = claims.save(claim);
+                log(sheetId, user, person, saved);
+                audit("CLAIM_REVIEW", sheetId, user, person, saved, null, null);
+                return saved;
+            }
             String number = claim.getNumber();
             if (next == ClaimStatus.OPEN) {
                 // The sheet is locked (requireOpen above), so two claims opened at once take places one after the other.
@@ -492,6 +502,32 @@ public class ClaimService {
             BigDecimal due = rollup.due(sheetId, person, claim);
             requireProof(sheetId, claim, due, "approved");
             return settle(sheetId, user, person, claim, due, "CLAIM_APPROVED");
+        });
+    }
+
+    /**
+     * A steward reviews a REVIEW claim: it becomes OPEN, taking its number now; who opened it stays as it
+     * was. Refused for any other claim and for a user who is not a steward.
+     */
+    @Transactional
+    public Claim review(String sheetId, Long id, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDueBy());
+            if (claim.getStatus() != ClaimStatus.REVIEW) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot be reviewed");
+            }
+            access.requireSteward(sheetId, user, "Only a steward can review a claim");
+            Person person = person(sheetId, claim);
+            claim.setStatus(ClaimStatus.OPEN);
+            assignNextNumber(sheetId, claim);
+            Claim saved = claims.save(claim);
+            log(sheetId, user, person, saved);
+            audit("CLAIM_REVIEWED", sheetId, user, person, saved, null, null);
+            audit("CLAIM_OPENED", sheetId, user, person, saved, saved.getNumber(), null);
+            return saved;
         });
     }
 

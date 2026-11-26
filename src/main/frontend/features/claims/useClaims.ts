@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
 import { format, hundredths } from '../rates/useRates';
 import { heldOn, type Holds } from '../people/usePeople';
 
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
 
 /** A claim as the store holds it; `amount` always carries two decimals. */
 export type ClaimView = {
