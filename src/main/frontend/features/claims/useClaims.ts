@@ -73,6 +73,8 @@ export type Claim = {
   deferredUntil: string | null;
   /** The last sheet-today on which a reminder was written for it (yyyy-mm-dd); null when never reminded. */
   reminded: string | null;
+  /** The sheet's today on which it went to REVIEW (yyyy-mm-dd); null when it never did. */
+  reviewDay?: string | null;
   /** How many proofs the claim carries. */
   proofs: number;
   /** The number of the claim it was split off; null unless it was split from another. */
@@ -179,4 +181,15 @@ export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, '
   const total = claims.filter((c) => !isCorrection(c) && counts(c, people.get(c.personId), today)).reduce((sum, c) => sum + cents(c.amount), 0);
   const abs = Math.abs(total);
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
+}
+
+/**
+ * Whether a claim is review-late: REVIEW, with its review day plus the sheet's review SLA (days)
+ * before the sheet's today. No SLA (null), no review day, or no today: not late.
+ */
+export function isReviewLate(claim: Claim, sla: number | null | undefined, today: string | undefined): boolean {
+  if (claim.status !== 'REVIEW' || sla == null || !claim.reviewDay || !today) return false;
+  const d = new Date(`${claim.reviewDay}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + sla);
+  return d.toISOString().slice(0, 10) < today;
 }

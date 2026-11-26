@@ -37,6 +37,8 @@ export type Settings = {
   graceDays: number | null;
   /** Escalation gap in days: reminding a claim whose previous reminder was at least this many days before today escalates it (once); null: off. */
   escalateAfter: number | null;
+  /** Review SLA in days: a REVIEW claim whose review day plus it is before today is review-late; null: none. */
+  reviewSla?: number | null;
   /** The entry date (yyyy-mm-dd): while set, a new claim's default date in place of the sheet's today; null: off. */
   entryDate: string | null;
   /** The pot, a two-decimal string, shared out over each balanced pool as its members' cuts; null: none. */

@@ -333,6 +333,7 @@ public class ClaimService {
         if (next == ClaimStatus.REVIEW) {
             // opened, but held for a steward's review: no number until then
             claim.setOpenedBy(by);
+            claim.setReviewDay(sheets.today(sheetId));
         }
         if (next == ClaimStatus.SETTLED) {
             // Settling fixes the due the claim shows now: the figure its person's last statement bound

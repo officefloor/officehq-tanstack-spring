@@ -1,13 +1,13 @@
 import { useFigure } from '../locale/useLocale';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { dueTotalOf } from '../claims/dueTotal';
-import { counts, useClaims, useTags } from '../claims/useClaims';
+import { counts, isReviewLate, useClaims, useTags } from '../claims/useClaims';
 import { claimDue } from '../claims/figure';
 import { STATUSES, statusCounts } from '../claims/useSheetTotals';
 import { GRADES, gradeOn, usePeople } from '../people/usePeople';
 import { periodDueHundredths, usePeriods } from '../periods/usePeriods';
 import { showHundredths, useRates } from '../rates/useRates';
-import { useFloor, useLate } from '../settings/useSettings';
+import { useFloor, useLate, useSettings } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
 import { isActive } from '../active/active';
 import { useVoidReasons } from '../voidReasons/useVoidReasons';
@@ -33,6 +33,8 @@ function Summary({ sheetId }: { sheetId: string }) {
   const late = useLate(sheetId, today);
 
   const byStatus = statusCounts(claims);
+  const reviewSla = useSettings(sheetId).data?.reviewSla;
+  const reviewLateCount = claims.filter((c) => isReviewLate(c, reviewSla, today)).length;
   const current = people.filter((p) => !p.retired);
   const grades = GRADES.map((grade) => {
     const on = current.filter((p) => gradeOn(p, today) === grade);
@@ -141,6 +143,7 @@ function Summary({ sheetId }: { sheetId: string }) {
           ))}
         </tbody>
       </table>
+      <p>Review-late claims: <span data-testid="summary-review-late-count">{reviewLateCount}</span></p>
       <table data-testid="summary-tags">
         <thead>
           <tr>

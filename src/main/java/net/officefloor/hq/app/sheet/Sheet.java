@@ -104,6 +104,10 @@ public class Sheet {
     @Column(name = "escalate_after")
     private Integer escalateAfter;
 
+    /** The review SLA in days (none: off): a REVIEW claim whose review day plus it is before today is review-late. Not dated. */
+    @Column(name = "review_sla")
+    private Integer reviewSla;
+
     /**
      * The permission matrix: for an action, the roles (codes, comma separated) that may take it. An
      * action not in it keeps the standing rule ({@link #STANDING_PERMISSIONS}).
@@ -205,6 +209,10 @@ public class Sheet {
     public Integer getEscalateAfter() { return escalateAfter; }
 
     public void setEscalateAfter(Integer escalateAfter) { this.escalateAfter = escalateAfter; }
+
+    public Integer getReviewSla() { return reviewSla; }
+
+    public void setReviewSla(Integer reviewSla) { this.reviewSla = reviewSla; }
 
     /** Whether a claim opened now is numbered within its period: the setting is a date, and today is on or after it. */
     public boolean periodNumberingOn() {

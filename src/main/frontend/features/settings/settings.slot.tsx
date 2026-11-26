@@ -13,14 +13,14 @@ import type { DatedKey, PermAction, Settings } from './useSettings';
 
 type GradeKey = 'terms-A' | 'terms-B' | 'terms-C';
 type PermKey = `perm-${PermAction}`;
-type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'escalate-after' | 'entry-date' | 'pot' | 'parent' | 'fiscal-start-month' | 'alert-threshold' | PermKey;
+type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'escalate-after' | 'review-sla' | 'entry-date' | 'pot' | 'parent' | 'fiscal-start-month' | 'alert-threshold' | PermKey;
 
 const isPerm = (key: Key): key is PermKey => key.startsWith('perm-');
 const actionOf = (key: PermKey) => key.slice('perm-'.length) as PermAction;
 
 /** Whether a key's value is dated (saved from a from-date); the policy date, period numbering from and the permissions are not. */
 const isDated = (key: Key): key is DatedKey =>
-  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'escalate-after' && key !== 'entry-date' && key !== 'pot' && key !== 'parent' && key !== 'fiscal-start-month' && key !== 'alert-threshold' && !isPerm(key);
+  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'escalate-after' && key !== 'review-sla' && key !== 'entry-date' && key !== 'pot' && key !== 'parent' && key !== 'fiscal-start-month' && key !== 'alert-threshold' && !isPerm(key);
 
 /** Who may take each action while its permission entry is blank. */
 const STANDING: Record<PermAction, string> = {
@@ -46,7 +46,7 @@ const GRADE_PROOF: { key: 'proof-threshold-A' | 'proof-threshold-B' | 'proof-thr
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
   policyDate: string | null; periodNumberingFrom: string | null;
-  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; escalateAfter: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null; alertThreshold: string | null;
+  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null; alertThreshold: string | null;
   graceA: string | null; graceB: string | null; graceC: string | null;
   proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; rounding: string | null; reviewThreshold: string | null; keys: Key[];
   /** The from-date typed for each dated key saved (absent: the sheet's today). */
@@ -93,6 +93,8 @@ type SaveBody = {
  *   whose to-date plus them is before the new today is closed, as a close by hand would.
  * - the escalation gap (blank: off; not dated): reminding a claim whose previous reminder was at
  *   least this many days before the sheet's today escalates it (ESCALATE), once per claim ever.
+ * - the review SLA (blank: none; not dated): a REVIEW claim whose review day (the sheet's today
+ *   when it went to REVIEW) plus these days is before the sheet's today is review-late.
  * - the grace days of each grade (blank: none; dated): a claim whose person has that grade on the
  *   claim's date, with a grace in force on that date, is overdue only once its due-by plus them is
  *   before the sheet's today, and its late charge's 30-day boundaries count from there. Its due-by
@@ -192,6 +194,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     noteThreshold: d['note-threshold']?.trim() || null,
     graceDays: d['grace-days']?.trim() || null,
     escalateAfter: d['escalate-after']?.trim() || null,
+    reviewSla: d['review-sla']?.trim() || null,
     entryDate: d['entry-date']?.trim() || null,
     pot: d.pot?.trim() || null,
     parent: d.parent?.trim() || null,
@@ -232,6 +235,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'note-threshold': inForce('note-threshold'),
     'grace-days': settings.data?.graceDays == null ? '' : String(settings.data.graceDays),
     'escalate-after': settings.data?.escalateAfter == null ? '' : String(settings.data.escalateAfter),
+    'review-sla': settings.data?.reviewSla == null ? '' : String(settings.data.reviewSla),
     'entry-date': settings.data?.entryDate ?? '',
     pot: settings.data?.pot ?? '',
     parent: settings.data?.parent ?? '',
@@ -339,6 +343,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('grace-days', 'Off', 'numeric')}{' '}
         Escalate after (days): <strong data-testid="setting-escalate-after-current">{fig(current['escalate-after'])}</strong>{' '}
         {field('escalate-after', 'Off', 'numeric')}{' '}
+        Review SLA (days): <strong data-testid="setting-review-sla-current">{fig(current['review-sla'])}</strong>{' '}
+        {field('review-sla', 'None', 'numeric')}{' '}
         {GRADE_GRACE.map(({ key, grade }) => (
           <span key={key}>
             Grace days grade {grade}: <strong data-testid={`setting-${key}-current`}>{fig(current[key])}</strong>{' '}
@@ -371,7 +377,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold, the note threshold and the review threshold (blank: none). The grace days, the escalation gap, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. The rounding mode is blank (none: the policy date decides), half-up or half-even. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold, the note threshold and the review threshold (blank: none). The grace days, the escalation gap, the review SLA, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. The rounding mode is blank (none: the policy date decides), half-up or half-even. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward.
           </p>
         )}
       </form>
@@ -389,6 +395,7 @@ function sent(body: SaveBody, key: Key): string {
     'terms-A': body.termsA, 'terms-B': body.termsB, 'terms-C': body.termsC, cap: body.cap, 'proof-threshold': body.proofThreshold, 'note-threshold': body.noteThreshold,
     'grace-days': body.graceDays,
     'escalate-after': body.escalateAfter,
+    'review-sla': body.reviewSla,
     'entry-date': body.entryDate,
     pot: body.pot,
     parent: body.parent,
