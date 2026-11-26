@@ -120,6 +120,10 @@ public class Sheet {
     @Column(name = "proof_kinds", length = 100)
     private String proofKinds;
 
+    /** The default grade (none: A; not dated): a quick-added person's grade, and a blank import grade's. */
+    @Column(name = "default_grade", length = 1)
+    private String defaultGrade;
+
     /**
      * The permission matrix: for an action, the roles (codes, comma separated) that may take it. An
      * action not in it keeps the standing rule ({@link #STANDING_PERMISSIONS}).
@@ -237,6 +241,14 @@ public class Sheet {
     }
 
     public void setProofKinds(String proofKinds) { this.proofKinds = proofKinds; }
+
+    /** The default grade as saved; none: blank (A). */
+    public String getDefaultGrade() { return defaultGrade; }
+
+    /** The grade a new person takes when none is given: the default grade, else A. */
+    public String defaultGradeOrA() { return defaultGrade == null || defaultGrade.isBlank() ? "A" : defaultGrade; }
+
+    public void setDefaultGrade(String defaultGrade) { this.defaultGrade = defaultGrade; }
 
     /** Whether a claim opened now is numbered within its period: the setting is a date, and today is on or after it. */
     public boolean periodNumberingOn() {

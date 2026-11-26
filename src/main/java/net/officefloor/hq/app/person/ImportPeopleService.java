@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The import box: each non-blank line {@code name,grade,terms,contact} (terms and contact may be
- * absent or blank) is applied in order, exactly as the person form would: a line whose name matches
+ * absent or blank; a blank grade is the sheet's default grade) is applied in order, exactly as the person form would: a line whose name matches
  * a person on the sheet (by name or alias, ignoring case and surrounding spaces) edits that person
  * (their grade recorded from the sheet's today, their terms and contact set when the line gives
  * them, else kept); any other line adds a person. Every line is checked with the form's rules
@@ -42,13 +42,13 @@ public class ImportPeopleService {
 
     @Transactional
     public Outcome importPeople(String sheetId, String user, String text) {
-        sheets.get(sheetId);
+        String defaultGrade = sheets.get(sheetId).defaultGradeOrA();
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
         for (String raw : text.split("\\R")) {
             if (raw.isBlank()) continue;
-            Line line = parse(raw);
+            Line line = parse(raw, defaultGrade);
             if (!names.add(line.name().toLowerCase(Locale.ROOT))) {
                 throw new BadImportException("A name is repeated in the import: " + line.name());
             }
@@ -83,7 +83,7 @@ public class ImportPeopleService {
         return new Outcome(added, updated);
     }
 
-    private static Line parse(String raw) {
+    private static Line parse(String raw, String defaultGrade) {
         String[] parts = raw.split(",", -1);
         if (parts.length < 2 || parts.length > 4) {
             throw new BadImportException("A line needs name,grade[,terms[,contact]]: " + raw);
@@ -92,7 +92,7 @@ public class ImportPeopleService {
         if (name.isEmpty() || name.length() > MAX_NAME) {
             throw new BadImportException("A line has no name, or one that is too long: " + raw);
         }
-        String grade = parts[1].strip();
+        String grade = parts[1].isBlank() ? defaultGrade : parts[1].strip();
         if (!grade.matches("[ABC]")) {
             throw new BadImportException("A grade must be A, B or C: " + raw);
         }

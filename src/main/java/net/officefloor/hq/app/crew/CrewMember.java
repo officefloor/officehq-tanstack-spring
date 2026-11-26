@@ -28,4 +28,7 @@ public class CrewMember {
     public Long getId() { return id; }
 
     public Long getPersonId() { return personId; }
+
+    /** A merge: the member is now the person merged into. */
+    void moveTo(Long personId) { this.personId = personId; }
 }

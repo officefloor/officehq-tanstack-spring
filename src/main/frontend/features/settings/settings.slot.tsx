@@ -13,14 +13,14 @@ import type { DatedKey, PermAction, Settings } from './useSettings';
 
 type GradeKey = 'terms-A' | 'terms-B' | 'terms-C';
 type PermKey = `perm-${PermAction}`;
-type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'escalate-after' | 'review-sla' | 'entry-date' | 'pot' | 'parent' | 'fiscal-start-month' | 'alert-threshold' | 'proof-kinds' | PermKey;
+type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'escalate-after' | 'review-sla' | 'entry-date' | 'pot' | 'parent' | 'fiscal-start-month' | 'alert-threshold' | 'proof-kinds' | 'default-grade' | PermKey;
 
 const isPerm = (key: Key): key is PermKey => key.startsWith('perm-');
 const actionOf = (key: PermKey) => key.slice('perm-'.length) as PermAction;
 
 /** Whether a key's value is dated (saved from a from-date); the policy date, period numbering from and the permissions are not. */
 const isDated = (key: Key): key is DatedKey =>
-  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'escalate-after' && key !== 'review-sla' && key !== 'entry-date' && key !== 'pot' && key !== 'parent' && key !== 'fiscal-start-month' && key !== 'alert-threshold' && key !== 'proof-kinds' && !isPerm(key);
+  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'escalate-after' && key !== 'review-sla' && key !== 'entry-date' && key !== 'pot' && key !== 'parent' && key !== 'fiscal-start-month' && key !== 'alert-threshold' && key !== 'proof-kinds' && key !== 'default-grade' && !isPerm(key);
 
 /** Who may take each action while its permission entry is blank. */
 const STANDING: Record<PermAction, string> = {
@@ -46,7 +46,7 @@ const GRADE_PROOF: { key: 'proof-threshold-A' | 'proof-threshold-B' | 'proof-thr
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
   policyDate: string | null; periodNumberingFrom: string | null;
-  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null; alertThreshold: string | null; proofKinds: string | null;
+  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null;
   graceA: string | null; graceB: string | null; graceC: string | null;
   proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; rounding: string | null; reviewThreshold: string | null; keys: Key[];
   /** The from-date typed for each dated key saved (absent: the sheet's today). */
@@ -202,6 +202,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     fiscalStartMonth: d['fiscal-start-month']?.trim() || null,
     alertThreshold: d['alert-threshold']?.trim() || null,
     proofKinds: d['proof-kinds']?.trim() || null,
+    defaultGrade: d['default-grade']?.trim() || null,
     graceA: d['grace-A']?.trim() || null,
     graceB: d['grace-B']?.trim() || null,
     graceC: d['grace-C']?.trim() || null,
@@ -244,6 +245,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'fiscal-start-month': settings.data?.fiscalStartMonth == null ? '' : String(settings.data.fiscalStartMonth),
     'alert-threshold': settings.data?.alertThreshold ?? '',
     'proof-kinds': settings.data?.proofKinds ?? '',
+    'default-grade': settings.data?.defaultGrade ?? '',
     'grace-A': inForce('grace-A'),
     'grace-B': inForce('grace-B'),
     'grace-C': inForce('grace-C'),
@@ -366,6 +368,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('fiscal-start-month', '1', 'numeric')}{' '}
         Alert threshold: <strong data-testid="setting-alert-threshold-current">{fig(current['alert-threshold'])}</strong>{' '}
         {field('alert-threshold', 'Off')}{' '}
+        Default grade: <strong data-testid="setting-default-grade-current">{current['default-grade']}</strong>{' '}
+        {field('default-grade', 'A', 'text')}{' '}
         <fieldset data-testid="settings-permissions">
           <legend>Permissions (roles, comma separated; blank: the standing rule)</legend>
           {PERM_ACTIONS.map((a) => (
@@ -382,7 +386,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold, the note threshold and the review threshold (blank: none). The grace days, the escalation gap, the review SLA, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. The rounding mode is blank (none: the policy date decides), half-up or half-even. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward. The proof kinds are blank (none) or a comma separated list of the kinds receipt and photo.
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold, the note threshold and the review threshold (blank: none). The grace days, the escalation gap, the review SLA, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. The rounding mode is blank (none: the policy date decides), half-up or half-even. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward. The proof kinds are blank (none) or a comma separated list of the kinds receipt and photo. The default grade is blank (A), A, B or C.
           </p>
         )}
       </form>
@@ -407,6 +411,7 @@ function sent(body: SaveBody, key: Key): string {
     'fiscal-start-month': body.fiscalStartMonth,
     'alert-threshold': body.alertThreshold,
     'proof-kinds': body.proofKinds,
+    'default-grade': body.defaultGrade,
     'grace-A': body.graceA, 'grace-B': body.graceB, 'grace-C': body.graceC,
     'proof-threshold-A': body.proofThresholdA, 'proof-threshold-B': body.proofThresholdB, 'proof-threshold-C': body.proofThresholdC,
     rounding: body.rounding,

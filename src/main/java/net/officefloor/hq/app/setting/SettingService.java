@@ -131,6 +131,11 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=proof-kinds value="
                     + (change.proofKindsValue() == null ? "" : change.proofKindsValue()));
         }
+        if (change.defaultGrade()) {
+            sheet.setDefaultGrade(change.defaultGradeValue());
+            audit.recordOnCommit(prefix + " key=default-grade value="
+                    + (change.defaultGradeValue() == null ? "" : change.defaultGradeValue()));
+        }
         if (change.entryDate()) {
             sheet.setEntryDate(change.entryDateValue());
             audit.recordOnCommit(prefix + " key=entry-date value="
@@ -229,5 +234,6 @@ public class SettingService {
                                  boolean reviewThreshold, BigDecimal reviewThresholdValue,
                                  boolean escalateAfter, Integer escalateAfterValue,
                                  boolean reviewSla, Integer reviewSlaValue,
-                                 boolean proofKinds, String proofKindsValue) {}
+                                 boolean proofKinds, String proofKindsValue,
+                                 boolean defaultGrade, String defaultGradeValue) {}
 }

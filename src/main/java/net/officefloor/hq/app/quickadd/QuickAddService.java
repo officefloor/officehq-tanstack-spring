@@ -13,13 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * The quick-add bar: adds a DRAFT claim of an amount, dated the sheet's today with an empty note,
  * to the person of a typed name (matched ignoring case and surrounding spaces), first adding that
- * person with grade A when the name is not on the sheet. It is one change: the person and claim
+ * person with the sheet's default grade (A when none) when the name is not on the sheet. It is one change: the person and claim
  * rules apply as on their own forms, and when any of them refuses nothing is stored or audited.
  */
 @Service
 public class QuickAddService {
-
-    static final String NEW_PERSON_GRADE = "A";
 
     private final PersonRepository people;
     private final PersonService personService;
@@ -36,10 +34,10 @@ public class QuickAddService {
 
     @Transactional
     public Claim add(String sheetId, String user, String name, BigDecimal amount) {
-        sheets.get(sheetId);
+        String grade = sheets.get(sheetId).defaultGradeOrA();
         String trimmed = name.strip();
         Person person = people.findBySheetIdAndNameOrAlias(sheetId, trimmed)
-                .orElseGet(() -> personService.add(sheetId, user, trimmed, NEW_PERSON_GRADE, null, null));
+                .orElseGet(() -> personService.add(sheetId, user, trimmed, grade, null, null));
         return claimService.add(sheetId, user, person.getId(), amount, null, "", null);
     }
 }

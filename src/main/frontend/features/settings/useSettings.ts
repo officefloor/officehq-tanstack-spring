@@ -51,6 +51,8 @@ export type Settings = {
   alertThreshold: string | null;
   /** The proof kinds, comma separated (receipt, photo): a claim above its proof threshold needs a proof of each to be settled or approved; null: none. */
   proofKinds?: string | null;
+  /** The default grade (A, B or C) a quick-added person, or an import line with a blank grade, takes; null: A. */
+  defaultGrade?: string | null;
 };
 
 /**

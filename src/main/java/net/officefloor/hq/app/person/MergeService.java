@@ -7,6 +7,8 @@ import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.patron.Patron;
 import net.officefloor.hq.app.patron.PatronRepository;
 import net.officefloor.hq.app.pool.Pool;
@@ -32,6 +34,7 @@ public class MergeService {
     private final ClaimRepository claims;
     private final PatronRepository patrons;
     private final PoolRepository pools;
+    private final CrewRepository crews;
     private final StatementService statements;
     private final WatchRepository watches;
     private final RoleService roles;
@@ -41,12 +44,14 @@ public class MergeService {
 
     public MergeService(PersonRepository people, ClaimRepository claims, PatronRepository patrons,
                         PoolRepository pools, StatementService statements, WatchRepository watches,
-                        RoleService roles, RollupService rollup, Audit audit, PersonSnapshotRepository snapshots) {
+                        RoleService roles, RollupService rollup, Audit audit, PersonSnapshotRepository snapshots,
+                        CrewRepository crews) {
         this.snapshots = snapshots;
         this.people = people;
         this.claims = claims;
         this.patrons = patrons;
         this.pools = pools;
+        this.crews = crews;
         this.statements = statements;
         this.watches = watches;
         this.roles = roles;
@@ -60,7 +65,7 @@ public class MergeService {
      * each keeping any figure a statement bound); their name and aliases become the other's aliases;
      * their patrons are added to the other's (not the other themselves, no repeats), and anyone naming
      * them as patron names the other instead (no repeats); their pool memberships move to the other
-     * (shares added when the other is already a member); their statements count among the other's (the
+     * (shares added when the other is already a member), as do their crew lead and memberships; their statements count among the other's (the
      * other's last statement stays theirs, or, having none, becomes the merged one's). Their holds,
      * watchers and contact are dropped, and they leave the sheet. Refused (403) to anyone but a steward, and (409)
      * for a merge of a person into themselves or when either of them is retired.
@@ -133,6 +138,12 @@ public class MergeService {
                 merged.moveTo(into.getId());
             }
         }
+
+        // Crews: the merged person's lead or membership goes to the other.
+        for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            crew.mergePerson(from.getId(), into.getId());
+        }
+        crews.flush();
 
         // Statements go to the other; watchers are dropped; holds, grades and contact go with the person.
         statements.handOver(sheetId, from.getId(), sheetId, into.getId());

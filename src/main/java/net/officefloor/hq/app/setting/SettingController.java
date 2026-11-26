@@ -64,6 +64,10 @@ public class SettingController {
     static final String PROOF_KINDS = "proof-kinds";
     /** The kinds a proof-kinds list may name. */
     static final Set<String> KINDS = Set.copyOf(net.officefloor.hq.app.claim.ProofKind.ALL);
+    /** The default grade: A, B or C (blank: A); not dated. */
+    static final String DEFAULT_GRADE = "default-grade";
+    /** The grades a default grade may name. */
+    static final Set<String> GRADES = Set.of("A", "B", "C");
     /** The parent sheet: a sheet id (blank: none); not dated. */
     static final String PARENT = "parent";
     /** A grade's own terms: {@code terms-<grade>}. */
@@ -125,6 +129,7 @@ public class SettingController {
             String rounding,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal reviewThreshold,
             @Size(max = 100) String proofKinds,
+            @Size(max = 10) String defaultGrade,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             Map<String, String> permissions,
@@ -134,11 +139,11 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold, review-sla and proof-kinds can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold, review-sla, proof-kinds and default-grade can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
                     PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ESCALATE_AFTER, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
-                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA, PROOF_KINDS));
+                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA, PROOF_KINDS, DEFAULT_GRADE));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
         }
@@ -215,6 +220,17 @@ public class SettingController {
             return true;
         }
 
+        /** The default grade as stored: A, B or C; blank: none (A). */
+        String defaultGradeValue() {
+            return defaultGrade == null || defaultGrade.isBlank() ? null : defaultGrade.strip();
+        }
+
+        @AssertTrue(message = "a default grade is blank, A, B or C")
+        public boolean isDefaultGradeValid() {
+            String v = defaultGradeValue();
+            return !saved().contains(DEFAULT_GRADE) || v == null || GRADES.contains(v);
+        }
+
         @AssertTrue(message = "a saved late percent needs a value")
         public boolean isLatePctGiven() {
             return !saved().contains(LATE_PCT) || latePct != null;
@@ -245,7 +261,7 @@ public class SettingController {
                                Map<String, String> permissions, Integer graceDays, LocalDate entryDate,
                                String pot, String parent, int fiscalStartMonth, String alertThreshold,
                                String reviewThreshold, Integer escalateAfter, Integer reviewSla,
-                               String proofKinds) {
+                               String proofKinds, String defaultGrade) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -269,7 +285,8 @@ public class SettingController {
                     sheet.getReviewThreshold() == null ? null : sheet.getReviewThreshold().toPlainString(),
                     sheet.getEscalateAfter(),
                     sheet.getReviewSla(),
-                    sheet.getProofKinds());
+                    sheet.getProofKinds(),
+                    sheet.getDefaultGrade());
         }
 
         private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
@@ -328,7 +345,8 @@ public class SettingController {
                 keys.contains(REVIEW_THRESHOLD), form.reviewThreshold(),
                 keys.contains(ESCALATE_AFTER), form.escalateAfter(),
                 keys.contains(REVIEW_SLA), form.reviewSla(),
-                keys.contains(PROOF_KINDS), form.proofKindsValue())));
+                keys.contains(PROOF_KINDS), form.proofKindsValue(),
+                keys.contains(DEFAULT_GRADE), form.defaultGradeValue())));
     }
 
     /** The grades whose grace days the save names, each with its value (null: none). */

@@ -53,4 +53,25 @@ public class Crew {
     public Long getLeadId() { return leadId; }
 
     public List<CrewMember> getMembers() { return members; }
+
+    /**
+     * A merge: the merged person's place in the crew goes to the other. Leading it, the other leads
+     * it (leaving its members if among them); a member, the other is a member in their place, unless
+     * already the lead or a member.
+     */
+    public void mergePerson(Long from, Long into) {
+        if (from.equals(leadId)) {
+            leadId = into;
+            members.removeIf(m -> into.equals(m.getPersonId()));
+            return;
+        }
+        CrewMember merged = members.stream().filter(m -> from.equals(m.getPersonId())).findFirst().orElse(null);
+        if (merged == null) return;
+        boolean already = into.equals(leadId) || members.stream().anyMatch(m -> into.equals(m.getPersonId()));
+        if (already) {
+            members.remove(merged);
+        } else {
+            merged.moveTo(into);
+        }
+    }
 }
