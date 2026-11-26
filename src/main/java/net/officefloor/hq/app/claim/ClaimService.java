@@ -39,12 +39,14 @@ public class ClaimService {
     private final SheetTagRepository tags;
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access,
             ClaimLogRepository logs, PersonService watchers, HolidayService holidays, SheetTagRepository tags,
-            VoidReasonService voidReasons, ClaimCommentRepository comments) {
+            VoidReasonService voidReasons, ClaimCommentRepository comments, ClaimLineRepository lines) {
         this.comments = comments;
+        this.lines = lines;
         this.voidReasons = voidReasons;
         this.tags = tags;
         this.holidays = holidays;
@@ -161,6 +163,12 @@ public class ClaimService {
             LocalDate day = date != null ? date : today;
             // Its period follows its due-by, which an edit leaves as it was fixed.
             periods.requireOpen(sheetId, claim.getDueBy());
+            // A claim with lines has their total as its amount: an edit cannot type another.
+            List<ClaimLine> own = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId());
+            if (!own.isEmpty() && linesTotal(own).compareTo(amount) != 0) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "A claim with lines has their total as its amount");
+            }
             requireNotRetired(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")), day);
             requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
@@ -837,6 +845,64 @@ public class ClaimService {
         comments.save(new ClaimComment(sheetId, claim.getId(), user.strip(), sheets.today(sheetId), clean));
         audit("COMMENT_ADDED", sheetId, user, person, claim, claim.getNumber(), "text=" + clean);
         return claim;
+    }
+
+    /** Every claim's lines on the sheet, in the order they were added, by claim id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, List<ClaimLine>> lines(String sheetId) {
+        return lines.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(java.util.stream.Collectors.groupingBy(ClaimLine::getClaimId));
+    }
+
+    /** One claim's lines, in the order they were added. */
+    @Transactional(readOnly = true)
+    public List<ClaimLine> lines(String sheetId, Long claimId) {
+        return lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+    }
+
+    /** The quantities times the unit amounts of the lines, added up. */
+    static BigDecimal linesTotal(List<ClaimLine> own) {
+        return own.stream().map(ClaimLine::total).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+    }
+
+    /**
+     * Add a line to a DRAFT claim: a label (without surrounding spaces, not empty), a quantity of at least
+     * 1 and a unit amount of two decimals. The claim's amount becomes its lines' total. Adding a line
+     * counts as editing the claim, under the same rules: refused for a claim that is not a DRAFT, one due
+     * inside a closed period and one another user's editor locks.
+     */
+    @Transactional
+    public Claim addLine(String sheetId, Long id, String label, int qty, BigDecimal unit, String user) {
+        return rollup.tracking(sheetId, user, () -> {
+            // The sheet is locked first (requireOpen), as an editor's lock takes it.
+            periods.requireOpen(sheetId);
+            Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+            if (claim.getStatus() != ClaimStatus.DRAFT) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot be edited");
+            }
+            requireNotLockedByOther(claim, user);
+            periods.requireOpen(sheetId, claim.getDueBy());
+            String clean = label == null ? "" : label.strip();
+            if (clean.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A line needs a label");
+            }
+            if (qty < 1) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A line's quantity is at least 1");
+            }
+            if (unit == null || unit.signum() < 0 || unit.stripTrailingZeros().scale() > 2) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A line's unit amount has two decimals");
+            }
+            ClaimLine line = lines.save(new ClaimLine(sheetId, claim.getId(), clean, qty, unit.setScale(2)));
+            claim.setAmount(linesTotal(lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId())));
+            // Four eyes: whoever last edited a claim cannot also settle or approve it.
+            claim.setEditedBy(user.strip());
+            Claim saved = claims.save(claim);
+            audit("CLAIM_LINE_ADDED", sheetId, user, person(sheetId, saved), saved, saved.getNumber(),
+                    "label=" + line.getLabel() + " qty=" + line.getQty() + " unit=" + line.getUnit().toPlainString());
+            return saved;
+        });
     }
 
     private static void requirePending(Claim claim, String verb) {

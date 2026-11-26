@@ -27,7 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Clone a sheet to another, never used, id. The clone gets the sheet's today, settings, roles and
  * permissions, rates, holidays, void reasons, claim tags, templates, people (with their grades,
- * aliases, holds, retirements and patrons), pools, periods (all open) and claims (with their logs),
+ * aliases, holds, retirements and patrons), pools, periods (all open) and claims (with their logs and lines),
  * the claims numbered afresh by the clone's own numbering in the order the originals were opened.
  * Statements, watches, delegations, period totals, comments, retired numbers, the sheet's parent and
  * its as-of history are not copied.
@@ -162,6 +162,10 @@ public class SheetCloneService {
         long lastNumber = numbers.values().stream().filter(n -> n.series() == null).count();
         jdbc.update("UPDATE sheet SET last_claim_number = ? WHERE id = ?", lastNumber, toId);
         copy("CLAIM_LOG", "SELECT * FROM claim_log WHERE sheet_id = ? ORDER BY id", r -> {
+            r.put("SHEET_ID", toId);
+            r.put("CLAIM_ID", claims.get(r.get("CLAIM_ID")));
+        }, sheetId);
+        copy("CLAIM_LINE", "SELECT * FROM claim_line WHERE sheet_id = ? ORDER BY id", r -> {
             r.put("SHEET_ID", toId);
             r.put("CLAIM_ID", claims.get(r.get("CLAIM_ID")));
         }, sheetId);

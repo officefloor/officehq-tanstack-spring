@@ -61,7 +61,17 @@ export type ClaimView = {
   voidReason?: string | null;
   /** The claim's comments, oldest first: who wrote each, the sheet's today then (YYYY-MM-DD), and its text. */
   comments?: ClaimComment[];
+  /** A DRAFT claim's lines, in the order they were added; with lines, the claim's amount is their total. */
+  lines?: ClaimLine[];
 };
+
+/** One line of a claim: its label, quantity and unit amount (two decimals). */
+export type ClaimLine = { label: string; qty: number; unit: string };
+
+/** A claim line as the screen shows it: `<label> <qty> x <unit>`. */
+export function lineLine(l: ClaimLine): string {
+  return `${l.label} ${l.qty} x ${l.unit}`;
+}
 
 export type ClaimComment = { by: string; date: string; text: string };
 

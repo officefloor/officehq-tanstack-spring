@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { gradeOn, holdsOf, retiredAround, usePeople, type Grade, type PersonView } from '../people/usePeople';
-import { claimed, claimsKey, commentLine, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
+import { claimed, claimsKey, commentLine, lineLine, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
@@ -216,6 +216,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             <p role="alert" data-testid="claim-form-error">
               {save.error instanceof HttpError && save.error.status === 423
                 ? 'This claim is being edited by another user; cancel and try again once they have saved or cancelled.'
+                : save.error instanceof HttpError && save.error.status === 422
+                ? 'A claim with lines has their total as its amount; add a line to change it.'
                 : save.error instanceof HttpError && save.error.status === 409
                 ? refInUse(all.data ?? [], fields.ref, editing)
                   ? `The reference ${fields.ref.trim()} is already used on this sheet.`
@@ -435,6 +437,26 @@ function ClaimRow({
     onSuccess: () => setCommentText(''),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A line (label, quantity of at least 1, unit amount of two decimals) is added to a DRAFT claim, whose
+  // amount becomes its lines' total; it counts as editing the claim, so the server refuses it for a claim
+  // that is not a DRAFT, in a closed period or locked by another user's editor, shown as the row's error.
+  const [lineLabel, setLineLabel] = useState('');
+  const [lineQty, setLineQty] = useState('');
+  const [lineUnit, setLineUnit] = useState('');
+  const line = useSingleFlightMutation({
+    mutationFn: (l: { label: string; qty: string; unit: string }) => {
+      if (l.label === '') return Promise.reject(new Error('no label'));
+      if (!/^0*[1-9]\d{0,5}$/.test(l.qty)) return Promise.reject(new Error('invalid qty'));
+      if (!/^\d{1,9}(\.\d{1,2})?$/.test(l.unit)) return Promise.reject(new Error('invalid unit'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/lines`, { ...l, user });
+    },
+    onSuccess: () => {
+      setLineLabel('');
+      setLineQty('');
+      setLineUnit('');
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
   // A refusal the screen can tell at once (false: none) is shown as the row's error, as is one the server gives.
   const [editRefused, setEditRefused] = useState<string | false>(false);
@@ -468,6 +490,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
     status.reset();
     status.mutate(action);
   };
@@ -482,6 +505,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
     move.reset();
     move.mutate(moveTo);
   };
@@ -496,6 +520,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
     defer.reset();
     defer.mutate(deferTo.trim());
   };
@@ -509,6 +534,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
     proof.reset();
     remind.reset();
     proof.mutate();
@@ -524,6 +550,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
     remind.reset();
     remind.mutate();
   };
@@ -539,6 +566,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
     split.mutate(splitAmount.trim());
   };
 
@@ -554,6 +582,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
     redate.mutate(redateTo.trim());
   };
 
@@ -569,6 +598,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
     inline.mutate(inlineAmount.trim());
   };
 
@@ -584,7 +614,24 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
     comment.mutate(commentText.trim());
+  };
+
+  const addLine = () => {
+    setEditRefused(false);
+    lock.reset();
+    status.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    split.reset();
+    redate.reset();
+    inline.reset();
+    comment.reset();
+    line.reset();
+    line.mutate({ label: lineLabel.trim(), qty: lineQty.trim(), unit: lineUnit.trim() });
   };
 
   return (
@@ -638,6 +685,7 @@ function ClaimRow({
             redate.reset();
             inline.reset();
             comment.reset();
+    line.reset();
             lock.reset();
             const me = user.trim();
             const refusal = c.status === 'DELETED'
@@ -672,6 +720,7 @@ function ClaimRow({
           setInlineAmount(e.target.value);
           inline.reset();
           comment.reset();
+    line.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
@@ -781,6 +830,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    line.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
@@ -796,6 +846,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           comment.reset();
+    line.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
@@ -823,11 +874,73 @@ function ClaimRow({
         onChange={(e) => {
           setCommentText(e.target.value);
           comment.reset();
+    line.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-comment-add" disabled={comment.isPending} onClick={addComment}>
         Comment
       </button>
+      <ol data-testid="claim-lines">
+        {(c.lines ?? []).map((l, i) => (
+          <li key={i} data-testid="claim-lines-line">
+            {lineLine(l)}
+          </li>
+        ))}
+      </ol>
+      <input
+        data-testid="claim-line-label"
+        aria-label="Line label"
+        placeholder="Line label"
+        value={lineLabel}
+        onChange={(e) => {
+          setLineLabel(e.target.value);
+          line.reset();
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-qty"
+        aria-label="Line quantity"
+        placeholder="Qty"
+        inputMode="numeric"
+        value={lineQty}
+        onChange={(e) => {
+          setLineQty(e.target.value);
+          line.reset();
+        }}
+      />{' '}
+      <input
+        data-testid="claim-line-unit"
+        aria-label="Line unit amount"
+        placeholder="Unit amount"
+        inputMode="decimal"
+        value={lineUnit}
+        onChange={(e) => {
+          setLineUnit(e.target.value);
+          line.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-line-add" disabled={line.isPending} onClick={addLine}>
+        Add line
+      </button>
+      {line.isError && (
+        <p role="alert" data-testid="claim-error">
+          {!(line.error instanceof HttpError)
+            ? line.error.message === 'no label'
+              ? 'A line needs a label.'
+              : line.error.message === 'invalid qty'
+              ? 'A line\'s quantity is a whole number, at least 1.'
+              : 'A line\'s unit amount has at most two decimals.'
+            : line.error.status === 403
+            ? 'You may not change anything on this sheet.'
+            : line.error.status === 423
+            ? `This claim is being edited by ${c.lockedBy ?? 'another user'}; try again once they have saved or cancelled.`
+            : line.error.status === 409 && c.status !== 'DRAFT'
+            ? `A ${c.status} claim cannot be edited, so it cannot take a line.`
+            : line.error.status === 409
+            ? 'No claim due inside a closed period can take a line.'
+            : 'The line could not be added.'}
+        </p>
+      )}
       {comment.isError && (
         <p role="alert" data-testid="claim-error">
           {!(comment.error instanceof HttpError) || comment.error.status === 400
@@ -926,6 +1039,8 @@ function ClaimRow({
             ? 'You may not edit claims on this sheet.'
             : inline.error.status === 423
             ? 'This claim is being edited by another user; try again once they have saved or cancelled.'
+            : inline.error.status === 422
+            ? 'A claim with lines has their total as its amount; add a line to change it.'
             : c.status !== 'DRAFT'
             ? `A ${c.status} claim cannot be edited; void it and add a new one.`
             : periodOf(periods.data, c.dueBy)?.closed

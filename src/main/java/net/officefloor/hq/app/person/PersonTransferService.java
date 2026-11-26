@@ -199,7 +199,7 @@ public class PersonTransferService {
         native_("DELETE FROM person_hold WHERE person_id = :p", pid, null);
         native_("DELETE FROM period_person_total WHERE person_id = :p", pid, null);
 
-        // The person, their claims, logs and comments move to the other sheet.
+        // The person, their claims, logs, comments and lines move to the other sheet.
         // They join the other sheet's list at the end.
         long last = people.maxPosition(target);
         entityManager.createNativeQuery("UPDATE person SET sheet_id = :t, origin_sheet = :o, position = :pos WHERE id = :p")
@@ -207,6 +207,8 @@ public class PersonTransferService {
         native_("UPDATE claim_log SET sheet_id = :t WHERE claim_id IN (SELECT id FROM claim WHERE person_id = :p)",
                 pid, target);
         native_("UPDATE claim_comment SET sheet_id = :t WHERE claim_id IN (SELECT id FROM claim WHERE person_id = :p)",
+                pid, target);
+        native_("UPDATE claim_line SET sheet_id = :t WHERE claim_id IN (SELECT id FROM claim WHERE person_id = :p)",
                 pid, target);
         // Their statements go with them, and their claims keep the figures a statement bound them to.
         native_("UPDATE statement SET sheet_id = :t WHERE person_id = :p", pid, target);

@@ -106,9 +106,10 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
-            String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch) {
+            String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch,
+            List<LineView> lines) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
-                List<ClaimComment> comments) {
+                List<ClaimComment> comments, List<ClaimLine> lines) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
@@ -118,7 +119,8 @@ public class ClaimController {
                     c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
                     c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
-                    comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch());
+                    comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch(),
+                    lines.stream().map(LineView::of).toList());
         }
     }
 
@@ -134,6 +136,31 @@ public class ClaimController {
     public record CommentView(String by, LocalDate date, String text) {
         static CommentView of(ClaimComment c) {
             return new CommentView(c.getByUser(), c.getDate(), c.getText());
+        }
+    }
+
+    /** One line of a claim: its label, quantity and unit amount (two decimals). */
+    public record LineView(String label, int qty, String unit) {
+        static LineView of(ClaimLine l) {
+            return new LineView(l.getLabel(), l.getQty(), l.getUnit().setScale(2).toPlainString());
+        }
+    }
+
+    /**
+     * Who adds a line to a claim, and the line: a label, a quantity (a whole number, at least 1) and a
+     * unit amount with up to two decimals.
+     */
+    public record LineRequest(@NotBlank @Size(max = 200) String label,
+            @NotNull @Pattern(regexp = "\\s*0*[1-9]\\d{0,5}\\s*") String qty,
+            @NotNull @Pattern(regexp = "\\s*\\d{1,9}(\\.\\d{1,2})?\\s*") String unit,
+            @NotBlank @Size(max = 200) String user) {
+
+        int qtyValue() {
+            return Integer.parseInt(qty.strip());
+        }
+
+        BigDecimal unitValue() {
+            return new BigDecimal(unit.strip()).setScale(2);
         }
     }
 
@@ -187,10 +214,12 @@ public class ClaimController {
         List<Claim> all = service.list(sheetId);
         java.util.Map<Long, List<ClaimLog>> logs = service.logs(sheetId);
         java.util.Map<Long, List<ClaimComment>> comments = service.comments(sheetId);
+        java.util.Map<Long, List<ClaimLine>> lines = service.lines(sheetId);
         LocalDate today = service.today(sheetId);
         return all.stream()
                 .map(c -> ClaimView.of(c, ClaimService.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of()),
-                        today, comments.getOrDefault(c.getId(), List.of())))
+                        today, comments.getOrDefault(c.getId(), List.of()),
+                        lines.getOrDefault(c.getId(), List.of())))
                 .toList();
     }
 
@@ -202,7 +231,7 @@ public class ClaimController {
 
     private ClaimView view(String sheetId, Claim c) {
         return ClaimView.of(c, service.roundingDate(sheetId, c), service.log(sheetId, c.getId()), service.today(sheetId),
-                service.comments(sheetId, c.getId()));
+                service.comments(sheetId, c.getId()), service.lines(sheetId, c.getId()));
     }
 
     /** Add a claim to a person on the sheet. */
@@ -396,5 +425,18 @@ public class ClaimController {
             @Valid @RequestBody CommentRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.comment(sheetId, id, request.text(), request.user()));
+    }
+
+    /**
+     * Add a line to a DRAFT claim: its amount becomes its lines' total. Counts as editing the claim:
+     * refused for a claim that is not a DRAFT, in a closed period or locked by another user's editor.
+     */
+    @PostMapping("/claims/{id}/lines")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView addLine(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody LineRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.addLine(sheetId, id, request.label(), request.qtyValue(), request.unitValue(),
+                request.user()));
     }
 }
