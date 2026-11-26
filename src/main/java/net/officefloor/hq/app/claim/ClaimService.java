@@ -740,10 +740,9 @@ public class ClaimService {
             }
             requireNotRetired(to, claim.getDate());
             requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects());
-            boolean moved = !to.getId().equals(from.getId());
             claim.moveTo(to.getId(), claims.nextListSeq());
-            if (moved && claim.getNumber() != null) {
-                // A moved claim takes the next number of its sequence; its old number is retired, never given out again.
+            if (claim.getNumber() != null) {
+                // A moved (or bulk re-listed) claim takes the next number of its sequence; its old number is retired, never given out again.
                 if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
                     claims.retireNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq());
                 }

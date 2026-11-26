@@ -232,8 +232,9 @@ public class PoolService {
      * {@code today}; every other member's cut is 0.00, so a retired or held member's share is spread over the
      * others in proportion to their shares. A pool whose every active member is retired shows no cuts. A cut is the pot times the member's
      * counted share over the counted shares of the members with a cut added up, rounded half to even to two
-     * decimals; the remainder (the pot less the cuts added up) goes to the member with a cut with the largest
-     * counted share, the earliest added on a tie, so the cuts total exactly the pot. With no member left with
+     * decimals; the remainder (the pot less the cuts added up) goes to the member with the smallest non-zero
+     * cut, the latest added on a tie (a member whose cut rounds to 0.00 gets none); when no cut is non-zero it
+     * goes to the last-added member with a cut, so the cuts total exactly the pot. With no member left with
      * a cut, every cut is 0.00. A member whose dates do not include {@code today} is left out: no cut at all.
      */
     public static Map<Long, BigDecimal> cuts(Pool pool, BigDecimal pot, java.time.LocalDate today) {
@@ -252,7 +253,8 @@ public class PoolService {
             }
         }
         BigDecimal total = zero;
-        PoolMember largest = null;
+        PoolMember smallest = null;
+        PoolMember last = null;
         for (PoolMember m : pool.getMembers()) {
             if (!m.activeOn(today)) {
                 continue; // left out entirely: no cut
@@ -264,12 +266,14 @@ public class PoolService {
             BigDecimal cut = pot.multiply(m.getCountedShare()).divide(base, 2, RoundingMode.HALF_EVEN);
             out.put(m.getId(), cut);
             total = total.add(cut);
-            if (largest == null || m.getCountedShare().compareTo(largest.getCountedShare()) > 0) {
-                largest = m;
+            last = m;
+            if (cut.signum() != 0 && (smallest == null || cut.compareTo(out.get(smallest.getId())) <= 0)) {
+                smallest = m;
             }
         }
-        if (largest != null) {
-            out.put(largest.getId(), out.get(largest.getId()).add(pot.setScale(2).subtract(total)));
+        PoolMember taker = smallest != null ? smallest : last;
+        if (taker != null) {
+            out.put(taker.getId(), out.get(taker.getId()).add(pot.setScale(2).subtract(total)));
         }
         return out;
     }
