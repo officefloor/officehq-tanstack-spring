@@ -29,7 +29,17 @@ export type ClaimView = {
   roundsBy: string;
   /** The claim's due-by (YYYY-MM-DD), fixed when it was created. */
   dueBy: string;
+  /** The claim's status log, oldest first: one entry per status it has had, with who gave it, the
+   *  sheet's today then (YYYY-MM-DD) and its due as computed then (null: n/a). */
+  log: ClaimLogEntry[];
 };
+
+export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };
+
+/** A status log line as the screen shows it: `<STATUS> by <user> on <date> due=<due>`. */
+export function logLine(e: ClaimLogEntry): string {
+  return `${e.status} by ${e.by} on ${e.date} due=${e.due ?? 'n/a'}`;
+}
 
 /** Whether a claim is open: OPEN, or PENDING a steward's approval (handled like an OPEN one). */
 export function isOpen(c: ClaimView): boolean {

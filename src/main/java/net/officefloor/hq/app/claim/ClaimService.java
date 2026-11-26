@@ -28,9 +28,12 @@ public class ClaimService {
     private final RollupService rollup;
     private final PeriodService periods;
     private final AccessService access;
+    private final ClaimLogRepository logs;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access) {
+            ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access,
+            ClaimLogRepository logs) {
+        this.logs = logs;
         this.access = access;
         this.periods = periods;
         this.rollup = rollup;
@@ -74,6 +77,7 @@ public class ClaimService {
             claim.setDueBy(day.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(day))));
             claim.setListSeq(claims.nextListSeq());
             Claim saved = claims.save(claim);
+            log(sheetId, user, person, saved);
             audit("CLAIM_ADDED", sheetId, user, person, saved);
             return saved;
         });
@@ -143,6 +147,7 @@ public class ClaimService {
                     // claim waits, PENDING, for a steward. Its statement no longer holds it meanwhile.
                     claim.setStatus(ClaimStatus.PENDING);
                     Claim saved = claims.save(claim);
+                    log(sheetId, user, person, saved);
                     audit("CLAIM_PENDING", sheetId, user, person, saved);
                     return saved;
                 }
@@ -164,6 +169,7 @@ public class ClaimService {
             }
             // A voided claim keeps its number, which is never given to another claim.
             Claim saved = claims.save(claim);
+            log(sheetId, user, person, saved);
             String event = switch (next) {
                 case OPEN -> "CLAIM_OPENED";
                 case VOID -> "CLAIM_VOIDED";
@@ -214,6 +220,7 @@ public class ClaimService {
             Person person = person(sheetId, claim);
             claim.setStatus(ClaimStatus.OPEN);
             Claim saved = claims.save(claim);
+            log(sheetId, user, person, saved);
             audit("CLAIM_REJECTED", sheetId, user, person, saved, saved.getNumber(), "reason=" + reason.strip());
             return saved;
         });
@@ -261,9 +268,32 @@ public class ClaimService {
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
         Claim saved = claims.save(claim);
+        log(sheetId, user, person, saved);
         String settledDue = due == null ? "n/a" : due.toPlainString();
         audit(event, sheetId, user, person, saved, saved.getNumber(), "due=" + settledDue);
         return saved;
+    }
+
+    /**
+     * Write the claim's new status to its log: who gave it, the sheet's today, and the claim's due as
+     * computed now that it has that status.
+     */
+    private void log(String sheetId, String user, Person person, Claim saved) {
+        logs.save(new ClaimLog(sheetId, saved.getId(), saved.getStatus(), user.strip(), sheets.today(sheetId),
+                rollup.due(sheetId, person, saved)));
+    }
+
+    /** Every claim's status log on the sheet, oldest first, by claim id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, List<ClaimLog>> logs(String sheetId) {
+        return logs.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(java.util.stream.Collectors.groupingBy(ClaimLog::getClaimId));
+    }
+
+    /** One claim's status log, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimLog> log(String sheetId, Long claimId) {
+        return logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
     }
 
     private static void requirePending(Claim claim, String verb) {

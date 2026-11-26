@@ -70,14 +70,22 @@ public class ClaimController {
      */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            LocalDate roundsBy, LocalDate dueBy) {
-        static ClaimView of(Claim c, LocalDate roundsBy) {
+            LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log) {
+        static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundsBy, c.getDueBy());
+                    c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList());
+        }
+    }
+
+    /** One line of a claim's status log: the status, who gave it, the sheet's today then, and the due then (null: n/a). */
+    public record LogEntryView(ClaimStatus status, String by, LocalDate date, String due) {
+        static LogEntryView of(ClaimLog l) {
+            return new LogEntryView(l.getStatus(), l.getByUser(), l.getDate(),
+                    l.getDue() == null ? null : l.getDue().setScale(2).toPlainString());
         }
     }
 
@@ -102,11 +110,14 @@ public class ClaimController {
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable String sheetId) {
         List<Claim> all = service.list(sheetId);
-        return all.stream().map(c -> ClaimView.of(c, ClaimService.roundingDate(c, all))).toList();
+        java.util.Map<Long, List<ClaimLog>> logs = service.logs(sheetId);
+        return all.stream()
+                .map(c -> ClaimView.of(c, ClaimService.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of())))
+                .toList();
     }
 
     private ClaimView view(String sheetId, Claim c) {
-        return ClaimView.of(c, service.roundingDate(sheetId, c));
+        return ClaimView.of(c, service.roundingDate(sheetId, c), service.log(sheetId, c.getId()));
     }
 
     /** Add a claim to a person on the sheet. */

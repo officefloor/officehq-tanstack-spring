@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { gradeOn, usePeople, type Grade, type PersonView } from '../people/usePeople';
-import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
+import { claimed, claimsKey, logLine, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
@@ -332,6 +332,13 @@ function ClaimRow({
       <button type="button" data-testid="claim-reassign" disabled={move.isPending} onClick={reassign}>
         Move
       </button>
+      <ol data-testid="claim-log">
+        {(c.log ?? []).map((e, i) => (
+          <li key={i} data-testid="claim-log-line">
+            {logLine(e)}
+          </li>
+        ))}
+      </ol>
       {move.isError && (
         <p role="alert" data-testid="claim-error">
           {!(move.error instanceof HttpError)
