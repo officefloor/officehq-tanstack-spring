@@ -1,0 +1,200 @@
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 250432a4..c2ac912e 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -31,6 +31,7 @@ export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as cons
+ 
+ /**
+  * The sheet's own rates (level 0), then its parent's (level 1) and so on up to three levels up,
++ * then (for a clone) its source's and that sheet's parents' and source's, as the next levels,
+  * each sheet's by grade then from-date (the one with none first).
+  */
+ export function useRates(sheetId: string) {
+@@ -44,7 +45,7 @@ export function useRates(sheetId: string) {
+ /**
+  * The grade's rate in force on a date (yyyy-mm-dd): the sheet's own ({@link levelRateOn} at level
+  * 0); when it has none, its parent's for that grade and date, then the parent's parent's, up to
+- * three levels up. Undefined when none applies, or when the date is not known yet.
++ * three levels up, then the clone source's (and so on: each further level in turn). Undefined when none applies, or when the date is not known yet.
+  */
+ export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined): string | undefined {
+   if (rates === undefined || date === undefined) return undefined;
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 19af56fe..1ad4aafb 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -105,7 +105,8 @@ type SaveBody = {
+  * - the alert threshold (blank: off; not dated): a person whose due-total rises above it is alerted
+  *   (an ALERT audit line).
+  * - the parent sheet (blank: none; not dated): a grade with no rate in force on a date here takes
+- *   the parent's rate for that grade and date, then the parent's parent's, up to three levels up.
++ *   the parent's rate for that grade and date, then the parent's parent's, up to three levels up;
++ *   then, for a clone, the rate of the sheet it was cloned from (and its parents and source).
+  *   The sheet itself, a sheet never loaded, or one that has this sheet as an ancestor is refused.
+  * - the fiscal year start month (1 to 12; blank: 1; not dated): a fiscal year runs twelve months
+  *   from the first of it, and is named FY<yyyy> by the calendar year its first day falls in.
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfTables.java b/src/main/java/net/officefloor/hq/app/asof/AsOfTables.java
+index 1e160998..d2fd2231 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfTables.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfTables.java
+@@ -99,13 +99,22 @@ public class AsOfTables {
+         // A sheet that had no parent as it stood took nothing from one: no parent's rows are copied.
+         boolean hadParent = own.getOrDefault("SHEET", List.of()).stream()
+                 .anyMatch(r -> r.get("PARENT_ID") != null);
++        // Then the sheet it was cloned from (and that sheet's parents and source, and so on), whose
++        // rates it takes too, also as they stand now.
+         List<String> seen = new ArrayList<>(List.of(sheetId));
+-        for (String at = hadParent ? parent : null; at != null && !seen.contains(at); ) {
+-            seen.add(at);
+-            all.add(json.readValue(dump(at), ROWS));
+-            String up = at;
+-            at = jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?",
+-                    rs -> rs.next() ? rs.getString(1) : null, up);
++        String base = sheetId;
++        while (base != null) {
++            for (String at = base.equals(sheetId) ? (hadParent ? parent : null) : parentOf(base);
++                 at != null && !seen.contains(at); at = parentOf(at)) {
++                seen.add(at);
++                all.add(json.readValue(dump(at), ROWS));
++            }
++            String source = jdbc.query("SELECT CLONED_FROM FROM SHEET WHERE ID = ?",
++                    rs -> rs.next() ? rs.getString(1) : null, base);
++            if (source == null || seen.contains(source)) break;
++            seen.add(source);
++            all.add(json.readValue(dump(source), ROWS));
++            base = source;
+         }
+         DriverManagerDataSource ds = new DriverManagerDataSource(
+                 "jdbc:h2:mem:asof_" + UUID.randomUUID().toString().replace("-", ""), "sa", "");
+@@ -156,6 +165,10 @@ public class AsOfTables {
+         }
+     }
+ 
++    private String parentOf(String sheetId) {
++        return jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?", rs -> rs.next() ? rs.getString(1) : null, sheetId);
++    }
++
+     private static String quote(String name) {
+         return '"' + name.replace("\"", "\"\"") + '"';
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateRepository.java b/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
+index fe699932..11116d41 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
+@@ -37,19 +37,29 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
+     @Query("select s.parentId from Sheet s where s.id = :sheetId")
+     String parentOf(String sheetId);
+ 
++    /** The sheet this one was cloned from; null when it is not a clone. */
++    @Query("select s.clonedFrom from Sheet s where s.id = :sheetId")
++    String sourceOf(String sheetId);
++
+     /**
+-     * The sheet itself, then its parent, the parent's parent, and so on, up to
+-     * {@link #PARENT_LEVELS} levels up (stopping early at a sheet with no parent).
++     * The sheets a grade's rate is looked for on, in order: the sheet itself, then its parent, the
++     * parent's parent, and so on, up to {@link #PARENT_LEVELS} levels up (stopping early at a sheet
++     * with no parent); then, when the sheet was cloned, the sheet it was cloned from and that
++     * sheet's parents and source in the same way, and so on. A sheet already in the line ends it.
+      */
+     default List<String> lineage(String sheetId) {
+         List<String> out = new java.util.ArrayList<>();
+-        out.add(sheetId);
+-        String at = sheetId;
+-        for (int level = 0; level < PARENT_LEVELS; level++) {
+-            String parent = parentOf(at);
+-            if (parent == null || out.contains(parent)) break;
+-            out.add(parent);
+-            at = parent;
++        String base = sheetId;
++        while (base != null && !out.contains(base)) {
++            out.add(base);
++            String at = base;
++            for (int level = 0; level < PARENT_LEVELS; level++) {
++                String parent = parentOf(at);
++                if (parent == null || out.contains(parent)) break;
++                out.add(parent);
++                at = parent;
++            }
++            base = sourceOf(base);
+         }
+         return out;
+     }
+@@ -89,7 +99,7 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
+ 
+     /**
+      * The grade's rate percent for a claim dated {@code date} and added under {@code addedSeq}
+-     * ({@link #ownForClaim}), looking up the sheet's parents as {@link #inForce} does.
++     * ({@link #ownForClaim}), looking up the sheet's parents and clone source as {@link #inForce} does.
+      */
+     default Optional<BigDecimal> forClaim(String sheetId, String grade, LocalDate date, Long addedSeq) {
+         for (String id : lineage(sheetId)) {
+@@ -102,7 +112,7 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
+     /**
+      * The grade's rate in force on {@code date}: the sheet's own ({@link #ownInForce}); when it has
+      * none, its parent's for that grade and date, then the parent's parent's, up to
+-     * {@link #PARENT_LEVELS} levels up.
++     * {@link #PARENT_LEVELS} levels up; then the clone source's, and so on ({@link #lineage}).
+      */
+     default Optional<Rate> inForce(String sheetId, String grade, LocalDate date) {
+         for (String id : lineage(sheetId)) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index eb8286a6..38f4068d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -84,6 +84,14 @@ public class Sheet {
+     @Column(name = "parent_id")
+     private String parentId;
+ 
++    /**
++     * The sheet this one was cloned from (none: not a clone): a grade with no rate in force on a
++     * date here nor on its parents takes the source's rate, then the source's parents', then its
++     * own source's, and so on. Set when the clone is made; not dated.
++     */
++    @Column(name = "cloned_from")
++    private String clonedFrom;
++
+     /** The pot (none: no pot): shared out over each balanced pool's members as their cuts. */
+     @Column(name = "pot", precision = 14, scale = 2)
+     private java.math.BigDecimal pot;
+@@ -187,6 +195,8 @@ public class Sheet {
+ 
+     public String getParentId() { return parentId; }
+ 
++    public String getClonedFrom() { return clonedFrom; }
++
+     public void setParentId(String parentId) { this.parentId = parentId; }
+ 
+     public java.math.BigDecimal getPot() { return pot; }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index af14344b..100b25ec 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -40,6 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
+  * clone's own numbering, in the order the originals were opened. Statements are not copied (so no
+  * claim of the clone is stated), nor are watches, delegations or the sheet's history.
+  * <p>
++ * The clone remembers its source: a grade with no rate in force on a date on the clone nor on its
++ * parents takes the source's (see {@code RateRepository#lineage}).
++ * <p>
+  * The source sheet records {@code SHEET_CLONE_MADE to=<id>}; the clone records
+  * {@code SHEET_CLONED from=<id>}, then a ROLLUP line for every person and its TOTALS.
+  */
+@@ -90,6 +93,7 @@ public class SheetCloneService {
+                 "CREATED_BY", r -> by,
+                 "CREATED_AT", r -> Timestamp.from(Instant.now()),
+                 "ARCHIVED", r -> false,
++                "CLONED_FROM", r -> sheetId,
+                 "LAST_CLAIM_NUMBER", r -> 0L));
+ 
+         Function<Map<String, Object>, Object> sheetCol = r -> target;
+diff --git a/src/main/resources/db/migration/V104__sheet_cloned_from.sql b/src/main/resources/db/migration/V104__sheet_cloned_from.sql
+new file mode 100644
+index 00000000..01cb06f5
+--- /dev/null
++++ b/src/main/resources/db/migration/V104__sheet_cloned_from.sql
+@@ -0,0 +1,4 @@
++-- The sheet this one was cloned from (none: not a clone): a grade with no rate in force on a date
++-- on this sheet nor on its parents takes the source's rate (then the source's parents', then its
++-- own source's, and so on).
++ALTER TABLE sheet ADD COLUMN cloned_from VARCHAR(100);
