@@ -1,0 +1,147 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 9c3ef28f..a91796cb 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -9,8 +9,8 @@ export class HttpError extends Error {
+   }
+ }
+ 
+-async function send<T>(path: string, init?: RequestInit, live = false): Promise<T> {
+-  const asOf = live ? '' : currentAsOf();
++async function send<T>(path: string, init?: RequestInit, live = false, at?: string): Promise<T> {
++  const asOf = at ?? (live ? '' : currentAsOf());
+   const headers = new Headers(init?.headers);
+   if (asOf) headers.set(AS_OF_HEADER, asOf);
+   const res = await fetch(path, { ...init, headers });
+@@ -20,9 +20,12 @@ async function send<T>(path: string, init?: RequestInit, live = false): Promise<
+   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+ }
+ 
+-/** Reads `path`; a `live` read ignores the screen's as-of date (see api/liveReads). */
+-export function getJson<T>(path: string, options?: { live?: boolean }): Promise<T> {
+-  return send<T>(path, undefined, options?.live ?? false);
++/**
++ * Reads `path`; a `live` read ignores the screen's as-of date (see api/liveReads), and one given
++ * `asOf` (yyyy-mm-dd) reads the sheet as it stood at the end of that day instead of the screen's.
++ */
++export function getJson<T>(path: string, options?: { live?: boolean; asOf?: string }): Promise<T> {
++  return send<T>(path, undefined, options?.live ?? false, options?.asOf);
+ }
+ 
+ export function postJson<T>(path: string, body: unknown): Promise<T> {
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index f30a5dfd..8fae8860 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -1,12 +1,15 @@
+ import { useFigure } from '../locale/useLocale';
+-import { useState } from 'react';
++import { Fragment, useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { usePeople } from '../people/usePeople';
++import { usePeriods } from '../periods/usePeriods';
++import type { Period } from '../periods/usePeriods';
++import { useSheetToday } from '../sheet/useSheet';
+ import type { Pool } from './usePools';
+-import { poolsKey, usePools } from './usePools';
++import { cutThen, poolsKey, usePools, usePoolsAt } from './usePools';
+ import { ExportPools } from './ExportPools';
+ 
+ /**
+@@ -19,9 +22,12 @@ import { ExportPools } from './ExportPools';
+  * dates; a member out of them on the sheet's today is left out of the pool entirely),
+  * or a user who may not edit is refused with the pool's error,
+  * which goes as soon as the entry is changed or submitted again. A crew's pool has no entry: its
+- * members are the crew's.
++ * members are the crew's. Each member also shows, for every period whose to-date is on or before the
++ * sheet's today, their cut as it stood at the end of that period (empty when there was none).
+  */
+-function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string; pool: Pool; pools: Pool[] }) {
++function PoolRow({ sheetId, user, pool, pools, past, history }: {
++  sheetId: string; user: string; pool: Pool; pools: Pool[]; past: Period[]; history: Record<string, Pool[]>;
++}) {
+   const fig = useFigure();
+   const people = usePeople(sheetId).data ?? [];
+   const queryClient = useQueryClient();
+@@ -68,6 +74,14 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
+               <span data-testid="pool-member-name">{m.poolName === null ? m.name : `pool:${m.poolName}`}</span>{' '}
+               <span data-testid="pool-share">{fig(m.share)}</span>{' '}
+               <span data-testid="pool-cut">{fig(m.cut ?? '')}</span>
++              {past.map((period) => (
++                <Fragment key={period.id}>
++                  {' '}
++                  <span data-testid={`pool-cut-${period.name}`} title={`Cut at the end of ${period.name}`}>
++                    {fig(cutThen(history[period.to], pool, m))}
++                  </span>
++                </Fragment>
++              ))}
+               {(m.from !== null || m.to !== null) && (
+                 <span data-testid="pool-member-dates">
+                   {' '}
+@@ -173,6 +187,9 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
+  */
+ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
+   const list = usePools(sheetId);
++  const today = useSheetToday(sheetId);
++  const past = (usePeriods(sheetId).data ?? []).filter((p) => today !== undefined && p.to <= today);
++  const history = usePoolsAt(sheetId, [...new Set(past.map((p) => p.to))]);
+   const [name, setName] = useState('');
+   const queryClient = useQueryClient();
+   const [save, submit] = useSubmitOnce({
+@@ -191,7 +208,7 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
+       <table>
+         <tbody>
+           {(list.data ?? []).map((p) => (
+-            <PoolRow key={`${p.crew ? 'crew' : 'pool'}-${p.id}`} sheetId={sheetId} user={user} pool={p} pools={list.data ?? []} />
++            <PoolRow key={`${p.crew ? 'crew' : 'pool'}-${p.id}`} sheetId={sheetId} user={user} pool={p} pools={list.data ?? []} past={past} history={history} />
+           ))}
+         </tbody>
+       </table>
+diff --git a/src/main/frontend/features/pools/usePools.ts b/src/main/frontend/features/pools/usePools.ts
+index 607eaee8..eaeafdd9 100644
+--- a/src/main/frontend/features/pools/usePools.ts
++++ b/src/main/frontend/features/pools/usePools.ts
+@@ -1,4 +1,4 @@
+-import { useQuery } from '@tanstack/react-query';
++import { useQueries, useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+ /**
+@@ -37,3 +37,34 @@ export function usePools(sheetId: string) {
+     queryFn: () => getJson<Pool[]>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`),
+   });
+ }
++
++/**
++ * The sheet's pools as they stood at the end of each of the days (yyyy-mm-dd): the pools, their
++ * members, the pot and the holds as they were then, with that day as the sheet's today (read
++ * through the server's as-of view). By day; a day not read yet is missing.
++ */
++export function usePoolsAt(sheetId: string, days: string[]): Record<string, Pool[]> {
++  const results = useQueries({
++    queries: days.map((day) => ({
++      queryKey: [...poolsKey(sheetId), 'at', day] as const,
++      queryFn: () => getJson<Pool[]>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`, { asOf: day }),
++    })),
++  });
++  const out: Record<string, Pool[]> = {};
++  days.forEach((day, i) => {
++    const data = results[i]?.data;
++    if (data) out[day] = data;
++  });
++  return out;
++}
++
++/**
++ * A member's cut in the pool as it stood (see {@link usePoolsAt}): '' when the pool or the member
++ * was not there then, or had no cut.
++ */
++export function cutThen(pools: Pool[] | undefined, pool: Pool, member: PoolMember): string {
++  const then = pools?.find((p) => p.crew === pool.crew && p.id === pool.id);
++  const was = then?.members.find((m) =>
++    member.poolName === null ? m.poolName === null && m.personId === member.personId : m.poolName === member.poolName);
++  return was?.cut ?? '';
++}
