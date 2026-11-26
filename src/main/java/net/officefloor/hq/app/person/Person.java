@@ -100,6 +100,10 @@ public class Person {
     @Column(name = "origin_sheet_id")
     private String originSheetId;
 
+    /** The sheet's today on which the person arrived by transfer; null for anyone not transferred in. */
+    @Column(name = "arrived_on")
+    private java.time.LocalDate arrivedOn;
+
     /** The person's place in the sheet's list, lowest first: only the order matters, not the value. */
     // Moving a person in the list is not an edit of them: an editor open on them may still save.
     @org.hibernate.annotations.OptimisticLock(excluded = true)
@@ -235,6 +239,11 @@ public class Person {
     public String getOriginSheetId() { return originSheetId; }
 
     public void setOriginSheetId(String originSheetId) { this.originSheetId = originSheetId; }
+
+    /** The sheet's today on which the person arrived by transfer; null for anyone not transferred in. */
+    public java.time.LocalDate getArrivedOn() { return arrivedOn; }
+
+    public void setArrivedOn(java.time.LocalDate arrivedOn) { this.arrivedOn = arrivedOn; }
 
     public long getVersion() { return version; }
 

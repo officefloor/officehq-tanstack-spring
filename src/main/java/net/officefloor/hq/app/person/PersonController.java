@@ -262,6 +262,21 @@ public class PersonController {
         return view(sheetId, transfers.transfer(sheetId, form.user(), id, form.toSheetId()));
     }
 
+    /** Who undoes the transfer. */
+    public record TransferUndoForm(@NotBlank @Size(max = 100) String user) {}
+
+    /**
+     * Undoes the transfer that brought the person here (see {@link TransferService#undo}). Refused
+     * (403) to anyone but a steward, and (409) for a person not transferred in on the sheet's today.
+     */
+    @PostMapping("/{id}/transfer-undo")
+    public PersonView transferUndo(@PathVariable String sheetId, @PathVariable Long id,
+                                   @Valid @RequestBody TransferUndoForm form) {
+        roles.requireEditor(sheetId, form.user());
+        Person back = transfers.undo(sheetId, form.user(), id);
+        return view(back.getSheetId(), back);
+    }
+
     /** Two users adding the same name (or contact) at once: the second is refused like any repeat. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     @ResponseStatus(HttpStatus.CONFLICT)
