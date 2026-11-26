@@ -1,0 +1,72 @@
+diff --git a/src/main/frontend/features/claims/dueTotal.ts b/src/main/frontend/features/claims/dueTotal.ts
+index ef6c05ac..fab7f8a3 100644
+--- a/src/main/frontend/features/claims/dueTotal.ts
++++ b/src/main/frontend/features/claims/dueTotal.ts
+@@ -26,7 +26,7 @@ export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefi
+ 
+ /**
+  * The sum of a person's figures in hundredths, before the cap: the sum of the already-rounded figures of the claims that
+- * count, each with its late charge on top while OPEN or PENDING and overdue (a settled claim's frozen figure, else (unless PENDING) the figure its person's last statement bound it to, else its rate figure at the rate in force on its date, the floor applied last; a
++ * count, each with its late charge on top while OPEN or PENDING and overdue (a settled claim's frozen figure, else the figure its person's last statement bound it to, else its rate figure at the rate in force on its date, the floor applied last; a
+  * claim with neither adds nothing). Undefined ("n/a") when the grade in force today has no rate
+  * today and no counting claim has a figure.
+  */
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 84fbf003..4ab64a1a 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -19,11 +19,11 @@ export function isOpen(claim: Claim): boolean {
+ }
+ 
+ /**
+- * Whether the claim's due is held to the figure its person's last statement bound it to: stated,
+- * and not PENDING (a PENDING claim shows its live figure).
++ * Whether the claim's due is held to the figure its person's last statement bound it to: stated
++ * (a PENDING claim is bound like any other claim that counts).
+  */
+ export function isBound(claim: Claim): boolean {
+-  return claim.stated && claim.status !== 'PENDING';
++  return claim.stated;
+ }
+ 
+ /**
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index b89e7a53..c7e808e6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -259,10 +259,10 @@ public class Claim {
+     public BigDecimal getStatedDue() { return statedDue; }
+ 
+     /**
+-     * Whether the claim's due is held to its statement figure now: stated, and not PENDING (a
+-     * PENDING claim shows its live figure; rejected back to OPEN, the binding holds again).
++     * Whether the claim's due is held to its statement figure now: stated (a PENDING claim is bound
++     * like any other claim that counts).
+      */
+-    public boolean isBound() { return stated && status != ClaimStatus.PENDING; }
++    public boolean isBound() { return stated; }
+ 
+     /**
+      * Whether the claim counts toward its person's live totals: OPEN, PENDING or SETTLED, except an
+@@ -281,7 +281,7 @@ public class Claim {
+     public boolean countsAs(ClaimStatus as, Person person, LocalDate today) {
+         if (as == null || !as.counts()) return false;
+         if (as.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
+-        boolean bound = stated && as != ClaimStatus.PENDING;
++        boolean bound = stated;
+         // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
+         // So does a retirement reached by today: the person's open claims, unless bound, leave the live totals.
+         return !(as.isOpen() && status.isOpen() && !bound && (person.heldOn(date) || person.retiredOn(today)));
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index f085ed69..81ca7bcc 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -163,7 +163,7 @@ public class RollupService {
+     /**
+      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
+      * live at the rate in force on the claim's date; none adds nothing), each
+-     * with its late charge on top while OPEN or PENDING and overdue, then at least the floor in force on its date (not a settled figure or a correction); a PENDING claim is never held to its statement figure. None (n/a) when the grade in force today
++     * with its late charge on top while OPEN or PENDING and overdue, then at least the floor in force on its date (not a settled figure or a correction). None (n/a) when the grade in force today
+      * has no rate today and no counting claim has a figure. Not yet held to the sheet's cap.
+      */
+     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
