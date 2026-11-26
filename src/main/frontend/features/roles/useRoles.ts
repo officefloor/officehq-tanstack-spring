@@ -38,3 +38,13 @@ export function isViewerOn(roles: RoleEntry[], delegations: DelegationEntry[], u
   if (!roles.some((r) => r.user === me && r.role === 'viewer')) return false;
   return !(today !== undefined && delegations.some((d) => d.user === me && d.from <= today && today <= d.to));
 }
+
+/**
+ * Whether `user` acts as a steward on the sheet on `today`: given the steward role, or under a
+ * delegation that covers today (as the server judges it).
+ */
+export function isStewardOn(roles: RoleEntry[], delegations: DelegationEntry[], user: string, today: string | undefined): boolean {
+  const me = user.trim();
+  if (roles.some((r) => r.user === me && r.role === 'steward')) return true;
+  return today !== undefined && delegations.some((d) => d.user === me && d.from <= today && today <= d.to);
+}

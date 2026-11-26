@@ -77,10 +77,11 @@ public class StatementService {
         }
         return byPerson.entrySet().stream().map(e -> {
             Statement last = lastOf(e.getValue()).orElseThrow();
-            // Oldest first by date; on the same date, in the order taken (those brought over by a merge
-            // or a transfer fall in among the person's own by date).
+            // Oldest first by the day taken (a statement taken as of an earlier date falls in on the day it
+            // was taken); on the same day, in the order taken (those brought over by a merge or a
+            // transfer fall in among the person's own by date).
             List<Line> lines = e.getValue().stream()
-                    .sorted(java.util.Comparator.comparing(Statement::getStatedOn).thenComparing(Statement::getId))
+                    .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
                     .map(s -> new Line(s.getStatedOn(), s.getDueTotal()))
                     .toList();
             return new Summary(e.getKey(), e.getValue().size(), last.getDueTotal(), last.getStatedOn(), lines);
@@ -213,7 +214,7 @@ public class StatementService {
         BigDecimal dueTotal = sheetThen.capped(noRate && !anyFixed ? null : total);
         claims.flush();
         Statement statement = statements.saveAndFlush(
-                new Statement(sheetId, personId, dueTotal, asOf, user.strip()));
+                new Statement(sheetId, personId, dueTotal, asOf, today, user.strip()));
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user.strip()
                 + " name=" + person.getName()
                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString())

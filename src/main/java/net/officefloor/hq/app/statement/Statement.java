@@ -30,6 +30,10 @@ public class Statement {
     @Column(name = "stated_on", nullable = false)
     private LocalDate statedOn;
 
+    /** The sheet's today when it was taken (its stated date unless taken as of an earlier one). */
+    @Column(name = "taken_on")
+    private LocalDate takenOn;
+
     @Column(name = "taken_by", nullable = false, length = 100)
     private String takenBy;
 
@@ -44,6 +48,16 @@ public class Statement {
         this.dueTotal = dueTotal;
         this.statedOn = statedOn;
         this.takenBy = takenBy;
+        this.takenOn = statedOn;
+    }
+
+    /** A statement stated on {@code statedOn}, taken on {@code takenOn} (the sheet's today then). */
+    public Statement(String sheetId, Long personId, BigDecimal dueTotal, LocalDate statedOn, LocalDate takenOn,
+                     String takenBy) {
+        this(sheetId, personId, dueTotal, statedOn, takenBy);
+        if (takenOn != null) {
+            this.takenOn = takenOn;
+        }
     }
 
     public Long getId() { return id; }
@@ -55,6 +69,9 @@ public class Statement {
     public BigDecimal getDueTotal() { return dueTotal; }
 
     public LocalDate getStatedOn() { return statedOn; }
+
+    /** The day it was taken: the sheet's today then (its stated date when not known). */
+    public LocalDate getTakenOn() { return takenOn != null ? takenOn : statedOn; }
 
     public String getTakenBy() { return takenBy; }
 
