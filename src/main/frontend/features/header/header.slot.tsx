@@ -13,6 +13,7 @@ import { useFloor, useLate } from '../settings/useSettings';
 import type { Person } from '../people/usePeople';
 import { useCrews } from '../crews/useCrews';
 import { crewDueTotalOf } from '../crews/crewDueTotal';
+import { useWatches } from '../watches/useWatches';
 
 /** A name as names are compared: trimmed, ignoring case. */
 const nameKey = (name: string) => name.trim().toLowerCase();
@@ -29,7 +30,9 @@ function personNamed(people: Person[], user: string | undefined): Person | undef
  * the user's name (by name or alias); blank when there is no such person. Worked out as the person's row does.
  * Also the user's crew total: the due-totals of the crews that person leads ({@link crewDueTotalOf}, as each
  * crew's row shows it) added up; blank when there is no such person or they lead no crew. And how many
- * REVIEW claims are assigned to the user.
+ * REVIEW claims are assigned to the user. And the user's watched total: the due-totals of the people the
+ * user watches ({@link dueTotalOf}, as each person's row shows it) added up, an n/a due-total adding
+ * nothing; 0.00 when watching no one.
  */
 function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
   const fig = useFigure();
@@ -40,6 +43,11 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
   const floor = useFloor(sheetId);
   const charges = useLate(sheetId, today);
   const crews = useCrews(sheetId).data ?? [];
+  const watched = new Set(useWatches(sheetId, user ?? '').data ?? []);
+  const watchedDue = showHundredths(
+    people.filter((p) => watched.has(p.id))
+      .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges, people) ?? 0n), 0n),
+  );
   const me = personNamed(people, user ?? undefined);
   let due = '';
   let overdueTotal = '';
@@ -61,7 +69,8 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
       {' '}My due total: <strong data-testid="my-due-total">{fig(due)}</strong>{' '}
       My overdue total: <strong data-testid="my-overdue-total">{fig(overdueTotal)}</strong>{' '}
       My crew total: <strong data-testid="my-crew-due-total">{fig(crewDue)}</strong>{' '}
-      My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
+      My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>{' '}
+      Watched total: <strong data-testid="watched-due-total">{fig(watchedDue)}</strong>
     </>
   );
 }
