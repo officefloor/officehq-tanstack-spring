@@ -20,10 +20,12 @@ import net.officefloor.hq.app.sheet.SheetSetting;
 
 /**
  * What a sheet's figures are worked out from, as it stood at one moment: its dated settings and policy
- * date, its rates, its people and their claims. Kept as JSON in a {@link SheetSnapshot}.
+ * date, its rates, its people and their claims, and the rates of its ancestors (parent first, up to three
+ * levels up; null in a state kept before sheets had parents), which a grade with no rate of its own in
+ * force on a date falls back on. Kept as JSON in a {@link SheetSnapshot}.
  */
 public record SheetState(String sheetId, LocalDate policyDate, List<SettingState> settings, List<RateState> rates,
-        List<PersonState> people, List<ClaimState> claims) {
+        List<PersonState> people, List<ClaimState> claims, List<List<RateState>> ancestorRates) {
 
     public record SettingState(String key, LocalDate from, BigDecimal value) {
     }
@@ -47,13 +49,14 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
     }
 
     /** The state of the sheet as the entities given hold it. */
-    public static SheetState of(Sheet sheet, List<Rate> rates, List<Person> people, List<Claim> claims) {
+    public static SheetState of(Sheet sheet, List<Rate> rates, List<Person> people, List<Claim> claims,
+            List<List<Rate>> ancestorRates) {
         List<SettingState> settings = new ArrayList<>();
         for (SheetSetting s : sheet.getSettings()) {
             settings.add(new SettingState(s.getKey(), s.getFromDate(), s.getValue()));
         }
-        List<RateState> rateStates = rates.stream()
-                .map(r -> new RateState(r.getGrade(), r.getPct(), r.getFromDate(), r.getToDate())).toList();
+        List<RateState> rateStates = rateStates(rates);
+        List<List<RateState>> ancestors = ancestorRates.stream().map(SheetState::rateStates).toList();
         List<PersonState> personStates = new ArrayList<>();
         for (Person p : people) {
             List<GradeState> grades = new ArrayList<>();
@@ -74,7 +77,13 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                         c.getStatus(), c.getNumber(), c.getSettledDue(), c.isStated(), c.getStatedDue(),
                         c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getTerms()))
                 .toList();
-        return new SheetState(sheet.getId(), sheet.getPolicyDate(), settings, rateStates, personStates, claimStates);
+        return new SheetState(sheet.getId(), sheet.getPolicyDate(), settings, rateStates, personStates, claimStates,
+                ancestors);
+    }
+
+    private static List<RateState> rateStates(List<Rate> rates) {
+        return rates.stream()
+                .map(r -> new RateState(r.getGrade(), r.getPct(), r.getFromDate(), r.getToDate())).toList();
     }
 
     /**
@@ -90,6 +99,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
 
         private final Sheet sheet;
         private final List<RateState> rates;
+        private final List<List<RateState>> ancestorRates;
         private final Map<Long, Person> people = new LinkedHashMap<>();
         private final Map<Long, Claim> claims = new LinkedHashMap<>();
         private final Map<Claim, String> numbers = new java.util.IdentityHashMap<>();
@@ -102,6 +112,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                 sheet.recordSetting(s.key(), s.from(), s.value());
             }
             rates = state.rates();
+            ancestorRates = state.ancestorRates() == null ? List.of() : state.ancestorRates();
             for (PersonState ps : state.people()) {
                 Person p = new Person(state.sheetId(), ps.name(), ps.grade());
                 ps.gradesFrom().forEach(g -> p.setGradeFrom(g.from(), g.grade()));
@@ -147,6 +158,14 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
 
         @Override
         public Optional<Rate> rateInForce(String grade, LocalDate date) {
+            Optional<Rate> own = inForce(rates, grade, date);
+            for (int i = 0; own.isEmpty() && i < ancestorRates.size(); i++) {
+                own = inForce(ancestorRates.get(i), grade, date);
+            }
+            return own;
+        }
+
+        private Optional<Rate> inForce(List<RateState> rates, String grade, LocalDate date) {
             return rates.stream()
                     .filter(r -> r.grade().equals(grade))
                     .filter(r -> r.from() == null || !r.from().isAfter(date))

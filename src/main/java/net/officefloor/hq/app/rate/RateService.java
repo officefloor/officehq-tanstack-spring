@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.sheet.SheetParentRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -20,9 +21,11 @@ public class RateService {
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
+    private final SheetParentRepository parents;
 
     public RateService(RateRepository rates, SheetService sheets, ApplicationEventPublisher events,
-            RollupService rollup) {
+            RollupService rollup, SheetParentRepository parents) {
+        this.parents = parents;
         this.rollup = rollup;
         this.rates = rates;
         this.sheets = sheets;
@@ -33,6 +36,28 @@ public class RateService {
     public List<Rate> list(String sheetId) {
         sheets.get(sheetId);
         return rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+    }
+
+    /** A rate a sheet falls back on: level 0 is the sheet's own, 1 its parent's, and so on. */
+    public record Leveled(Rate rate, int level) {
+    }
+
+    /**
+     * The sheet's own rates (level 0), then those of its ancestors up to three levels up (level 1 its
+     * parent's, ...), each by grade then from-date.
+     */
+    @Transactional(readOnly = true)
+    public List<Leveled> listWithAncestors(String sheetId) {
+        List<Leveled> out = new ArrayList<>();
+        list(sheetId).forEach(r -> out.add(new Leveled(r, 0)));
+        int level = 0;
+        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
+            level++;
+            for (Rate r : rates.findBySheetIdOrderByGradeAscFromDateAsc(ancestor)) {
+                out.add(new Leveled(r, level));
+            }
+        }
+        return out;
     }
 
     /**

@@ -7,7 +7,7 @@ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { useSheetToday } from '../sheet/useSheet';
-import { claimDue, format, hundredths, lateOf, personDueTotal, personExcess, rateOn, ratesKey, sumTrimmed, useLate, useRates, type RateView } from './useRates';
+import { claimDue, format, hundredths, lateOf, personDueTotal, personExcess, ownRates, rateOn, ratesKey, sumTrimmed, useLate, useRates, type RateView } from './useRates';
 import { useSettings } from '../access/useAccess';
 import { useSheet } from '../sheet/useSheet';
 import { gradeOn } from '../people/usePeople';
@@ -77,7 +77,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {(rates.data ?? []).map((r) => (
+          {ownRates(rates.data).map((r) => (
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td data-testid="rate-grade">{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? ''}</td>

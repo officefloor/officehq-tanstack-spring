@@ -6,6 +6,7 @@ import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetParentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,10 +26,13 @@ public class SheetHistoryService {
     private final RateRepository rates;
     private final JsonMapper json;
     private final SheetTables tables;
+    private final SheetParentRepository parents;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public SheetHistoryService(SheetSnapshotRepository snapshots, PersonRepository people, ClaimRepository claims,
-            RateRepository rates, JsonMapper json, SheetTables tables, javax.sql.DataSource dataSource) {
+            RateRepository rates, JsonMapper json, SheetTables tables, javax.sql.DataSource dataSource,
+            SheetParentRepository parents) {
+        this.parents = parents;
         this.tables = tables;
         this.jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
         this.snapshots = snapshots;
@@ -44,8 +48,12 @@ public class SheetHistoryService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void endOfDay(Sheet sheet) {
+        java.util.List<java.util.List<net.officefloor.hq.app.rate.Rate>> ancestorRates = parents
+                .ancestors(sheet.getId(), SheetParentRepository.RATE_LEVELS).stream()
+                .map(rates::findBySheetIdOrderByGradeAscFromDateAsc).toList();
         SheetState state = SheetState.of(sheet, rates.findBySheetIdOrderByGradeAscFromDateAsc(sheet.getId()),
-                people.findBySheetIdOrderByIdAsc(sheet.getId()), claims.findBySheetIdOrderByIdDesc(sheet.getId()));
+                people.findBySheetIdOrderByIdAsc(sheet.getId()), claims.findBySheetIdOrderByIdDesc(sheet.getId()),
+                ancestorRates);
         // Flush first, so every row kept for the sheet is read as it stands.
         people.flush();
         snapshots.save(new SheetSnapshot(sheet.getId(), sheet.getToday(), json.writeValueAsString(state),

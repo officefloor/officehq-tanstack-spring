@@ -37,11 +37,16 @@ public class RateController {
 
     /**
      * A grade's rate as the screen shows it; the percent always carries two decimals, and from is
-     * null when the rate applies from the beginning of time; to is null when it has no to-date.
+     * null when the rate applies from the beginning of time; to is null when it has no to-date. Level 0
+     * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up.
      */
-    public record RateView(String grade, LocalDate from, LocalDate to, String pct) {
+    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString());
+            return of(r, 0);
+        }
+
+        static RateView of(Rate r, int level) {
+            return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString(), level);
         }
     }
 
@@ -53,10 +58,13 @@ public class RateController {
         this.access = access;
     }
 
-    /** The sheet's rates, by grade then from-date; a grade without one is left out. */
+    /**
+     * The sheet's rates, by grade then from-date; a grade without one is left out. Then the rates of its
+     * ancestors (up to three levels up), which a grade with no rate in force on a date falls back on.
+     */
     @GetMapping
     public List<RateView> list(@PathVariable String sheetId) {
-        return service.list(sheetId).stream().map(RateView::of).toList();
+        return service.listWithAncestors(sheetId).stream().map(l -> RateView.of(l.rate(), l.level())).toList();
     }
 
     /** Set a grade's rate from a from-date, replacing the one it had from that date. */

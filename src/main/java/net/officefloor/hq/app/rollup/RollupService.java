@@ -19,6 +19,7 @@ import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetParentRepository;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -51,9 +52,12 @@ public class RollupService {
     private final SheetRepository sheets;
     private final ApplicationEventPublisher events;
     private final ClaimLogRepository logs;
+    private final SheetParentRepository parents;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-            SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs) {
+            SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs,
+            SheetParentRepository parents) {
+        this.parents = parents;
         this.logs = logs;
         this.people = people;
         this.claims = claims;
@@ -108,7 +112,7 @@ public class RollupService {
                     anyFixed = true;
                 }
             }
-            boolean rateToday = today != null && rates.findInForce(sheetId, p.gradeOn(today), today).isPresent();
+            boolean rateToday = today != null && rateInForce(sheetId, p.gradeOn(today), today).isPresent();
             // The due-total is held to the sheet's cap (n/a is never capped).
             if (sheet != null) {
                 due = sheet.capped(due);
@@ -276,6 +280,24 @@ public class RollupService {
         LocalDate roundingDate(Claim c);
     }
 
+    /**
+     * The grade's rate in force on the date on the sheet: its own, else (when it has none in force then)
+     * its parent's for that grade and date, then its parent's parent's, up to three levels up.
+     */
+    public java.util.Optional<Rate> rateInForce(String sheetId, String grade, LocalDate date) {
+        java.util.Optional<Rate> own = rates.findInForce(sheetId, grade, date);
+        if (own.isPresent()) {
+            return own;
+        }
+        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
+            java.util.Optional<Rate> r = rates.findInForce(ancestor, grade, date);
+            if (r.isPresent()) {
+                return r;
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
     /** The book as the store holds it now. */
     public Book live(String sheetId) {
         return new Book() {
@@ -286,7 +308,7 @@ public class RollupService {
 
             @Override
             public java.util.Optional<Rate> rateInForce(String grade, LocalDate date) {
-                return rates.findInForce(sheetId, grade, date);
+                return RollupService.this.rateInForce(sheetId, grade, date);
             }
 
             @Override

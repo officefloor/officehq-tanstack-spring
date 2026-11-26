@@ -9,9 +9,13 @@ import { isOverdue, overdueFrom } from '../claims/overdue';
 /**
  * A grade's rate as the store holds it: a percent that always carries two decimals, in force from
  * its from-date (YYYY-MM-DD), or from the beginning of time when from is null, through its to-date
- * when it has one.
+ * when it has one. `level` is 0 (or missing) for the sheet's own rate, 1 for its parent sheet's, 2 for
+ * the parent's parent's, 3 for the next one up.
  */
-export type RateView = { grade: Grade; from: string | null; to: string | null; pct: string };
+export type RateView = { grade: Grade; from: string | null; to: string | null; pct: string; level?: number };
+
+/** The sheet's own rates, leaving out those of its ancestors. */
+export const ownRates = (rates: RateView[] | undefined): RateView[] => (rates ?? []).filter((r) => !r.level);
 
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
 
@@ -27,12 +31,22 @@ export function useRates(sheetId: string) {
 /**
  * The grade's rate in force on the date: the one whose from-date is the latest on or before it (a
  * rate with no from-date applies from the beginning of time); undefined when none applies, or when
- * that rate's to-date is before the date.
+ * that rate's to-date is before the date. When the sheet has none in force then, its parent sheet's
+ * rate for the grade and date is used, then the parent's parent's, up to three levels up.
  */
 export function rateOn(rates: RateView[] | undefined, grade: Grade, date: string): string | undefined {
+  const levels = [...new Set((rates ?? []).map((r) => r.level ?? 0))].sort((a, b) => a - b);
+  for (const level of levels) {
+    const pct = rateOnLevel(rates ?? [], level, grade, date);
+    if (pct !== undefined) return pct;
+  }
+  return undefined;
+}
+
+function rateOnLevel(rates: RateView[], level: number, grade: Grade, date: string): string | undefined {
   let best: RateView | undefined;
-  for (const r of rates ?? []) {
-    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+  for (const r of rates) {
+    if ((r.level ?? 0) !== level || r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
   if (best?.to != null && best.to < date) return undefined;

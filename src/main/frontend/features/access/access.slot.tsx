@@ -5,6 +5,7 @@ import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/usePeople';
+import { ratesKey } from '../rates/useRates';
 import { delegationsKey, rolesKey, settingsKey, useDelegations, useRoles, useSettings, type DelegationView, type RoleView, type SettingsView } from './useAccess';
 
 const ROLES = ['clerk', 'steward', 'viewer'];
@@ -27,6 +28,9 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // Each grade's grace days (whole days; blank: none), dated like the floor: a claim whose person's grade
 // on its date has grace in force on that date is overdue only once its due-by plus the grace is before
 // the sheet's today, and its late charge's 30-day boundaries count from there. Its due-by is unchanged.
+// Its parent sheet (a sheet id; blank: none; not dated): a grade with no rate in force on a date on this
+// sheet takes the parent's rate for that grade and date, then the parent's parent's, up to three levels up.
+// It must be a sheet that has been loaded, not this sheet, and not one that has this sheet as an ancestor.
 // Its cap (two decimals; blank: none): a person's due-total is at most it, the rest shown as their excess.
 // Its proof threshold (two decimals; blank: none): a claim whose due is above the threshold in force on
 // its date cannot be settled or approved while it has no proofs.
@@ -57,9 +61,9 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
 const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, graceA: null, graceB: null, graceC: null,
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, graceA: null, graceB: null, graceC: null, parent: null,
   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
   clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '',
 };
@@ -75,7 +79,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'pot', ...PERMS.map((p) => p.key)];
+      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'pot', 'parent', ...PERMS.map((p) => p.key)];
       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
@@ -105,6 +109,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
       // The pools' cuts follow the pot.
       await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+      // The rates a grade falls back on follow the parent sheet.
+      await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
     },
   });
   const touch = (key: keyof SettingFields) => () => {
@@ -149,6 +155,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             entryDate: fields.entryDate?.trim() ?? null,
             graceDays: fields.graceDays?.trim() ?? null,
             pot: fields.pot?.trim() ?? null,
+            parent: fields.parent?.trim() ?? null,
             termsA: fields.termsA?.trim() ?? null,
             termsB: fields.termsB?.trim() ?? null,
             termsC: fields.termsC?.trim() ?? null,
@@ -211,6 +218,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           Grace days: <strong data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</strong>
           {' · '}
           Pot: <strong data-testid="setting-pot-current">{settings.data?.pot ?? ''}</strong>
+          {' · '}
+          Parent sheet: <strong data-testid="setting-parent-current">{settings.data?.parent ?? ''}</strong>
           {GRADES.map((g) => (
             <span key={g}>
               {' · '}
@@ -369,6 +378,16 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           />
         </label>{' '}
         <label>
+          New parent sheet{' '}
+          <input
+            data-testid="setting-parent"
+            placeholder="sheet id; blank: none"
+            value={fields.parent ?? ''}
+            onFocus={touch('parent')}
+            onChange={change('parent')}
+          />
+        </label>{' '}
+        <label>
           New cap{' '}
           <input
             data-testid="setting-cap"
@@ -440,7 +459,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; a grade's grace is a whole number of days, or blank for none; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; a grade's proof threshold is a number of 0.00 or more with at most two decimals, or blank for none (the sheet's); the note threshold is a number of 0.00 or more with at most two decimals, or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; a grade's grace is a whole number of days, or blank for none; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; a grade's proof threshold is a number of 0.00 or more with at most two decimals, or blank for none (the sheet's); the note threshold is a number of 0.00 or more with at most two decimals, or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; the parent sheet is a sheet that has been loaded, not this sheet nor one that has it as an ancestor, or blank for none; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
           </p>
         )}
       </form>

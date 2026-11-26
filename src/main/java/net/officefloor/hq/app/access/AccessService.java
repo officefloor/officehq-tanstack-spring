@@ -8,6 +8,9 @@ import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetParent;
+import net.officefloor.hq.app.sheet.SheetParentRepository;
+import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -25,9 +28,14 @@ public class AccessService {
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
     private final DelegationRepository delegations;
+    private final SheetParentRepository parents;
+    private final SheetRepository sheetRows;
 
     public AccessService(SheetRoleRepository roles, SheetService sheets, EntityManager entityManager,
-            ApplicationEventPublisher events, RollupService rollup, DelegationRepository delegations) {
+            ApplicationEventPublisher events, RollupService rollup, DelegationRepository delegations,
+            SheetParentRepository parents, SheetRepository sheetRows) {
+        this.parents = parents;
+        this.sheetRows = sheetRows;
         this.rollup = rollup;
         this.delegations = delegations;
         this.roles = roles;
@@ -148,10 +156,37 @@ public class AccessService {
         return sheets.get(sheetId).getClerkLimit();
     }
 
+    /** A sheet with its settings, and its parent sheet's id (null: none). */
+    public record SheetSettings(Sheet sheet, String parent) {
+    }
+
     /** The sheet with its settings. */
     @Transactional(readOnly = true)
-    public Sheet settings(String sheetId) {
-        return sheets.get(sheetId);
+    public SheetSettings settings(String sheetId) {
+        return new SheetSettings(sheets.get(sheetId), parents.parentOf(sheetId));
+    }
+
+    /**
+     * Refuse (422) a parent the sheet may not name: itself, a sheet that has never been loaded, or a
+     * sheet that has this sheet as an ancestor. Null (none) is always allowed.
+     */
+    private void checkParent(String sheetId, String parent) {
+        if (parent == null) {
+            return;
+        }
+        if (parent.equals(sheetId)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "A sheet cannot be its own parent");
+        }
+        if (sheetRows.findById(parent).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "No such sheet: " + parent);
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String at = parent; at != null && seen.add(at); at = parents.parentOf(at)) {
+            if (at.equals(sheetId)) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "The parent sheet has this sheet as an ancestor");
+            }
+        }
     }
 
     /**
@@ -252,15 +287,18 @@ public class AccessService {
      * recorded from its from-date (a value already recorded from that date is replaced; the values
      * recorded from other dates are kept), then the policy date when {@code setPolicyDate} (null
      * clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears
-     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the pot when {@code setPot} (null: none). Each change is followed by the rollup lines of the figures it moved.
+     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the pot when {@code setPot} (null: none), then the parent sheet when {@code setParent} (null: none; refused, before anything is saved, when it is the sheet itself, a sheet never loaded, or one that has this sheet as an ancestor). Each change is followed by the rollup lines of the figures it moved.
      */
     @Transactional
-    public Sheet saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
+    public SheetSettings saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate, LocalDate entryDate,
             boolean setGraceDays, Integer graceDays, boolean setPot, BigDecimal pot,
-            List<Permission> permissions, String user) {
+            List<Permission> permissions, boolean setParent, String parent, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+        if (setParent) {
+            checkParent(sheetId, parent);
+        }
         for (DatedSetting d : dated) {
             LocalDate from = d.from() != null ? d.from() : sheet.getToday();
             rollup.tracking(sheetId, user, () -> {
@@ -320,7 +358,23 @@ public class AccessService {
             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                     "key=perm-" + p.action(), "value=" + p.roles()));
         }
-        return sheet;
+        if (setParent) {
+            // The rates a grade falls back on change: the figures may move.
+            rollup.tracking(sheetId, user, () -> {
+                if (parent == null) {
+                    parents.findById(sheetId).ifPresent(parents::delete);
+                } else {
+                    SheetParent link = parents.findById(sheetId).orElseGet(() -> new SheetParent(sheetId, parent));
+                    link.setParentSheet(parent);
+                    parents.save(link);
+                }
+                parents.flush();
+                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                        "key=parent", "value=" + (parent == null ? "" : parent)));
+                return sheet;
+            });
+        }
+        return new SheetSettings(sheet, parents.parentOf(sheetId));
     }
 
     /**

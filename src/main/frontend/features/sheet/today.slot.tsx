@@ -4,12 +4,15 @@ import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useSheet, type SheetView } from './useSheet';
+import { useSettings } from '../access/useAccess';
 
 // The sheet's today: shown, and changeable. It starts as the real date; everything on the sheet
 // that depends on the date uses it. A steward may archive the sheet here: an archived sheet stays
-// visible, and every change to it is refused.
+// visible, and every change to it is refused. The sheet's parent sheet (set in the settings) is shown
+// here too; nothing when it has none.
 function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
   const sheet = useSheet(sheetId);
+  const settings = useSettings(sheetId);
   const [date, setDate] = useState('');
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
@@ -74,6 +77,9 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
         >
           Archive sheet
         </button>
+      </p>
+      <p>
+        Parent sheet: <strong data-testid="sheet-parent">{settings.data?.parent ?? ''}</strong>
       </p>
       {(save.isError || archive.isError) && (
         <p role="alert" data-testid="sheet-error">

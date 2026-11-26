@@ -11,6 +11,7 @@ import java.time.format.DateTimeParseException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.history.SheetHistoryService;
+import net.officefloor.hq.app.sheet.SheetParentRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -24,7 +25,8 @@ import org.springframework.web.util.UriUtils;
  * its today that date (see {@link SheetHistoryService#showAsOf}): the request runs, exactly as it
  * would for the sheet now, in a transaction that puts that state in the store and is always rolled
  * back, so nothing is ever written and other users are unaffected. Every change asked for with the
- * header (anything but a read) is refused.
+ * header (anything but a read) is refused. The sheet's ancestors (whose rates it falls back on) are
+ * shown as of the date the same way.
  */
 @Component
 public class AsOfFilter extends OncePerRequestFilter {
@@ -36,8 +38,11 @@ public class AsOfFilter extends OncePerRequestFilter {
 
     private final SheetHistoryService history;
     private final TransactionTemplate transactions;
+    private final SheetParentRepository parents;
 
-    public AsOfFilter(SheetHistoryService history, PlatformTransactionManager transactionManager) {
+    public AsOfFilter(SheetHistoryService history, PlatformTransactionManager transactionManager,
+            SheetParentRepository parents) {
+        this.parents = parents;
         this.history = history;
         this.transactions = new TransactionTemplate(transactionManager);
     }
@@ -68,6 +73,10 @@ public class AsOfFilter extends OncePerRequestFilter {
             transactions.executeWithoutResult(status -> {
                 status.setRollbackOnly();
                 history.showAsOf(sheetId, day);
+                // The rates the sheet falls back on are its ancestors' as they stood on the date too.
+                for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
+                    history.showAsOf(ancestor, day);
+                }
                 try {
                     chain.doFilter(request, response);
                 } catch (IOException | ServletException e) {
