@@ -196,6 +196,7 @@ public class PersonTransferService {
         native_("DELETE FROM person_patron WHERE person_id = :p OR patron_id = :p", pid, null);
         native_("DELETE FROM pool_member WHERE person_id = :p", pid, null);
         native_("DELETE FROM person_watch WHERE person_id = :p", pid, null);
+        native_("DELETE FROM person_snapshot_line WHERE person_id = :p", pid, null);
         native_("DELETE FROM person_hold WHERE person_id = :p", pid, null);
         native_("DELETE FROM period_person_total WHERE person_id = :p", pid, null);
 

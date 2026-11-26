@@ -149,6 +149,7 @@ public class PersonMergeService {
 
             // Holds, watchers, grades, aliases and the person themselves are dropped.
             native_("DELETE FROM person_watch WHERE person_id = :from", fromId, toId);
+            native_("DELETE FROM person_snapshot_line WHERE person_id = :from", fromId, toId);
             entityManager.flush();
             entityManager.detach(from);
             native_("DELETE FROM person_hold WHERE person_id = :from", fromId, toId);

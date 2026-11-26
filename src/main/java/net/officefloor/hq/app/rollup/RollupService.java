@@ -16,6 +16,8 @@ import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.SnapshotLine;
+import net.officefloor.hq.app.person.SnapshotLineRepository;
 import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -53,10 +55,12 @@ public class RollupService {
     private final ApplicationEventPublisher events;
     private final ClaimLogRepository logs;
     private final SheetParentRepository parents;
+    private final SnapshotLineRepository snapshotLines;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
             SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs,
-            SheetParentRepository parents) {
+            SheetParentRepository parents, SnapshotLineRepository snapshotLines) {
+        this.snapshotLines = snapshotLines;
         this.parents = parents;
         this.logs = logs;
         this.people = people;
@@ -205,13 +209,20 @@ public class RollupService {
 
     /**
      * Publish one SNAPSHOT line per person, in list order, with the due-total as it stands now: written
-     * when the sheet's today is about to change, for the day being left.
+     * when the sheet's today is about to change, for the day being left. Each is also kept as the
+     * person's snapshot line (the day being left and the due-total).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void auditSnapshot(String sheetId, String user) {
         String by = user.strip();
-        snapshot(sheetId).people().values().forEach(f -> events.publishEvent(new AuditEvent("SNAPSHOT", sheetId, by,
-                "name=" + f.name(), "due-total=" + f.dueTotal())));
+        LocalDate day = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        snapshot(sheetId).people().forEach((id, f) -> {
+            if (day != null) {
+                snapshotLines.save(new SnapshotLine(sheetId, id, day, f.dueTotal()));
+            }
+            events.publishEvent(new AuditEvent("SNAPSHOT", sheetId, by, "name=" + f.name(),
+                    "due-total=" + f.dueTotal()));
+        });
     }
 
     /**
