@@ -39,10 +39,13 @@ public class PersonTransferService {
     private final RollupService rollup;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
+    private final PersonMergeService merger;
 
     public PersonTransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository logs,
             ClaimService claimService, SheetService sheets, AccessService access, RollupService rollup,
-            EntityManager entityManager, ApplicationEventPublisher events, PersonService personService) {
+            EntityManager entityManager, ApplicationEventPublisher events, PersonService personService,
+            PersonMergeService merger) {
+        this.merger = merger;
         this.people = people;
         this.personService = personService;
         this.claims = claims;
@@ -65,9 +68,12 @@ public class PersonTransferService {
      * are claim references or settle batches. They leave this sheet entirely: patron links (either way),
      * pool memberships, holds, watches, statements and closed periods' fixed totals are dropped, and the
      * numbers their claims had in a period series are retired here. Refused for a retired person, this
-     * sheet's own id (or none), a sheet the user may not change, and when the person's name, an alias or
-     * their contact is already a name, alias or contact on the other sheet. This sheet writes
-     * PERSON_TRANSFERRED to=, then its rollup lines; the other sheet PERSON_TRANSFERRED from=, then its.
+     * sheet's own id (or none), a sheet the user may not change. When the person's name or an alias is
+     * already a name or alias (as names are compared) of one person on the other sheet, they are merged
+     * into that person once arrived, exactly as a merge does (claims after theirs, aliases joined, bound
+     * figures lost); refused when that is more than one person, that person is retired, or their contact
+     * is another person's there. This sheet writes PERSON_TRANSFERRED to=, then its rollup lines; the
+     * other sheet PERSON_TRANSFERRED from=, then PERSON_MERGED when merged, then its rollup lines.
      */
     @Transactional
     public void transfer(String sheetId, Long id, String toSheet, String user) {
@@ -88,30 +94,70 @@ public class PersonTransferService {
         sheets.load(target, user.strip());
         access.requireEditor(target, user);
 
-        // Nothing the person is known by may already be on the other sheet.
+        // A person of the other sheet the person is known by there (by name or alias, as names are
+        // compared) is the one they merge into; more than one such person is refused.
         List<String> names = new ArrayList<>();
         names.add(person.getName());
         names.addAll(person.getAliases());
+        Long intoId = null;
         for (String n : names) {
-            if (!people.findBySheetIdAndNameIgnoreCase(target, n).isEmpty()
-                    || !people.findBySheetIdAndAliasIgnoreCase(target, n).isEmpty()
-                    || personService.usedInTree(target, n, person.getId())) {
+            List<Person> matches = new ArrayList<>(people.findBySheetIdAndNameIgnoreCase(target, n.strip()));
+            matches.addAll(people.findBySheetIdAndAliasIgnoreCase(target, n.strip()));
+            for (Person m : matches) {
+                if (intoId != null && !intoId.equals(m.getId())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "The person is known by more than one person on sheet " + target);
+                }
+                intoId = m.getId();
+            }
+        }
+        for (String n : names) {
+            if (personService.usedInTree(target, n, person.getId()) && (intoId == null
+                    || people.findBySheetIdAndNameIgnoreCase(target, n.strip()).isEmpty()
+                            && people.findBySheetIdAndAliasIgnoreCase(target, n.strip()).isEmpty())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, n + " is already on sheet " + target);
             }
         }
-        if (person.getContact() != null && !people.findBySheetIdAndContact(target, person.getContact()).isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The contact is already on sheet " + target);
+        if (intoId != null) {
+            Person into = people.findByIdAndSheetId(intoId, target).orElseThrow();
+            if (into.isRetired()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A retired person cannot be merged");
+            }
+        }
+        if (person.getContact() != null) {
+            for (Person m : people.findBySheetIdAndContact(target, person.getContact())) {
+                if (!m.getId().equals(intoId)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "The contact is already on sheet " + target);
+                }
+            }
         }
 
         String name = person.getName();
         String by = user.strip();
+        Long mergeInto = intoId;
         rollup.tracking(target, user, () -> {
             rollup.tracking(sheetId, user, () -> {
+                if (mergeInto != null) {
+                    // Arrives under a name of its own until merged, so it never clashes with the other's.
+                    entityManager.flush();
+                    entityManager.createNativeQuery("UPDATE person SET name = :n, contact = NULL WHERE id = :p")
+                            .setParameter("n", "~transfer-" + person.getId())
+                            .setParameter("p", person.getId()).executeUpdate();
+                }
                 move(sheetId, target, person);
                 events.publishEvent(new AuditEvent("PERSON_TRANSFERRED", sheetId, by, "name=" + name, "to=" + target));
                 return null;
             });
             events.publishEvent(new AuditEvent("PERSON_TRANSFERRED", target, by, "name=" + name, "from=" + sheetId));
+            if (mergeInto != null) {
+                Long first = Math.min(person.getId(), mergeInto);
+                Long second = Math.max(person.getId(), mergeInto);
+                Person a = people.lockByIdAndSheetId(first, target).orElseThrow();
+                Person b = people.lockByIdAndSheetId(second, target).orElseThrow();
+                Person from = a.getId().equals(person.getId()) ? a : b;
+                Person into = from == a ? b : a;
+                merger.absorb(target, from, into, name, user);
+            }
             return null;
         });
     }

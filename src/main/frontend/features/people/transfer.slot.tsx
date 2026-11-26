@@ -11,8 +11,8 @@ function TransferHead() {
 }
 
 // The id of another sheet, and the button that transfers the person there. Only a steward may
-// transfer; the server refuses anyone else, a retired person, this sheet's own id, and a person whose
-// name, alias or contact is already on the other sheet. The person leaves this sheet entirely, so
+// transfer; the server refuses anyone else, a retired person and this sheet's own id. A person known
+// there by name or alias is merged into the person of the other sheet who has it. The person leaves this sheet entirely, so
 // every query of the sheet is re-read.
 function PersonTransfer({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const [to, setTo] = useState('');

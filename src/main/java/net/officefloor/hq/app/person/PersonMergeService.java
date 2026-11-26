@@ -66,8 +66,16 @@ public class PersonMergeService {
         if (from.isRetired() || into.isRetired()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A retired person cannot be merged");
         }
-        return rollup.tracking(sheetId, user, () -> {
-            String fromName = from.getName();
+        return rollup.tracking(sheetId, user, () -> absorb(sheetId, from, into, from.getName(), user));
+    }
+
+    /**
+     * The merge itself, of two people of the sheet already locked and checked, without the rollup
+     * lines: the caller follows it with them. {@code fromName} is the name the merged person is
+     * known by (audited, and becoming one of the other's aliases).
+     */
+    Person absorb(String sheetId, Person from, Person into, String fromName, String user) {
+        {
             Long fromId = from.getId();
             Long toId = into.getId();
 
@@ -82,9 +90,15 @@ public class PersonMergeService {
             }
             claims.flush();
 
-            // Name and aliases become the other's aliases.
-            into.addAlias(fromName);
-            from.getAliases().forEach(into::addAlias);
+            // Name and aliases become the other's aliases (not the other's own name).
+            List<String> known = new java.util.ArrayList<>();
+            known.add(fromName);
+            known.addAll(from.getAliases());
+            for (String n : known) {
+                if (!n.strip().equalsIgnoreCase(into.getName().strip()) && !into.getAliases().contains(n)) {
+                    into.addAlias(n);
+                }
+            }
             people.saveAndFlush(into);
 
             // Patrons: the merged person's own patrons join the other's (not themselves, no repeats).
@@ -134,7 +148,7 @@ public class PersonMergeService {
             events.publishEvent(new AuditEvent("PERSON_MERGED", sheetId, user.strip(),
                     "from=" + fromName, "into=" + into.getName()));
             return people.findByIdAndSheetId(toId, sheetId).orElseThrow();
-        });
+        }
     }
 
     /** Run a native statement naming the merged person ({@code :from}) and the other ({@code :to}). */
