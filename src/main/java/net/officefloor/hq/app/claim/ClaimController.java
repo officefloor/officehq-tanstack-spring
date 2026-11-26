@@ -393,6 +393,18 @@ public class ClaimController {
     }
 
     /**
+     * Part-settles an OPEN claim: splits the amount off (as split) and settles the new claim at once
+     * (as settle, PENDING over the clerk limit), the four-eyes and proof rules judged on the original.
+     * Refused as a split or a settle would be, changing nothing.
+     */
+    @PostMapping("/claims/{id}/settle-part")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView settlePart(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody SplitForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.partSettle(sheetId, form.user(), id, form.amount()));
+    }
+
+    /**
      * Adds a line to a DRAFT claim, its amount becoming its lines' added up; refused (409) for any
      * other status or one in a closed period, (423) while another user has it locked, (403) to a viewer.
      */

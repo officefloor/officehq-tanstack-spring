@@ -275,6 +275,48 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason) {
+        return changeStatus(sheetId, user, id, next, voidReason, null, null);
+    }
+
+    /**
+     * Part-settles an OPEN claim: {@code amount} is split off it exactly as {@link #split} does, and
+     * the new claim is settled at once by {@code user} exactly as settling does (PENDING when the clerk
+     * limit says so). The four-eyes rules and the proof rule are judged on the original claim as it
+     * was before the split. A split or settle that would be refused refuses the whole action and
+     * changes nothing.
+     */
+    @Transactional
+    public Claim partSettle(String sheetId, String user, Long id, BigDecimal amount) {
+        sheets.lock(sheetId);
+        Claim original = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        // The rules judged on the original are taken from it as it stands before the split.
+        String openedBy = original.getOpenedBy();
+        String editedBy = original.getEditedBy();
+        Person person = people.findByIdAndSheetId(original.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, original.getPersonId()));
+        Runnable proof = proofCheck(sheetId, original, person);
+        Claim created = split(sheetId, user, id, amount);
+        return changeStatus(sheetId, user, created.getId(), ClaimStatus.SETTLED, null,
+                new String[] {openedBy, editedBy}, proof);
+    }
+
+    /** The proof rule judged now on {@code claim}, to throw later if it refuses. */
+    private Runnable proofCheck(String sheetId, Claim claim, Person person) {
+        try {
+            requireProof(sheetId, claim, person, "settled");
+            return () -> {};
+        } catch (RuntimeException e) {
+            return () -> { throw e; };
+        }
+    }
+
+    /**
+     * As above; {@code fourEyes} (opener, last editor) and {@code proof}, when given, stand in for the
+     * claim's own four-eyes rules and proof rule when settling.
+     */
+    private Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
+                               String[] fourEyes, Runnable proof) {
         // Lock the sheet first: claims on it change status one at a time, so its numbers are given
         // out in order, with no gaps, and a claim is never opened (numbered) twice.
         sheets.lock(sheetId);
@@ -301,15 +343,19 @@ public class ClaimService {
             throw new DeferException("Claim " + id + " is deferred until " + claim.getDeferredUntil()
                     + ": it cannot be settled before then");
         }
-        if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
+        String openedBy = fourEyes != null ? fourEyes[0] : claim.getOpenedBy();
+        String editedBy = fourEyes != null ? fourEyes[1] : claim.getEditedBy();
+        if (next == ClaimStatus.SETTLED && by.equals(openedBy)) {
             throw new SelfSettleException(id, by);
         }
-        if (next == ClaimStatus.SETTLED && by.equals(claim.getEditedBy())) {
+        if (next == ClaimStatus.SETTLED && by.equals(editedBy)) {
             throw new SelfSettleException(id, by, "last edited");
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
-        if (next == ClaimStatus.SETTLED) {
+        if (next == ClaimStatus.SETTLED && proof != null) {
+            proof.run();
+        } else if (next == ClaimStatus.SETTLED) {
             requireProof(sheetId, claim, person, "settled");
         }
         if (next == ClaimStatus.OPEN && person.isFlaggedOn(sheets.today(sheetId))
