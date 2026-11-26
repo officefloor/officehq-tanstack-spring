@@ -84,13 +84,18 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         action === 'reject' ? { user, reason }
           : action === 'void' ? { user, reason: voidReason === '' ? null : voidReason }
           : action === 'proof' ? { user, kind: proofKind === '' ? null : proofKind }
+          : action === 'settle' ? { user, on: settleOn === '' ? null : settleOn }
           : { user }),
     onSuccess: (_data, action) => {
       // A proof added: the kind chosen goes back to none (receipt) for the next one.
       if (action === 'proof') setProofKind('');
+      // Settled: the as-of date goes back to none (settle as of today) for the next one.
+      if (action === 'settle') setSettleOn('');
       return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
     },
   });
+  // Settle as of a date on or before the sheet's today (none: as of today), its due frozen as it stood then.
+  const [settleOn, setSettleOn] = useState('');
   // The kind of the next proof: receipt or photo ('': none chosen, a receipt).
   const [proofKind, setProofKind] = useState<'' | 'receipt' | 'photo'>('');
   // While the sheet has void reasons, a void needs one chosen from them (422 otherwise).
@@ -383,6 +388,13 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <button type="button" data-testid="claim-comment-add" disabled={comment.isPending} onClick={addComment}>Comment</button>{' '}
       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
       <button type="button" data-testid="claim-review" disabled={change.isPending} onClick={act('review')}>Review</button>{' '}
+      <input
+        type="date"
+        data-testid="claim-settle-date"
+        aria-label="Settle as of"
+        value={settleOn}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); inline.reset(); comment.reset(); line.reset(); setEditRefused(false); setSettleOn(e.target.value); }}
+      />{' '}
       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
       <button type="button" data-testid="claim-approve" disabled={change.isPending} onClick={act('approve')}>Approve</button>{' '}
       <button type="button" data-testid="claim-resettle" disabled={change.isPending} onClick={act('resettle')}>Re-settle</button>{' '}

@@ -47,6 +47,9 @@ public class ClaimController {
     /** Who is changing a claim's status. */
     public record StatusForm(@NotBlank @Size(max = 100) String user) {}
 
+    /** Who settles a claim, and the date it is settled as of (none: the sheet's today, its due now). */
+    public record SettleForm(@NotBlank @Size(max = 100) String user, LocalDate on) {}
+
     /** Who adds a proof, and its kind: receipt or photo (none: receipt, and not recorded). */
     public record ProofForm(@NotBlank @Size(max = 100) String user,
                             @jakarta.validation.constraints.Pattern(regexp = "receipt|photo") String kind) {}
@@ -151,9 +154,12 @@ public class ClaimController {
     private final BulkSettleService bulkSettle;
 
     private final RoleService roles;
+    private final SettleAsOfService settleAsOf;
 
     public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle,
-                           BulkReassignService bulkReassign, BulkRedateService bulkRedate, BulkVoidService bulkVoid, RoleService roles) {
+                           BulkReassignService bulkReassign, BulkRedateService bulkRedate, BulkVoidService bulkVoid, RoleService roles,
+                           SettleAsOfService settleAsOf) {
+        this.settleAsOf = settleAsOf;
         this.bulkVoid = bulkVoid;
         this.bulkRedate = bulkRedate;
         this.bulkReassign = bulkReassign;
@@ -312,11 +318,15 @@ public class ClaimController {
 
     /**
      * Settles an OPEN claim; any other status is refused (409), as is the user who opened it (403).
-     * A clerk settling one whose due is above the clerk limit makes it PENDING instead.
+     * A clerk settling one whose due is above the clerk limit makes it PENDING instead. Given
+     * {@code on}, it is settled as of that date (see {@link SettleAsOfService}).
      */
     @PostMapping("/claims/{id}/settle")
-    public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+    public ClaimView settle(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody SettleForm form) {
         roles.requireEditor(sheetId, form.user());
+        if (form.on() != null) {
+            return view(settleAsOf.settle(sheetId, form.user(), id, form.on()));
+        }
         return view(service.changeStatus(sheetId, form.user(), id, ClaimStatus.SETTLED));
     }
 

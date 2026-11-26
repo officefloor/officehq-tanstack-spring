@@ -317,6 +317,33 @@ public class ClaimService {
      */
     private Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
                                String[] fourEyes, Runnable proof) {
+        return changeStatus(sheetId, user, id, next, voidReason, fourEyes, proof, null, null);
+    }
+
+    /**
+     * The claim's due as it stands in the store the call reads (the as-of view's, for a date), or
+     * none when the claim is not on the sheet there. See {@link SettleAsOfService}.
+     */
+    @Transactional(readOnly = true)
+    public SettleAsOfService.DueThen dueThen(String sheetId, Long id) {
+        return claims.findByIdAndSheetId(id, sheetId)
+                .flatMap(c -> people.findByIdAndSheetId(c.getPersonId(), sheetId)
+                        .map(p -> new SettleAsOfService.DueThen(due(c, p))))
+                .orElse(null);
+    }
+
+    /**
+     * Settles an OPEN claim exactly as {@link #changeStatus} does, freezing {@code dueThen} (its due
+     * as it stood at the end of {@code on}) instead of its due now; CLAIM_SETTLED ends with on=<date>.
+     */
+    @Transactional
+    public Claim settleAsOf(String sheetId, String user, Long id, LocalDate on, BigDecimal dueThen) {
+        return changeStatus(sheetId, user, id, ClaimStatus.SETTLED, null, null, null, on, dueThen);
+    }
+
+    /** As above; {@code asOf}, when given, settles as of that date at {@code dueThen}. */
+    private Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
+                               String[] fourEyes, Runnable proof, LocalDate asOf, BigDecimal dueThen) {
         // Lock the sheet first: claims on it change status one at a time, so its numbers are given
         // out in order, with no gaps, and a claim is never opened (numbered) twice.
         sheets.lock(sheetId);
@@ -374,7 +401,7 @@ public class ClaimService {
             next = ClaimStatus.REVIEW;
         }
         // Taken while the claim is still OPEN, so the late charge it carries now is frozen in with it.
-        BigDecimal settledDue = next == ClaimStatus.SETTLED ? due(claim, person) : null;
+        BigDecimal settledDue = next != ClaimStatus.SETTLED ? null : asOf != null ? dueThen : due(claim, person);
         claim.setStatus(next);
         if (next == ClaimStatus.VOID) {
             claim.setVoidReason(reason);
@@ -407,7 +434,8 @@ public class ClaimService {
         audit.recordOnCommit(record(event, sheetId, user, person, claim)
                 + (next == ClaimStatus.SETTLED ? " due=" + shownSettledDue(claim) : "")
                 + (voidingSettled ? " reversed=" + shownSettledDue(claim) : "")
-                + (reason != null ? " reason=" + reason : ""));
+                + (reason != null ? " reason=" + reason : "")
+                + (asOf != null && next == ClaimStatus.SETTLED ? " on=" + asOf : ""));
         if (next == ClaimStatus.SETTLED) {
             watches.notifyWatchers(sheetId, by, person, claim.getNumber());
         }
