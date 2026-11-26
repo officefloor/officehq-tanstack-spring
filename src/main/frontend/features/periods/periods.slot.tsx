@@ -11,6 +11,7 @@ import { fiscalYearOf, useFloor, useLate, useSettings } from '../settings/useSet
 import { useSheetToday } from '../sheet/useSheet';
 import { periodDueTotal, periodsKey, usePeriods } from './usePeriods';
 import type { Period } from './usePeriods';
+import { ExportPeriods } from './ExportPeriods';
 
 /**
  * The sheet's periods, each with its due-total (the figures, as shown now, of the claims dated in it
@@ -109,6 +110,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
       </form>
       <GeneratePeriods sheetId={sheetId} user={user} />
       {periods.isError && <p role="alert" data-testid="periods-error">The periods could not be read.</p>}
+      <ExportPeriods sheetId={sheetId} />
       <table data-testid="period-list">
         <thead>
           <tr>
