@@ -137,6 +137,7 @@ public class Sheet {
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
+    public static final String NOTE_THRESHOLD = "note-threshold";
 
     /** The starting values, in force before a key's first from-date; a key not listed starts with none. */
     private static final java.util.Map<String, java.math.BigDecimal> STARTING = java.util.Map.of(
@@ -201,6 +202,20 @@ public class Sheet {
      */
     public boolean needsProof(LocalDate date, java.math.BigDecimal due) {
         java.math.BigDecimal threshold = settingOn(PROOF_THRESHOLD, date);
+        return threshold != null && due != null && due.compareTo(threshold) > 0;
+    }
+
+    /** The note threshold in force on the sheet's today; null: none. */
+    public java.math.BigDecimal getNoteThreshold() {
+        return settingOn(NOTE_THRESHOLD, today);
+    }
+
+    /**
+     * Whether a claim of this date and due needs a note before it is opened: its due is above the note
+     * threshold in force on its date (none in force, or a due of n/a, needs none).
+     */
+    public boolean needsNote(LocalDate date, java.math.BigDecimal due) {
+        java.math.BigDecimal threshold = settingOn(NOTE_THRESHOLD, date);
         return threshold != null && due != null && due.compareTo(threshold) > 0;
     }
 

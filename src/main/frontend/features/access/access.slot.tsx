@@ -24,13 +24,15 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // Its cap (two decimals; blank: none): a person's due-total is at most it, the rest shown as their excess.
 // Its proof threshold (two decimals; blank: none): a claim whose due is above the threshold in force on
 // its date cannot be settled or approved while it has no proofs.
+// Its note threshold (two decimals; blank: none): a claim whose due is above the threshold in force on
+// its date cannot be opened while its note is empty.
 // The settings that carry a figure are dated: each is saved from a from-date (blank: the sheet's
 // today), keeping the values recorded from other dates; the panel shows the value in force on the
 // sheet's today. The policy date, the period-numbering-from date and the grace days are not dated.
 // Its grace days (whole days; blank: off): when the sheet's today changes, each open period whose
 // to-date plus the grace days is before the new today closes, as a close by hand would.
-type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold';
-const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold'];
+type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold';
+const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold', 'noteThreshold'];
 // Its permission matrix (not dated): for each of open, settle, void, reassign, close and reopen, the
 // roles that may take it, comma separated (e.g. clerk,steward); blank keeps the standing rule (open,
 // settle, void and close by clerk and steward; reassign and reopen by steward).
@@ -46,11 +48,11 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
 const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; graceDays: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; graceDays: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, graceDays: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null,
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, graceDays: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, noteThreshold: null,
   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
-  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '',
+  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', noteThresholdFrom: '',
 };
 const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -71,6 +73,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.latePct !== null && !LIMIT.test(f.latePct)) return Promise.reject(new Error('invalid late percent'));
       if (f.cap !== null && f.cap !== '' && !LIMIT.test(f.cap)) return Promise.reject(new Error('invalid cap'));
       if (f.proofThreshold !== null && f.proofThreshold !== '' && !LIMIT.test(f.proofThreshold)) return Promise.reject(new Error('invalid proof threshold'));
+      if (f.noteThreshold !== null && f.noteThreshold !== '' && !LIMIT.test(f.noteThreshold)) return Promise.reject(new Error('invalid note threshold'));
       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
       if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
       if (f.graceDays !== null && f.graceDays !== '' && !TERMS.test(f.graceDays)) return Promise.reject(new Error('invalid grace days'));
@@ -132,6 +135,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             termsC: fields.termsC?.trim() ?? null,
             cap: fields.cap?.trim() ?? null,
             proofThreshold: fields.proofThreshold?.trim() ?? null,
+            noteThreshold: fields.noteThreshold?.trim() ?? null,
             clerkLimitFrom: fields.clerkLimitFrom.trim(),
             floorFrom: fields.floorFrom.trim(),
             termsFrom: fields.termsFrom.trim(),
@@ -141,6 +145,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             termsCFrom: fields.termsCFrom.trim(),
             capFrom: fields.capFrom.trim(),
             proofThresholdFrom: fields.proofThresholdFrom.trim(),
+            noteThresholdFrom: fields.noteThresholdFrom.trim(),
             permOpen: fields.permOpen?.trim() ?? null,
             permSettle: fields.permSettle?.trim() ?? null,
             permVoid: fields.permVoid?.trim() ?? null,
@@ -175,6 +180,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           Cap: <strong data-testid="setting-cap-current">{settings.data?.cap ?? ''}</strong>
           {' · '}
           Proof threshold: <strong data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</strong>
+          {' · '}
+          Note threshold: <strong data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</strong>
         </p>
         <p>
           Who may (blank: the standing rule):
@@ -301,6 +308,18 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           />
         </label>
         {fromInput('proofThreshold', 'setting-proof-threshold-from')}{' '}
+        <label>
+          New note threshold{' '}
+          <input
+            data-testid="setting-note-threshold"
+            inputMode="decimal"
+            placeholder="blank: none"
+            value={fields.noteThreshold ?? ''}
+            onFocus={touch('noteThreshold')}
+            onChange={change('noteThreshold')}
+          />
+        </label>
+        {fromInput('noteThreshold', 'setting-note-threshold-from')}{' '}
         {PERMS.map(({ key, action, standing }) => (
           <span key={key}>
             <label>
@@ -321,7 +340,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; the note threshold is a number of 0.00 or more with at most two decimals, or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
           </p>
         )}
       </form>

@@ -233,6 +233,11 @@ public class ClaimService {
                 }
                 return settle(sheetId, user, person, claim, due, "CLAIM_SETTLED");
             }
+            if (next == ClaimStatus.OPEN && (claim.getNote() == null || claim.getNote().isBlank())
+                    && sheets.get(sheetId).needsNote(claim.getDate(), rollup.due(sheetId, person, claim))) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "A claim whose due is above the note threshold cannot be opened without a note");
+            }
             claim.setStatus(next);
             String number = claim.getNumber();
             if (next == ClaimStatus.OPEN) {

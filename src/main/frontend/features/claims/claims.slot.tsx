@@ -647,6 +647,8 @@ function ClaimRow({
             ? 'A settled claim can be voided only within 7 days of its settlement.'
             : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
             ? 'The user who opened a claim cannot approve it.'
+            : status.variables === 'open' && status.error instanceof HttpError && status.error.status === 422
+            ? 'A claim whose due is above the note threshold cannot be opened without a note.'
             : status.error instanceof HttpError && status.error.status === 428
             ? `A claim whose due is above the proof threshold cannot be ${DONE[status.variables ?? 'settle']} without a proof.`
             : status.error instanceof HttpError && status.error.status === 403
