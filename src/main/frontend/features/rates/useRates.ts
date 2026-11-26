@@ -129,18 +129,29 @@ function daysBetween(from: string, to: string): number {
 }
 
 /**
- * An overdue claim's late charge on its figure: the late percent in force on its date of the figure for every full 30
- * days it is overdue, rounded like the claim's due; undefined when there is none, as for a correction.
+ * An overdue claim's late charge on its figure: for each full 30 days it is overdue, the late percent in force on that
+ * boundary date (its due-by plus 30, 60, 90 ... days) of the figure, rounded like the claim's due, the charges added up;
+ * a boundary whose percent is 0.00 adds nothing. Undefined when there is none, as for a correction.
  */
 export function lateCharge(c: ClaimView, figure: string, late: Late | undefined): string | undefined {
   if (figure === 'n/a' || late === undefined || isCorrection(c) || !isOverdue(c, late.today)) {
     return undefined;
   }
-  const pct = latePctOn(late, c.date);
-  if (hundredths(pct) === 0n) return undefined;
-  const periods = Math.floor(daysBetween(dueBy(c), late.today) / 30);
-  if (periods <= 0) return undefined;
-  return due(figure, format(hundredths(pct) * BigInt(periods)), roundsHalfUp(c, late));
+  const from = dueBy(c);
+  const periods = Math.floor(daysBetween(from, late.today) / 30);
+  const charges: string[] = [];
+  for (let k = 1; k <= periods; k++) {
+    const pct = latePctOn(late, addDays(from, 30 * k));
+    if (hundredths(pct) === 0n) continue;
+    charges.push(due(figure, pct, roundsHalfUp(c, late)));
+  }
+  return charges.length === 0 ? undefined : sumSkippingNa(charges);
+}
+
+/** The date (YYYY-MM-DD) the given number of days after another. */
+function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
 /**

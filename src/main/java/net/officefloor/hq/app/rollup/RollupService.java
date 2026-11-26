@@ -234,8 +234,8 @@ public class RollupService {
     }
 
     /**
-     * An overdue claim's late charge: the late percent in force on its date of the figure for every full 30 days
-     * it is overdue (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
+     * An overdue claim's late charge: for each full 30 days it is overdue, the late percent in force on that
+     * boundary date (the due-by plus 30, 60, 90 ... days) of the figure, rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
      * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
      * statement: it follows the sheet's today. Runs in the caller's transaction.
      */
@@ -269,19 +269,24 @@ public class RollupService {
             return null;
         }
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        // The late percent in force on the claim's date.
-        BigDecimal latePct = sheet == null ? null : sheet.latePctOn(c.getDate());
-        if (latePct == null || latePct.signum() == 0) {
+        if (sheet == null) {
             return null;
         }
+        // For each full 30 days overdue, the late percent in force on that boundary date (the due-by
+        // plus 30, 60, 90 ... days) of the figure, rounded like the claim; a 0.00 percent adds nothing.
         LocalDate dueBy = c.getDueBy();
-        long days = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday());
-        long periods = days / 30;
-        if (periods <= 0) {
-            return null;
+        long periods = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
+        RoundingMode mode = rounding(sheet, c);
+        BigDecimal total = null;
+        for (long k = 1; k <= periods; k++) {
+            BigDecimal latePct = sheet.latePctOn(dueBy.plusDays(30 * k));
+            if (latePct == null || latePct.signum() == 0) {
+                continue;
+            }
+            BigDecimal one = figure.multiply(latePct).movePointLeft(2).setScale(2, mode);
+            total = total == null ? one : total.add(one);
         }
-        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, rounding(sheet, c));
+        return total;
     }
 
     /**
