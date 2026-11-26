@@ -26,6 +26,15 @@ public class SheetController {
     public record TodayRequest(@NotNull LocalDate today, @NotBlank @Size(max = 200) String user) {
     }
 
+    public record CloneRequest(
+            @NotBlank @Size(max = 200) @Pattern(regexp = "\\s*\\S+\\s*") String to,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** The id of the sheet a clone was made at. */
+    public record CloneView(String to) {
+    }
+
     public record UserRequest(@NotBlank @Size(max = 200) String user) {
     }
 
@@ -40,8 +49,11 @@ public class SheetController {
     private final SheetService service;
     private final AccessService access;
     private final SheetParentRepository parents;
+    private final SheetCloneService cloner;
 
-    public SheetController(SheetService service, AccessService access, SheetParentRepository parents) {
+    public SheetController(SheetService service, AccessService access, SheetParentRepository parents,
+            SheetCloneService cloner) {
+        this.cloner = cloner;
         this.service = service;
         this.access = access;
         this.parents = parents;
@@ -78,5 +90,13 @@ public class SheetController {
         access.requireEditor(id, request.user());
         access.requireSteward(id, request.user(), "Only a steward can archive the sheet");
         return view(service.archive(id, request.user()));
+    }
+
+    /** Clone the sheet to another, never used, id: only a steward may. */
+    @PostMapping("/{id}/clone")
+    public CloneView cloneTo(@PathVariable String id, @Valid @RequestBody CloneRequest request) {
+        String to = request.to().trim();
+        cloner.cloneTo(id, to, request.user());
+        return new CloneView(to);
     }
 }
