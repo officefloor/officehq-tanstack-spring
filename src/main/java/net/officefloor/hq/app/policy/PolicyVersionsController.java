@@ -22,4 +22,10 @@ public class PolicyVersionsController {
     public List<String> list(@PathVariable String sheetId) {
         return versions.lines(sheetId);
     }
+
+    /** The policy versions, oldest first, each with the ids of its claims — for the CSV export. */
+    @GetMapping("/rows")
+    public List<PolicyVersionsService.VersionRow> rows(@PathVariable String sheetId) {
+        return versions.rows(sheetId);
+    }
 }
