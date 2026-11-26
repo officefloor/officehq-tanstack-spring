@@ -576,6 +576,35 @@ public class ClaimService {
         return claim;
     }
 
+    /**
+     * A steward assigns a REVIEW claim's review to a user (REVIEW_ASSIGNED ... user=&lt;user&gt;); the
+     * claim keeps the assignment once reviewed. Refused (403) to anyone but a steward, (422) for a
+     * blank user, and (409) for a claim that is not REVIEW.
+     */
+    @Transactional
+    public Claim assignReview(String sheetId, String user, Long id, String assignee) {
+        sheets.lock(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.strip();
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ApprovalException(by + " is not a steward: only a steward can assign a review");
+        }
+        String to = assignee == null ? "" : assignee.strip();
+        if (to.isEmpty()) {
+            throw new BlankAssigneeException("A review must be assigned to a user");
+        }
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new AssignReviewException("A " + claim.getStatus() + " claim's review cannot be assigned: only a REVIEW one's can");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.setReviewAssigned(to);
+        claims.flush();
+        audit.recordOnCommit(record("REVIEW_ASSIGNED", sheetId, user, person, claim) + " user=" + to);
+        return claim;
+    }
+
     /** Whether a claim being opened has a due above the review threshold in force on its date (none, or a due of n/a: no). */
     private boolean aboveReviewThreshold(String sheetId, Claim claim, Person person) {
         BigDecimal threshold = sheets.get(sheetId).reviewThresholdOn(claim.getDate());

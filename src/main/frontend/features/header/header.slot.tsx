@@ -28,7 +28,8 @@ function personNamed(people: Person[], user: string | undefined): Person | undef
  * The signed-in user's own figures: the due-total and overdue-total of the person on the sheet who has
  * the user's name (by name or alias); blank when there is no such person. Worked out as the person's row does.
  * Also the user's crew total: the due-totals of the crews that person leads ({@link crewDueTotalOf}, as each
- * crew's row shows it) added up; blank when there is no such person or they lead no crew.
+ * crew's row shows it) added up; blank when there is no such person or they lead no crew. And how many
+ * REVIEW claims are assigned to the user.
  */
 function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
   const fig = useFigure();
@@ -52,11 +53,15 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
     due = d === undefined ? 'n/a' : showHundredths(d);
     overdueTotal = showHundredths(overdueOf(me, claims, rates, today, floor, charges).total);
   }
+  // The REVIEW claims a steward assigned to the signed-in user.
+  const signedIn = (user ?? '').trim();
+  const myReviews = signedIn === '' ? 0 : claims.filter((c) => c.status === 'REVIEW' && (c.reviewAssigned ?? '').trim() === signedIn).length;
   return (
     <>
       {' '}My due total: <strong data-testid="my-due-total">{fig(due)}</strong>{' '}
       My overdue total: <strong data-testid="my-overdue-total">{fig(overdueTotal)}</strong>{' '}
-      My crew total: <strong data-testid="my-crew-due-total">{fig(crewDue)}</strong>
+      My crew total: <strong data-testid="my-crew-due-total">{fig(crewDue)}</strong>{' '}
+      My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
     </>
   );
 }

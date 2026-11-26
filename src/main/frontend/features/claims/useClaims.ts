@@ -75,6 +75,8 @@ export type Claim = {
   reminded: string | null;
   /** The sheet's today on which it went to REVIEW (yyyy-mm-dd); null when it never did. */
   reviewDay?: string | null;
+  /** The user a steward assigned its review to (none: never assigned). */
+  reviewAssigned?: string | null;
   /** How many proofs the claim carries. */
   proofs: number;
   /** How many of its proofs are of each kind (receipt, photo). */

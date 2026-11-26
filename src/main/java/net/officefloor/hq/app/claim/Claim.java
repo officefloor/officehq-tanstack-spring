@@ -116,6 +116,10 @@ public class Claim {
     @Column(name = "review_day")
     private LocalDate reviewDay;
 
+    /** The user a steward assigned the claim's review to; none when never assigned. */
+    @Column(name = "review_assigned")
+    private String reviewAssigned;
+
     /** How many proofs the claim carries (0 when none was added). */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -187,6 +191,7 @@ public class Claim {
         c.reminded = reminded;
         c.escalated = escalated;
         c.reviewDay = reviewDay;
+        c.reviewAssigned = reviewAssigned;
         c.proofs = proofs;
         c.photoProofs = photoProofs;
         c.lateEntry = lateEntry;
@@ -349,6 +354,10 @@ public class Claim {
     public LocalDate getReviewDay() { return reviewDay; }
 
     public void setReviewDay(LocalDate reviewDay) { this.reviewDay = reviewDay; }
+
+    public String getReviewAssigned() { return reviewAssigned; }
+
+    public void setReviewAssigned(String reviewAssigned) { this.reviewAssigned = reviewAssigned; }
 
     /** How many of its proofs are receipts. */
     public int getReceiptProofs() { return proofs - photoProofs; }

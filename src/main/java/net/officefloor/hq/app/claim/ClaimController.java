@@ -66,6 +66,9 @@ public class ClaimController {
     /** A steward rejecting a PENDING claim, and why (required). */
     public record RejectForm(@NotBlank @Size(max = 100) String user, @NotBlank @Size(max = 200) String reason) {}
 
+    /** A steward assigning a REVIEW claim's review to a user (blank: refused). */
+    public record AssignReviewForm(@NotBlank @Size(max = 100) String user, @Size(max = 100) String assignee) {}
+
     /** A steward moving a claim to another person on the sheet. */
     public record ReassignForm(@NotBlank @Size(max = 100) String user, @NotNull Long personId) {}
 
@@ -85,7 +88,7 @@ public class ClaimController {
                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
                             List<String> comments, Integer settleBatch, List<String> lines, Long addedSeq,
                             LocalDate reviewDay, boolean waived, Map<String, Integer> proofKinds, boolean held,
-                            List<ShareView> shares) {
+                            List<ShareView> shares, String reviewAssigned) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return of(c, roundsOn, log, List.of());
         }
@@ -115,7 +118,7 @@ public class ClaimController {
                     c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewDay(), c.isWaived(),
                     Map.of(ProofKind.RECEIPT, c.getReceiptProofs(), ProofKind.PHOTO, c.getPhotoProofs()), c.isHeld(),
-                    shares);
+                    shares, c.getReviewAssigned());
         }
     }
 
@@ -395,6 +398,14 @@ public class ClaimController {
     public ClaimView review(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.review(sheetId, form.user(), id));
+    }
+
+    /** A steward assigns a REVIEW claim to a user; refused to anyone else (403), for a blank user (422), or when not REVIEW (409). */
+    @PostMapping("/claims/{id}/assign-review")
+    public ClaimView assignReview(@PathVariable String sheetId, @PathVariable Long id,
+                                  @Valid @RequestBody AssignReviewForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.assignReview(sheetId, form.user(), id, form.assignee()));
     }
 
     /** A steward rejects a PENDING claim with a reason (back to OPEN); refused to a clerk (403), or when not PENDING (409). */
