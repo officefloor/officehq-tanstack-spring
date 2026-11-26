@@ -104,6 +104,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** The claim's external reference, unique on its sheet without regard to case; none when not given. */
+    @Column(name = "ref")
+    private String ref;
+
     protected Claim() {
     }
 
@@ -315,5 +319,13 @@ public class Claim {
 
     public void setRemindedOn(LocalDate remindedOn) {
         this.remindedOn = remindedOn;
+    }
+
+    public String getRef() {
+        return ref;
+    }
+
+    public void setRef(String ref) {
+        this.ref = ref;
     }
 }

@@ -33,7 +33,13 @@ public class ClaimController {
             LocalDate date,
             @Size(max = 2000) String note,
             @Size(max = 255) @Pattern(regexp = "\\s*(0*[1-9]\\d*|\\S+-\\d+)?\\s*") String corrects,
-            @NotBlank @Size(max = 200) String user) {
+            @NotBlank @Size(max = 200) String user,
+            @Size(max = 255) String ref) {
+
+        /** The external reference given, without surrounding spaces; null when blank (no reference). */
+        String refValue() {
+            return ClaimService.cleanRef(ref);
+        }
 
         /** The number named, as claims carry it (a sheet-wide number without leading zeros); null when blank. */
         String correctsValue() {
@@ -91,7 +97,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
-            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn) {
+            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
@@ -100,7 +106,7 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList(),
                     c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom(),
-                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn());
+                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef());
         }
     }
 
@@ -157,7 +163,7 @@ public class ClaimController {
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.user()));
+        return view(sheetId, service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.refValue(), request.user()));
     }
 
     /** Change a claim's amount, date and note. */
@@ -165,7 +171,7 @@ public class ClaimController {
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.user()));
+        return view(sheetId, service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.refValue(), request.user()));
     }
 
     /** Open the claim's editor: locks it for every other user (refused if it cannot be edited or is locked). */

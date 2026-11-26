@@ -19,7 +19,9 @@ import org.springframework.web.server.ResponseStatusException;
  * person of that name on the sheet (ignoring case and surrounding spaces). The date may be blank (the sheet's
  * entry date, else its today); the note may hold commas, or be absent. Every line is checked first by the claim
  * form's rules and all are added in one transaction: if any line is refused, nothing is added and
- * nothing is audited.
+ * nothing is audited. A note ending in {@code " #<reference>"} gives the claim that external reference (not part of
+ * its note), checked as the claim form checks it: one already used on the sheet, or repeated within the paste
+ * (without regard to case), refuses the paste.
  */
 @Service
 public class PasteService {
@@ -28,7 +30,7 @@ public class PasteService {
     private static final int MAX_NOTE = 2000;
 
     /** One parsed line. */
-    record Line(Person person, BigDecimal amount, LocalDate date, String note) {
+    record Line(Person person, BigDecimal amount, LocalDate date, String note, String ref) {
     }
 
     private final PersonRepository people;
@@ -47,13 +49,14 @@ public class PasteService {
         sheets.get(sheetId);
         List<Line> lines = parse(sheetId, text);
         for (Line l : lines) {
-            claims.add(sheetId, l.person().getId(), l.amount(), l.date(), l.note(), user);
+            claims.add(sheetId, l.person().getId(), l.amount(), l.date(), l.note(), null, l.ref(), user);
         }
         return lines.size();
     }
 
     private List<Line> parse(String sheetId, String text) {
         List<Line> lines = new ArrayList<>();
+        java.util.Set<String> refs = new java.util.HashSet<>();
         for (String raw : (text == null ? "" : text).split("\\r?\\n|\\r")) {
             if (raw.isBlank()) {
                 continue;
@@ -81,7 +84,24 @@ public class PasteService {
             if (note.length() > MAX_NOTE) {
                 throw refused("Note too long");
             }
-            lines.add(new Line(person, amount, date, note));
+            String ref = null;
+            String stripped = note.strip();
+            int mark = stripped.lastIndexOf(" #");
+            if (mark >= 0) {
+                ref = ClaimService.cleanRef(stripped.substring(mark + 2));
+                if (ref != null) {
+                    note = stripped.substring(0, mark);
+                    if (!refs.add(ref.toLowerCase(java.util.Locale.ROOT))) {
+                        throw refused("The reference " + ref + " is repeated in the paste");
+                    }
+                    try {
+                        claims.requireRefUnused(sheetId, ref, null);
+                    } catch (ResponseStatusException e) {
+                        throw refused("The reference " + ref + " is already used on the sheet");
+                    }
+                }
+            }
+            lines.add(new Line(person, amount, date, note, ref));
         }
         if (lines.isEmpty()) {
             throw refused("Nothing to paste");

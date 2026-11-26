@@ -49,6 +49,8 @@ export type ClaimView = {
   lateEntry: boolean;
   /** The user whose open editor locks the claim for everyone else; null while no editor holds it. */
   lockedBy: string | null;
+  /** The claim's external reference, unique on the sheet without regard to case; null when none. */
+  ref?: string | null;
 };
 
 export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };

@@ -12,8 +12,8 @@ import { useRoles, useSettings } from '../access/useAccess';
 import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
 
-type Fields = { amount: string; date: string; note: string; corrects: string };
-const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
+type Fields = { amount: string; date: string; note: string; corrects: string; ref: string };
+const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '' };
 const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
 // A claim number: sheet-wide (a whole number of 1 or more) or within a period (`P1-2`, `X-1`).
 const NUMBER = /^(0*[1-9]\d*|\S+-\d+)$/;
@@ -26,6 +26,12 @@ function correctionRefusal(f: Fields): string | undefined {
   if (negative) return `Claim ${f.corrects.trim()} is not a settled claim of this person, so it cannot be corrected.`;
   if (f.corrects.trim() !== '') return 'Only a correction (a negative amount) names a claim it corrects.';
   return undefined;
+}
+
+/** Whether another claim on the sheet than `self` carries the reference, compared without regard to case. */
+function refInUse(claims: ClaimView[], ref: string, self: number | undefined): boolean {
+  const r = ref.trim().toLowerCase();
+  return r !== '' && claims.some((c) => c.id !== self && (c.ref ?? '').toLowerCase() === r);
 }
 
 function ClaimsHead() {
@@ -59,7 +65,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       // for an edit; decided by the server.
       const corrects = f.corrects.trim();
       const body = { amount: f.amount.trim(), date: f.date.trim() || null, note: f.note,
-        corrects: corrects === '' ? null : corrects, user };
+        corrects: corrects === '' ? null : corrects, ref: f.ref.trim() === '' ? null : f.ref.trim(), user };
       if (!AMOUNT.test(body.amount)) return Promise.reject(new Error('invalid amount'));
       if (corrects !== '' && !NUMBER.test(corrects)) return Promise.reject(new Error('invalid number'));
       return id === undefined
@@ -80,7 +86,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   const openEditor = (c: ClaimView) => {
     save.reset();
-    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
+    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects),
+      ref: c.ref ?? '' });
     setEditing(c.id);
   };
 
@@ -164,6 +171,13 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             value={fields.corrects}
             onChange={(e) => change({ corrects: e.target.value })}
           />{' '}
+          <input
+            data-testid="claim-form-ref"
+            aria-label="External reference"
+            placeholder="Reference"
+            value={fields.ref}
+            onChange={(e) => change({ ref: e.target.value })}
+          />{' '}
           <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
             {editing === undefined ? 'Add claim' : 'Save claim'}
           </button>
@@ -172,7 +186,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               {save.error instanceof HttpError && save.error.status === 423
                 ? 'This claim is being edited by another user; cancel and try again once they have saved or cancelled.'
                 : save.error instanceof HttpError && save.error.status === 409
-                ? person.retiredFrom !== null && (fields.date.trim() || blankDate) > person.retiredFrom
+                ? refInUse(all.data ?? [], fields.ref, editing)
+                  ? `The reference ${fields.ref.trim()} is already used on this sheet.`
+                  : person.retiredFrom !== null && (fields.date.trim() || blankDate) > person.retiredFrom
                   ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
                   : editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
                     ? 'Only a draft claim can be edited; void it and add a new one.'
@@ -321,7 +337,7 @@ function ClaimRow({
     mutationFn: (amount: string) => {
       if (!AMOUNT.test(amount)) return Promise.reject(new Error('invalid amount'));
       return putJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}`,
-        { amount, date: c.date, note: c.note, corrects: c.corrects, user });
+        { amount, date: c.date, note: c.note, corrects: c.corrects, ref: c.ref ?? null, user });
     },
     onSuccess: () => setInlineAmount(''),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
@@ -468,6 +484,7 @@ function ClaimRow({
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
+      <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods.data, c.dueBy)?.name ?? ''}</span>{' '}
       <span data-testid="claim-due">{claimDue(c, rates, grade, settings.data?.floor, late)}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}

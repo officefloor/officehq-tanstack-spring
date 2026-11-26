@@ -8,8 +8,9 @@ type PasteResult = { added: number };
 
 // The paste box: lines of `name,amount,date,note` each add a DRAFT claim, in order, for the person
 // of that name on the sheet (matched ignoring case and surrounding spaces). The date may be blank
-// (the sheet's today); the note may hold commas, or be absent. The server checks every line by the
-// claim form's rules first: one refused line refuses the paste, and nothing is added. The count of
+// (the sheet's today); the note may hold commas, or be absent. A note ending in ` #<reference>`
+// gives the claim that external reference instead. The server checks every line by the claim
+// form's rules first: one refused line refuses the paste, and nothing is added. The count of
 // claims added shows once it is done, and goes while the next paste runs.
 function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
   const [text, setText] = useState('');

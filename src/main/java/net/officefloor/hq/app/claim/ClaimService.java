@@ -62,7 +62,14 @@ public class ClaimService {
     /** Add a claim to a person on the sheet; a missing date takes the sheet's entry date, else its today. */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String user) {
-        return add(sheetId, personId, amount, date, note, null, user);
+        return add(sheetId, personId, amount, date, note, null, null, user);
+    }
+
+    /** Add a claim carrying an external reference (null: none) to a person on the sheet. */
+    @Transactional
+    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
+            String user) {
+        return add(sheetId, personId, amount, date, note, corrects, null, user);
     }
 
     /**
@@ -71,7 +78,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
-            String user) {
+            String ref, String user) {
         return rollup.tracking(sheetId, user, () -> {
             Person person = people.findByIdAndSheetId(personId, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -81,14 +88,18 @@ public class ClaimService {
             LocalDate dueBy = dueBy(sheetId, person, day);
             periods.requireOpen(sheetId, dueBy);
             requireCorrects(sheetId, personId, amount, corrects);
+            String reference = cleanRef(ref);
+            requireRefUnused(sheetId, reference, null);
             Claim claim = new Claim(sheetId, personId, amount, day, clean(note));
             claim.setCorrects(amount.signum() < 0 ? corrects : null);
+            claim.setRef(reference);
             claim.setDueBy(dueBy);
             claim.setListSeq(claims.nextListSeq());
             claim.setLateEntry(periods.containing(sheetId, dueBy).filter(p -> p.isSoftClosed()).isPresent());
             Claim saved = claims.save(claim);
             log(sheetId, user, person, saved);
-            audit("CLAIM_ADDED", sheetId, user, person, saved);
+            audit("CLAIM_ADDED", sheetId, user, person, saved, saved.getNumber(),
+                    saved.getRef() == null ? null : "ref=" + saved.getRef());
             if (saved.isLateEntry()) {
                 audit("LATE_ENTRY", sheetId, user, person, saved, null, null);
             }
@@ -102,7 +113,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String corrects,
-            String user) {
+            String ref, String user) {
         return rollup.tracking(sheetId, user, () -> {
             LocalDate today = sheets.today(sheetId);
             Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -118,7 +129,10 @@ public class ClaimService {
             requireNotRetired(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")), day);
             requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
+            String reference = cleanRef(ref);
+            requireRefUnused(sheetId, reference, claim.getId());
             claim.setAmount(amount);
+            claim.setRef(reference);
             claim.setCorrects(amount.signum() < 0 ? corrects : null);
             claim.setDate(day);
             claim.setNote(clean(note));
@@ -695,6 +709,26 @@ public class ClaimService {
             fields.add(last);
         }
         events.publishEvent(new AuditEvent(event, sheetId, user.strip(), fields.toArray(String[]::new)));
+    }
+
+    /** An external reference without surrounding spaces; null when blank (no reference). */
+    public static String cleanRef(String ref) {
+        if (ref == null || ref.isBlank()) {
+            return null;
+        }
+        return ref.strip();
+    }
+
+    /** Refuses a reference already carried by a claim on the sheet (other than {@code self}), compared without regard to case. */
+    public void requireRefUnused(String sheetId, String ref, Long self) {
+        if (ref == null) {
+            return;
+        }
+        boolean used = self == null ? claims.existsBySheetIdAndRefIgnoreCase(sheetId, ref)
+                : claims.existsBySheetIdAndRefIgnoreCaseAndIdNot(sheetId, ref, self);
+        if (used) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The reference " + ref + " is already used on the sheet");
+        }
     }
 
     private static String clean(String note) {
