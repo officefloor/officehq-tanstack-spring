@@ -49,6 +49,12 @@ public class SheetService {
         return get(id).getToday();
     }
 
+    /** The date a new claim takes when none is given: the sheet's entry date when set, else its today. */
+    @Transactional(readOnly = true)
+    public LocalDate entryDefault(String id) {
+        return get(id).entryDefault();
+    }
+
     @Transactional(readOnly = true)
     public Sheet get(String id) {
         return sheets.findById(id)

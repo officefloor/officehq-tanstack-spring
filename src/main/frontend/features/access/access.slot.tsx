@@ -19,6 +19,8 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // one dated on or after it half to even.
 // Its period-numbering-from date (YYYY-MM-DD; blank: off): while the sheet's today is on or after it,
 // a claim opened is numbered within its period (<period>-<n>; X-<n> for a claim in no period).
+// Its entry date (YYYY-MM-DD; blank: off): while set, a new claim given no date (the claim form, the
+// quick-add bar, a pasted line with a blank date, a correction) is dated it instead of the sheet's today.
 // Each grade's own terms (whole days; blank: the sheet's terms). A claim's due-by is fixed when it is
 // created: its date plus the terms of its person's grade on its date.
 // Its cap (two decimals; blank: none): a person's due-total is at most it, the rest shown as their excess.
@@ -28,7 +30,7 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // its date cannot be opened while its note is empty.
 // The settings that carry a figure are dated: each is saved from a from-date (blank: the sheet's
 // today), keeping the values recorded from other dates; the panel shows the value in force on the
-// sheet's today. The policy date, the period-numbering-from date and the grace days are not dated.
+// sheet's today. The policy date, the period-numbering-from date, the entry date and the grace days are not dated.
 // Its grace days (whole days; blank: off): when the sheet's today changes, each open period whose
 // to-date plus the grace days is before the new today closes, as a close by hand would.
 type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold';
@@ -48,9 +50,9 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
 const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; graceDays: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, graceDays: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, noteThreshold: null,
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, noteThreshold: null,
   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
   clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', noteThresholdFrom: '',
 };
@@ -64,7 +66,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'graceDays', ...PERMS.map((p) => p.key)];
+      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', ...PERMS.map((p) => p.key)];
       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
@@ -76,6 +78,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.noteThreshold !== null && f.noteThreshold !== '' && !LIMIT.test(f.noteThreshold)) return Promise.reject(new Error('invalid note threshold'));
       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
       if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
+      if (f.entryDate !== null && f.entryDate !== '' && !DATE.test(f.entryDate)) return Promise.reject(new Error('invalid entry date'));
       if (f.graceDays !== null && f.graceDays !== '' && !TERMS.test(f.graceDays)) return Promise.reject(new Error('invalid grace days'));
       if (PERMS.some(({ key }) => { const v = f[key]; return v !== null && v !== '' && !PERM_ROLES.test(v); })) return Promise.reject(new Error('invalid roles'));
       if (DATED.some((k) => f[fromKey(k)] !== '' && !DATE.test(f[fromKey(k)]))) return Promise.reject(new Error('invalid from-date'));
@@ -129,6 +132,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             latePct: fields.latePct?.trim() ?? null,
             policyDate: fields.policyDate?.trim() ?? null,
             periodNumberingFrom: fields.periodNumberingFrom?.trim() ?? null,
+            entryDate: fields.entryDate?.trim() ?? null,
             graceDays: fields.graceDays?.trim() ?? null,
             termsA: fields.termsA?.trim() ?? null,
             termsB: fields.termsB?.trim() ?? null,
@@ -174,6 +178,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           {' · '}
           Period numbering from:{' '}
           <strong data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</strong>
+          {' · '}
+          Entry date: <strong data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</strong>
           {' · '}
           Grace days: <strong data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</strong>
           {' · '}
@@ -271,6 +277,16 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             value={fields.periodNumberingFrom ?? ''}
             onFocus={touch('periodNumberingFrom')}
             onChange={change('periodNumberingFrom')}
+          />
+        </label>{' '}
+        <label>
+          New entry date{' '}
+          <input
+            data-testid="setting-entry-date"
+            placeholder="YYYY-MM-DD; blank: off"
+            value={fields.entryDate ?? ''}
+            onFocus={touch('entryDate')}
+            onChange={change('entryDate')}
           />
         </label>{' '}
         <label>

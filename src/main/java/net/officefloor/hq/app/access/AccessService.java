@@ -252,11 +252,12 @@ public class AccessService {
      * recorded from its from-date (a value already recorded from that date is replaced; the values
      * recorded from other dates are kept), then the policy date when {@code setPolicyDate} (null
      * clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears
-     * it), then the grace days when {@code setGraceDays} (null: off). Each change is followed by the rollup lines of the figures it moved.
+     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off). Each change is followed by the rollup lines of the figures it moved.
      */
     @Transactional
     public Sheet saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setGraceDays, Integer graceDays,
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate, LocalDate entryDate,
+            boolean setGraceDays, Integer graceDays,
             List<Permission> permissions, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
@@ -290,6 +291,13 @@ public class AccessService {
             sheet.setPeriodNumberingFrom(periodNumberingFrom);
             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                     "key=period-numbering-from", "value=" + (periodNumberingFrom == null ? "" : periodNumberingFrom.toString())));
+        }
+        if (setEntryDate) {
+            // Decides only the default date of claims added from now on: no figure moves.
+            sheet.setEntryDate(entryDate);
+            entityManager.flush();
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=entry-date", "value=" + (entryDate == null ? "" : entryDate.toString())));
         }
         if (setGraceDays) {
             // Decides only which periods close when the sheet's today next changes: no figure moves.

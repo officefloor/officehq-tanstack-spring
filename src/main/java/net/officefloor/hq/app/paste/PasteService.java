@@ -16,8 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Paste claims: lines of {@code name,amount,date,note} each add a DRAFT claim, in order, for the
- * person of that name on the sheet (ignoring case and surrounding spaces). The date may be blank (the
- * sheet's today); the note may hold commas, or be absent. Every line is checked first by the claim
+ * person of that name on the sheet (ignoring case and surrounding spaces). The date may be blank (the sheet's
+ * entry date, else its today); the note may hold commas, or be absent. Every line is checked first by the claim
  * form's rules and all are added in one transaction: if any line is refused, nothing is added and
  * nothing is audited.
  */

@@ -63,6 +63,7 @@ public class AccessController {
             @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String latePct,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String entryDate,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsA,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsB,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsC,
@@ -91,6 +92,11 @@ public class AccessController {
         /** The period-numbering-from date sent; null when blank (off). */
         LocalDate periodNumberingFromValue() {
             return date(periodNumberingFrom);
+        }
+
+        /** The entry date sent; null when blank (off). */
+        LocalDate entryDateValue() {
+            return date(entryDate);
         }
 
         static LocalDate date(String value) {
@@ -177,10 +183,10 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code noteThreshold} has two decimals, or is null for none. */
+    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code noteThreshold} has two decimals, or is null for none. */
     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold,
-            String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String noteThreshold) {
+            String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String noteThreshold, String entryDate) {
         static SettingsView of(Sheet sheet) {
             java.time.LocalDate today = sheet.getToday();
             List<DatedView> history = sheet.getSettings().stream()
@@ -194,7 +200,8 @@ public class AccessController {
                     money(sheet.getCap()), money(sheet.getProofThreshold()),
                     sheet.getPermission("open"), sheet.getPermission("settle"), sheet.getPermission("void"),
                     sheet.getPermission("reassign"), sheet.getPermission("close"), sheet.getPermission("reopen"),
-                    sheet.getGraceDays(), money(sheet.getNoteThreshold()));
+                    sheet.getGraceDays(), money(sheet.getNoteThreshold()),
+                    sheet.getEntryDate() == null ? null : sheet.getEntryDate().toString());
         }
 
         private static String money(BigDecimal value) {
@@ -252,6 +259,7 @@ public class AccessController {
         return SettingsView.of(service.saveSettings(sheetId, request.dated(),
                 request.policyDate() != null, request.policyDateValue(),
                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
+                request.entryDate() != null, request.entryDateValue(),
                 request.graceDays() != null, request.graceDaysValue(), request.permissions(), request.user()));
     }
 }

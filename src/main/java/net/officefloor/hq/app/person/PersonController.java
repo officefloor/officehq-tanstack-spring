@@ -105,7 +105,7 @@ public class PersonController {
     /** Give each selected person the grade from the date, in list order, as the person form would. */
     @PostMapping("/bulk-grade")
     public BulkGradeView bulkGrade(@PathVariable String sheetId, @Valid @RequestBody BulkGradeRequest request) {
-        access.requireEditor(sheetId, request.user());
+        // Each person a user who may change nothing would grade is refused, as the person form refuses them.
         BulkGradeService.Result r = bulk.grade(sheetId, request.ids(), request.grade(), request.from(), request.user());
         return new BulkGradeView(r.changed(), r.refused());
     }
@@ -159,6 +159,7 @@ public class PersonController {
     @PostMapping("/{id}/watch")
     public PersonView watch(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody WatchRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.watch(sheetId, id, request.on(), request.user()));
     }
 

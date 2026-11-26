@@ -45,14 +45,18 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const rates = useRates(sheetId);
   const periods = usePeriods(sheetId);
   const today = useSheetToday(sheetId);
+  const settings = useSettings(sheetId);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [editing, setEditing] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
   const sheet = `/api/sheets/${encodeURIComponent(sheetId)}`;
+  // The date a blank date field stands for.
+  const blankDate = editing === undefined ? settings.data?.entryDate ?? today : today;
 
   const save = useSingleFlightMutation({
     mutationFn: ({ id, f }: { id: number | undefined; f: Fields }) => {
-      // A blank date takes the sheet's today, decided by the server.
+      // A blank date takes the sheet's entry date (else its today) for a new claim, the sheet's today
+      // for an edit; decided by the server.
       const corrects = f.corrects.trim();
       const body = { amount: f.amount.trim(), date: f.date.trim() || null, note: f.note,
         corrects: corrects === '' ? null : corrects, user };
@@ -168,11 +172,11 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               {save.error instanceof HttpError && save.error.status === 423
                 ? 'This claim is being edited by another user; cancel and try again once they have saved or cancelled.'
                 : save.error instanceof HttpError && save.error.status === 409
-                ? person.retiredFrom !== null && (fields.date.trim() || today) > person.retiredFrom
+                ? person.retiredFrom !== null && (fields.date.trim() || blankDate) > person.retiredFrom
                   ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
                   : editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
                     ? 'Only a draft claim can be edited; void it and add a new one.'
-                    : periodOf(periods.data, fields.date.trim() || today)?.closed
+                    : periodOf(periods.data, fields.date.trim() || blankDate)?.closed
                         || (editing !== undefined && periodOf(periods.data, mine.find((c) => c.id === editing)?.date ?? '')?.closed)
                       ? 'No claim dated inside a closed period can be added or edited.'
                       : correctionRefusal(fields) ?? 'No claim dated inside a closed period can be added or edited.'
