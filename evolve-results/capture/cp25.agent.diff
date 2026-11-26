@@ -1,0 +1,353 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index b5cb9608..4fdc55af 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -10,10 +10,12 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
+ 
+ // The sheet's settings: its clerk limit (two decimals; blank for no limit) — a clerk settles a claim
+ // only when its due is at or below it — and its floor (two decimals): a claim's live due is at least
+-// the floor. Saving sends only the settings whose field was used (focused or typed in), so saving one
++// the floor; and its terms (whole days): a claim's due-by is its date plus the terms. Saving
++// sends only the settings whose field was used (focused or typed in), so saving one
+ // leaves the other as it is.
+-type SettingFields = { clerkLimit: string | null; floor: string | null };
+-const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null };
++type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null };
++const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null, terms: null };
++const TERMS = /^\d{1,5}$/;
+ 
+ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+   const settings = useSettings(sheetId);
+@@ -21,9 +23,10 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const save = useSingleFlightMutation({
+     mutationFn: (f: SettingFields) => {
+-      if (f.clerkLimit === null && f.floor === null) return Promise.reject(new Error('nothing to save'));
++      if (f.clerkLimit === null && f.floor === null && f.terms === null) return Promise.reject(new Error('nothing to save'));
+       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
+       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
++      if (f.terms !== null && !TERMS.test(f.terms)) return Promise.reject(new Error('invalid terms'));
+       return postJson<SettingsView>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { ...f, user });
+     },
+     onSuccess: async (res) => {
+@@ -48,13 +51,19 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+         onSubmit={(e) => {
+           e.preventDefault();
+           save.reset();
+-          save.mutate({ clerkLimit: fields.clerkLimit?.trim() ?? null, floor: fields.floor?.trim() ?? null });
++          save.mutate({
++            clerkLimit: fields.clerkLimit?.trim() ?? null,
++            floor: fields.floor?.trim() ?? null,
++            terms: fields.terms?.trim() ?? null,
++          });
+         }}
+       >
+         <p>
+           Clerk limit: <strong data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</strong>
+           {' · '}
+           Floor: <strong data-testid="setting-floor-current">{settings.data?.floor ?? ''}</strong>
++          {' · '}
++          Terms (days): <strong data-testid="setting-terms-current">{settings.data?.terms ?? ''}</strong>
+         </p>
+         <label>
+           New clerk limit{' '}
+@@ -77,13 +86,23 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             onChange={change('floor')}
+           />
+         </label>{' '}
++        <label>
++          New terms (days){' '}
++          <input
++            data-testid="setting-terms"
++            inputMode="numeric"
++            value={fields.terms ?? ''}
++            onFocus={touch('terms')}
++            onChange={change('terms')}
++          />
++        </label>{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="settings-error">
+             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
+-            is a number of 0.00 or more with at most two decimals.
++            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days.
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index 4a97952e..27304f1d 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -4,8 +4,8 @@ import { getJson } from '../../api/http';
+ /** A user name given a role on the sheet; any name without one is a clerk. */
+ export type RoleView = { name: string; role: 'clerk' | 'steward' };
+ 
+-/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals. */
+-export type SettingsView = { clerkLimit: string | null; floor: string };
++/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days. */
++export type SettingsView = { clerkLimit: string | null; floor: string; terms: number };
+ 
+ export const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'] as const;
+ export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 6186b26b..f6edfbb5 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -9,6 +9,7 @@ import { claimDue, useRates, type RateView } from '../rates/useRates';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { useSettings } from '../access/useAccess';
++import { DEFAULT_TERMS, dueBy, isOverdue } from './overdue';
+ 
+ type Fields = { amount: string; date: string; note: string };
+ const EMPTY: Fields = { amount: '', date: '', note: '' };
+@@ -165,6 +166,8 @@ function ClaimRow({
+   const queryClient = useQueryClient();
+   const periods = usePeriods(sheetId);
+   const settings = useSettings(sheetId);
++  const today = useSheetToday(sheetId);
++  const terms = settings.data?.terms ?? DEFAULT_TERMS;
+   const status = useSingleFlightMutation({
+     mutationFn: (action: StatusAction) =>
+       postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
+@@ -189,6 +192,8 @@ function ClaimRow({
+       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-status">{c.status}</span>{' '}
+       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
++      <span data-testid="claim-due-by">{dueBy(c.date, terms)}</span>{' '}
++      <span data-testid="claim-overdue">{isOverdue(c, terms, today) ? 'yes' : 'no'}</span>{' '}
+       {editing ? (
+         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
+           Cancel
+diff --git a/src/main/frontend/features/claims/overdue.slot.tsx b/src/main/frontend/features/claims/overdue.slot.tsx
+new file mode 100644
+index 00000000..1aff2934
+--- /dev/null
++++ b/src/main/frontend/features/claims/overdue.slot.tsx
+@@ -0,0 +1,84 @@
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { usePeople, type PersonView } from '../people/usePeople';
++import { counts, useClaims, type ClaimView } from './useClaims';
++import { claimDue, sumSkippingNa, useRates, type RateView } from '../rates/useRates';
++import { useSheetToday } from '../sheet/useSheet';
++import { useSettings } from '../access/useAccess';
++import { DEFAULT_TERMS, isOverdue } from './overdue';
++
++/**
++ * A person's overdue claims that count (OPEN, person not on hold): how many, and their dues added
++ * up (each as the claim shows it), skipping those with no due (n/a).
++ */
++function overdueOf(
++  person: PersonView,
++  mine: ClaimView[],
++  rates: RateView[] | undefined,
++  terms: number,
++  today: string,
++  floor: string | undefined,
++): { count: number; total: string } {
++  const held = person.held ? new Set([person.id]) : undefined;
++  const overdue = mine.filter((c) => counts(c, held) && isOverdue(c, terms, today));
++  return { count: overdue.length, total: sumSkippingNa(overdue.map((c) => claimDue(c, rates, person.grade, floor))) };
++}
++
++function useOverdueInputs(sheetId: string) {
++  const claims = useClaims(sheetId);
++  const rates = useRates(sheetId);
++  const today = useSheetToday(sheetId);
++  const settings = useSettings(sheetId);
++  return {
++    claims: claims.data ?? [],
++    rates: rates.data,
++    today,
++    terms: settings.data?.terms ?? DEFAULT_TERMS,
++    floor: settings.data?.floor,
++  };
++}
++
++function OverdueHead() {
++  return (
++    <>
++      <th>Overdue</th>
++      <th>Overdue total</th>
++    </>
++  );
++}
++
++function PersonOverdue({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
++  const { claims, rates, today, terms, floor } = useOverdueInputs(sheetId);
++  const mine = claims.filter((c) => c.personId === person.id);
++  const { count, total } = overdueOf(person, mine, rates, terms, today, floor);
++  return (
++    <>
++      <td data-testid="person-overdue-count">{count}</td>
++      <td data-testid="person-overdue-total">{total}</td>
++    </>
++  );
++}
++
++// The sheet's overdue count and overdue-total: everyone's added up.
++function OverdueTotal({ sheetId }: { sheetId: string; user: string }) {
++  const people = usePeople(sheetId);
++  const { claims, rates, today, terms, floor } = useOverdueInputs(sheetId);
++  const each = (people.data ?? []).map((p) =>
++    overdueOf(p, claims.filter((c) => c.personId === p.id), rates, terms, today, floor),
++  );
++  return (
++    <section data-testid="overdue-rollup">
++      <p>
++        Overdue: <strong data-testid="rollup-overdue-count">{each.reduce((n, o) => n + o.count, 0)}</strong>
++        {' · '}
++        Overdue total: <strong data-testid="rollup-overdue-total">{sumSkippingNa(each.map((o) => o.total))}</strong>
++      </p>
++    </section>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 25, Component: OverdueHead }),
++  PersonCells.fill({ order: 25, Component: PersonOverdue }),
++  SheetBody.fill({ order: 27, Component: OverdueTotal }),
++];
+diff --git a/src/main/frontend/features/claims/overdue.ts b/src/main/frontend/features/claims/overdue.ts
+new file mode 100644
+index 00000000..8d7c2b78
+--- /dev/null
++++ b/src/main/frontend/features/claims/overdue.ts
+@@ -0,0 +1,15 @@
++import type { ClaimView } from './useClaims';
++
++/** The terms in days a sheet starts with, until changed. */
++export const DEFAULT_TERMS = 14;
++
++/** A claim's due-by (YYYY-MM-DD): its date plus the sheet's terms in days. */
++export function dueBy(date: string, terms: number): string {
++  const [y, m, d] = date.split('-').map(Number);
++  return new Date(Date.UTC(y, m - 1, d + terms)).toISOString().slice(0, 10);
++}
++
++/** A claim is overdue when it is OPEN and its due-by is before the sheet's today. */
++export function isOverdue(c: ClaimView, terms: number, today: string): boolean {
++  return c.status === 'OPEN' && today !== '' && dueBy(c.date, terms) < today;
++}
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 470dca9f..e0803364 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -33,28 +33,33 @@ public class AccessController {
+ 
+     /**
+      * The sheet's settings as the form sends them; a setting left out (null) is not changed. A blank
+-     * clerk limit means no limit; the floor is never blank.
++     * clerk limit means no limit; the floor is never blank; the terms are a whole number of days.
+      */
+     public record SettingsRequest(
+             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
+             @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String floor,
++            @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
+             @NotBlank @Size(max = 200) String user) {
+ 
+         BigDecimal clerkLimitValue() {
+             return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.strip()).setScale(2);
+         }
+ 
++        Integer termsValue() {
++            return terms == null ? null : Integer.valueOf(terms.strip());
++        }
++
+         BigDecimal floorValue() {
+             return floor == null ? null : new BigDecimal(floor.strip()).setScale(2);
+         }
+     }
+ 
+-    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals. */
+-    public record SettingsView(String clerkLimit, String floor) {
++    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days. */
++    public record SettingsView(String clerkLimit, String floor, int terms) {
+         static SettingsView of(Sheet sheet) {
+             BigDecimal limit = sheet.getClerkLimit();
+             return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString(),
+-                    sheet.getFloor().setScale(2).toPlainString());
++                    sheet.getFloor().setScale(2).toPlainString(), sheet.getTerms());
+         }
+     }
+ 
+@@ -82,6 +87,6 @@ public class AccessController {
+     @PostMapping("/settings")
+     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
+         return SettingsView.of(service.saveSettings(sheetId, request.clerkLimit() != null, request.clerkLimitValue(),
+-                request.floorValue(), request.user()));
++                request.floorValue(), request.termsValue(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 7bd916c0..52aa9dfe 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -77,10 +77,11 @@ public class AccessService {
+ 
+     /**
+      * Save the settings the form sent: the clerk limit when {@code setLimit} (null clears it), then
+-     * the floor when not null. The floor moves live dues, so its change is followed by the rollup lines.
++     * the floor when not null, then the terms when not null. The floor moves live dues, so its change is followed by the rollup lines.
+      */
+     @Transactional
+-    public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, String user) {
++    public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, Integer terms,
++            String user) {
+         Sheet sheet = sheets.get(sheetId);
+         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+         if (setLimit) {
+@@ -97,6 +98,13 @@ public class AccessService {
+                 return sheet;
+             });
+         }
++        if (terms != null) {
++            // Terms move only due-by and overdue, which no rollup line carries.
++            sheet.setTerms(terms);
++            entityManager.flush();
++            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
++                    "key=terms", "value=" + terms));
++        }
+         return sheet;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index c09807ed..606dd730 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -33,6 +33,10 @@ public class Sheet {
+     @Column(name = "due_floor", nullable = false, precision = 14, scale = 2)
+     private java.math.BigDecimal floor = new java.math.BigDecimal("1.00");
+ 
++    /** The sheet's terms in days: a claim's due-by is its date plus these. */
++    @Column(name = "terms", nullable = false)
++    private int terms = 14;
++
+     protected Sheet() {
+     }
+ 
+@@ -78,4 +82,12 @@ public class Sheet {
+     public void setFloor(java.math.BigDecimal floor) {
+         this.floor = floor;
+     }
++
++    public int getTerms() {
++        return terms;
++    }
++
++    public void setTerms(int terms) {
++        this.terms = terms;
++    }
+ }
+diff --git a/src/main/resources/db/migration/V20__sheet_terms.sql b/src/main/resources/db/migration/V20__sheet_terms.sql
+new file mode 100644
+index 00000000..942d85cb
+--- /dev/null
++++ b/src/main/resources/db/migration/V20__sheet_terms.sql
+@@ -0,0 +1,3 @@
++-- The sheet's terms: a number of days. A claim's due-by is its date plus the terms; an OPEN claim
++-- whose due-by is before the sheet's today is overdue.
++ALTER TABLE sheet ADD COLUMN terms INTEGER DEFAULT 14 NOT NULL;
