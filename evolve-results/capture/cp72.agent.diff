@@ -1,0 +1,145 @@
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 368c9011..f745b087 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -21,6 +21,9 @@ export type PersonView = {
+   version: number;
+   retired: boolean;
+   retiredFrom: string | null;
++  /** Whether the retirement date is reached on the sheet's today: from then their open (OPEN or PENDING)
++   *  claims count in no live total unless a statement binds them, as a hold's would. */
++  retiredNow: boolean;
+   /** Whether the person has any hold (see `holds`). */
+   held: boolean;
+   /** The person's holds, earliest first: their open (OPEN or PENDING) claims dated within one count in no
+@@ -42,9 +45,13 @@ export function gradeOn(person: PersonView, date: string): Grade {
+   return best?.grade ?? person.grade;
+ }
+ 
+-/** The holds of these people, by person id, for deciding which claims count. */
++/** A hold covering every date: a person whose retirement date is reached is left out like one. */
++const RETIRED_HOLD: HoldView = { from: '0000-01-01', to: null };
++
++/** The holds of these people, by person id, for deciding which claims count — a person whose retirement
++ *  date is reached counts as held on every date. */
+ export function holdsOf(people: PersonView[] | undefined): Holds {
+-  return new Map((people ?? []).map((p) => [p.id, p.holds ?? []]));
++  return new Map((people ?? []).map((p) => [p.id, p.retiredNow ? [...(p.holds ?? []), RETIRED_HOLD] : p.holds ?? []]));
+ }
+ 
+ /** Whether one of the holds covers the date (an ISO date). */
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index efa6ac50..79cf84e7 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -154,6 +154,14 @@ public class Person {
+         return retiredFrom != null && day.isAfter(retiredFrom);
+     }
+ 
++    /**
++     * Whether the person's retirement date is reached on {@code today} (on or after it): from then their
++     * open claims leave every live total unless a statement binds them, as a hold's would.
++     */
++    public boolean retiredOn(LocalDate today) {
++        return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
++    }
++
+     /** Whether the person has any hold. */
+     public boolean isHeld() {
+         return !holds.isEmpty();
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 8435680a..c501c071 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -65,13 +65,13 @@ public class PersonController {
+ 
+     /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
+     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
+-            boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, List<Long> patronIds,
++            boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
+             Integer terms) {
+         static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
+             List<GradeView> grades = p.grades().entrySet().stream()
+                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
+-                    p.getRetiredFrom(), p.isHeld(),
++                    p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
+                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
+                     p.getTerms());
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 8abb6024..743112b2 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -89,17 +89,23 @@ public class PersonService {
+         });
+     }
+ 
+-    /** Retire the person from a date (a missing one takes the sheet's today); they count as retired at once. */
++    /**
++     * Retire the person from a date (a missing one takes the sheet's today); they count as retired at once,
++     * and from the day the date is reached their open claims leave the live totals. Followed by the rollup
++     * lines for the figures it moved.
++     */
+     @Transactional
+     public Person retire(String sheetId, Long id, LocalDate date, String user) {
+-        LocalDate from = date != null ? date : sheets.today(sheetId);
+-        Person person = people.findByIdAndSheetId(id, sheetId)
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-        person.setRetiredFrom(from);
+-        Person saved = people.saveAndFlush(person);
+-        events.publishEvent(new AuditEvent("PERSON_RETIRED", sheetId, user.strip(),
+-                "name=" + saved.getName(), "from=" + from));
+-        return saved;
++        return rollup.tracking(sheetId, user, () -> {
++            LocalDate from = date != null ? date : sheets.today(sheetId);
++            Person person = people.findByIdAndSheetId(id, sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++            person.setRetiredFrom(from);
++            Person saved = people.saveAndFlush(person);
++            events.publishEvent(new AuditEvent("PERSON_RETIRED", sheetId, user.strip(),
++                    "name=" + saved.getName(), "from=" + from));
++            return saved;
++        });
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 928ba07a..e57746f5 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -210,22 +210,29 @@ public class RollupService {
+     /**
+      * Whether a claim counts by the status it had at some past moment ({@code status}; null: it did
+      * not exist yet): SETTLED counts; open (OPEN or PENDING) counts unless deferred now on
+-     * {@code today}, or still open now, dated within a hold of its person and not bound by a statement
+-     * (a hold leaves out only the claims open now).
++     * {@code today}, or still open now, dated within a hold of its person (or its person's retirement
++     * date reached on {@code today}) and not bound by a statement (a hold or a retirement leaves out only
++     * the claims open now).
+      */
+     public static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
+         return status == ClaimStatus.SETTLED
+                 || (status != null && status.isOpen() && !c.isDeferredOn(today)
+-                        && (c.isBound() || !c.getStatus().isOpen() || !p.heldOn(c.getDate())));
++                        && (c.isBound() || !c.getStatus().isOpen() || !leftOut(p, c, today)));
+     }
+ 
+     /**
+      * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or dated
+-     * within a hold of their person and not bound by a statement.
++     * within a hold of their person (or their person's retirement date is reached on {@code today}) and
++     * not bound by a statement.
+      */
+     public static boolean counts(Person p, Claim c, LocalDate today) {
+         return c.getStatus() == ClaimStatus.SETTLED
+-                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.heldOn(c.getDate())));
++                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !leftOut(p, c, today)));
++    }
++
++    /** Whether an open claim's person leaves it out: dated within a hold, or retired on {@code today}. */
++    private static boolean leftOut(Person p, Claim c, LocalDate today) {
++        return p.heldOn(c.getDate()) || p.retiredOn(today);
+     }
+ 
+     /**
