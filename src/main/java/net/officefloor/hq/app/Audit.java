@@ -155,8 +155,8 @@ public class Audit {
 
     /**
      * A claim's timeline: the sheet's lines about it exactly as the file holds them, newest first.
-     * With a number, the lines carrying {@code number=<it>}; without one, the lines carrying no
-     * number that name its person, amount and date together. Reading writes nothing.
+     * The lines carrying {@code number=<it>} (with a number), and the lines carrying no number
+     * that name its person, amount and date together. Reading writes nothing.
      */
     public synchronized List<String> claimTimeline(String sheetId, String number, String person,
             String amount, String date) {
@@ -167,9 +167,10 @@ public class Audit {
                 continue;
             }
             java.util.Map<String, String> f = fields(line.substring(head.end()));
-            boolean about = number != null && !number.isBlank()
-                    ? number.equals(f.get("number"))
-                    : !f.containsKey("number")
+            // A claim takes its number when settled: before then its lines carry none, so those
+            // naming its person, amount and date together are about it too.
+            boolean about = number != null && !number.isBlank() && number.equals(f.get("number"))
+                    || !f.containsKey("number")
                             && person.strip().equals(f.get("person"))
                             && amount.equals(f.get("amount"))
                             && date.equals(f.get("date"));

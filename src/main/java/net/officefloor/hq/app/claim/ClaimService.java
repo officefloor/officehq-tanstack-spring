@@ -345,7 +345,7 @@ public class ClaimService {
     private Claim changeStatus(String sheetId, String user, Long id, ClaimStatus next, String voidReason,
                                String[] fourEyes, Runnable proof, LocalDate asOf, BigDecimal dueThen) {
         // Lock the sheet first: claims on it change status one at a time, so its numbers are given
-        // out in order, with no gaps, and a claim is never opened (numbered) twice.
+        // out in order, with no gaps, and a claim is never settled (numbered) twice.
         sheets.lock(sheetId);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -407,7 +407,7 @@ public class ClaimService {
             claim.setVoidReason(reason);
         }
         if (next == ClaimStatus.OPEN) {
-            claim.setNumber(nextNumber(sheetId, claim));
+            // no number until it is settled
             claim.setOpenedBy(by);
         }
         if (next == ClaimStatus.REVIEW) {
@@ -420,6 +420,7 @@ public class ClaimService {
             // it to, else its due at the person's grade rate in force on the claim's date; with
             // neither it stays live.
             claim.setSettledDue(settledDue);
+            numberOnSettle(sheetId, claim);
         }
         claims.flush();
         logStatus(claim, by, person);
@@ -532,6 +533,7 @@ public class ClaimService {
         BigDecimal settledDue = due(claim, person);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(settledDue);
+        numberOnSettle(sheetId, claim);
         claims.flush();
         logStatus(claim, by, person);
         audit.recordOnCommit(record("CLAIM_APPROVED", sheetId, user, person, claim)
@@ -542,8 +544,8 @@ public class ClaimService {
     }
 
     /**
-     * A steward reviews a REVIEW claim: it becomes OPEN and takes its number (CLAIM_REVIEWED, then
-     * CLAIM_OPENED with the number). It keeps the user who opened it. Refused (403) to anyone but a
+     * A steward reviews a REVIEW claim: it becomes OPEN, still with no number (CLAIM_REVIEWED, then
+     * CLAIM_OPENED). It keeps the user who opened it. Refused (403) to anyone but a
      * steward, and (409) for a claim that is not REVIEW or is in a closed period.
      */
     @Transactional
@@ -564,7 +566,6 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         audit.recordOnCommit(record("CLAIM_REVIEWED", sheetId, user, person, claim));
         claim.setStatus(ClaimStatus.OPEN);
-        claim.setNumber(nextNumber(sheetId, claim));
         claims.flush();
         logStatus(claim, by, person);
         audit.recordOnCommit(record("CLAIM_OPENED", sheetId, user, person, claim));
@@ -603,8 +604,8 @@ public class ClaimService {
 
     /**
      * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its
-     * date and takes the next number in the sequence it is numbered in (a draft has none), its old
-     * number never given out again; loses any figure a statement bound it to (live again until its new person's
+     * date; an unsettled claim has no number to keep (one numbered before numbers were given at
+     * settlement takes the next in its sequence, its old number never given out again); loses any figure a statement bound it to (live again until its new person's
      * next statement), and is listed as its new person's newest claim. Refused (403) to a clerk, and
      * (409) for a SETTLED or VOID claim, one dated in a closed period, a move to the person it is
      * already on, or to a person retired before its date.
@@ -743,8 +744,8 @@ public class ClaimService {
 
     /**
      * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure a
-     * statement bound it to stays bound; its period (that of its due-by) and its number stay as they
-     * are. Refused (403) to anyone but a steward, and (409) for any other status, a claim whose
+     * statement bound it to stays bound; its period (that of its due-by) stays as it is; it has no number
+     * yet (it takes one when settled). Refused (403) to anyone but a steward, and (409) for any other status, a claim whose
      * due-by is in a closed period, or a new date after its person's retirement.
      */
     @Transactional
@@ -808,7 +809,7 @@ public class ClaimService {
     /**
      * Splits {@code amount} (above 0.00, below the claim's amount) off an OPEN claim. The claim keeps
      * the rest and loses any figure a statement bound it to; a new OPEN claim takes the split-off
-     * amount, the same date and note, the next number, is opened by {@code user}, has its due-by fixed
+     * amount, the same date and note, no number (it takes one when settled), is opened by {@code user}, has its due-by fixed
      * now from the terms in force on the sheet's today, counted from the date, and names the original's number as split-from.
      * Refused (409) for a claim that is not OPEN, a deferred one, one dated in a closed period or a
      * bad amount, and (403) to a role that may not open a claim.
@@ -844,14 +845,14 @@ public class ClaimService {
         fresh.setLateEntry(periods.softClosedOn(sheetId, fresh.getDueBy()));
         fresh.setListed(claims.nextListed());
         fresh.setStatus(ClaimStatus.OPEN);
-        fresh.setNumber(nextNumber(sheetId, fresh));
+        // no number until it is settled
         fresh.setOpenedBy(by);
         fresh.setSplitFrom(claim.getNumber());
         // The claim split off carries the original's tags.
         fresh.setTags(claim.getTags());
         Claim created = claims.saveAndFlush(fresh);
         logStatus(created, by, person);
-        audit.recordOnCommit(record("CLAIM_SPLIT", sheetId, user, person, claim) + " into=" + created.getNumber());
+        audit.recordOnCommit(record("CLAIM_SPLIT", sheetId, user, person, claim) + " into=" + (created.getNumber() != null ? created.getNumber() : ""));
         audit.recordOnCommit(record("CLAIM_OPENED", sheetId, user, person, created));
         rollup.recordChanges(sheetId, user, before);
         return created;
@@ -1270,7 +1271,18 @@ public class ClaimService {
     }
 
     /**
-     * The number a claim being opened takes. While the sheet's period numbering is on and its today
+     * Gives a claim being settled (or approved) the next number in its sequence, placed by its
+     * due-by as it stands now; a claim already numbered (numbered before numbers were given at
+     * settlement) keeps its number.
+     */
+    private void numberOnSettle(String sheetId, Claim claim) {
+        if (claim.getNumber() == null) {
+            claim.setNumber(nextNumber(sheetId, claim));
+        }
+    }
+
+    /**
+     * The number a claim being settled takes. While the sheet's period numbering is on and its today
      * is on or after the from-date, the claim is numbered within the period containing its due-by
      * ({@code <period name>-<n>}, from 1 in each period), or {@code X-<n>} when no period does;
      * otherwise it takes the next sheet-wide number in the fiscal year of its due-by

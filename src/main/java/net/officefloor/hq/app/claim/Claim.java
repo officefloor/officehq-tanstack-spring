@@ -43,7 +43,7 @@ public class Claim {
     @Column(name = "status", nullable = false)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** The sheet's number for this claim (sheet-wide "7", or within its period "P1-2" / "X-1"), given when it is opened; none while DRAFT. A voided claim keeps it (never given out again). */
+    /** The sheet's number for this claim (sheet-wide "7", or within its period "P1-2" / "X-1"), given when it is settled or approved; none while DRAFT, OPEN, PENDING or REVIEW (claims numbered when opened, before this, keep theirs). A voided claim keeps it (never given out again). */
     @Column(name = "claim_number")
     private String number;
 

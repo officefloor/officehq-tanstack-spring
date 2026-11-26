@@ -5,8 +5,8 @@ package net.officefloor.hq.app.claim;
  * VOID, and a steward may void a SETTLED one within 7 days of its settlement. A clerk settling a claim above the clerk limit makes it PENDING instead: a steward then
  * approves it (SETTLED) or rejects it (back to OPEN). A DRAFT claim may be DELETED, and restored to DRAFT
  * on the sheet-today it was deleted; a DELETED claim counts nowhere. A claim opened whose due is above the
- * review threshold in force on its date goes to REVIEW instead (no number yet, counting nowhere, voidable);
- * a steward's review makes it OPEN.
+ * review threshold in force on its date goes to REVIEW instead (counting nowhere, voidable);
+ * a steward's review makes it OPEN. A claim takes its number only when it is SETTLED (settled or approved).
  */
 public enum ClaimStatus {
     DRAFT, OPEN, PENDING, SETTLED, VOID, DELETED, REVIEW;
