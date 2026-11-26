@@ -43,12 +43,18 @@ const GRADE_PROOF: { key: 'proof-threshold-A' | 'proof-threshold-B' | 'proof-thr
   { key: 'proof-threshold-A', grade: 'A' }, { key: 'proof-threshold-B', grade: 'B' }, { key: 'proof-threshold-C', grade: 'C' },
 ];
 
+/** The grades that may have a clerk limit of their own. */
+const GRADE_CLERK: { key: 'clerk-limit-A' | 'clerk-limit-B' | 'clerk-limit-C'; grade: 'A' | 'B' | 'C' }[] = [
+  { key: 'clerk-limit-A', grade: 'A' }, { key: 'clerk-limit-B', grade: 'B' }, { key: 'clerk-limit-C', grade: 'C' },
+];
+
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
   policyDate: string | null; periodNumberingFrom: string | null;
   termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null;
   graceA: string | null; graceB: string | null; graceC: string | null;
-  proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; rounding: string | null; reviewThreshold: string | null; keys: Key[];
+  proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; rounding: string | null; reviewThreshold: string | null;
+  clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; keys: Key[];
   /** The from-date typed for each dated key saved (absent: the sheet's today). */
   from: Partial<Record<DatedKey, string>>;
   /** Each permission entry typed, by action (null: blank, the standing rule). */
@@ -59,6 +65,8 @@ type SaveBody = {
  * The sheet's settings, each with the value in force and a field that edits it:
  * - the clerk limit (blank: no limit). A clerk settles only a claim whose due is at or below it;
  *   a steward settles anything.
+ * - the clerk limit of each grade (blank: none; dated): for a claim whose person has that grade on
+ *   the sheet's today, the one in force on the sheet's today takes the sheet's clerk limit's place.
  * - the floor (starts at 1.00): a claim's live due is at least it. Figures already fixed (settled,
  *   bound by a statement, a closed period's total) are left as they are.
  * - the terms (starts at 14): a claim's due-by is the terms-th business day after its date (skipping
@@ -211,6 +219,9 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     proofThresholdC: d['proof-threshold-C']?.trim() || null,
     rounding: d.rounding?.trim() || null,
     reviewThreshold: d['review-threshold']?.trim() || null,
+    clerkLimitA: d['clerk-limit-A']?.trim() || null,
+    clerkLimitB: d['clerk-limit-B']?.trim() || null,
+    clerkLimitC: d['clerk-limit-C']?.trim() || null,
     permissions: Object.fromEntries((Object.keys(d) as Key[])
       .filter((k): k is PermKey => d[k] !== undefined && isPerm(k))
       .map((k) => [actionOf(k), d[k]!.trim() || null])),
@@ -254,6 +265,9 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'proof-threshold-C': inForce('proof-threshold-C'),
     rounding: inForce('rounding'),
     'review-threshold': inForce('review-threshold'),
+    'clerk-limit-A': inForce('clerk-limit-A'),
+    'clerk-limit-B': inForce('clerk-limit-B'),
+    'clerk-limit-C': inForce('clerk-limit-C'),
     ...(Object.fromEntries(PERM_ACTIONS.map((a) => [`perm-${a}`, settings.data?.permissions?.[a] ?? ''])) as Record<PermKey, string>),
   };
   const type = (key: Key) => (e: { currentTarget: HTMLInputElement }) => {
@@ -312,6 +326,12 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
       >
         Clerk limit: <strong data-testid="setting-clerk-limit-current">{fig(current['clerk-limit'])}</strong>{' '}
         {field('clerk-limit', 'No limit')}{' '}
+        {GRADE_CLERK.map(({ key, grade }) => (
+          <span key={key}>
+            Clerk limit grade {grade}: <strong data-testid={`setting-${key}-current`}>{fig(current[key])}</strong>{' '}
+            {field(key, 'Sheet limit')}{' '}
+          </span>
+        ))}
         Floor: <strong data-testid="setting-floor-current">{fig(current['floor'])}</strong>{' '}
         {field('floor', '1.00')}{' '}
         Terms (business days): <strong data-testid="setting-terms-current">{fig(current['terms'])}</strong>{' '}
@@ -416,6 +436,7 @@ function sent(body: SaveBody, key: Key): string {
     'proof-threshold-A': body.proofThresholdA, 'proof-threshold-B': body.proofThresholdB, 'proof-threshold-C': body.proofThresholdC,
     rounding: body.rounding,
     'review-threshold': body.reviewThreshold,
+    'clerk-limit-A': body.clerkLimitA, 'clerk-limit-B': body.clerkLimitB, 'clerk-limit-C': body.clerkLimitC,
   }[key];
   return v ?? '';
 }

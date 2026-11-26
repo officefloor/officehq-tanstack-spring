@@ -1185,11 +1185,13 @@ public class ClaimService {
     }
 
     /**
-     * Whether a clerk is settling a claim whose due is above the sheet's clerk limit (it then goes
+     * Whether a clerk is settling a claim whose due is above the clerk limit in force for it (its
+     * person's grade's on the sheet's today when one is set, else the sheet's; it then goes
      * PENDING). A steward settles anything; with no limit, or a claim whose due is n/a, a clerk may settle it.
      */
     private boolean aboveClerkLimit(String sheetId, String user, Claim claim, Person person) {
-        BigDecimal limit = sheets.get(sheetId).getClerkLimit();
+        Sheet sheet = sheets.get(sheetId);
+        BigDecimal limit = sheet.clerkLimitFor(person.gradeOn(sheet.getToday()));
         if (limit == null || roles.roleOf(sheetId, user) == Role.STEWARD) {
             return false;
         }

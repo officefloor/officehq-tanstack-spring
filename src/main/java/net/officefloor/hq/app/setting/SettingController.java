@@ -82,12 +82,16 @@ public class SettingController {
     static final String PROOF_THRESHOLD_A = "proof-threshold-A";
     static final String PROOF_THRESHOLD_B = "proof-threshold-B";
     static final String PROOF_THRESHOLD_C = "proof-threshold-C";
+    /** A grade's clerk limit: {@code clerk-limit-<grade>} (blank: none, the sheet's); dated. */
+    static final String CLERK_LIMIT_A = "clerk-limit-A";
+    static final String CLERK_LIMIT_B = "clerk-limit-B";
+    static final String CLERK_LIMIT_C = "clerk-limit-C";
     /** A permission matrix entry: {@code perm-<action>}. */
     static final String PERM = "perm-";
     /** The roles an entry may list. */
     static final Set<String> ROLES = Set.of("clerk", "steward");
     /** The keys whose values are dated (recorded from a from-date). */
-    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_A, GRACE_B, GRACE_C, PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, ROUNDING, REVIEW_THRESHOLD);
+    static final Set<String> DATED = Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_A, GRACE_B, GRACE_C, PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, ROUNDING, REVIEW_THRESHOLD, CLERK_LIMIT_A, CLERK_LIMIT_B, CLERK_LIMIT_C);
 
     /**
      * The settings as the form submits them. {@code keys} names the settings to save (when absent,
@@ -130,6 +134,9 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal reviewThreshold,
             @Size(max = 100) String proofKinds,
             @Size(max = 10) String defaultGrade,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal clerkLimitA,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal clerkLimitB,
+            @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal clerkLimitC,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             Map<String, String> permissions,
@@ -139,11 +146,11 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold, review-sla, proof-kinds and default-grade can be saved")
+        @AssertTrue(message = "only clerk-limit, clerk-limit-<grade>, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold, review-sla, proof-kinds and default-grade can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
                     PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ESCALATE_AFTER, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
-                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA, PROOF_KINDS, DEFAULT_GRADE));
+                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA, PROOF_KINDS, DEFAULT_GRADE, CLERK_LIMIT_A, CLERK_LIMIT_B, CLERK_LIMIT_C));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
         }
@@ -183,7 +190,7 @@ public class SettingController {
             return out;
         }
 
-        @AssertTrue(message = "only the clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold, note threshold, a grade's grace, a grade's proof threshold, the rounding mode and the review threshold take a from-date")
+        @AssertTrue(message = "only the clerk limit, a grade's clerk limit, floor, terms, a grade's terms, late percent, cap, proof threshold, note threshold, a grade's grace, a grade's proof threshold, the rounding mode and the review threshold take a from-date")
         public boolean isDatedFroms() {
             return DATED.containsAll(froms().keySet());
         }
@@ -346,7 +353,8 @@ public class SettingController {
                 keys.contains(ESCALATE_AFTER), form.escalateAfter(),
                 keys.contains(REVIEW_SLA), form.reviewSla(),
                 keys.contains(PROOF_KINDS), form.proofKindsValue(),
-                keys.contains(DEFAULT_GRADE), form.defaultGradeValue())));
+                keys.contains(DEFAULT_GRADE), form.defaultGradeValue(),
+                gradeClerkLimit(keys, form))));
     }
 
     /** The grades whose grace days the save names, each with its value (null: none). */
@@ -364,6 +372,15 @@ public class SettingController {
         if (keys.contains(PROOF_THRESHOLD_A)) out.put("A", form.proofThresholdA());
         if (keys.contains(PROOF_THRESHOLD_B)) out.put("B", form.proofThresholdB());
         if (keys.contains(PROOF_THRESHOLD_C)) out.put("C", form.proofThresholdC());
+        return out;
+    }
+
+    /** The grades whose clerk limit the save names, each with its value (null: none, the sheet's). */
+    private static Map<String, BigDecimal> gradeClerkLimit(Set<String> keys, SettingsForm form) {
+        Map<String, BigDecimal> out = new LinkedHashMap<>();
+        if (keys.contains(CLERK_LIMIT_A)) out.put("A", form.clerkLimitA());
+        if (keys.contains(CLERK_LIMIT_B)) out.put("B", form.clerkLimitB());
+        if (keys.contains(CLERK_LIMIT_C)) out.put("C", form.clerkLimitC());
         return out;
     }
 

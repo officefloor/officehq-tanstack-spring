@@ -69,6 +69,8 @@ public class SettingService {
         if (change.clerkLimit()) {
             dated(sheet, prefix, Sheet.CLERK_LIMIT, money(change.clerkLimitValue()), change);
         }
+        change.gradeClerkLimit().forEach((grade, value) ->
+                dated(sheet, prefix, Sheet.gradeClerkLimitKey(grade), money(value), change));
         if (change.floor()) {
             dated(sheet, prefix, Sheet.FLOOR, money(change.floorValue()), change);
         }
@@ -235,5 +237,6 @@ public class SettingService {
                                  boolean escalateAfter, Integer escalateAfterValue,
                                  boolean reviewSla, Integer reviewSlaValue,
                                  boolean proofKinds, String proofKindsValue,
-                                 boolean defaultGrade, String defaultGradeValue) {}
+                                 boolean defaultGrade, String defaultGradeValue,
+                                 Map<String, BigDecimal> gradeClerkLimit) {}
 }

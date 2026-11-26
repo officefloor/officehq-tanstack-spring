@@ -276,6 +276,9 @@ public class Sheet {
     /** The key of a grade's own proof threshold. */
     public static String gradeProofThresholdKey(String grade) { return "proof-threshold-" + grade; }
 
+    /** The key of a grade's own clerk limit. */
+    public static String gradeClerkLimitKey(String grade) { return "clerk-limit-" + grade; }
+
     /** The key of a grade's grace days. */
     public static String gradeGraceKey(String grade) { return "grace-" + grade; }
 
@@ -376,6 +379,15 @@ public class Sheet {
     public BigDecimal getClerkLimit() {
         String v = valueOn(CLERK_LIMIT, today);
         return v == null ? null : new BigDecimal(v);
+    }
+
+    /**
+     * The clerk limit for a person of a grade: the grade's own in force on the sheet's today when one
+     * is set, else the sheet's in force on the sheet's today; none: no limit.
+     */
+    public BigDecimal clerkLimitFor(String grade) {
+        String own = grade == null ? null : valueOn(gradeClerkLimitKey(grade), today);
+        return own != null ? new BigDecimal(own) : getClerkLimit();
     }
 
     /** The cap on a person's due-total in force on the sheet's today; none: no cap. */
