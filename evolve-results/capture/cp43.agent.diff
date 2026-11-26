@@ -1,0 +1,424 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 567bd53f..8761bede 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -21,8 +21,9 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
+ // a claim opened is numbered within its period (<period>-<n>; X-<n> for a claim in no period).
+ // Each grade's own terms (whole days; blank: the sheet's terms). A claim's due-by is fixed when it is
+ // created: its date plus the terms of its person's grade on its date.
+-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null };
+-const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, termsA: null, termsB: null, termsC: null };
++// Its cap (two decimals; blank: none): a person's due-total is at most it, the rest shown as their excess.
++type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null };
++const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, termsA: null, termsB: null, termsC: null, cap: null };
+ const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ const TERMS = /^\d{1,5}$/;
+@@ -39,6 +40,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+       if (f.terms !== null && !TERMS.test(f.terms)) return Promise.reject(new Error('invalid terms'));
+       if (GRADES.some((g) => { const v = f[gradeTermsKey(g)]; return v !== null && v !== '' && !TERMS.test(v); })) return Promise.reject(new Error('invalid grade terms'));
+       if (f.latePct !== null && !LIMIT.test(f.latePct)) return Promise.reject(new Error('invalid late percent'));
++      if (f.cap !== null && f.cap !== '' && !LIMIT.test(f.cap)) return Promise.reject(new Error('invalid cap'));
+       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
+       if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
+       return postJson<SettingsView>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { ...f, user });
+@@ -75,6 +77,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             termsA: fields.termsA?.trim() ?? null,
+             termsB: fields.termsB?.trim() ?? null,
+             termsC: fields.termsC?.trim() ?? null,
++            cap: fields.cap?.trim() ?? null,
+           });
+         }}
+       >
+@@ -97,6 +100,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+           {' · '}
+           Period numbering from:{' '}
+           <strong data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</strong>
++          {' · '}
++          Cap: <strong data-testid="setting-cap-current">{settings.data?.cap ?? ''}</strong>
+         </p>
+         <label>
+           New clerk limit{' '}
+@@ -174,13 +179,24 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             onChange={change('periodNumberingFrom')}
+           />
+         </label>{' '}
++        <label>
++          New cap{' '}
++          <input
++            data-testid="setting-cap"
++            inputMode="decimal"
++            placeholder="blank: no cap"
++            value={fields.cap ?? ''}
++            onFocus={touch('cap')}
++            onChange={change('cap')}
++          />
++        </label>{' '}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="settings-error">
+             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
+-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off.
++            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap.
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index 9bbaaf6a..926d23fe 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -4,8 +4,8 @@ import { getJson } from '../../api/http';
+ /** A user name given a role on the sheet; any name without one is a clerk. */
+ export type RoleView = { name: string; role: 'clerk' | 'steward' };
+ 
+-/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms. */
+-export type SettingsView = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null };
++/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap. */
++export type SettingsView = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null };
+ 
+ export const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'] as const;
+ export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
+diff --git a/src/main/frontend/features/people/export.slot.tsx b/src/main/frontend/features/people/export.slot.tsx
+index 3da10d69..8e62aec9 100644
+--- a/src/main/frontend/features/people/export.slot.tsx
++++ b/src/main/frontend/features/people/export.slot.tsx
+@@ -27,7 +27,7 @@ export function peopleCsv(
+   const lines = [['name', 'grade', 'retired-from', 'due-total']];
+   for (const p of people) {
+     const mine = claims.filter((c) => c.personId === p.id);
+-    lines.push([p.name, p.grade, p.retiredFrom ?? '', personDueTotal(p, mine, rates, today, settings?.floor, late)]);
++    lines.push([p.name, p.grade, p.retiredFrom ?? '', personDueTotal(p, mine, rates, today, settings?.floor, late, settings?.cap)]);
+   }
+   return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+ }
+diff --git a/src/main/frontend/features/people/patrons.slot.tsx b/src/main/frontend/features/people/patrons.slot.tsx
+index 3e529319..42d57d93 100644
+--- a/src/main/frontend/features/people/patrons.slot.tsx
++++ b/src/main/frontend/features/people/patrons.slot.tsx
+@@ -27,6 +27,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
+   const rates = useRates(sheetId);
+   const today = useSheetToday(sheetId);
+   const floor = useSettings(sheetId).data?.floor;
++  const cap = useSettings(sheetId).data?.cap;
+   const late = useLate(sheetId);
+   const [patronId, setPatronId] = useState('');
+   const queryClient = useQueryClient();
+@@ -52,7 +53,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
+   const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+   const backing = sumSkippingNa(
+     patrons.map((p) =>
+-      personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late),
++      personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap),
+     ),
+   );
+ 
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 25f127b4..5a6899cb 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -7,7 +7,7 @@ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
+ import { useClaims } from '../claims/useClaims';
+ import { useSheetToday } from '../sheet/useSheet';
+-import { personDueTotal, rateOn, ratesKey, sumSkippingNa, useLate, useRates, type RateView } from './useRates';
++import { personDueTotal, personExcess, rateOn, ratesKey, sumSkippingNa, useLate, useRates, type RateView } from './useRates';
+ import { useSettings } from '../access/useAccess';
+ 
+ const PCT = /^\d{1,5}(\.\d{1,2})?$/;
+@@ -159,7 +159,12 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+ }
+ 
+ function DueHead() {
+-  return <th>Due total</th>;
++  return (
++    <>
++      <th>Due total</th>
++      <th>Excess</th>
++    </>
++  );
+ }
+ 
+ function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
+@@ -168,11 +173,17 @@ function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; pe
+   const today = useSheetToday(sheetId);
+   const floor = useSettings(sheetId).data?.floor;
+   const late = useLate(sheetId);
++  const cap = useSettings(sheetId).data?.cap;
+   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+-  return <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late)}</td>;
++  return (
++    <>
++      <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late, cap)}</td>
++      <td data-testid="person-excess">{personExcess(person, mine, rates.data, today, floor, late, cap)}</td>
++    </>
++  );
+ }
+ 
+-/** The sheet's due-total: everyone's due-total added up, skipping those with no rate. */
++/** The sheet's due-total: everyone's (capped) due-total added up, skipping those with no rate. */
+ export function useSheetDueTotal(sheetId: string): string {
+   const people = usePeople(sheetId);
+   const claims = useClaims(sheetId);
+@@ -180,8 +191,9 @@ export function useSheetDueTotal(sheetId: string): string {
+   const today = useSheetToday(sheetId);
+   const floor = useSettings(sheetId).data?.floor;
+   const late = useLate(sheetId);
++  const cap = useSettings(sheetId).data?.cap;
+   const totals = (people.data ?? []).map((p) =>
+-    personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late),
++    personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap),
+   );
+   return sumSkippingNa(totals);
+ }
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 73433c52..8f133544 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -148,9 +148,9 @@ export function claimDue(
+  * A person's due-total: the sum of the figures of their claims that count (each already rounded:
+  * a settled claim's frozen due, a stated claim's bound figure, or else its live due). 'n/a' when their
+  * grade in force on the sheet's today has no rate in force then, unless a counting claim keeps a fixed
+- * figure or has a figure and is dated up to today.
++ * figure or has a figure and is dated up to today. Before the sheet's cap is applied.
+  */
+-export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
++function uncappedDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
+   const holds = holdsOf([person]);
+   const counted = mine.filter((c) => counts(c, holds));
+   const rateToday = today ? rateOn(rates, gradeOn(person, today), today) : undefined;
+@@ -161,3 +161,24 @@ export function personDueTotal(person: PersonView, mine: ClaimView[], rates: Rat
+   if (rateToday === undefined && !kept) return 'n/a';
+   return sumSkippingNa(dues);
+ }
++
++/** A due-total held to the sheet's cap (two decimals; null or undefined: no cap): the cap when above it. 'n/a' is not capped. */
++export function capped(total: string, cap: string | null | undefined): string {
++  if (total === 'n/a' || cap == null || cap === '') return total;
++  return hundredths(total) > hundredths(cap) ? format(hundredths(cap)) : total;
++}
++
++/**
++ * A person's due-total as everything shows and adds it up: the sum of their figures (see
++ * uncappedDueTotal), held to the sheet's cap.
++ */
++export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined): string {
++  return capped(uncappedDueTotal(person, mine, rates, today, floor, late), cap);
++}
++
++/** How far the sum of a person's figures is above the sheet's cap; 0.00 when it is not (or is n/a). */
++export function personExcess(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined): string {
++  const total = uncappedDueTotal(person, mine, rates, today, floor, late);
++  if (total === 'n/a') return '0.00';
++  return format(hundredths(total) - hundredths(capped(total, cap)));
++}
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 853e499f..da8a03a1 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -25,6 +25,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+   const periods = usePeriods(sheetId);
+   const today = useSheetToday(sheetId);
+   const floor = useSettings(sheetId).data?.floor;
++  const cap = useSettings(sheetId).data?.cap;
+   const late = useLate(sheetId);
+   const allClaims = claims.data ?? [];
+   const statusCounts = useStatusCounts(sheetId);
+@@ -33,7 +34,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+   const grades = GRADES.map((g) => {
+     const onGrade = current.filter((p) => p.grade === g);
+     const total = sumSkippingNa(
+-      onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late)),
++      onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap)),
+     );
+     return { grade: g, count: onGrade.length, total };
+   });
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index b5d55587..dc042860 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -49,6 +49,7 @@ public class AccessController {
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsA,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsB,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsC,
++            @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String cap,
+             @NotBlank @Size(max = 200) String user) {
+ 
+         /** The period-numbering-from date sent; null when blank (off). */
+@@ -79,6 +80,11 @@ public class AccessController {
+             }
+         }
+ 
++        /** The cap sent; null when blank (no cap). */
++        BigDecimal capValue() {
++            return cap == null || cap.isBlank() ? null : new BigDecimal(cap.strip()).setScale(2);
++        }
++
+         BigDecimal clerkLimitValue() {
+             return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.strip()).setScale(2);
+         }
+@@ -111,9 +117,9 @@ public class AccessController {
+         }
+     }
+ 
+-    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms. */
++    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap. */
+     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+-            String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC) {
++            String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap) {
+         static SettingsView of(Sheet sheet) {
+             BigDecimal limit = sheet.getClerkLimit();
+             return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString(),
+@@ -121,7 +127,8 @@ public class AccessController {
+                     sheet.getLatePct().setScale(2).toPlainString(),
+                     sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
+                     sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
+-                    sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"));
++                    sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"),
++                    sheet.getCap() == null ? null : sheet.getCap().setScale(2).toPlainString());
+         }
+     }
+ 
+@@ -152,6 +159,6 @@ public class AccessController {
+                 request.floorValue(), request.termsValue(), request.latePctValue(),
+                 request.policyDate() != null, request.policyDateValue(),
+                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
+-                request.gradeTermsValue(), request.user()));
++                request.gradeTermsValue(), request.cap() != null, request.capValue(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index d27c71ef..f4cb2121 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -78,12 +78,12 @@ public class AccessService {
+ 
+     /**
+      * Save the settings the form sent: the clerk limit when {@code setLimit} (null clears it), then
+-     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears it), then each grade's own terms in {@code gradeTerms} (null clears it). The floor and the late percent move dues, so their change is followed by the rollup lines.
++     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears it), then each grade's own terms in {@code gradeTerms} (null clears it), then the cap when {@code setCap} (null clears it). The floor, the late percent and the cap move dues, so their change is followed by the rollup lines.
+      */
+     @Transactional
+     public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, Integer terms,
+             BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate, boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom,
+-            java.util.Map<String, Integer> gradeTerms, String user) {
++            java.util.Map<String, Integer> gradeTerms, boolean setCap, BigDecimal cap, String user) {
+         Sheet sheet = sheets.get(sheetId);
+         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+         if (setLimit) {
+@@ -138,6 +138,16 @@ public class AccessService {
+             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                     "key=period-numbering-from", "value=" + (periodNumberingFrom == null ? "" : periodNumberingFrom.toString())));
+         }
++        if (setCap) {
++            // A person's due-total is held to the cap: their capped figure moves the rollup.
++            rollup.tracking(sheetId, user, () -> {
++                sheet.setCap(cap);
++                entityManager.flush();
++                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
++                        "key=cap", "value=" + (cap == null ? "" : cap.toPlainString())));
++                return sheet;
++            });
++        }
+         return sheet;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 031b215d..2f588247 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -24,7 +24,8 @@ import org.springframework.transaction.annotation.Propagation;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+- * The sheet's figures as the screen shows them — each person's claimed and due-total, and the
++ * The sheet's figures as the screen shows them — each person's claimed and due-total (held to the
++ * sheet's cap), and the
+  * sheet's claimed-total and due-total — and the ROLLUP / TOTALS audit lines that follow a change
+  * that moves any of them.
+  */
+@@ -70,7 +71,8 @@ public class RollupService {
+     /** The sheet's figures as the store holds them now. */
+     @Transactional(readOnly = true)
+     public Snapshot snapshot(String sheetId) {
+-        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        Sheet sheet = sheets.findById(sheetId).orElse(null);
++        LocalDate today = sheet == null ? null : sheet.getToday();
+         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+         Map<Long, Figures> figures = new LinkedHashMap<>();
+         BigDecimal claimedTotal = zero();
+@@ -95,6 +97,10 @@ public class RollupService {
+                 }
+             }
+             boolean rateToday = today != null && rates.findInForce(sheetId, p.gradeOn(today), today).isPresent();
++            // The due-total is held to the sheet's cap (n/a is never capped).
++            if (sheet != null) {
++                due = sheet.capped(due);
++            }
+             String dueText = !rateToday && !anyFixed ? "n/a" : due.setScale(2).toPlainString();
+             if (!"n/a".equals(dueText)) {
+                 dueTotal = dueTotal.add(due);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 573b6e12..2516a2ad 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -61,6 +61,10 @@ public class Sheet {
+     @Column(name = "period_numbering_from")
+     private LocalDate periodNumberingFrom;
+ 
++    /** A person's due-total is at most this (two decimals); null: no cap. */
++    @Column(name = "due_cap", precision = 14, scale = 2)
++    private java.math.BigDecimal cap;
++
+     protected Sheet() {
+     }
+ 
+@@ -174,4 +178,17 @@ public class Sheet {
+     public boolean numbersByPeriod() {
+         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+     }
++
++    public java.math.BigDecimal getCap() {
++        return cap;
++    }
++
++    public void setCap(java.math.BigDecimal cap) {
++        this.cap = cap;
++    }
++
++    /** A due-total held to the cap: the cap when above it, else the total (null, n/a, stays null). */
++    public java.math.BigDecimal capped(java.math.BigDecimal dueTotal) {
++        return dueTotal == null || cap == null || dueTotal.compareTo(cap) <= 0 ? dueTotal : cap.setScale(2);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 8605792a..058e3c78 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -48,7 +48,7 @@ public class StatementService {
+     }
+ 
+     /**
+-     * Take a statement for the person: record their due-total now, bind each of their claims that
++     * Take a statement for the person: record their due-total now (held to the sheet's cap), bind each of their claims that
+      * counts to the figure it shows now, and unbind each that does not.
+      */
+     @Transactional
+@@ -85,7 +85,7 @@ public class StatementService {
+             // As the screen shows it: n/a when the grade in force today has no rate in force today and no
+             // counting claim keeps a fixed figure or has one dated up to today.
+             boolean rateToday = rates.findInForce(sheetId, person.gradeOn(today), today).isPresent();
+-            String dueTotal = !rateToday && !anyFixed ? "n/a" : total.toPlainString();
++            String dueTotal = !rateToday && !anyFixed ? "n/a" : sheets.get(sheetId).capped(total).toPlainString();
+             Statement saved = statements.save(new Statement(sheetId, personId, today, dueTotal, counted));
+             events.publishEvent(new AuditEvent("STATEMENT", sheetId, user.strip(),
+                     "name=" + person.getName(), "due-total=" + dueTotal, "claims=" + counted));
+diff --git a/src/main/resources/db/migration/V32__sheet_cap.sql b/src/main/resources/db/migration/V32__sheet_cap.sql
+new file mode 100644
+index 00000000..e7abc0b1
+--- /dev/null
++++ b/src/main/resources/db/migration/V32__sheet_cap.sql
+@@ -0,0 +1,2 @@
++-- The sheet's cap (two decimals): a person's due-total is at most it; null: no cap.
++ALTER TABLE sheet ADD COLUMN due_cap DECIMAL(14, 2);
