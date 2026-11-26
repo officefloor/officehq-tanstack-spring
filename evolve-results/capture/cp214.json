@@ -1,0 +1,64 @@
+{
+  "checkpoint": 214,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp214_max-open-claims",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a maximum of open claims per person (settings, a whole number, blank means none, not\ndated; SETTING_CHANGED key=max-open value=<n>). Opening a claim, alone or by the bulk button or a\npaste, is refused when the person already has that many OPEN or PENDING claims.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a maximum of open claims per person (settings, a whole number, blank means none, not\ndated; SETTING_CHANGED key=max-open value=<n>). Opening a claim, alone or by the bulk button or a\npaste, is refused when the person already has that many OPEN or PENDING claims.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9fd08688183a362aadee5355996aeb5c451075d4",
+  "reset_sha": "",
+  "preagent_sha": "2f4622affd42ef8d86aa5e12937481ebd244aa63",
+  "prev_sha": "2f4622affd42ef8d86aa5e12937481ebd244aa63",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8540778,
+    "input_tokens": 46,
+    "output_tokens": 7968,
+    "cache_read_tokens": 1077589,
+    "cache_creation_tokens": 59877,
+    "num_turns": 23,
+    "duration_ms": 277552,
+    "duration_api_ms": 75873,
+    "model": "claude-opus-5-5",
+    "session_id": "cb2421e0-f1fd-4799-ad9d-99419ab2d818",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a \"max open claims per person\" setting, and all 4 tests in `bin/e2e` pass.\n\n**How it behaves**\n- **The setting:** `max-open` sits in the settings panel. It takes a whole number, 0 or more, or blank for no limit, and it applies from the moment it's saved rather than from a date. Saving it writes `SETTING_CHANGED key=max-open value=<n>`, with an empty value when cleared.\n- **The rule:** opening a claim is refused when the person already has that many OPEN or PENDING claims. A refusal shows the action's existing error element and writes nothing.\n- **Where it applies:** one server check covers all three ways of opening a claim, because the single open, the bulk button and the paste all go through the same open step.\n  - In a bulk open, only the claims over the limit are refused; the others still open and count toward the opened/refused tally.\n  - In a paste, one refused line refuses the whole paste and nothing is added. The test expects this.\n\n**What changed**\n- **Stored data:** a new migration, `V113__sheet_max_open.sql`, adds a nullable `max_open` column to the sheet, plus a matching field on `Sheet.java`.\n- **Settings:** `SettingController` and `SettingService` accept, save, audit and return the new key. I modelled it on the existing `escalate-after` setting.\n- **The check:** a new `requireUnderMaxOpen` in `ClaimService.java` runs next to the existing per-period cap check. It throws the same `ClaimCapException` as that check, so bulk open already treats it as a refusal.\n- **Front end:** `settings.slot.tsx` has the field and the `setting-max-open-current` display, `useSettings.ts` has the new value, and the settings error text mentions the new rule.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8540778,
+        "num_turns": 23,
+        "duration_ms": 277552,
+        "duration_api_ms": 75873,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp214.agent.jsonl",
+  "agent_diff_file": "cp214.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
