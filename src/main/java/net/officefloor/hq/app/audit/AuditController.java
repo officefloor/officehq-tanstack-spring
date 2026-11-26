@@ -29,6 +29,15 @@ public class AuditController {
         return audit.list(sheetId, person);
     }
 
+    /**
+     * The sheet's activity: for every user and every event in the sheet's audit lines, one line
+     * {@code <user> <EVENT> <count>}, sorted by user then event.
+     */
+    @GetMapping("/activity")
+    public List<String> activity(@PathVariable String sheetId) {
+        return audit.activity(sheetId);
+    }
+
     /** A claim's timeline: the audit lines about it, newest first, as the file holds them. */
     @GetMapping("/claims/{claimId}")
     public List<String> claimTimeline(@PathVariable String sheetId, @PathVariable Long claimId) {

@@ -43,6 +43,25 @@ public class AuditViewService {
                 claim.getAmount().toPlainString(), String.valueOf(claim.getDate()));
     }
 
+    /**
+     * The sheet's activity: for every user and every event in its audit lines, one line
+     * {@code <user> <EVENT> <count>}, sorted by user then event. Reading writes nothing.
+     */
+    public List<String> activity(String sheetId) {
+        java.util.TreeMap<String, java.util.TreeMap<String, Integer>> counts = new java.util.TreeMap<>();
+        for (String line : audit.read(sheetId, null)) {
+            String[] parts = line.split(" ");
+            if (parts.length < 3 || !parts[2].startsWith("by=")) {
+                continue;
+            }
+            counts.computeIfAbsent(parts[2].substring(3), u -> new java.util.TreeMap<>())
+                    .merge(parts[0], 1, Integer::sum);
+        }
+        List<String> out = new ArrayList<>();
+        counts.forEach((user, events) -> events.forEach((event, n) -> out.add(user + " " + event + " " + n)));
+        return out;
+    }
+
     @Transactional(readOnly = true)
     public List<String> list(String sheetId, String person) {
         List<String> out = new ArrayList<>(audit.read(sheetId, person));
