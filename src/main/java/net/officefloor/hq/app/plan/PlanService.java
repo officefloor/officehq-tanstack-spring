@@ -62,6 +62,12 @@ public class PlanService {
         return plans.findBySheetIdOrderByIdAsc(sheetId);
     }
 
+    /** The sheet's today, from which a plan's next dates are counted. */
+    @Transactional(readOnly = true)
+    public LocalDate today(String sheetId) {
+        return sheets.get(sheetId).getToday();
+    }
+
     /** How many claims each of the sheet's plans has made so far, by plan id. */
     @Transactional(readOnly = true)
     public Map<Long, Long> generated(String sheetId) {

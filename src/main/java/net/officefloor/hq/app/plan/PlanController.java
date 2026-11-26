@@ -63,12 +63,17 @@ public class PlanController {
     public record GenerateView(int made) {
     }
 
-    /** A plan as the screen shows it, with how many claims it has made so far. */
+    /**
+     * A plan as the screen shows it, with how many claims it has made so far and its next dates (the first
+     * five after the sheet's today, on or before its end).
+     */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated) {
-        static PlanView of(Plan p, long generated) {
+            LocalDate end, long generated, List<LocalDate> nextDates) {
+        static final int NEXT = 5;
+
+        static PlanView of(Plan p, long generated, LocalDate today) {
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                    p.getEvery(), p.getDay(), p.getEnd(), generated);
+                    p.getEvery(), p.getDay(), p.getEnd(), generated, p.datesAfter(today, NEXT));
         }
     }
 
@@ -84,7 +89,9 @@ public class PlanController {
     @GetMapping("/plans")
     public List<PlanView> list(@PathVariable String sheetId) {
         Map<Long, Long> counts = service.generated(sheetId);
-        return service.list(sheetId).stream().map(p -> PlanView.of(p, counts.getOrDefault(p.getId(), 0L))).toList();
+        LocalDate today = service.today(sheetId);
+        return service.list(sheetId).stream()
+                .map(p -> PlanView.of(p, counts.getOrDefault(p.getId(), 0L), today)).toList();
     }
 
     /** Add a plan to a person. */
@@ -96,7 +103,7 @@ public class PlanController {
         Plan p = service.add(sheetId, personId, request.amountValue(), PlanRequest.date(request.start()),
                 PlanRequest.number(request.every()), PlanRequest.number(request.day()), PlanRequest.date(request.end()),
                 request.user());
-        return PlanView.of(p, 0);
+        return PlanView.of(p, 0, service.today(sheetId));
     }
 
     /** Generate the claims every plan on the sheet is due. */
