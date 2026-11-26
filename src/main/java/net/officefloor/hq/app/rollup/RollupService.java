@@ -68,6 +68,12 @@ public class RollupService {
         return take(sheetId);
     }
 
+    /** Everyone's figures as they stand now, without locking the sheet: for reading only. */
+    @Transactional(readOnly = true)
+    public Snapshot current(String sheetId) {
+        return take(sheetId);
+    }
+
     /** Records the figures the change moved since {@code before}, after the change's own lines. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void recordChanges(String sheetId, String user, Snapshot before) {
