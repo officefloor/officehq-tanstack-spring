@@ -70,7 +70,7 @@ public class ClaimService {
 
     /**
      * Move a claim to a new status: DRAFT to OPEN, OPEN to SETTLED, DRAFT or OPEN to VOID. Any other
-     * move is refused and changes nothing.
+     * move is refused and changes nothing, as is settling by the user who opened the claim.
      */
     @Transactional
     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user) {
@@ -79,6 +79,10 @@ public class ClaimService {
         if (!claim.getStatus().canMoveTo(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + claim.getStatus() + " claim cannot become " + next);
+        }
+        if (next == ClaimStatus.SETTLED && user.strip().equals(claim.getOpenedBy())) {
+            // Four eyes: whoever opened a claim cannot also settle it.
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -96,6 +100,7 @@ public class ClaimService {
         Long number = claim.getNumber();
         if (next == ClaimStatus.OPEN) {
             claim.setNumber(sheets.nextClaimNumber(sheetId));
+            claim.setOpenedBy(user.strip());
             number = claim.getNumber();
         } else if (next == ClaimStatus.VOID) {
             // The number is cleared, and never given to another claim; the audit line keeps it.

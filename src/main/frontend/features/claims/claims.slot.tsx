@@ -169,6 +169,7 @@ function ClaimRow({
       <span data-testid="claim-note">{c.note}</span>{' '}
       <span data-testid="claim-due">{claimDue(c, rates, grade)}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
+      <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
           Cancel
@@ -196,7 +197,9 @@ function ClaimRow({
       </button>
       {status.isError && (
         <p role="alert" data-testid="claim-error">
-          A {c.status} claim cannot be {status.variables === 'void' ? 'voided' : status.variables === 'settle' ? 'settled' : 'opened'}.
+          {status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
+            ? 'The user who opened a claim cannot settle it.'
+            : <>A {c.status} claim cannot be {status.variables === 'void' ? 'voided' : status.variables === 'settle' ? 'settled' : 'opened'}.</>}
         </p>
       )}
     </li>

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
@@ -15,6 +15,8 @@ export type ClaimView = {
   number: number | null;
   /** The due fixed when the claim was settled; null while its due is live (unsettled, or settled with no rate). */
   settledDue: string | null;
+  /** The user who opened the claim; null if it was never opened. */
+  openedBy: string | null;
 };
 
 /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
@@ -25,11 +27,14 @@ export function counts(c: ClaimView): boolean {
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
 
 // Every claim on the sheet, newest first. Keyed under the sheet, so re-loading the sheet re-reads them.
-export function useClaims(sheetId: string) {
-  return useQuery({
+export const claimsQuery = (sheetId: string) =>
+  queryOptions({
     queryKey: claimsKey(sheetId),
     queryFn: () => getJson<ClaimView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/claims`),
   });
+
+export function useClaims(sheetId: string) {
+  return useQuery(claimsQuery(sheetId));
 }
 
 /** Amounts are added in whole cents, so the sum is exact. */
