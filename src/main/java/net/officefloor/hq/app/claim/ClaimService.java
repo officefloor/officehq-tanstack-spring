@@ -105,7 +105,7 @@ public class ClaimService {
             int terms = termsFor(sheetId, person, day);
             LocalDate dueBy = holidays.businessDaysAfter(sheetId, day, terms);
             periods.requireOpen(sheetId, dueBy);
-            requireCorrects(sheetId, personId, amount, corrects);
+            requireCorrects(sheetId, personId, amount, corrects, null);
             String reference = cleanRef(ref);
             requireRefUnused(sheetId, reference, null);
             Claim claim = new Claim(sheetId, personId, amount, day, clean(note));
@@ -172,7 +172,7 @@ public class ClaimService {
             }
             requireNotRetired(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")), day);
-            requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
+            requireCorrects(sheetId, claim.getPersonId(), amount, corrects, claim.getId());
             String reference = cleanRef(ref);
             requireRefUnused(sheetId, reference, claim.getId());
             claim.setAmount(amount);
@@ -425,6 +425,9 @@ public class ClaimService {
             if (deletedOn == null || !deletedOn.equals(sheets.today(sheetId))) {
                 throw new ResponseStatusException(HttpStatus.GONE,
                         "A deleted claim can be restored only on the day it was deleted");
+            }
+            if (claim.getCorrects() != null) {
+                requireWithinRemaining(sheetId, claim.getPersonId(), claim.getAmount(), claim.getCorrects(), claim.getId());
             }
             Person person = person(sheetId, claim);
             claim.setStatus(ClaimStatus.DRAFT);
@@ -800,7 +803,7 @@ public class ClaimService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already " + to.getName() + "'s");
             }
             requireNotRetired(to, claim.getDate());
-            requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects());
+            requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects(), claim.getId());
             claim.moveTo(to.getId(), claims.nextListSeq());
             if (claim.getNumber() != null) {
                 // A moved (or bulk re-listed) claim takes the next number of its sequence; its old number is retired, never given out again.
@@ -1086,9 +1089,11 @@ public class ClaimService {
 
     /**
      * Refuses a correction (a negative amount) that does not name, by number, a SETTLED claim of the
-     * same person, and a claim that is not a correction but names one.
+     * same person, a correction larger than what remains of the claim it corrects, and a claim that is
+     * not a correction but names one. {@code self} is the claim being checked, if already stored: it is
+     * left out of the corrections already made.
      */
-    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, String corrects) {
+    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, String corrects, Long self) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a negative amount corrects a claim");
@@ -1103,6 +1108,31 @@ public class ClaimService {
         if (!settled) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A correction must name a settled claim of the same person");
+        }
+        requireWithinRemaining(sheetId, personId, amount, corrects, self);
+    }
+
+    /**
+     * Refuses a correction larger than what remains of the claim it corrects: the target's amount less
+     * the amounts of the corrections already made against it (VOID and DELETED ones left out, and
+     * {@code self}, the correction being checked).
+     */
+    private void requireWithinRemaining(String sheetId, Long personId, BigDecimal amount, String corrects, Long self) {
+        List<Claim> own = claims.findBySheetIdAndPersonId(sheetId, personId);
+        BigDecimal remaining = own.stream()
+                .filter(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED)
+                .map(Claim::getAmount)
+                .findFirst()
+                .orElse(BigDecimal.ZERO);
+        for (Claim c : own) {
+            if (corrects.equals(c.getCorrects()) && c.getAmount().signum() < 0 && !c.getId().equals(self)
+                    && c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED) {
+                remaining = remaining.add(c.getAmount());
+            }
+        }
+        if (amount.negate().compareTo(remaining) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A correction cannot exceed what remains of the claim it corrects (" + remaining.max(BigDecimal.ZERO).setScale(2) + ")");
         }
     }
 
