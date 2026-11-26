@@ -1,0 +1,256 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index 58be5bc8..9487c2d7 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -5,6 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { usePeople, type PersonView } from '../people/usePeople';
+ import { crewsKey, useCrews, type CrewView } from './useCrews';
++import { poolsKey } from '../pools/usePools';
+ 
+ // One crew's row: its lead, members and due-total, and an entry that adds a member. The crew's lead, or a
+ // person already in the crew, is refused, shown on the crew.
+@@ -26,6 +27,7 @@ function CrewRow({ sheetId, user, crew, people }: { sheetId: string; user: strin
+     onSuccess: async () => {
+       setMember('');
+       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+     },
+   });
+ 
+@@ -104,6 +106,7 @@ function Crews({ sheetId, user }: { sheetId: string; user: string }) {
+     onSuccess: async () => {
+       setFields(EMPTY);
+       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+     },
+   });
+ 
+diff --git a/src/main/frontend/features/pools/export.slot.tsx b/src/main/frontend/features/pools/export.slot.tsx
+index 70a9f25f..94617427 100644
+--- a/src/main/frontend/features/pools/export.slot.tsx
++++ b/src/main/frontend/features/pools/export.slot.tsx
+@@ -5,13 +5,18 @@ import { csvValue } from '../people/export.slot';
+ import { poolsKey, type PoolView } from './usePools';
+ 
+ /**
+- * The pools as CSV: a header, then one line per member — pools in the order they were added (by id), each
+- * pool's members in the order they were added — with a pool member as pool:<name> and the cut as the pool
+- * shows it (empty when none). Quoted and ended like the people export.
++ * The pools as CSV: a header, then one line per member — pools in the order they were added (by id), then
++ * the crews' pools (a negative id: minus the crew's) in the order the crews were added; each pool's members
++ * in the order they were added — with a pool member as pool:<name> and the cut as the pool shows it (empty when none). Quoted and ended like the people export.
+  */
+ export function poolsCsv(pools: PoolView[]): string {
+   const lines = [['pool', 'member', 'share', 'cut']];
+-  for (const p of [...pools].sort((a, b) => a.id - b.id)) {
++  const order = (id: number) => (id < 0 ? [1, -id] : [0, id]);
++  const byAdded = (a: PoolView, b: PoolView) => {
++    const [ka, kb] = [order(a.id), order(b.id)];
++    return ka[0] - kb[0] || ka[1] - kb[1];
++  };
++  for (const p of [...pools].sort(byAdded)) {
+     for (const m of p.members) {
+       lines.push([p.name, m.memberPool !== null ? `pool:${m.name}` : m.name, m.share, m.cut ?? '']);
+     }
+diff --git a/src/main/frontend/features/pools/usePools.ts b/src/main/frontend/features/pools/usePools.ts
+index 03543164..41468564 100644
+--- a/src/main/frontend/features/pools/usePools.ts
++++ b/src/main/frontend/features/pools/usePools.ts
+@@ -18,8 +18,9 @@ export type PoolMemberView = {
+   to: string | null;
+ };
+ 
+-/** One of the sheet's pools: a trimmed name (once per sheet), its members in the order they were added, the
+- *  total share (a retired member's counting as given) and whether that total is exactly 100.00. */
++/** One of the sheet's pools: a trimmed name (once per sheet, never a crew's), or a crew as a pool (its id
++ *  negative: minus the crew's; the lead then the members at equal shares, the remainder on the lead); its
++ *  members in the order they were added, the total share (a retired member's counting as given) and whether that total is exactly 100.00. */
+ export type PoolView = { id: number; name: string; members: PoolMemberView[]; totalShare: string; balanced: boolean };
+ 
+ export const poolsKey = (sheetId: string) => ['sheet', sheetId, 'pools'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/crew/CrewService.java b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+index d40a4c92..63bc1c63 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/CrewService.java
++++ b/src/main/java/net/officefloor/hq/app/crew/CrewService.java
+@@ -8,6 +8,7 @@ import java.util.Map;
+ import net.officefloor.hq.app.AuditEvent;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.pool.PoolRepository;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetService;
+@@ -21,15 +22,17 @@ import org.springframework.web.server.ResponseStatusException;
+ public class CrewService {
+ 
+     private final CrewRepository crews;
++    private final PoolRepository pools;
+     private final PersonRepository people;
+     private final SheetService sheets;
+     private final RollupService rollup;
+     private final EntityManager entityManager;
+     private final ApplicationEventPublisher events;
+ 
+-    public CrewService(CrewRepository crews, PersonRepository people, SheetService sheets, RollupService rollup,
++    public CrewService(CrewRepository crews, PoolRepository pools, PersonRepository people, SheetService sheets, RollupService rollup,
+             EntityManager entityManager, ApplicationEventPublisher events) {
+         this.crews = crews;
++        this.pools = pools;
+         this.people = people;
+         this.sheets = sheets;
+         this.rollup = rollup;
+@@ -72,7 +75,7 @@ public class CrewService {
+         return total.setScale(2).toPlainString();
+     }
+ 
+-    /** Add a crew (its name trimmed) led by a person of the sheet; a blank name, or one the sheet has, is refused. */
++    /** Add a crew (its name trimmed) led by a person of the sheet; a blank name, or one the sheet has for a crew or a pool, is refused. */
+     @Transactional
+     public Crew add(String sheetId, String name, Long leadId, String user) {
+         String text = name == null ? "" : name.strip();
+@@ -88,6 +91,9 @@ public class CrewService {
+         if (crews.existsBySheetIdAndName(sheetId, text)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet already has a crew by that name");
+         }
++        if (pools.existsBySheetIdAndName(sheetId, text)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet already has a pool by that name");
++        }
+         Person lead = people.findByIdAndSheetId(leadId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+         Crew saved = crews.saveAndFlush(new Crew(sheetId, text, lead));
+diff --git a/src/main/java/net/officefloor/hq/app/pool/Pool.java b/src/main/java/net/officefloor/hq/app/pool/Pool.java
+index a6f49968..c884b82c 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/Pool.java
++++ b/src/main/java/net/officefloor/hq/app/pool/Pool.java
+@@ -39,6 +39,16 @@ public class Pool {
+         this.name = name;
+     }
+ 
++    /**
++     * A crew as a pool, never stored: its id (negative, so it never meets a stored pool's) and name given, its
++     * members added by the caller.
++     */
++    public static Pool ofCrew(long id, String sheetId, String name) {
++        Pool p = new Pool(sheetId, name);
++        p.id = id;
++        return p;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolMember.java b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+index 7ed8c2d9..0cd85ffc 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+@@ -61,6 +61,13 @@ public class PoolMember {
+         this.share = share;
+     }
+ 
++    /** A member of a crew's pool, never stored: its id (negative) given. */
++    public static PoolMember ofCrew(long id, Pool pool, Person person, BigDecimal share) {
++        PoolMember m = new PoolMember(pool, person, share);
++        m.id = id;
++        return m;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index fa67b93d..df6b46ba 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -8,6 +8,8 @@ import java.util.HashMap;
+ import java.util.Map;
+ import java.util.List;
+ import net.officefloor.hq.app.AuditEvent;
++import net.officefloor.hq.app.crew.Crew;
++import net.officefloor.hq.app.crew.CrewRepository;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.sheet.Sheet;
+@@ -24,29 +26,60 @@ public class PoolService {
+     private static final BigDecimal HUNDRED = new BigDecimal("100.00");
+ 
+     private final PoolRepository pools;
++    private final CrewRepository crews;
+     private final PersonRepository people;
+     private final SheetService sheets;
+     private final EntityManager entityManager;
+     private final ApplicationEventPublisher events;
+ 
+-    public PoolService(PoolRepository pools, PersonRepository people, SheetService sheets,
++    public PoolService(PoolRepository pools, CrewRepository crews, PersonRepository people, SheetService sheets,
+             EntityManager entityManager, ApplicationEventPublisher events) {
+         this.pools = pools;
++        this.crews = crews;
+         this.people = people;
+         this.sheets = sheets;
+         this.entityManager = entityManager;
+         this.events = events;
+     }
+ 
+-    /** The sheet's pools, by name, each with its members (and each member pool's members). */
++    /**
++     * The sheet's pools, by name, each with its members (and each member pool's members); every crew is among
++     * them as a pool of its own name (see {@link #crewPool}).
++     */
+     @Transactional(readOnly = true)
+     public List<Pool> list(String sheetId) {
+         sheets.get(sheetId);
+-        List<Pool> all = pools.findBySheetIdOrderByNameAsc(sheetId);
++        List<Pool> all = new java.util.ArrayList<>(pools.findBySheetIdOrderByNameAsc(sheetId));
+         all.forEach(p -> p.getMembers().size());
++        crews.findBySheetIdOrderByNameAsc(sheetId).forEach(c -> all.add(crewPool(c)));
++        all.sort(java.util.Comparator.comparing(Pool::getName));
+         return all;
+     }
+ 
++    /** How many members a crew's pool may have before member ids of two crews' pools could meet. */
++    private static final long CREW_MEMBER_SPAN = 1L << 20;
++
++    /**
++     * A crew as a pool (never stored): its name, the lead then the members in the order they were added, at
++     * equal shares of 100.00 split as patrons' shares are (each the even split rounded down to the hundredth,
++     * the remainder on the lead). Its id and its members' ids are negative, so they never meet a stored one's.
++     */
++    static Pool crewPool(Crew crew) {
++        Pool pool = Pool.ofCrew(-crew.getId(), crew.getSheetId(), crew.getName());
++        List<Person> persons = new java.util.ArrayList<>();
++        persons.add(crew.getLead());
++        crew.getMembers().forEach(m -> persons.add(m.getPerson()));
++        long count = persons.size();
++        long each = 10000 / count;
++        long base = -crew.getId() * CREW_MEMBER_SPAN;
++        for (int i = 0; i < persons.size(); i++) {
++            long hundredths = i == 0 ? 10000 - each * (count - 1) : each;
++            pool.getMembers().add(PoolMember.ofCrew(base - i, pool, persons.get(i),
++                    BigDecimal.valueOf(hundredths, 2)));
++        }
++        return pool;
++    }
++
+     /** The sheet's today: a person with a hold covering it gets no cut. */
+     @Transactional(readOnly = true)
+     public java.time.LocalDate today(String sheetId) {
+@@ -59,7 +92,7 @@ public class PoolService {
+         return sheets.get(sheetId).getPot();
+     }
+ 
+-    /** Add a pool (its name trimmed); a blank name, or one the sheet already has, is refused. */
++    /** Add a pool (its name trimmed); a blank name, or one the sheet already has for a pool or a crew, is refused. */
+     @Transactional
+     public Pool add(String sheetId, String name, String user) {
+         String text = name == null ? "" : name.strip();
+@@ -72,6 +105,9 @@ public class PoolService {
+         if (pools.existsBySheetIdAndName(sheetId, text)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet already has a pool by that name");
+         }
++        if (crews.existsBySheetIdAndName(sheetId, text)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet already has a crew by that name");
++        }
+         Pool saved = pools.saveAndFlush(new Pool(sheetId, text));
+         events.publishEvent(new AuditEvent("POOL_ADDED", sheetId, user.strip(), "name=" + text));
+         return saved;
