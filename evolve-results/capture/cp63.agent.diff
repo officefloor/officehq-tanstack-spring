@@ -1,0 +1,316 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index a53ad050..ef36145c 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -9,8 +9,13 @@ import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView
+ import { QuickAdd } from './QuickAdd';
+ 
+ // `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
+-type Fields = { name: string; grade: Grade; gradeFrom: string };
+-const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '' };
++// `terms` is the person's own terms in days; blank for none.
++type Fields = { name: string; grade: Grade; gradeFrom: string; terms: string };
++const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '' };
++
++// The body sent for the form: blanks become null; terms are sent as typed and the server refuses
++// anything but a whole number of days.
++const body = (f: Fields) => ({ ...f, gradeFrom: f.gradeFrom || null, terms: f.terms.trim() || null });
+ 
+ // The people on the sheet: a form that adds a person, or edits one whose editor is open (the
+ // `editPerson` search param), and the list of everyone in the order they were added. The editor
+@@ -30,8 +35,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+   const save = useSingleFlightMutation({
+     mutationFn: ({ id, f, v }: { id: number | undefined; f: Fields; v: number | undefined }) =>
+       id === undefined
+-        ? postJson<PersonView>(base, { ...f, gradeFrom: f.gradeFrom || null, user })
+-        : putJson<PersonView>(`${base}/${id}`, { ...f, gradeFrom: f.gradeFrom || null, user, version: v }),
++        ? postJson<PersonView>(base, { ...body(f), user })
++        : putJson<PersonView>(`${base}/${id}`, { ...body(f), user, version: v }),
+     onSuccess: async () => {
+       setFields(EMPTY);
+       setVersion(undefined);
+@@ -40,7 +45,16 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+     },
+     onError: async (err, { id }) => {
+-      if (!(err instanceof HttpError && err.status === 412) || id === undefined) return;
++      if (id === undefined) return;
++      if (!(err instanceof HttpError && err.status === 412)) {
++        // A refused edit changes nothing: the editor is closed (the form goes back to adding a
++        // person) and the error stays shown until the form is changed or submitted again.
++        setFields(EMPTY);
++        setVersion(undefined);
++        setFilledFor(undefined);
++        setEditing(undefined);
++        return;
++      }
+       // Someone else saved this person: show the editor (and the list) as the store holds them now.
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+       const now = (await queryClient.fetchQuery(peopleQuery(sheetId))).find((x) => x.id === id);
+@@ -67,7 +81,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+   };
+ 
+   const fill = (p: PersonView) => {
+-    setFields({ name: p.name, grade: p.grade, gradeFrom: '' });
++    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: p.terms == null ? '' : String(p.terms) });
+     setVersion(p.version);
+     setFilledFor(p.id);
+   };
+@@ -129,6 +143,17 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+             onChange={(e) => change({ gradeFrom: e.target.value })}
+           />
+         </label>{' '}
++        <label>
++          Terms{' '}
++          <input
++            data-testid="person-form-terms"
++            inputMode="numeric"
++            size={5}
++            value={fields.terms}
++            onChange={(e) => change({ terms: e.target.value })}
++          />{' '}
++          days
++        </label>{' '}
+         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
+           {editing === undefined ? 'Add person' : 'Save person'}
+         </button>
+@@ -143,7 +168,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+               ? 'Someone else saved this person after you opened it. The form now shows their changes.'
+               : save.error instanceof HttpError && save.error.status === 409
+                 ? 'That name is already in use on this sheet.'
+-                : 'A person needs a name and a grade of A, B or C.'}
++                : 'A person needs a name, a grade of A, B or C, and terms (if any) as a whole number of days.'}
+           </p>
+         )}
+       </form>
+@@ -162,6 +187,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+           <tr>
+             <th>Name</th>
+             <th>Grade</th>
++            <th>Terms</th>
+             <th />
+             <PersonHead.Slot sheetId={sheetId} user={user} />
+           </tr>
+@@ -173,6 +199,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+                 {p.name}
+               </td>
+               <td data-testid="person-grade">{p.grade}</td>
++              <td data-testid="person-terms">{p.terms ?? ''}</td>
+               <td>
+                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
+                   Edit
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 3b0e2f94..368c9011 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -28,6 +28,8 @@ export type PersonView = {
+   holds: HoldView[];
+   /** The ids of the people this person has named as patrons, in the order they were named. */
+   patronIds: number[];
++  /** The person's own terms in days, or null when they have none (their grade's, else the sheet's, apply). */
++  terms: number | null;
+ };
+ 
+ /** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 35b69703..adfc3faf 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -77,7 +77,7 @@ public class ClaimService {
+             requireCorrects(sheetId, personId, amount, corrects);
+             Claim claim = new Claim(sheetId, personId, amount, day, clean(note));
+             claim.setCorrects(amount.signum() < 0 ? corrects : null);
+-            claim.setDueBy(day.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(day), day)));
++            claim.setDueBy(day.plusDays(termsFor(sheetId, person, day)));
+             claim.setListSeq(claims.nextListSeq());
+             Claim saved = claims.save(claim);
+             log(sheetId, user, person, saved);
+@@ -335,8 +335,7 @@ public class ClaimService {
+             Claim original = claims.save(claim);
+ 
+             Claim part = new Claim(sheetId, claim.getPersonId(), amount, claim.getDate(), claim.getNote());
+-            part.setDueBy(claim.getDate().plusDays(
+-                    sheets.get(sheetId).termsFor(person.gradeOn(claim.getDate()), claim.getDate())));
++            part.setDueBy(claim.getDate().plusDays(termsFor(sheetId, person, claim.getDate())));
+             part.setListSeq(claims.nextListSeq());
+             part.setStatus(ClaimStatus.OPEN);
+             if (sheets.get(sheetId).numbersByPeriod()) {
+@@ -443,6 +442,12 @@ public class ClaimService {
+      * Write the claim's new status to its log: who gave it, the sheet's today, and the claim's due as
+      * computed now that it has that status.
+      */
++    /** The terms a claim dated {@code day} is due by: the person's own, else their grade's, else the sheet's. */
++    private int termsFor(String sheetId, Person person, LocalDate day) {
++        return person.getTerms() != null ? person.getTerms()
++                : sheets.get(sheetId).termsFor(person.gradeOn(day), day);
++    }
++
+     private void log(String sheetId, String user, Person person, Claim saved) {
+         logs.save(new ClaimLog(sheetId, saved.getId(), saved.getStatus(), user.strip(), sheets.today(sheetId),
+                 rollup.due(sheetId, person, saved)));
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index b07e4ea3..efa6ac50 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -48,6 +48,10 @@ public class Person {
+     @Column(name = "grade", nullable = false)
+     private Map<LocalDate, String> gradesFrom = new TreeMap<>();
+ 
++    /** The person's own terms in days, or null when they have none (their grade's, else the sheet's, apply). */
++    @Column(name = "terms")
++    private Integer terms;
++
+     /** Raised on each save; a save against an older version is refused (optimistic locking). */
+     @Version
+     @Column(name = "version", nullable = false)
+@@ -75,6 +79,14 @@ public class Person {
+         this.grade = grade;
+     }
+ 
++    public Integer getTerms() {
++        return terms;
++    }
++
++    public void setTerms(Integer terms) {
++        this.terms = terms;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 6606075b..8435680a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -2,6 +2,8 @@ package net.officefloor.hq.app.person;
+ 
+ import net.officefloor.hq.app.access.AccessService;
+ import jakarta.validation.Valid;
++import jakarta.validation.constraints.Max;
++import jakarta.validation.constraints.Min;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Pattern;
+@@ -36,6 +38,7 @@ public class PersonController {
+             @NotBlank @Size(max = 200) String name,
+             @NotNull @Pattern(regexp = "[ABC]") String grade,
+             LocalDate gradeFrom,
++            @Min(0) @Max(36500) Integer terms,
+             @NotBlank @Size(max = 200) String user,
+             Long version) {
+     }
+@@ -62,13 +65,15 @@ public class PersonController {
+ 
+     /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
+     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
+-            boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, List<Long> patronIds) {
++            boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, List<Long> patronIds,
++            Integer terms) {
+         static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
+             List<GradeView> grades = p.grades().entrySet().stream()
+                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.isHeld(),
+-                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds);
++                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
++                    p.getTerms());
+         }
+     }
+ 
+@@ -98,14 +103,14 @@ public class PersonController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
+         access.requireEditor(sheetId, request.user());
+-        return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.user()));
++        return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.terms(), request.user()));
+     }
+ 
+     @PutMapping("/{id}")
+     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody PersonRequest request) {
+         access.requireEditor(sheetId, request.user());
+-        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.user(),
++        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.terms(), request.user(),
+                 request.version()));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 9c641149..8abb6024 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -43,19 +43,27 @@ public class PersonService {
+ 
+     @Transactional
+     public Person add(String sheetId, String name, String grade, String user) {
++        return add(sheetId, name, grade, null, user);
++    }
++
++    /** Add a person with their own terms in days (null: none). */
++    @Transactional
++    public Person add(String sheetId, String name, String grade, Integer terms, String user) {
+         return rollup.tracking(sheetId, user, () -> {
+             sheets.get(sheetId);
+             String trimmed = name.strip();
+             requireUnique(sheetId, trimmed, null);
+-            Person saved = people.save(new Person(sheetId, trimmed, grade));
+-            audit("PERSON_ADDED", sheetId, user, saved);
++            Person person = new Person(sheetId, trimmed, grade);
++            person.setTerms(terms);
++            Person saved = people.save(person);
++            audit("PERSON_ADDED", sheetId, user, saved, terms != null ? "terms=" + terms : null);
+             return saved;
+         });
+     }
+ 
+     @Transactional
+-    public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, String user,
+-            Long version) {
++    public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, Integer terms,
++            String user, Long version) {
+         return rollup.tracking(sheetId, user, () -> {
+             Person person = people.findByIdAndSheetId(id, sheetId)
+                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+@@ -65,6 +73,10 @@ public class PersonService {
+             String trimmed = name.strip();
+             requireUnique(sheetId, trimmed, person.getId());
+             person.setName(trimmed);
++            // Terms changed from what the person had are recorded on the audit line (blank when cleared).
++            String termsChange = java.util.Objects.equals(terms, person.getTerms()) ? null
++                    : "terms=" + (terms != null ? terms : "");
++            person.setTerms(terms);
+             // A blank from-date takes the sheet's today, but then a grade left as the row shows it is not recorded.
+             LocalDate today = sheets.today(sheetId);
+             if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+@@ -72,7 +84,7 @@ public class PersonService {
+             }
+             // Flushed here so a save that raced another one is refused before it is audited.
+             Person saved = people.saveAndFlush(person);
+-            audit("PERSON_EDITED", sheetId, user, saved);
++            audit("PERSON_EDITED", sheetId, user, saved, termsChange);
+             return saved;
+         });
+     }
+@@ -192,9 +204,12 @@ public class PersonService {
+     }
+ 
+     /** Records the change; it is written to the audit file only if the transaction commits. */
+-    private void audit(String event, String sheetId, String user, Person p) {
+-        events.publishEvent(new AuditEvent(event, sheetId, user.strip(),
+-                "name=" + p.getName(), "grade=" + gradeToday(sheetId, p)));
++    private void audit(String event, String sheetId, String user, Person p, String extra) {
++        List<String> fields = new ArrayList<>(List.of("name=" + p.getName(), "grade=" + gradeToday(sheetId, p)));
++        if (extra != null) {
++            fields.add(extra);
++        }
++        events.publishEvent(new AuditEvent(event, sheetId, user.strip(), fields.toArray(String[]::new)));
+     }
+ 
+     /** Refuses a name already used by another person on the sheet (ignoring case). */
+diff --git a/src/main/resources/db/migration/V44__person_terms.sql b/src/main/resources/db/migration/V44__person_terms.sql
+new file mode 100644
+index 00000000..ebb9b78e
+--- /dev/null
++++ b/src/main/resources/db/migration/V44__person_terms.sql
+@@ -0,0 +1,2 @@
++-- A person's own terms in days, overriding their grade's and the sheet's; null when they have none.
++ALTER TABLE person ADD COLUMN terms INTEGER;
