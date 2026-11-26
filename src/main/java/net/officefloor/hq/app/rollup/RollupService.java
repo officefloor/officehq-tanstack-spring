@@ -123,7 +123,10 @@ public class RollupService {
                 }
             }
             BigDecimal claimed = money(BigDecimal.ZERO);
-            for (Claim c : counting) {
+            for (Claim c : all) {
+                if (!Objects.equals(c.getPersonId(), person.getId()) || !c.countsInClaimed(person, today)) {
+                    continue; // a hold leaves a claim in claimed; only its due leaves the totals
+                }
                 if (c.isCorrection()) {
                     continue; // claimed leaves out claims that correct another
                 }

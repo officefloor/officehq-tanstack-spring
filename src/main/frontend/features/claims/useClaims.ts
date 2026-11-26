@@ -83,7 +83,7 @@ export type Claim = {
   splitFrom: string | null;
   /** Whether a steward waived its late charge: it bears none from then on. */
   waived?: boolean;
-  /** Whether the claim is held: while open and not bound by a statement it counts in no live total. */
+  /** Whether the claim is held: while open and not bound by a statement it counts in no due figure (it stays in claimed). */
   held?: boolean;
   /** Whether it was added while its period was soft-closed. */
   lateEntry: boolean;
@@ -117,19 +117,30 @@ export function fixedFigure(claim: Claim): string | null {
 }
 
 /**
- * Only OPEN, PENDING and SETTLED claims count toward claimed, due-total and every total; an open
- * claim not bound by a statement that is held, or dated within one of its person's holds, does not, nor does one
+ * Only OPEN, PENDING and SETTLED claims count toward the due-total and every due figure; an open
+ * claim not bound by a statement that is held, or dated within one of its person's holds, does not (it still
+ * counts toward claimed: see {@link countsInClaimed}), nor does one
  * deferred past the sheet's `today`; nor, from the day its person's retirement date is reached
  * (`today` on or after it), does any of their open claims not bound by a statement.
  */
 export function counts(claim: Claim, person: Pick<Person, 'holds' | 'retiredFrom'> | undefined, today: string | undefined): boolean {
+  if (!countsInClaimed(claim, person, today)) return false;
+  if (claim.status === 'SETTLED' || isBound(claim)) return true;
+  // A held claim leaves the due figures exactly as a held person's claims do.
+  if (claim.held) return false;
+  return person === undefined || !heldOn(person, claim.date);
+}
+
+/**
+ * Whether the claim counts toward claimed and the claimed-total: as {@link counts}, except that a hold
+ * (the claim's own or its person's) does not take it out; only the due figures leave while held.
+ */
+export function countsInClaimed(claim: Claim, person: Pick<Person, 'retiredFrom'> | undefined, today: string | undefined): boolean {
   if (claim.status === 'SETTLED') return true;
   if (!isOpen(claim)) return false;
   if (deferredOn(claim, today)) return false;
   if (isBound(claim)) return true;
-  // A held claim leaves the live totals exactly as a held person's claims do.
-  if (claim.held) return false;
-  return person === undefined || !(heldOn(person, claim.date) || retiredOn(person, today));
+  return person === undefined || !retiredOn(person, today);
 }
 
 /** A claim's due-by: fixed when it was created (later changes to the terms or its date leave it). */
@@ -183,11 +194,11 @@ function cents(amount: string): number {
 }
 
 /**
- * The sum of the amounts of the claims that count (OPEN and SETTLED, less open ones within a hold
- * of their person and deferred ones), leaving out corrections, shown with two decimals.
+ * The sum of the amounts of the claims that count toward claimed ({@link countsInClaimed}: held ones
+ * included, deferred ones not), leaving out corrections, shown with two decimals.
  */
 export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, 'holds' | 'retiredFrom'>>, today: string | undefined): string {
-  const total = claims.filter((c) => !isCorrection(c) && counts(c, people.get(c.personId), today)).reduce((sum, c) => sum + cents(c.amount), 0);
+  const total = claims.filter((c) => !isCorrection(c) && countsInClaimed(c, people.get(c.personId), today)).reduce((sum, c) => sum + cents(c.amount), 0);
   const abs = Math.abs(total);
   return `${total < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`;
 }

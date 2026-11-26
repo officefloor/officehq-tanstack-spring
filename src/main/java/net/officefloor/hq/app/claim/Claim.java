@@ -280,7 +280,7 @@ public class Claim {
     public boolean isBound() { return stated; }
 
     /**
-     * Whether the claim counts toward its person's live totals: OPEN, PENDING or SETTLED, except an
+     * Whether the claim counts toward its person's due figures: OPEN, PENDING or SETTLED, except an
      * open claim not bound by a statement that is itself held or whose date falls within one of the person's holds, and
      * an open claim deferred past {@code today}.
      */
@@ -300,6 +300,17 @@ public class Claim {
         // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
         // So does a retirement reached by today: the person's open claims, unless bound, leave the live totals.
         return !(as.isOpen() && status.isOpen() && !bound && (held || person.heldOn(date) || person.retiredOn(today)));
+    }
+
+    /**
+     * Whether the claim counts toward its person's claimed (and the claimed-total): as {@link #countsFor},
+     * except that a hold (the claim's own or its person's) does not take it out; only the due figures
+     * leave while it is held.
+     */
+    public boolean countsInClaimed(Person person, LocalDate today) {
+        if (!status.counts()) return false;
+        if (status.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
+        return !(status.isOpen() && !stated && person.retiredOn(today));
     }
 
     /** The numbers the claim gave up when re-dated into another period. */
