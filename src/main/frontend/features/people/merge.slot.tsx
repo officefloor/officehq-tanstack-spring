@@ -62,7 +62,44 @@ function PersonMerge({ sheetId, user, person }: { sheetId: string; user: string;
   );
 }
 
+/**
+ * The button that undoes the last merge into this person (the steward who made it, on the sheet's
+ * today it was made): the merged person is back at the end of the list with the claims that came
+ * from them, so the whole sheet is read again. A refused undo (anyone else, a later day, or no merge
+ * to undo) shows the person's error, which goes with the next action on the row.
+ */
+function PersonMergeUndo({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+  const queryClient = useQueryClient();
+  const [undo, submit] = useSubmitOnce({
+    mutationFn: (body: { user: string }) =>
+      postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/merge-undo`, body),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+  const taken = useRowAction(person.id, undo.reset);
+
+  return (
+    <td>
+      <button
+        type="button"
+        data-testid="person-merge-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          taken();
+          submit({ user });
+        }}
+      >
+        Undo merge
+      </button>
+      {undo.isError && <span role="alert" data-testid="person-error"> The merge could not be undone.</span>}
+    </td>
+  );
+}
+
 export const contributions = [
   PersonColumns.fill({ order: 70, Component: () => <th>Merge</th> }),
   PersonCells.fill({ order: 70, Component: PersonMerge }),
+  PersonColumns.fill({ order: 71, Component: () => <th>Undo merge</th> }),
+  PersonCells.fill({ order: 71, Component: PersonMergeUndo }),
 ];

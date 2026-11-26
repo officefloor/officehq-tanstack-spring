@@ -266,6 +266,25 @@ public class Person {
 
     public void addAlias(String alias) { aliases.add(alias); }
 
+    /** Removes the alias, ignoring case; returns whether they had it. */
+    public boolean removeAlias(String alias) { return aliases.removeIf(a -> a.equalsIgnoreCase(alias)); }
+
+    /**
+     * Sets the person aside on a sheet of their own after being merged into another: their holds and
+     * contact are dropped, and they are on no sheet anyone works on until the merge is undone.
+     */
+    public void setAside(String asideSheetId) {
+        holds.clear();
+        contact = null;
+        sheetId = asideSheetId;
+    }
+
+    /** Brings a person set aside by a merge back onto the sheet, at {@code position} in its list. */
+    public void bringBack(String sheetId, long position) {
+        this.sheetId = sheetId;
+        this.position = position;
+    }
+
     /** The sheet the person was transferred from; null for anyone not transferred in. */
     public String getOriginSheetId() { return originSheetId; }
 

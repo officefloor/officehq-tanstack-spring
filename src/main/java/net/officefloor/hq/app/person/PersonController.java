@@ -285,6 +285,21 @@ public class PersonController {
         return view(sheetId, merges.merge(sheetId, form.user(), id, form.intoId()));
     }
 
+    /** Who undoes the merge. */
+    public record MergeUndoForm(@NotBlank @Size(max = 100) String user) {}
+
+    /**
+     * Undoes the last merge into the person (see {@link MergeService#undo}): returns the person merged
+     * into them, back on the sheet. Refused (403) to anyone but the steward who made it, and (409) for
+     * a person with no merge to undo or on any later day.
+     */
+    @PostMapping("/{id}/merge-undo")
+    public PersonView mergeUndo(@PathVariable String sheetId, @PathVariable Long id,
+                                @Valid @RequestBody MergeUndoForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(sheetId, merges.undo(sheetId, form.user(), id));
+    }
+
     /** The sheet to transfer the person to. */
     public record TransferForm(@Size(max = 100) String toSheetId, @NotBlank @Size(max = 100) String user) {}
 
