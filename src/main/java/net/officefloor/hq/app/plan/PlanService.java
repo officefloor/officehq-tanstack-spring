@@ -29,7 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class PlanService {
 
     /** A plan with how many claims it has made so far. */
-    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused) {}
+    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused,
+                                List<PlanChange> changes) {}
 
     /** How many of a plan's next dates are shown. */
     static final int NEXT_DATES = 5;
@@ -48,6 +49,7 @@ public class PlanService {
     private final PlanRepository plans;
     private final PlanClaimRepository made;
     private final PlanPauseRepository pauses;
+    private final PlanChangeRepository changes;
     private final PersonRepository people;
     private final SheetService sheets;
     private final ClaimService claims;
@@ -55,11 +57,13 @@ public class PlanService {
     private final TransactionTemplate eachClaim;
 
     public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses,
+                       PlanChangeRepository changes,
                        PersonRepository people, SheetService sheets,
                        ClaimService claims, Audit audit, PlatformTransactionManager transactions) {
         this.plans = plans;
         this.made = made;
         this.pauses = pauses;
+        this.changes = changes;
         this.people = people;
         this.sheets = sheets;
         this.claims = claims;
@@ -76,10 +80,12 @@ public class PlanService {
                 .collect(Collectors.groupingBy(PlanClaim::getPlanId, Collectors.counting()));
         Map<Long, List<PlanPause>> paused = pauses.findByPlanIdIn(all.stream().map(Plan::getId).toList()).stream()
                 .collect(Collectors.groupingBy(PlanPause::getPlanId));
+        Map<Long, List<PlanChange>> changed = changes.findByPlanIdInOrderByIdAsc(all.stream().map(Plan::getId).toList())
+                .stream().collect(Collectors.groupingBy(PlanChange::getPlanId));
         return all.stream().map(p -> {
             List<PlanPause> its = paused.getOrDefault(p.getId(), List.of());
             return new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L), nextDates(p, today, its),
-                    its.stream().anyMatch(PlanPause::isOpen));
+                    its.stream().anyMatch(PlanPause::isOpen), changed.getOrDefault(p.getId(), List.of()));
         }).toList();
     }
 
@@ -112,7 +118,7 @@ public class PlanService {
                 + " start=" + saved.getStart()
                 + (saved.getDayOfMonth() != null ? " day=" + saved.getDayOfMonth() : " every=" + saved.getEveryDays())
                 + " end=" + saved.getEnd());
-        return new PlanWithCount(saved, 0, nextDates(saved, sheets.today(sheetId), List.of()), false);
+        return new PlanWithCount(saved, 0, nextDates(saved, sheets.today(sheetId), List.of()), false, List.of());
     }
 
     /**
@@ -146,7 +152,36 @@ public class PlanService {
                 + " start=" + plan.getStart());
         List<PlanPause> its = pauses.findByPlanId(planId);
         long count = made.findByPlanIdIn(List.of(planId)).size();
-        return new PlanWithCount(plan, count, nextDates(plan, today, its), pause);
+        return new PlanWithCount(plan, count, nextDates(plan, today, its), pause,
+                changes.findByPlanIdInOrderByIdAsc(List.of(planId)));
+    }
+
+    /**
+     * Changes the plan's amount as of the sheet's today: the claims generated from then on have the
+     * new amount, those already generated keep theirs. Refused while the sheet has no today.
+     */
+    @Transactional
+    public PlanWithCount changeAmount(String sheetId, String user, Long planId, BigDecimal amount) {
+        Plan plan = plans.findByIdAndSheetId(planId, sheetId)
+                .orElseThrow(() -> new PlanNotFoundException(sheetId, planId));
+        Person person = people.findByIdAndSheetId(plan.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, plan.getPersonId()));
+        LocalDate today = sheets.today(sheetId);
+        if (today == null) {
+            throw new BadPlanException("The sheet has no today");
+        }
+        BigDecimal scaled = amount.setScale(2, RoundingMode.UNNECESSARY);
+        plan.changeAmount(scaled);
+        plans.saveAndFlush(plan);
+        changes.saveAndFlush(new PlanChange(planId, today, scaled));
+        audit.recordOnCommit("PLAN_CHANGED sheet=" + sheetId + " by=" + user.strip()
+                + " name=" + person.getName()
+                + " start=" + plan.getStart()
+                + " amount=" + scaled.toPlainString());
+        List<PlanPause> its = pauses.findByPlanId(planId);
+        long count = made.findByPlanIdIn(List.of(planId)).size();
+        return new PlanWithCount(plan, count, nextDates(plan, today, its), its.stream().anyMatch(PlanPause::isOpen),
+                changes.findByPlanIdInOrderByIdAsc(List.of(planId)));
     }
 
     /** Whether any plan on the sheet has a date due by the sheet's today with no claim made for it yet. */

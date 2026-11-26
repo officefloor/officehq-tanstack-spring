@@ -38,17 +38,26 @@ public class PlanController {
             @NotNull LocalDate end,
             @NotBlank @Size(max = 100) String user) {}
 
+    /** A plan's new amount: 0.00 or more, two decimals at most. */
+    public record AmountForm(
+            @NotNull @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal amount,
+            @NotBlank @Size(max = 100) String user) {}
+
+    /** One change of a plan's amount: the day it was made and the new amount. */
+    public record ChangeView(LocalDate date, BigDecimal amount) {}
+
     public record UserForm(@NotBlank @Size(max = 100) String user) {}
 
     public record PlanView(Long id, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
                            LocalDate end,
-                           long generated, String nextDates, boolean paused) {
+                           long generated, String nextDates, boolean paused, List<ChangeView> changes) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount(), plan.getStart(),
                     plan.getEveryDays(), plan.getDayOfMonth(), plan.getEnd(), p.generated(),
                     p.nextDates().stream().map(LocalDate::toString).collect(java.util.stream.Collectors.joining(", ")),
-                    p.paused());
+                    p.paused(),
+                    p.changes().stream().map(c -> new ChangeView(c.getChangedOn(), c.getAmount())).toList());
         }
     }
 
@@ -86,6 +95,13 @@ public class PlanController {
     public PlanView resume(@PathVariable String sheetId, @PathVariable Long planId, @Valid @RequestBody UserForm form) {
         roles.requireEditor(sheetId, form.user());
         return PlanView.of(service.pause(sheetId, form.user(), planId, false));
+    }
+
+    @PostMapping("/plans/{planId}/amount")
+    public PlanView changeAmount(@PathVariable String sheetId, @PathVariable Long planId,
+                                 @Valid @RequestBody AmountForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return PlanView.of(service.changeAmount(sheetId, form.user(), planId, form.amount()));
     }
 
     @PostMapping("/plans/generate")

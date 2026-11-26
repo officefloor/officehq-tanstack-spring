@@ -32,6 +32,16 @@ function PlanItem({ sheetId, user, personId, plan: p }: { sheetId: string; user:
     taken();
     submit({ to, user });
   };
+  const [amount, setAmount] = useState('');
+  const [change, submitChange] = useSubmitOnce({
+    mutationFn: (body: { amount: string; user: string }) =>
+      postJson(`/api/sheets/${encodeURIComponent(sheetId)}/plans/${p.id}/amount`, body),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+      setAmount('');
+    },
+  });
+  const changeTaken = useRowAction(personId, change.reset);
   return (
     <li data-testid={`plan-row-${p.id}`}>
       <span data-testid="plan-amount-shown">{fig(Number(p.amount).toFixed(2))}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
@@ -59,6 +69,40 @@ function PlanItem({ sheetId, user, personId, plan: p }: { sheetId: string; user:
           {' '}The plan could not be {act.variables?.to === 'resume' ? 'resumed: it is not paused' : 'paused: it is already paused'}.
         </span>
       )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          changeTaken();
+          submitChange({ amount: amount.trim(), user });
+        }}
+      >
+        <input
+          data-testid="plan-amount"
+          aria-label="New plan amount"
+          placeholder="new amount"
+          size={8}
+          value={amount}
+          onChange={(e) => {
+            setAmount(e.target.value);
+            change.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="plan-amount-save" disabled={change.isPending}>
+          Change amount
+        </button>
+        {change.isError && (
+          <span role="alert" data-testid="plan-error">
+            {' '}The plan's amount could not be changed: it needs an amount of 0.00 or more with at most two decimals.
+          </span>
+        )}
+      </form>
+      <ul>
+        {p.changes.map((c, i) => (
+          <li key={i} data-testid="plan-change-line">
+            {c.date} amount={Number(c.amount).toFixed(2)}
+          </li>
+        ))}
+      </ul>
     </li>
   );
 }
