@@ -1,0 +1,73 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index bf0aa4a2..b0d7986e 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -11,7 +11,7 @@ import { useSheetToday } from '../sheet/useSheet';
+ import { ClaimForm } from './ClaimForm';
+ import { ClaimRow } from './ClaimRow';
+ import { ExportClaims } from './ExportClaims';
+-import { overdueOf, useSheetTotals } from './useSheetTotals';
++import { overdueOf, scoreOf, useSheetTotals } from './useSheetTotals';
+ import { agedDueOf, dueTotalOf, excessOf, splitDueOf } from './dueTotal';
+ import { useFloor, useLate } from '../settings/useSettings';
+ import type { Claim } from './useClaims';
+@@ -52,6 +52,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+       <td data-testid="person-aged-61">{fig(showHundredths(aged.d61))}</td>
+       <td data-testid="person-settled-total">{fig(showHundredths(split.settled))}</td>
+       <td data-testid="person-open-total">{fig(showHundredths(split.open))}</td>
++      <td data-testid="person-score">{scoreOf(split.settled, late.count).toString()}</td>
+       <td>
+         <ul data-testid="claim-list">
+           {claims.map((c) => (
+@@ -133,6 +134,7 @@ export const contributions = [
+         <th>Aged 61+</th>
+         <th>Settled total</th>
+         <th>Open total</th>
++        <th>Score</th>
+         <th>Claims</th>
+       </>
+       );
+diff --git a/src/main/frontend/features/claims/useSheetTotals.ts b/src/main/frontend/features/claims/useSheetTotals.ts
+index 85e60f36..3bc76dba 100644
+--- a/src/main/frontend/features/claims/useSheetTotals.ts
++++ b/src/main/frontend/features/claims/useSheetTotals.ts
+@@ -104,3 +104,18 @@ export function useSheetTotals(sheetId: string): {
+     overdueTotal: trimmedSum(overdueFigures),
+   };
+ }
++
++/**
++ * A person's score: their settled figures (the dues of their SETTLED claims that count, in hundredths) divided by
++ * 100, minus 5 for every overdue claim of theirs that counts, rounded half to even to a whole number.
++ */
++export function scoreOf(settled: bigint, overdueCount: number): bigint {
++  // The score in ten-thousandths: settled hundredths / 100 is the score in hundredths of a unit.
++  const n = settled - 50000n * BigInt(overdueCount);
++  const d = 10000n;
++  let q = n / d;
++  let r = n % d;
++  if (r < 0n) { q -= 1n; r += d; } // floor division
++  if (r * 2n > d || (r * 2n === d && q % 2n !== 0n)) q += 1n;
++  return q;
++}
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index 8fae8860..deea4d9b 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -48,12 +48,14 @@ function PoolRow({ sheetId, user, pool, pools, past, history }: {
+         `/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`,
+         body,
+       ),
+-    onSuccess: async () => {
+-      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
++    onSuccess: () => {
++      // Clear the entry first, and do not hold the entry until every pool query (the per-period
++      // history too) has been re-read: the next member may be chosen as soon as this one shows.
+       setChosen('');
+       setShare('');
+       setFrom('');
+       setTo('');
++      void queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+     },
+   });
+ 
