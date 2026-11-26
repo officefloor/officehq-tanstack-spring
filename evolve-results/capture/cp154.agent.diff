@@ -1,0 +1,124 @@
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 2d280834..4fe29b85 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -1,7 +1,7 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
+-import { countsAsOf, type ClaimView } from '../claims/useClaims';
++import { counts, countsAsOf, type ClaimView } from '../claims/useClaims';
+ import { claimDue, sumSkippingNa, type Late, type RateView } from '../rates/useRates';
+ 
+ /**
+@@ -75,3 +75,40 @@ export function periodDueTotal(
+ ): string {
+   return sumSkippingNa((people ?? []).map((person) => personPeriodDueTotal(p, person, people, claims, rates, floor, late)));
+ }
++
++/**
++ * A person's classic due-total for a period: for a closed (or soft-closed) period the one fixed when it was
++ * closed (0.00 for a person added since), else the due (as shown now) of their claims due in it (a claim belongs
++ * to the period of its due-by) that count by their status now (OPEN, PENDING and SETTLED; see counts), added up,
++ * skipping those with none (n/a).
++ */
++export function personClassicPeriodDueTotal(
++  p: PeriodView,
++  person: PersonView,
++  claims: ClaimView[] | undefined,
++  rates: RateView[] | undefined,
++  floor: string | undefined,
++  late: Late | undefined,
++): string {
++  if ((p.closed || p.soft) && p.personTotals) return p.personTotals[String(person.id)] ?? '0.00';
++  const holds = holdsOf([person]);
++  const dues: string[] = [];
++  for (const c of claims ?? []) {
++    if (c.personId !== person.id || !counts(c, holds) || c.dueBy < p.from || c.dueBy > p.to) continue;
++    dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
++  }
++  return sumSkippingNa(dues);
++}
++
++/** A period's classic due-total: the sum of every person's classic due-total for it (see personClassicPeriodDueTotal). */
++export function classicPeriodDueTotal(
++  p: PeriodView,
++  people: PersonView[] | undefined,
++  claims: ClaimView[] | undefined,
++  rates: RateView[] | undefined,
++  floor: string | undefined,
++  late: Late | undefined,
++): string {
++  if ((p.closed || p.soft) && p.closedTotal !== null) return p.closedTotal;
++  return sumSkippingNa((people ?? []).map((person) => personClassicPeriodDueTotal(p, person, claims, rates, floor, late)));
++}
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 0f80d73b..54404c11 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -4,7 +4,7 @@ import { useClaims } from '../claims/useClaims';
+ import { format, hundredths, personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRates';
+ import { useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+-import { periodDueTotal, usePeriods } from '../periods/usePeriods';
++import { classicPeriodDueTotal, periodDueTotal, usePeriods } from '../periods/usePeriods';
+ import { isActive } from '../people/active.slot';
+ import { useVoidReasons } from '../voidReasons/useVoidReasons';
+ 
+@@ -136,4 +136,55 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+   );
+ }
+ 
+-export const contribution = SheetBody.fill({ order: 30, Component: Summary });
++// The classic summary, shown beside the summary. Per period: its due-total counting each claim by its status now
++// (OPEN, PENDING and SETTLED count; a closed period shows the figure fixed when it closed). And the sheet's
++// due-total with no trimming: everyone's (capped) due-total added up, skipping n/a.
++function ClassicSummary({ sheetId }: { sheetId: string; user: string }) {
++  const people = usePeople(sheetId);
++  const claims = useClaims(sheetId);
++  const rates = useRates(sheetId);
++  const periods = usePeriods(sheetId);
++  const today = useSheetToday(sheetId);
++  const floor = useSettings(sheetId).data?.floor;
++  const cap = useSettings(sheetId).data?.cap;
++  const late = useLate(sheetId);
++  const allClaims = claims.data ?? [];
++
++  const dueTotal = sumSkippingNa(
++    (people.data ?? []).map((p) =>
++      personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap),
++    ),
++  );
++
++  return (
++    <section data-testid="classic-summary-panel">
++      <h2>Classic summary</h2>
++      <p>
++        Due total: <strong data-testid="classic-due-total">{dueTotal}</strong>
++      </p>
++      <table data-testid="classic-periods">
++        <thead>
++          <tr>
++            <th>Period</th>
++            <th>Due total</th>
++          </tr>
++        </thead>
++        <tbody>
++          {(periods.data ?? []).map((p) => (
++            <tr key={p.id} data-testid={`classic-period-${p.name}`}>
++              <td>{p.name}</td>
++              <td data-testid={`classic-period-${p.name}-due-total`}>
++                {classicPeriodDueTotal(p, people.data, claims.data, rates.data, floor, late)}
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++    </section>
++  );
++}
++
++export const contributions = [
++  SheetBody.fill({ order: 30, Component: Summary }),
++  SheetBody.fill({ order: 31, Component: ClassicSummary }),
++];
