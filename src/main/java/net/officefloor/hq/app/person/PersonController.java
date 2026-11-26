@@ -73,6 +73,11 @@ public class PersonController {
     public record TransferRequest(@Size(max = 200) String toSheet, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** A grade to record for the person from the sheet's today, from the row's grade select. */
+    public record GradeRequest(@NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Who asks, for an action that takes nothing else. */
     public record UserRequest(@NotBlank @Size(max = 200) String user) {
     }
@@ -185,6 +190,14 @@ public class PersonController {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.tags(), request.tags() == null,
                 request.user(), request.version()));
+    }
+
+    /** Record the grade from the sheet's today exactly as saving the person form would (PERSON_EDITED and rollups). */
+    @PostMapping("/{id}/grade")
+    public PersonView grade(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody GradeRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.regrade(sheetId, id, request.grade(), request.user()));
     }
 
     @PostMapping("/{id}/retire")

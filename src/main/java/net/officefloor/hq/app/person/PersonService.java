@@ -92,6 +92,17 @@ public class PersonService {
     }
 
     /**
+     * Record the grade for the person from the sheet's today, keeping everything else as it is, exactly as
+     * saving the person form with a blank from-date would (PERSON_EDITED and the rollup lines).
+     */
+    @Transactional
+    public Person regrade(String sheetId, Long id, String grade, String user) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        return update(sheetId, id, person.getName(), grade, null, person.getTerms(), person.getContact(), user, null);
+    }
+
+    /**
      * As above, setting the person's tags (a comma separated text; null or blank: none) unless
      * {@code keepTags}.
      */

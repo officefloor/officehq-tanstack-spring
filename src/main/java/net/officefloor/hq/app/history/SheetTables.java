@@ -34,11 +34,15 @@ public class SheetTables {
     private static final String SHEET = "SHEET";
 
     /** A table kept for the sheet: how its rows are picked for one sheet, and its writable columns. */
-    private record Table(String name, String scope, List<String> columns) {
+    private record Table(String name, String scope, List<String> columns, String key) {
+    }
+
+    /** A foreign key: {@code child.column} refers to {@code parent.parentColumn}. */
+    private record Ref(String child, String column, String parent, String parentColumn) {
     }
 
     /** The schema, as read once: the sheet's own columns and the kept tables, parents first. */
-    private record Schema(List<String> sheetColumns, List<String> sheetResettable, List<Table> tables) {
+    private record Schema(List<String> sheetColumns, List<String> sheetResettable, List<Table> tables, List<Ref> refs) {
     }
 
     private final JdbcTemplate jdbc;
@@ -100,11 +104,36 @@ public class SheetTables {
                 if (cols.isEmpty()) {
                     continue;
                 }
+                // A row that has since moved to another sheet (a transferred person, their claims, ...)
+                // keeps its key there: it is taken out of that sheet (with what hangs off it) first.
+                if (t.key() != null && row.get(t.key()) != null) {
+                    remove(s, t.name(), t.key(), row.get(t.key()), 0);
+                }
                 jdbc.update("INSERT INTO " + quote(t.name()) + " (" + String.join(", ", quoted(cols)) + ") VALUES ("
                         + String.join(", ", cols.stream().map(c -> "?").toList()) + ")",
                         cols.stream().map(row::get).toArray());
             }
         }
+    }
+
+    /** Remove the rows of the table whose column holds the value, and every row hanging off them. */
+    private void remove(Schema s, String table, String column, String value, int depth) {
+        if (depth > 20) {
+            return;
+        }
+        for (Ref r : s.refs()) {
+            if (!r.parent().equals(table) || (r.child().equals(table) && r.column().equals(column))) {
+                continue;
+            }
+            List<String> held = jdbc.queryForList("SELECT " + quote(r.parentColumn()) + " FROM " + quote(table)
+                    + " WHERE " + quote(column) + " = ?", String.class, value);
+            for (String v : held) {
+                if (v != null) {
+                    remove(s, r.child(), r.column(), v, depth + 1);
+                }
+            }
+        }
+        jdbc.update("DELETE FROM " + quote(table) + " WHERE " + quote(column) + " = ?", value);
     }
 
     private List<Map<String, String>> select(String sql, String sheetId) {
@@ -229,10 +258,29 @@ public class SheetTables {
                 break;
             }
         }
-        List<Table> tables = ordered.stream().map(t -> new Table(t, scopes.get(t), columns.get(t))).toList();
+        // Each table's single-column primary key (null: none, or more than one column).
+        Map<String, String> keys = new LinkedHashMap<>();
+        for (String t : ordered) {
+            List<String> pk = new ArrayList<>();
+            try (ResultSet rs = md.getPrimaryKeys(null, schemaName, t)) {
+                while (rs.next()) {
+                    pk.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
+                }
+            }
+            keys.put(t, pk.size() == 1 ? pk.get(0) : null);
+        }
+        List<Ref> refs = new ArrayList<>();
+        parents.forEach((child, rs) -> {
+            for (String[] r : rs) {
+                if (tableNames.contains(r[1])) {
+                    refs.add(new Ref(child, r[0], r[1], r[2]));
+                }
+            }
+        });
+        List<Table> tables = ordered.stream().map(t -> new Table(t, scopes.get(t), columns.get(t), keys.get(t))).toList();
         List<String> sheetColumns = columns.getOrDefault(SHEET, List.of("ID"));
         resettable.remove("ID");
-        return new Schema(sheetColumns, List.copyOf(resettable), tables);
+        return new Schema(sheetColumns, List.copyOf(resettable), tables, List.copyOf(refs));
     }
 
     private static List<String> quoted(List<String> names) {
