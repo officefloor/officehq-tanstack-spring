@@ -14,6 +14,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.pool.PoolService;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
@@ -34,9 +35,12 @@ public class PeriodService {
     private final PersonRepository people;
     private final ClaimService claimService;
     private final RoleService roles;
+    private final PoolService poolService;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit, ClaimRepository claims,
-                         PersonRepository people, ClaimService claimService, RoleService roles) {
+                         PersonRepository people, ClaimService claimService, RoleService roles,
+                         PoolService poolService) {
+        this.poolService = poolService;
         this.roles = roles;
         this.periods = periods;
         this.sheets = sheets;
@@ -87,7 +91,7 @@ public class PeriodService {
 
     /**
      * Soft-closes an open period: fixes its due-total and each person's figure for it as a close
-     * would, while claims dated inside it can still be added and changed. Refused to a role the
+     * would (pool members' cuts too), while claims dated inside it can still be added and changed. Refused to a role the
      * permissions do not allow to close, and for a period already closed or soft-closed.
      */
     @Transactional
@@ -106,18 +110,22 @@ public class PeriodService {
         BigDecimal total = figures(sheetId, period, perPerson);
         period.softClose(total, perPerson);
         period.fixCarried(carried(sheetId, period));
+        period.fixPoolCuts(poolService.cutsNow(sheetId));
         periods.flush();
         audit.recordOnCommit("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user.strip()
                 + " period=" + period.getName() + " total=" + total.toPlainString());
         return period;
     }
 
-    /** Fixes an open period's due-total as it stands now, and records it (with the suffix at its end). */
+    /**
+     * Fixes an open period's due-total as it stands now (and every pool member's cut as it stands
+     * now, whatever the period's dates), and records it (with the suffix at its end). */
     private void closeNow(String sheetId, String user, Period period, String suffix) {
         Map<Long, BigDecimal> perPerson = new HashMap<>();
         BigDecimal total = figures(sheetId, period, perPerson);
         period.close(total, perPerson);
         period.fixCarried(carried(sheetId, period));
+        period.fixPoolCuts(poolService.cutsNow(sheetId));
         periods.flush();
         audit.recordOnCommit("PERIOD_CLOSED sheet=" + sheetId + " by=" + user.strip()
                 + " period=" + period.getName() + " total=" + total.toPlainString() + suffix);
@@ -201,7 +209,7 @@ public class PeriodService {
     }
 
     /**
-     * Reopens a closed or soft-closed period, by a steward only: its due-total is live again. Anyone
+     * Reopens a closed or soft-closed period, by a steward only: its due-total (and its pool cuts) are live again. Anyone
      * else, or reopening a period that is neither, is refused.
      */
     @Transactional

@@ -16,11 +16,14 @@ import { hundredths, showHundredths } from '../rates/useRates';
  * is the most open (OPEN or PENDING) claims a person may have in it. `personCarried` is each
  * person's carried figure for it (by person id), fixed when it was closed or soft-closed;
  * `personOpening` each person's opening balance for it (by person id), pasted in. `locked`: a
- * steward has locked it, so it cannot be reopened.
+ * steward has locked it, so it cannot be reopened. `poolCuts` is each pool member's cut fixed when it
+ * was closed or soft-closed (by member key: see `memberKey` in the pools feature; a member with no cut
+ * then has none; empty while open).
  */
 export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
   personTotals?: Record<string, string>; softClosed?: boolean; cap?: number | null;
-  personCarried?: Record<string, string>; personOpening?: Record<string, string>; locked?: boolean };
+  personCarried?: Record<string, string>; personOpening?: Record<string, string>; locked?: boolean;
+  poolCuts?: Record<string, string> };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
 

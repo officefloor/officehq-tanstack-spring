@@ -9,7 +9,7 @@ import { usePeriods } from '../periods/usePeriods';
 import type { Period } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
 import type { Pool } from './usePools';
-import { cutThen, poolsKey, usePools, usePoolsAt } from './usePools';
+import { cutThen, memberKey, poolsKey, usePools, usePoolsAt } from './usePools';
 import { ExportPools } from './ExportPools';
 
 /**
@@ -23,7 +23,8 @@ import { ExportPools } from './ExportPools';
  * or a user who may not edit is refused with the pool's error,
  * which goes as soon as the entry is changed or submitted again. A crew's pool has no entry: its
  * members are the crew's. Each member also shows, for every period whose to-date is on or before the
- * sheet's today, their cut as it stood at the end of that period (empty when there was none).
+ * sheet's today, their cut as it stood at the end of that period (empty when there was none) — or, for
+ * a closed or soft-closed period, their cut fixed when it was closed (live again once reopened).
  */
 function PoolRow({ sheetId, user, pool, pools, past, history }: {
   sheetId: string; user: string; pool: Pool; pools: Pool[]; past: Period[]; history: Record<string, Pool[]>;
@@ -80,7 +81,11 @@ function PoolRow({ sheetId, user, pool, pools, past, history }: {
                 <Fragment key={period.id}>
                   {' '}
                   <span data-testid={`pool-cut-${period.name}`} title={`Cut at the end of ${period.name}`}>
-                    {fig(cutThen(history[period.to], pool, m))}
+                    {fig(
+                      period.closed || period.softClosed
+                        ? (period.poolCuts?.[memberKey(pool, m)] ?? '')
+                        : cutThen(history[period.to], pool, m),
+                    )}
                   </span>
                 </Fragment>
               ))}

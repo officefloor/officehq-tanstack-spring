@@ -247,6 +247,27 @@ public class PoolService {
         return cuts;
     }
 
+    /**
+     * The key a member's cut is kept under: its pool ({@code pool-<id>} or {@code crew-<id>}), then the
+     * member ({@code p<person id>} or {@code pool-<pool name>}).
+     */
+    public static String memberKey(PoolLine pool, MemberLine member) {
+        return (pool.crew() ? "crew-" : "pool-") + pool.id() + "-"
+                + (member.poolId() == null ? "p" + member.personId() : "pool-" + member.name());
+    }
+
+    /** Every pool member's cut as it stands now (by {@link #memberKey}); a member with no cut is left out. */
+    @Transactional(readOnly = true)
+    public Map<String, BigDecimal> cutsNow(String sheetId) {
+        Map<String, BigDecimal> out = new LinkedHashMap<>();
+        for (PoolLine pool : lines(sheetId)) {
+            for (MemberLine m : pool.members()) {
+                if (m.cut() != null) out.put(memberKey(pool, m), m.cut());
+            }
+        }
+        return out;
+    }
+
     /** Adds a pool (name trimmed); a name already on the sheet, as a pool or a crew, is refused. */
     @Transactional
     public PoolLine add(String sheetId, String user, String name) {

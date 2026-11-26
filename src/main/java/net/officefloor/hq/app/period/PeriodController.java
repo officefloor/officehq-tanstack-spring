@@ -45,11 +45,14 @@ public class PeriodController {
      * open), {@code personTotals} each person's due-total for it fixed then (by person id; empty while
      * open), {@code softClosed} whether it is soft-closed (figures fixed, claims still changeable), and
      * {@code personCarried} each person's carried figure for it fixed then (by person id; empty while open),
-     * and {@code personOpening} each person's opening balance for it (by person id).
+     * and {@code personOpening} each person's opening balance for it (by person id); {@code poolCuts} each
+     * pool member's cut fixed then (by member key, see {@code PoolService.memberKey}; a member with no cut
+     * then has none; empty while open).
      */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
                              Map<Long, String> personTotals, boolean softClosed, Integer cap,
-                             Map<Long, String> personCarried, Map<Long, String> personOpening, boolean locked) {
+                             Map<Long, String> personCarried, Map<Long, String> personOpening, boolean locked,
+                             Map<String, String> poolCuts) {
         static PeriodView of(Period p) {
             Map<Long, String> perPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> perPerson.put(person, total.toPlainString()));
@@ -57,9 +60,11 @@ public class PeriodController {
             p.getPersonCarried().forEach((person, c) -> carried.put(person, c.toPlainString()));
             Map<Long, String> opening = new TreeMap<>();
             p.getPersonOpening().forEach((person, o) -> opening.put(person, o.toPlainString()));
+            Map<String, String> cuts = new TreeMap<>();
+            p.getPoolCuts().forEach((key, c) -> cuts.put(key, c.toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(), perPerson,
-                    p.isSoftClosed(), p.getCap(), carried, opening, p.isLocked());
+                    p.isSoftClosed(), p.getCap(), carried, opening, p.isLocked(), cuts);
         }
     }
 

@@ -68,3 +68,11 @@ export function cutThen(pools: Pool[] | undefined, pool: Pool, member: PoolMembe
     member.poolName === null ? m.poolName === null && m.personId === member.personId : m.poolName === member.poolName);
   return was?.cut ?? '';
 }
+
+/**
+ * The key a member's cut is fixed under when a period is closed or soft-closed: its pool
+ * (`pool-<id>` or `crew-<id>`), then the member (`p<person id>` or `pool-<pool name>`).
+ */
+export function memberKey(pool: Pool, member: PoolMember): string {
+  return `${pool.crew ? 'crew' : 'pool'}-${pool.id}-${member.poolName === null ? `p${member.personId}` : `pool-${member.poolName}`}`;
+}

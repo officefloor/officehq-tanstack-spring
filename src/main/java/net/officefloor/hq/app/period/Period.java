@@ -76,6 +76,17 @@ public class Period {
     @Column(name = "opening", precision = 16, scale = 2, nullable = false)
     private Map<Long, BigDecimal> personOpening = new HashMap<>();
 
+    /**
+     * Each pool member's cut (by member key: see {@link net.officefloor.hq.app.pool.PoolService#memberKey}),
+     * fixed as it stood when the period was closed or soft-closed; a member with no cut then has no entry.
+     * Empty while open.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_pool_cut", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "member_key")
+    @Column(name = "cut", precision = 16, scale = 2, nullable = false)
+    private Map<String, BigDecimal> poolCuts = new HashMap<>();
+
     /** The most open (OPEN or PENDING) claims a person may have in the period; null for no cap. */
     @Column(name = "claim_cap")
     private Integer cap;
@@ -129,6 +140,14 @@ public class Period {
 
     public Map<Long, BigDecimal> getPersonOpening() { return personOpening; }
 
+    public Map<String, BigDecimal> getPoolCuts() { return poolCuts; }
+
+    /** Fixes each pool member's cut for the period (by member key). */
+    public void fixPoolCuts(Map<String, BigDecimal> cuts) {
+        this.poolCuts.clear();
+        this.poolCuts.putAll(cuts);
+    }
+
     /** Adds the amount to the person's opening balance for the period. */
     public void addOpening(Long personId, BigDecimal amount) {
         this.personOpening.merge(personId, amount, BigDecimal::add);
@@ -165,6 +184,7 @@ public class Period {
         this.closedTotal = null;
         this.personTotals.clear();
         this.personCarried.clear();
+        this.poolCuts.clear();
     }
 
     /** Whether the date falls in the period (both ends included). */
