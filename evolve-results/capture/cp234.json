@@ -1,0 +1,64 @@
+{
+  "checkpoint": 234,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp234_tree-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8c5b522bb65ddc0fab8ea5416d88179d22d7708c",
+  "reset_sha": "",
+  "preagent_sha": "8a409222af296fc9c404cb95de65070665cdfb24",
+  "prev_sha": "8a409222af296fc9c404cb95de65070665cdfb24",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5222205999999999,
+    "input_tokens": 26,
+    "output_tokens": 6446,
+    "cache_read_tokens": 425423,
+    "cache_creation_tokens": 38514,
+    "num_turns": 13,
+    "duration_ms": 321841,
+    "duration_api_ms": 60962,
+    "model": "claude-opus-5-5",
+    "session_id": "e51d3768-5e7b-4a95-9569-eaa561ad8bd4",
+    "stop_reason": "success",
+    "result_text": "I added an \"Export tree CSV\" button (`data-testid=\"export-tree\"`) next to the existing people export. `bin/e2e` passes all 4 tests in the spec.\n\nIt downloads a CSV with the header `sheet,name,grade,due-total`. This sheet's people come first in list order, then the people of the other sheets in the tree, ordered by sheet id. The tree means the topmost parent sheet and everything under it, so siblings and their children are included, not just this sheet's parents and children.\n\n**What changed:**\n- **Server:** a new endpoint, `GET /api/sheets/{id}/tree`, lists the other sheets in the tree, sorted by id. It's a new `otherTreeSheets` method in `SheetService.java` plus the route in `SheetController.java`.\n- **Front end:** the new button is in `features/people/ExportTree.tsx`. It works out each person's grade and due-total the same way the existing people export does, so an amount that can't be worked out shows as `n/a` there too. It reads the other sheets in the background, the same way the consolidated figures do. The button stays disabled until every sheet has loaded, so a download never has rows missing.\n\nNo stored data, schema or audit records changed, because the request doesn't call for any.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5222205999999999,
+        "num_turns": 13,
+        "duration_ms": 321841,
+        "duration_api_ms": 60962,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp234.agent.jsonl",
+  "agent_diff_file": "cp234.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
