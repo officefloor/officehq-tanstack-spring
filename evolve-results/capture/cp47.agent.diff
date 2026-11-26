@@ -1,0 +1,404 @@
+diff --git a/src/main/frontend/features/periods/personPeriods.slot.tsx b/src/main/frontend/features/periods/personPeriods.slot.tsx
+new file mode 100644
+index 00000000..fd8cddd8
+--- /dev/null
++++ b/src/main/frontend/features/periods/personPeriods.slot.tsx
+@@ -0,0 +1,42 @@
++import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { usePeople, type PersonView } from '../people/usePeople';
++import { useClaims } from '../claims/useClaims';
++import { useLate, useRates } from '../rates/useRates';
++import { useSettings } from '../access/useAccess';
++import { personPeriodDueTotal, usePeriods } from './usePeriods';
++
++// Each person's due-total for every period on the sheet, one column per period: live while the
++// period is open, the figure fixed when it was closed otherwise (0.00 for a person added since).
++function PeriodsHead({ sheetId }: { sheetId: string; user: string }) {
++  const periods = usePeriods(sheetId);
++  return (
++    <>
++      {(periods.data ?? []).map((p) => (
++        <th key={p.id}>{p.name} due</th>
++      ))}
++    </>
++  );
++}
++
++function PersonPeriods({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
++  const periods = usePeriods(sheetId);
++  const people = usePeople(sheetId);
++  const claims = useClaims(sheetId);
++  const rates = useRates(sheetId);
++  const floor = useSettings(sheetId).data?.floor;
++  const late = useLate(sheetId);
++  return (
++    <>
++      {(periods.data ?? []).map((p) => (
++        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
++          {personPeriodDueTotal(p, person, people.data, claims.data, rates.data, floor, late)}
++        </td>
++      ))}
++    </>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 22, Component: PeriodsHead }),
++  PersonCells.fill({ order: 22, Component: PersonPeriods }),
++];
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 39f17f12..e60b8eb3 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -6,7 +6,8 @@ import { claimDue, sumSkippingNa, type Late, type RateView } from '../rates/useR
+ 
+ /**
+  * A period as the store holds it: a name unique on the sheet, and inclusive from and to dates
+- * (YYYY-MM-DD). A closed period carries the due-total fixed when it was closed.
++ * (YYYY-MM-DD). A closed period carries the due-total fixed when it was closed, and each person's
++ * due-total for it fixed then (by person id; a person missing from it shows 0.00), null while open.
+  */
+ export type PeriodView = {
+   id: number;
+@@ -15,6 +16,7 @@ export type PeriodView = {
+   to: string;
+   closed: boolean;
+   closedTotal: string | null;
++  personTotals: Record<string, string> | null;
+ };
+ 
+ export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
+@@ -33,25 +35,37 @@ export function periodOf(periods: PeriodView[] | undefined, date: string): Perio
+ }
+ 
+ /**
+- * A period's due-total: for a closed period the one fixed when it was closed, else the due of the
+- * counting claims dated in it added up, skipping those with none (n/a).
++ * A person's due-total for a period: for a closed period the one fixed when it was closed (0.00 for a
++ * person added since), else the due of their counting claims dated in it added up, skipping those
++ * with none (n/a).
+  */
+-export function periodDueTotal(
++export function personPeriodDueTotal(
+   p: PeriodView,
++  person: PersonView,
+   people: PersonView[] | undefined,
+   claims: ClaimView[] | undefined,
+   rates: RateView[] | undefined,
+   floor: string | undefined,
+   late: Late | undefined,
+ ): string {
+-  if (p.closed && p.closedTotal !== null) return p.closedTotal;
+-  const holds = holdsOf(people);
++  if (p.closed && p.personTotals) return p.personTotals[String(person.id)] ?? '0.00';
++  const holds = holdsOf([person]);
+   const dues: string[] = [];
+-  for (const person of people ?? []) {
+-    for (const c of claims ?? []) {
+-      if (c.personId !== person.id || !counts(c, holds) || c.date < p.from || c.date > p.to) continue;
+-      dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
+-    }
++  for (const c of claims ?? []) {
++    if (c.personId !== person.id || !counts(c, holds) || c.date < p.from || c.date > p.to) continue;
++    dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
+   }
+   return sumSkippingNa(dues);
+ }
++
++/** A period's due-total: the sum of every person's due-total for it (see personPeriodDueTotal). */
++export function periodDueTotal(
++  p: PeriodView,
++  people: PersonView[] | undefined,
++  claims: ClaimView[] | undefined,
++  rates: RateView[] | undefined,
++  floor: string | undefined,
++  late: Late | undefined,
++): string {
++  return sumSkippingNa((people ?? []).map((person) => personPeriodDueTotal(p, person, people, claims, rates, floor, late)));
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 79e51d2d..38f5ac2c 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -4,7 +4,10 @@ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
+ import java.time.LocalDate;
++import java.util.LinkedHashMap;
++import java.util.Map;
+ import java.util.List;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -31,14 +34,32 @@ public class PeriodController {
+     public record CloseRequest(@NotBlank @Size(max = 200) String user) {
+     }
+ 
+-    /** A period; {@code closedTotal} is the due-total fixed when it was closed, null while open. */
+-    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal) {
+-        static PeriodView of(Period p) {
++    /**
++     * A period; {@code closedTotal} is the due-total fixed when it was closed, null while open, and
++     * {@code personTotals} each person's due-total for it fixed then (by person id; null while open —
++     * a person missing from it shows 0.00).
++     */
++    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
++            Map<Long, String> personTotals) {
++        static PeriodView of(Period p, Map<Long, BigDecimal> fixed) {
++            Map<Long, String> totals = null;
++            if (p.isClosed()) {
++                totals = new LinkedHashMap<>();
++                if (fixed != null) {
++                    for (Map.Entry<Long, BigDecimal> e : fixed.entrySet()) {
++                        totals.put(e.getKey(), e.getValue().setScale(2).toPlainString());
++                    }
++                }
++            }
+             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
+-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
++                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), totals);
+         }
+     }
+ 
++    private PeriodView view(Period p) {
++        return PeriodView.of(p, service.fixedPersonTotals(List.of(p)).get(p.getId()));
++    }
++
+     private final PeriodService service;
+ 
+     public PeriodController(PeriodService service) {
+@@ -48,26 +69,28 @@ public class PeriodController {
+     /** The sheet's periods, by from-date. */
+     @GetMapping
+     public List<PeriodView> list(@PathVariable String sheetId) {
+-        return service.list(sheetId).stream().map(PeriodView::of).toList();
++        List<Period> all = service.list(sheetId);
++        Map<Long, Map<Long, BigDecimal>> fixed = service.fixedPersonTotals(all);
++        return all.stream().map(p -> PeriodView.of(p, fixed.get(p.getId()))).toList();
+     }
+ 
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request) {
+-        return PeriodView.of(service.add(sheetId, request.name(), request.from(), request.to(), request.user()));
++        return view(service.add(sheetId, request.name(), request.from(), request.to(), request.user()));
+     }
+ 
+     /** Close a period, fixing its due-total. */
+     @PostMapping("/{name}/close")
+     public PeriodView close(@PathVariable String sheetId, @PathVariable String name,
+             @Valid @RequestBody CloseRequest request) {
+-        return PeriodView.of(service.close(sheetId, name, request.user()));
++        return view(service.close(sheetId, name, request.user()));
+     }
+ 
+     /** Reopen a closed period (a steward only), making its due-total live again. */
+     @PostMapping("/{name}/reopen")
+     public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name,
+             @Valid @RequestBody CloseRequest request) {
+-        return PeriodView.of(service.reopen(sheetId, name, request.user()));
++        return view(service.reopen(sheetId, name, request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotal.java b/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotal.java
+new file mode 100644
+index 00000000..dd110a8e
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotal.java
+@@ -0,0 +1,49 @@
++package net.officefloor.hq.app.period;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++
++/** A person's due-total for a closed period, fixed when the period was closed. */
++@Entity
++@Table(name = "period_person_total")
++public class PeriodPersonTotal {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "period_id", nullable = false)
++    private Long periodId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "total", nullable = false)
++    private BigDecimal total;
++
++    protected PeriodPersonTotal() {
++    }
++
++    public PeriodPersonTotal(Long periodId, Long personId, BigDecimal total) {
++        this.periodId = periodId;
++        this.personId = personId;
++        this.total = total;
++    }
++
++    public Long getPeriodId() {
++        return periodId;
++    }
++
++    public Long getPersonId() {
++        return personId;
++    }
++
++    public BigDecimal getTotal() {
++        return total;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotalRepository.java b/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotalRepository.java
+new file mode 100644
+index 00000000..44859782
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodPersonTotalRepository.java
+@@ -0,0 +1,17 @@
++package net.officefloor.hq.app.period;
++
++import java.util.Collection;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Modifying;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
++
++public interface PeriodPersonTotalRepository extends JpaRepository<PeriodPersonTotal, Long> {
++
++    List<PeriodPersonTotal> findByPeriodIdIn(Collection<Long> periodIds);
++
++    @Modifying
++    @Query("delete from PeriodPersonTotal t where t.periodId = :periodId")
++    void deleteByPeriodId(@Param("periodId") Long periodId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 39402ce4..edb4a8a6 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -26,9 +26,12 @@ public class PeriodService {
+     private final ApplicationEventPublisher events;
+     private final RollupService rollup;
+     private final AccessService access;
++    private final PeriodPersonTotalRepository personTotals;
+ 
+     public PeriodService(PeriodRepository periods, SheetService sheets, EntityManager entityManager,
+-            ApplicationEventPublisher events, RollupService rollup, AccessService access) {
++            ApplicationEventPublisher events, RollupService rollup, AccessService access,
++            PeriodPersonTotalRepository personTotals) {
++        this.personTotals = personTotals;
+         this.access = access;
+         this.rollup = rollup;
+         this.periods = periods;
+@@ -44,6 +47,20 @@ public class PeriodService {
+     }
+ 
+     /** The sheet's period the date falls in, if any. Runs in the caller's transaction. */
++    /** Each closed period's fixed per-person figures, by period id then person id. */
++    @Transactional(readOnly = true)
++    public java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> fixedPersonTotals(List<Period> list) {
++        java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> byPeriod = new java.util.HashMap<>();
++        List<Long> ids = list.stream().filter(Period::isClosed).map(Period::getId).toList();
++        if (ids.isEmpty()) {
++            return byPeriod;
++        }
++        for (PeriodPersonTotal t : personTotals.findByPeriodIdIn(ids)) {
++            byPeriod.computeIfAbsent(t.getPeriodId(), k -> new java.util.LinkedHashMap<>()).put(t.getPersonId(), t.getTotal());
++        }
++        return byPeriod;
++    }
++
+     @Transactional(readOnly = true)
+     public java.util.Optional<Period> containing(String sheetId, LocalDate date) {
+         return periods.findBySheetIdOrderByFromDateAsc(sheetId).stream().filter(p -> p.contains(date)).findFirst();
+@@ -89,8 +106,14 @@ public class PeriodService {
+         if (period.isClosed()) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed");
+         }
+-        period.close(rollup.dueTotal(sheetId, period.getFromDate(), period.getToDate()));
++        // Fix every person's figure for the period too; the period's total is their sum.
++        java.util.Map<Long, java.math.BigDecimal> figures =
++                rollup.personDueTotals(sheetId, period.getFromDate(), period.getToDate());
++        period.close(figures.values().stream().reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).setScale(2));
+         Period saved = periods.saveAndFlush(period);
++        figures.forEach((personId, total) ->
++                personTotals.save(new PeriodPersonTotal(saved.getId(), personId, total)));
++        personTotals.flush();
+         events.publishEvent(new AuditEvent("PERIOD_CLOSED", sheetId, user.strip(),
+                 "period=" + saved.getName(), "total=" + saved.getClosedTotal().toPlainString()));
+         return saved;
+@@ -113,6 +136,7 @@ public class PeriodService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is not closed");
+         }
+         period.reopen();
++        personTotals.deleteByPeriodId(period.getId());
+         Period saved = periods.saveAndFlush(period);
+         events.publishEvent(new AuditEvent("PERIOD_REOPENED", sheetId, user.strip(), "period=" + saved.getName()));
+         return saved;
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 22449248..eca4588e 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -128,14 +128,25 @@ public class RollupService {
+     }
+ 
+     /**
+-     * The due-total of the counting claims dated from..to (inclusive), as the period shows it: each
+-     * claim's figure added up, skipping those with none (n/a).
++     * The due-total of the counting claims dated from..to (inclusive), as the period shows it: the
++     * sum of every person's due-total for it (see {@link #personDueTotals}).
+      */
+     @Transactional(readOnly = true)
+     public BigDecimal dueTotal(String sheetId, LocalDate from, LocalDate to) {
++        return personDueTotals(sheetId, from, to).values().stream().reduce(zero(), BigDecimal::add).setScale(2);
++    }
++
++    /**
++     * Each person's due-total for from..to (inclusive), for every person on the sheet in the order
++     * they were added: the due of their counting claims dated in it added up, skipping those with
++     * none (n/a).
++     */
++    @Transactional(readOnly = true)
++    public Map<Long, BigDecimal> personDueTotals(String sheetId, LocalDate from, LocalDate to) {
+         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+-        BigDecimal total = zero();
++        Map<Long, BigDecimal> totals = new LinkedHashMap<>();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
++            BigDecimal total = zero();
+             for (Claim c : all) {
+                 if (!c.getPersonId().equals(p.getId()) || !counts(p, c)
+                         || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+@@ -146,8 +157,9 @@ public class RollupService {
+                     total = total.add(figure);
+                 }
+             }
++            totals.put(p.getId(), total.setScale(2));
+         }
+-        return total.setScale(2);
++        return totals;
+     }
+ 
+     /** Publish a ROLLUP line per person whose figures moved, then TOTALS if the sheet's totals moved. */
+diff --git a/src/main/resources/db/migration/V33__period_person_total.sql b/src/main/resources/db/migration/V33__period_person_total.sql
+new file mode 100644
+index 00000000..7283f750
+--- /dev/null
++++ b/src/main/resources/db/migration/V33__period_person_total.sql
+@@ -0,0 +1,10 @@
++-- Closing a period fixes, besides its own due-total, each person's due-total for it (the due of
++-- their counting claims dated in it) at that moment, for every person then on the sheet. A person
++-- with no row here shows 0.00 for the closed period. Reopening the period deletes its rows.
++CREATE TABLE period_person_total (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    period_id BIGINT         NOT NULL REFERENCES period (id),
++    person_id BIGINT         NOT NULL REFERENCES person (id),
++    total     DECIMAL(14, 2) NOT NULL,
++    CONSTRAINT period_person_total_unique UNIQUE (period_id, person_id)
++);
