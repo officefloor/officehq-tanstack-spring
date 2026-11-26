@@ -1,0 +1,101 @@
+diff --git a/src/main/frontend/features/people/active.slot.tsx b/src/main/frontend/features/people/active.slot.tsx
+new file mode 100644
+index 00000000..e49771b1
+--- /dev/null
++++ b/src/main/frontend/features/people/active.slot.tsx
+@@ -0,0 +1,35 @@
++import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { holdsOf, type PersonView } from './usePeople';
++import { counts, isOpen, useClaims, type ClaimView } from '../claims/useClaims';
++import { addDays } from '../rates/useRates';
++import { useSheetToday } from '../sheet/useSheet';
++
++/** How many days, up to and including the sheet's today, a claim keeps its person active. */
++export const ACTIVE_DAYS = 30;
++
++/**
++ * Whether the person is active: they have an open (OPEN or PENDING) claim that counts (see `counts`)
++ * dated within the ACTIVE_DAYS days up to and including `today` ('' while the sheet loads: no one is).
++ */
++export function isActive(person: PersonView, mine: ClaimView[], today: string): boolean {
++  if (!today) return false;
++  const from = addDays(today, -(ACTIVE_DAYS - 1));
++  const holds = holdsOf([person]);
++  return mine.some((c) => isOpen(c) && counts(c, holds) && from <= c.date && c.date <= today);
++}
++
++function ActiveHead() {
++  return <th>Active</th>;
++}
++
++function PersonActive({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
++  const claims = useClaims(sheetId).data ?? [];
++  const today = useSheetToday(sheetId);
++  const active = isActive(person, claims.filter((c) => c.personId === person.id), today);
++  return <td data-testid="person-active">{active ? 'yes' : 'no'}</td>;
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 35, Component: ActiveHead }),
++  PersonCells.fill({ order: 35, Component: PersonActive }),
++];
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 9d314869..f48f4410 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -159,7 +159,7 @@ export function lateCharge(c: ClaimView, figure: string, late: Late | undefined)
+ }
+ 
+ /** The date (YYYY-MM-DD) the given number of days after another. */
+-function addDays(date: string, days: number): string {
++export function addDays(date: string, days: number): string {
+   const [y, m, d] = date.split('-').map(Number);
+   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+ }
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index da8a03a1..91b3fef1 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -5,6 +5,7 @@ import { personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRa
+ import { useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { periodDueTotal, usePeriods } from '../periods/usePeriods';
++import { isActive } from '../people/active.slot';
+ 
+ /** Every claim status the summary counts, in the order it shows them. */
+ export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+@@ -17,7 +18,7 @@ export function useStatusCounts(sheetId: string): { status: (typeof STATUSES)[nu
+ 
+ // The sheet at a glance, worked out with the very functions the lists use so every figure agrees
+ // with them. Per grade: the people on it today (retired people left out) and their due-totals
+-// added up (skipping n/a). Per period: its due-total. Per status: how many claims have it.
++// added up (skipping n/a), and how many of them are active. Per period: its due-total. Per status: how many claims have it.
+ function Summary({ sheetId }: { sheetId: string; user: string }) {
+   const people = usePeople(sheetId);
+   const claims = useClaims(sheetId);
+@@ -36,7 +37,8 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+     const total = sumSkippingNa(
+       onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap)),
+     );
+-    return { grade: g, count: onGrade.length, total };
++    const active = onGrade.filter((p) => isActive(p, allClaims.filter((c) => c.personId === p.id), today)).length;
++    return { grade: g, count: onGrade.length, total, active };
+   });
+ 
+   return (
+@@ -48,6 +50,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+             <th>Grade</th>
+             <th>People</th>
+             <th>Due total</th>
++            <th>Active</th>
+           </tr>
+         </thead>
+         <tbody>
+@@ -56,6 +59,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+               <td>{g.grade}</td>
+               <td data-testid={`summary-grade-${g.grade}-count`}>{g.count}</td>
+               <td data-testid={`summary-grade-${g.grade}-due-total`}>{g.total}</td>
++              <td data-testid={`summary-grade-${g.grade}-active`}>{g.active}</td>
+             </tr>
+           ))}
+         </tbody>
