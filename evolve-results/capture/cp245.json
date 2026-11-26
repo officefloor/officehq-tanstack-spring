@@ -1,0 +1,64 @@
+{
+  "checkpoint": 245,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp245_rate-withdraw",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can withdraw a rate (a button on the rate row; RATE_WITHDRAWN grade=<grade> from=<date\nwhen one>): the newest version of that grade and from-date is removed and the version before it, when there is one, applies again; with no version before it the rate is gone. Anyone else is\nrefused.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can withdraw a rate (a button on the rate row; RATE_WITHDRAWN grade=<grade> from=<date\nwhen one>): the newest version of that grade and from-date is removed and the version before it, when there is one, applies again; with no version before it the rate is gone. Anyone else is\nrefused.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e516293e474f4cc3c903ae5877b939422e5e4039",
+  "reset_sha": "",
+  "preagent_sha": "fc3703a914a96d2a7778e925269ea294d56d45b3",
+  "prev_sha": "fc3703a914a96d2a7778e925269ea294d56d45b3",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7775761999999999,
+    "input_tokens": 28,
+    "output_tokens": 6749,
+    "cache_read_tokens": 607381,
+    "cache_creation_tokens": 65126,
+    "num_turns": 15,
+    "duration_ms": 277743,
+    "duration_api_ms": 62079,
+    "model": "claude-opus-5-5",
+    "session_id": "5d20f1eb-2d6d-4e02-a96e-44ae27d022d3",
+    "stop_reason": "success",
+    "result_text": "Stewards can now withdraw a rate, and all 4 tests in `bin/e2e` pass.\n\n**How it behaves**\n- Each of the sheet's own rate rows has a Withdraw button.\n- Withdrawing removes the newest version for that grade and from-date. If there was a version before it, that one applies again; if not, the rate is deleted.\n- The audit file gets `RATE_WITHDRAWN sheet=<id> by=<user> grade=<grade>`, with ` from=<date>` added when the rate has a from-date. The usual ROLLUP and TOTALS lines follow it.\n- Only a steward can withdraw, and a temporary delegation from a steward counts, as it does for archiving. Anyone else is refused, and so is withdrawing a rate that doesn't exist. Viewers and archived sheets are refused as with any other change. A refusal changes nothing in the database and adds nothing to the audit file.\n- A refusal shows the existing `rate-form-error` message, because that is the error element the test looks for. Only one copy of it shows at a time, and it clears on the next withdraw or the next change to the rate form.\n- After a withdraw, the screen re-reads everything it holds for the sheet, not just the rates, so claim dues update too.\n\n**What changed**\n- `Rate.java`: a `restore(...)` method that puts back an older version.\n- `RateService.java`: a `withdraw(...)` method that checks the steward role, falls back to the previous version or deletes the rate, and writes the audit lines.\n- `RateController.java`: a new endpoint, `POST /api/sheets/{sheetId}/rates/{grade}/withdraw`.\n- `rates.slot.tsx`: the Withdraw button (`data-testid=\"rate-withdraw\"`) and its error handling.\n\nNo database migration was needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7775761999999999,
+        "num_turns": 15,
+        "duration_ms": 277743,
+        "duration_api_ms": 62079,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp245.agent.jsonl",
+  "agent_diff_file": "cp245.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

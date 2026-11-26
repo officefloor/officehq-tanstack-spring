@@ -1,0 +1,229 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index a08a3091..93233619 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,7 +1,7 @@
+ import { useFigure } from '../locale/useLocale';
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+-import { getJson, putJson } from '../../api/http';
++import { getJson, postJson, putJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { useGrades } from '../people/usePeople';
+@@ -39,6 +39,24 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+     },
+   });
+ 
++  // Withdrawing a rate's newest version (a steward only): a refusal shows the form's error element.
++  const [withdrawError, setWithdrawError] = useState(false);
++  const [withdrawing, setWithdrawing] = useState(false);
++  const withdraw = async (r: Rate) => {
++    save.reset();
++    setWithdrawError(false);
++    setWithdrawing(true);
++    try {
++      await postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/${r.grade}/withdraw`,
++        { from: r.from, user });
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    } catch {
++      setWithdrawError(true);
++    } finally {
++      setWithdrawing(false);
++    }
++  };
++
+   return (
+     <section data-testid="rates">
+       <h2>Rates</h2>
+@@ -49,6 +67,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+           e.preventDefault();
+           // A rate that is missing, below 0.00 or with more than two decimals, or a from-date that
+           // or to-date is not a date, or a to-date before the from-date, is refused (400).
++          setWithdrawError(false);
+           submit({ grade, pct: pct.trim(), from: from.trim() || null, to: to.trim() || null, user });
+         }}
+       >
+@@ -58,6 +77,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+           onChange={(e) => {
+             setGrade(e.target.value as Grade);
+             save.reset();
++            setWithdrawError(false);
+           }}
+         >
+           {grades.map((g) => (
+@@ -72,6 +92,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+           onChange={(e) => {
+             setPct(e.target.value);
+             save.reset();
++            setWithdrawError(false);
+           }}
+         />{' '}
+         <input
+@@ -82,6 +103,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+           onChange={(e) => {
+             setFrom(e.target.value);
+             save.reset();
++            setWithdrawError(false);
+           }}
+         />{' '}
+         <input
+@@ -92,12 +114,13 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+           onChange={(e) => {
+             setTo(e.target.value);
+             save.reset();
++            setWithdrawError(false);
+           }}
+         />{' '}
+         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
+           Set rate
+         </button>
+-        {save.isError && (
++        {(save.isError || withdrawError) && (
+           <p role="alert" data-testid="rate-form-error">
+             A rate is a percent of 0.00 or more, with at most two decimals, and optional valid from- and to-dates, the to-date not before the from-date.
+           </p>
+@@ -148,6 +171,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+             <th>To</th>
+             <th>Rate %</th>
+             <th>Versions</th>
++            <th></th>
+           </tr>
+         </thead>
+         <tbody>
+@@ -158,6 +182,12 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+               <td data-testid="rate-to">{r.to ?? ''}</td>
+               <td data-testid="rate-pct">{fig(r.pct)}</td>
+               <td data-testid="rate-version">{r.version}</td>
++              <td>
++                <button type="button" data-testid="rate-withdraw" disabled={withdrawing}
++                  onClick={() => void withdraw(r)}>
++                  Withdraw
++                </button>
++              </td>
+             </tr>
+           ))}
+         </tbody>
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index 02ee18f2..6545494a 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -108,4 +108,12 @@ public class Rate {
+         this.to = to;
+         this.version++;
+     }
++
++    /** Makes the older version {@code v} (the one just before this) the newest again, in force. */
++    public void restore(RateVersion v) {
++        this.pct = v.getPct();
++        this.to = v.getTo();
++        this.forwardAfter = v.getForwardAfter();
++        this.version = v.getVersion();
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index ef04b83a..ed93a39e 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
+ import org.springframework.web.bind.annotation.ExceptionHandler;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+@@ -107,6 +108,19 @@ public class RateController {
+         return RateView.of(rate, 0, service.olderVersions(rate));
+     }
+ 
++    /** A rate withdrawal as the button submits it: the rate's from-date (none: the one with none). */
++    public record WithdrawForm(LocalDate from, @NotBlank @Size(max = 100) String user) {}
++
++    /** A steward withdraws the newest version of the grade's rate for the from-date. */
++    @PostMapping("/{grade}/withdraw")
++    @ResponseStatus(HttpStatus.NO_CONTENT)
++    public void withdraw(@PathVariable String sheetId,
++                         @PathVariable String grade,
++                         @Valid @RequestBody WithdrawForm form) {
++        roles.requireEditor(sheetId, form.user());
++        service.withdraw(sheetId, form.user(), grade, form.from());
++    }
++
+     /** A candidate rate's preview: how many claims would show a different due, and the sum of the differences. */
+     public record PreviewView(int count, String diff) {}
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 320b3fb6..f0adb726 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -5,6 +5,9 @@ import java.math.RoundingMode;
+ import java.time.LocalDate;
+ import java.util.List;
+ import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.role.PermissionDeniedException;
++import net.officefloor.hq.app.role.Role;
++import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.http.HttpStatus;
+@@ -30,9 +33,11 @@ public class RateService {
+     private final Audit audit;
+     private final RollupService rollup;
+     private final RateVersionRepository versions;
++    private final RoleService roles;
+ 
+     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
+-                       RateVersionRepository versions) {
++                       RateVersionRepository versions, RoleService roles) {
++        this.roles = roles;
+         this.rates = rates;
+         this.versions = versions;
+         this.sheets = sheets;
+@@ -88,6 +93,46 @@ public class RateService {
+         return rate;
+     }
+ 
++    /**
++     * A steward withdraws the newest version of the grade's rate for the from-date (null: the one
++     * with none): the version before it, when there is one, is in force again; with none, the rate
++     * is gone. Refused (403) to anyone but a steward, (404) when there is no such rate.
++     */
++    @Transactional
++    public void withdraw(String sheetId, String user, String grade, LocalDate from) {
++        sheets.get(sheetId);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        String name = user.strip();
++        if (roles.roleOf(sheetId, name) != Role.STEWARD) {
++            throw new PermissionDeniedException(name + " is not a steward: only a steward may withdraw a rate");
++        }
++        Rate rate = (from == null
++                        ? rates.findBySheetIdAndGradeAndFromIsNull(sheetId, grade)
++                        : rates.findBySheetIdAndGradeAndFrom(sheetId, grade, from))
++                .orElseThrow(NoSuchRateException::new);
++        List<RateVersion> older = rates.olderVersions(rate.getId());
++        if (older.isEmpty()) {
++            rates.delete(rate);
++        } else {
++            RateVersion previous = older.get(0);
++            rate.restore(previous);
++            versions.delete(previous);
++            rates.save(rate);
++        }
++        rates.flush();
++        audit.recordOnCommit("RATE_WITHDRAWN sheet=" + sheetId + " by=" + name
++                + " grade=" + grade + (from != null ? " from=" + from : ""));
++        rollup.recordChanges(sheetId, user, before);
++    }
++
++    /** No rate for the grade and from-date to withdraw (404). */
++    @ResponseStatus(HttpStatus.NOT_FOUND)
++    public static class NoSuchRateException extends RuntimeException {
++        NoSuchRateException() {
++            super("No such rate");
++        }
++    }
++
+     /** A to-date before the from-date: refused (400), nothing written. */
+     @ResponseStatus(HttpStatus.BAD_REQUEST)
+     public static class InvalidDatesException extends RuntimeException {
