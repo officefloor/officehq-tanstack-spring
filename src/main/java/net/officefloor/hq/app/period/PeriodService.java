@@ -5,11 +5,13 @@ import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -20,9 +22,11 @@ public class PeriodService {
     private final SheetService sheets;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
+    private final RollupService rollup;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, EntityManager entityManager,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, RollupService rollup) {
+        this.rollup = rollup;
         this.periods = periods;
         this.sheets = sheets;
         this.entityManager = entityManager;
@@ -59,5 +63,43 @@ public class PeriodService {
         events.publishEvent(new AuditEvent("PERIOD_ADDED", sheetId, user.strip(),
                 "period=" + saved.getName(), "from=" + saved.getFromDate(), "to=" + saved.getToDate()));
         return saved;
+    }
+
+    /**
+     * Close a period, fixing its due-total at this moment. Refused when there is no such period on the
+     * sheet, or it is already closed.
+     */
+    @Transactional
+    public Period close(String sheetId, String name, String user) {
+        // Lock the sheet so no claim change races the total being fixed (claim changes lock it too).
+        Sheet sheet = sheets.get(sheetId);
+        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+        Period period = periods.findBySheetIdAndNameIgnoreCase(sheetId, name.strip()).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
+        if (period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed");
+        }
+        period.close(rollup.dueTotal(sheetId, period.getFromDate(), period.getToDate()));
+        Period saved = periods.saveAndFlush(period);
+        events.publishEvent(new AuditEvent("PERIOD_CLOSED", sheetId, user.strip(),
+                "period=" + saved.getName(), "total=" + saved.getClosedTotal().toPlainString()));
+        return saved;
+    }
+
+    /**
+     * Refuse a claim change touching any of the dates when one falls inside a closed period. Runs in the
+     * caller's transaction, and locks the sheet so a period cannot close while the change is made.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireOpen(String sheetId, LocalDate... dates) {
+        entityManager.lock(sheets.get(sheetId), LockModeType.PESSIMISTIC_WRITE);
+        for (Period p : periods.findBySheetIdAndClosedTrue(sheetId)) {
+            for (LocalDate d : dates) {
+                if (p.contains(d)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "No claim dated inside the closed period " + p.getName() + " can change");
+                }
+            }
+        }
     }
 }

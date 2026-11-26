@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -26,9 +27,11 @@ public class ClaimService {
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
+    private final PeriodService periods;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            ApplicationEventPublisher events, RollupService rollup) {
+            ApplicationEventPublisher events, RollupService rollup, PeriodService periods) {
+        this.periods = periods;
         this.rollup = rollup;
         this.claims = claims;
         this.people = people;
@@ -51,7 +54,9 @@ public class ClaimService {
             LocalDate today = sheets.today(sheetId);
             Person person = people.findByIdAndSheetId(personId, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-            Claim saved = claims.save(new Claim(sheetId, personId, amount, date != null ? date : today, clean(note)));
+            LocalDate day = date != null ? date : today;
+            periods.requireOpen(sheetId, day);
+            Claim saved = claims.save(new Claim(sheetId, personId, amount, day, clean(note)));
             audit("CLAIM_ADDED", sheetId, user, person, saved);
             return saved;
         });
@@ -64,8 +69,11 @@ public class ClaimService {
             LocalDate today = sheets.today(sheetId);
             Claim claim = claims.findByIdAndSheetId(id, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+            LocalDate day = date != null ? date : today;
+            // Neither moved out of, nor into, a closed period.
+            periods.requireOpen(sheetId, claim.getDate(), day);
             claim.setAmount(amount);
-            claim.setDate(date != null ? date : today);
+            claim.setDate(day);
             claim.setNote(clean(note));
             Claim saved = claims.save(claim);
             Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
@@ -85,6 +93,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDate());
             if (!claim.getStatus().canMoveTo(next)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A " + claim.getStatus() + " claim cannot become " + next);

@@ -103,6 +103,29 @@ public class RollupService {
         return new Snapshot(figures, claimedTotal.setScale(2).toPlainString(), dueTotal.setScale(2).toPlainString());
     }
 
+    /**
+     * The due-total of the counting claims dated from..to (inclusive), as the period shows it: each
+     * claim's figure added up, skipping those with none (n/a).
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal dueTotal(String sheetId, LocalDate from, LocalDate to) {
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        BigDecimal total = zero();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            for (Claim c : all) {
+                if (!c.getPersonId().equals(p.getId()) || !counts(c)
+                        || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+                    continue;
+                }
+                BigDecimal figure = figure(sheetId, p, c);
+                if (figure != null) {
+                    total = total.add(figure);
+                }
+            }
+        }
+        return total.setScale(2);
+    }
+
     /** Publish a ROLLUP line per person whose figures moved, then TOTALS if the sheet's totals moved. */
     private void audit(String sheetId, String user, Snapshot before, Snapshot after) {
         String by = user.strip();

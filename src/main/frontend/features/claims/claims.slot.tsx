@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import type { Grade, PersonView } from '../people/usePeople';
@@ -104,7 +104,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
           </button>
           {save.isError && (
             <p role="alert" data-testid="claim-form-error">
-              A claim needs an amount of 0.00 or more, with at most two decimals.
+              {save.error instanceof HttpError && save.error.status === 409
+                ? 'No claim dated inside a closed period can be added or edited.'
+                : 'A claim needs an amount of 0.00 or more, with at most two decimals.'}
             </p>
           )}
         </form>
@@ -202,7 +204,9 @@ function ClaimRow({
       </button>
       {status.isError && (
         <p role="alert" data-testid="claim-error">
-          {status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
+          {periodOf(periods.data, c.date)?.closed
+            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
             ? 'The user who opened a claim cannot settle it.'
             : <>A {c.status} claim cannot be {status.variables === 'void' ? 'voided' : status.variables === 'settle' ? 'settled' : 'opened'}.</>}
         </p>

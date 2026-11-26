@@ -27,9 +27,15 @@ public class PeriodController {
             @NotBlank @Size(max = 200) String user) {
     }
 
-    public record PeriodView(long id, String name, LocalDate from, LocalDate to) {
+    /** Who asks to close a period. */
+    public record CloseRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A period; {@code closedTotal} is the due-total fixed when it was closed, null while open. */
+    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate());
+            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
         }
     }
 
@@ -49,5 +55,12 @@ public class PeriodController {
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request) {
         return PeriodView.of(service.add(sheetId, request.name(), request.from(), request.to(), request.user()));
+    }
+
+    /** Close a period, fixing its due-total. */
+    @PostMapping("/{name}/close")
+    public PeriodView close(@PathVariable String sheetId, @PathVariable String name,
+            @Valid @RequestBody CloseRequest request) {
+        return PeriodView.of(service.close(sheetId, name, request.user()));
     }
 }

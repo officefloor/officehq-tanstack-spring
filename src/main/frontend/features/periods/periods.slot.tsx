@@ -12,8 +12,9 @@ type Fields = { name: string; from: string; to: string };
 const EMPTY: Fields = { name: '', from: '', to: '' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// The sheet's periods, each with its due-total (the due of the counting claims dated in it), and a
-// form that adds one. A period whose name is taken, whose to-date is before its from-date, or which
+// The sheet's periods, each with its due-total (the due of the counting claims dated in it, or for a
+// closed period the one fixed when it was closed), whether it is closed and a button that closes
+// it, and a form that adds one. A period whose name is taken, whose to-date is before its from-date, or which
 // overlaps another is refused by the server and shown as the form's error.
 function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId);
@@ -48,6 +49,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   };
 
   const dueTotal = (p: PeriodView) => {
+    if (p.closed && p.closedTotal !== null) return p.closedTotal;
     const dues: string[] = [];
     for (const person of people.data ?? []) {
       for (const c of claims.data ?? []) {
@@ -68,16 +70,13 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>From</th>
             <th>To</th>
             <th>Due total</th>
+            <th>Closed</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
           {(periods.data ?? []).map((p) => (
-            <tr key={p.id} data-testid={`period-row-${p.name}`}>
-              <td data-testid="period-name">{p.name}</td>
-              <td data-testid="period-from">{p.from}</td>
-              <td data-testid="period-to">{p.to}</td>
-              <td data-testid="period-due-total">{dueTotal(p)}</td>
-            </tr>
+            <PeriodRow key={p.id} sheetId={sheetId} user={user} period={p} dueTotal={dueTotal(p)} />
           ))}
         </tbody>
       </table>
@@ -109,6 +108,47 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         )}
       </form>
     </section>
+  );
+}
+
+// One period's row. Closing it is refused by the server (shown as the row's error) when it is
+// already closed; the error goes as soon as the next action on the row is taken.
+function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; user: string; period: PeriodView; dueTotal: string }) {
+  const queryClient = useQueryClient();
+  const close = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<PeriodView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(p.name)}/close`,
+        { user },
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
+  });
+  return (
+    <tr data-testid={`period-row-${p.name}`}>
+      <td data-testid="period-name">{p.name}</td>
+      <td data-testid="period-from">{p.from}</td>
+      <td data-testid="period-to">{p.to}</td>
+      <td data-testid="period-due-total">{dueTotal}</td>
+      <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+      <td>
+        <button
+          type="button"
+          data-testid="period-close"
+          disabled={close.isPending}
+          onClick={() => {
+            close.reset();
+            close.mutate();
+          }}
+        >
+          Close
+        </button>
+        {close.isError && (
+          <p role="alert" data-testid="period-error">
+            {p.closed ? 'This period is already closed.' : 'The period could not be closed.'}
+          </p>
+        )}
+      </td>
+    </tr>
   );
 }
 
