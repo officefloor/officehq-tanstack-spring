@@ -863,9 +863,10 @@ public class ClaimService {
      * Write the claim's new status to its log: who gave it, the sheet's today, and the claim's due as
      * computed now that it has that status.
      */
-    /** The terms a claim dated {@code day} is due by: the person's own, else their grade's, else the sheet's. */
+    /** The terms a claim dated {@code day} is due by: the person's own in force on it, else their grade's, else the sheet's. */
     private int termsFor(String sheetId, Person person, LocalDate day) {
-        return person.getTerms() != null ? person.getTerms()
+        Integer own = person.termsOn(day);
+        return own != null ? own
                 : sheets.get(sheetId).termsFor(person.gradeOn(day), day);
     }
 

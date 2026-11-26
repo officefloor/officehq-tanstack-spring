@@ -65,6 +65,13 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String name, String grade, Integer terms, String contact, String tagText,
             String user) {
+        return add(sheetId, name, grade, terms, null, contact, tagText, user);
+    }
+
+    /** As above, recording the terms from {@code termsFrom} (null: from the beginning of time). */
+    @Transactional
+    public Person add(String sheetId, String name, String grade, Integer terms, LocalDate termsFrom, String contact,
+            String tagText, String user) {
         return rollup.tracking(sheetId, user, () -> {
             sheets.get(sheetId);
             String trimmed = name.strip();
@@ -72,14 +79,19 @@ public class PersonService {
             String cleanContact = normalContact(contact);
             requireUniqueContact(sheetId, cleanContact, null);
             Person person = new Person(sheetId, trimmed, grade);
-            person.setTerms(terms);
+            if (termsFrom != null) {
+                person.setTermsFrom(termsFrom, terms);
+            } else {
+                person.setTerms(terms);
+            }
+            Integer termsToday = person.termsOn(sheets.today(sheetId));
             person.setContact(cleanContact);
             person.setTags(ClaimService.cleanTags(tagText));
             recordTags(sheetId, person.getTags());
             // A new person goes to the end of the list.
             person.setPosition(people.maxPosition(sheetId) + 1);
             Person saved = people.save(person);
-            audit("PERSON_ADDED", sheetId, user, saved, terms != null ? "terms=" + terms : null,
+            audit("PERSON_ADDED", sheetId, user, saved, termsToday != null ? "terms=" + termsToday : null,
                     cleanContact != null ? "contact=" + cleanContact : null);
             return saved;
         });
@@ -109,6 +121,17 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, Integer terms,
             String contact, String tagText, boolean keepTags, String user, Long version) {
+        return update(sheetId, id, name, grade, gradeFrom, terms, null, contact, tagText, keepTags, user, version);
+    }
+
+    /**
+     * As above, recording the terms (null: none) from {@code termsFrom}, keeping the ones recorded from other
+     * dates and replacing any recorded from that same date; a null {@code termsFrom} records them from the
+     * beginning of time.
+     */
+    @Transactional
+    public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, Integer terms,
+            LocalDate termsFrom, String contact, String tagText, boolean keepTags, String user, Long version) {
         return rollup.tracking(sheetId, user, () -> {
             Person person = people.findByIdAndSheetId(id, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -124,10 +147,15 @@ public class PersonService {
                 }
             }
             person.setName(trimmed);
-            // Terms changed from what the person had are recorded on the audit line (blank when cleared).
-            String termsChange = java.util.Objects.equals(terms, person.getTerms()) ? null
-                    : "terms=" + (terms != null ? terms : "");
-            person.setTerms(terms);
+            // A save that changes the terms recorded puts the terms in force on the sheet's today on the
+            // audit line (blank when none).
+            boolean termsChanged;
+            if (termsFrom != null) {
+                termsChanged = person.setTermsFrom(termsFrom, terms);
+            } else {
+                termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+                person.setTerms(terms);
+            }
             // A contact changed from the stored one is recorded on the audit line (blank when cleared).
             String cleanContact = normalContact(contact);
             requireUniqueContact(sheetId, cleanContact, person.getId());
@@ -140,6 +168,8 @@ public class PersonService {
             }
             // A blank from-date takes the sheet's today, but then a grade left as the row shows it is not recorded.
             LocalDate today = sheets.today(sheetId);
+            Integer termsToday = person.termsOn(today);
+            String termsChange = termsChanged ? "terms=" + (termsToday != null ? termsToday : "") : null;
             if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
                 person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
             }

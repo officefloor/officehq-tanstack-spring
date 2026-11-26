@@ -31,8 +31,13 @@ export type PersonView = {
   holds: HoldView[];
   /** The ids of the people this person has named as patrons, in the order they were named. */
   patronIds: number[];
-  /** The person's own terms in days, or null when they have none (their grade's, else the sheet's, apply). */
+  /** The person's own terms in days in force on the sheet's today, or null when they have none (their
+   *  grade's, else the sheet's, apply). */
   terms: number | null;
+  /** The person's own terms recorded from the beginning of time, or null for none. */
+  ownTerms: number | null;
+  /** The terms recorded since, earliest first, each in force from its from-date (null terms: none). */
+  termsHistory: { from: string; terms: number | null }[];
   /** The person's contact, trimmed and lower-cased, or null when they have none. */
   contact: string | null;
   /** The person's tags: sorted, comma and space separated; blank when none. */

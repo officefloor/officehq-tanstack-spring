@@ -12,14 +12,15 @@ import { SortSelect, useSortedPeople } from './sort';
 import { tagsKey } from '../claims/useClaims';
 
 // `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
-// `terms` is the person's own terms in days; blank for none. `contact` is blank for none.
+// `terms` is the person's own terms in days; blank for none. `termsFrom` is the date they are recorded
+// from; blank records them from the beginning of time. `contact` is blank for none.
 // `tags` is comma separated; the server trims, lower-cases and drops repeats.
-type Fields = { name: string; grade: Grade; gradeFrom: string; terms: string; contact: string; tags: string };
-const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
+type Fields = { name: string; grade: Grade; gradeFrom: string; terms: string; termsFrom: string; contact: string; tags: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', termsFrom: '', contact: '', tags: '' };
 
 // The body sent for the form: blanks become null; terms are sent as typed and the server refuses
 // anything but a whole number of days.
-const body = (f: Fields) => ({ ...f, gradeFrom: f.gradeFrom || null, terms: f.terms.trim() || null, contact: f.contact.trim() || null });
+const body = (f: Fields) => ({ ...f, gradeFrom: f.gradeFrom || null, termsFrom: f.termsFrom || null, terms: f.terms.trim() || null, contact: f.contact.trim() || null });
 
 // The people on the sheet: a form that adds a person, or edits one whose editor is open (the
 // `editPerson` search param), and the list of everyone in list order (each person's position). The editor
@@ -90,7 +91,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   };
 
   const fill = (p: PersonView) => {
-    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: p.terms == null ? '' : String(p.terms), contact: p.contact ?? '', tags: p.tags });
+    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: p.ownTerms == null ? '' : String(p.ownTerms), termsFrom: '', contact: p.contact ?? '', tags: p.tags });
     setVersion(p.version);
     setFilledFor(p.id);
   };
@@ -162,6 +163,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={(e) => change({ terms: e.target.value })}
           />{' '}
           days
+        </label>{' '}
+        <label>
+          Terms from{' '}
+          <input
+            type="date"
+            data-testid="person-form-terms-from"
+            value={fields.termsFrom}
+            onChange={(e) => change({ termsFrom: e.target.value })}
+          />
         </label>{' '}
         <label>
           Contact{' '}

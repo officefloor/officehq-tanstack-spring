@@ -48,9 +48,18 @@ public class Person {
     @Column(name = "grade", nullable = false)
     private Map<LocalDate, String> gradesFrom = new TreeMap<>();
 
-    /** The person's own terms in days, or null when they have none (their grade's, else the sheet's, apply). */
+    /**
+     * The person's own terms in days in force from the beginning of time, or null when they have none
+     * (their grade's, else the sheet's, apply).
+     */
     @Column(name = "terms")
     private Integer terms;
+
+    /** The terms recorded since, earliest from-date first; each in force from its from-date until the next. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_terms", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderBy("from ASC")
+    private List<DatedTerms> termsFrom = new ArrayList<>();
 
     /** The person's contact, trimmed and lower-cased, or null when they have none. */
     @Column(name = "contact")
@@ -113,6 +122,46 @@ public class Person {
 
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    /** The person's own terms in force on the day: the latest recorded on or before it, else the first ones. */
+    public Integer termsOn(LocalDate day) {
+        Integer in = terms;
+        LocalDate at = null;
+        if (day == null) {
+            return in;
+        }
+        for (DatedTerms t : termsFrom) {
+            if (!t.getFrom().isAfter(day) && (at == null || t.getFrom().isAfter(at))) {
+                at = t.getFrom();
+                in = t.getTerms();
+            }
+        }
+        return in;
+    }
+
+    /** The terms recorded since the first ones, earliest from-date first. */
+    public List<DatedTerms> getTermsFrom() {
+        return termsFrom.stream().sorted(java.util.Comparator.comparing(DatedTerms::getFrom)).toList();
+    }
+
+    /**
+     * Record the terms (null: none) from the date, replacing the ones recorded from that same date.
+     * Returns whether that changed what is recorded.
+     */
+    public boolean setTermsFrom(LocalDate from, Integer terms) {
+        for (int i = 0; i < termsFrom.size(); i++) {
+            DatedTerms t = termsFrom.get(i);
+            if (t.getFrom().equals(from)) {
+                if (java.util.Objects.equals(t.getTerms(), terms)) {
+                    return false;
+                }
+                termsFrom.set(i, new DatedTerms(from, terms));
+                return true;
+            }
+        }
+        termsFrom.add(new DatedTerms(from, terms));
+        return true;
     }
 
     public String getTags() {

@@ -45,7 +45,11 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
     }
 
     public record PersonState(long id, String name, String grade, List<GradeState> gradesFrom, Integer terms,
-            LocalDate retiredFrom, List<HoldState> holds, List<HoldState> pastRetirements) {
+            LocalDate retiredFrom, List<HoldState> holds, List<HoldState> pastRetirements, List<TermsState> termsFrom) {
+    }
+
+    /** A person's own terms recorded from a date (null terms: none of their own). */
+    public record TermsState(LocalDate from, Integer terms) {
     }
 
     public record ClaimState(long id, long personId, BigDecimal amount, LocalDate date, String note,
@@ -77,7 +81,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
             List<HoldState> past = p.getPastRetirements().stream()
                     .map(r -> new HoldState(r.getFrom(), r.getTo())).toList();
             personStates.add(new PersonState(p.getId(), p.getName(), first, grades, p.getTerms(), p.getRetiredFrom(),
-                    holds, past));
+                    holds, past, p.getTermsFrom().stream().map(t -> new TermsState(t.getFrom(), t.getTerms())).toList()));
         }
         List<ClaimState> claimStates = claims.stream()
                 .map(c -> new ClaimState(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(), c.getNote(),
@@ -127,6 +131,9 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                 Person p = new Person(state.sheetId(), ps.name(), ps.grade());
                 ps.gradesFrom().forEach(g -> p.setGradeFrom(g.from(), g.grade()));
                 p.setTerms(ps.terms());
+                if (ps.termsFrom() != null) {
+                    ps.termsFrom().forEach(t -> p.setTermsFrom(t.from(), t.terms()));
+                }
                 p.setRetiredFrom(ps.retiredFrom());
                 ps.holds().forEach(h -> p.addHold(new Hold(h.from(), h.to())));
                 if (ps.pastRetirements() != null) {
