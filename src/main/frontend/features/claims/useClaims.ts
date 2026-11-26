@@ -27,6 +27,8 @@ export type ClaimView = {
   /** The date that decides how its live figures round against the sheet's policy date: its own date,
    *  or for a correction the date of the claim it corrects. */
   roundsBy: string;
+  /** The claim's due-by (YYYY-MM-DD), fixed when it was created. */
+  dueBy: string;
 };
 
 /** Whether a claim is open: OPEN, or PENDING a steward's approval (handled like an OPEN one). */

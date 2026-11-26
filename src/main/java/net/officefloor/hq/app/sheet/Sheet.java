@@ -33,9 +33,21 @@ public class Sheet {
     @Column(name = "due_floor", nullable = false, precision = 14, scale = 2)
     private java.math.BigDecimal floor = new java.math.BigDecimal("1.00");
 
-    /** The sheet's terms in days: a claim's due-by is its date plus these. */
+    /** The sheet's terms in days, for a grade without its own: a claim's due-by is fixed when it is created, its date plus the terms of its person's grade. */
     @Column(name = "terms", nullable = false)
     private int terms = 14;
+
+    /** Grade A's own terms in days; null: the sheet's terms. */
+    @Column(name = "terms_a")
+    private Integer termsA;
+
+    /** Grade B's own terms in days; null: the sheet's terms. */
+    @Column(name = "terms_b")
+    private Integer termsB;
+
+    /** Grade C's own terms in days; null: the sheet's terms. */
+    @Column(name = "terms_c")
+    private Integer termsC;
 
     /** The sheet's late percent (two decimals): an overdue claim gains it of its figure per full 30 days overdue. */
     @Column(name = "late_pct", nullable = false, precision = 14, scale = 2)
@@ -101,6 +113,32 @@ public class Sheet {
 
     public void setTerms(int terms) {
         this.terms = terms;
+    }
+
+    /** The grade's own terms in days; null when it has none (it uses the sheet's terms). */
+    public Integer getGradeTerms(String grade) {
+        return switch (grade) {
+            case "A" -> termsA;
+            case "B" -> termsB;
+            case "C" -> termsC;
+            default -> null;
+        };
+    }
+
+    /** Set the grade's own terms in days; null: the grade uses the sheet's terms. */
+    public void setGradeTerms(String grade, Integer terms) {
+        switch (grade) {
+            case "A" -> termsA = terms;
+            case "B" -> termsB = terms;
+            case "C" -> termsC = terms;
+            default -> throw new IllegalArgumentException("No such grade: " + grade);
+        }
+    }
+
+    /** The terms in force for the grade: its own, else the sheet's. */
+    public int termsFor(String grade) {
+        Integer own = getGradeTerms(grade);
+        return own != null ? own : terms;
     }
 
     public java.math.BigDecimal getLatePct() {

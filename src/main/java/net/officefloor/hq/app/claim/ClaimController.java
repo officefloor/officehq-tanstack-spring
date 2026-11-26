@@ -70,14 +70,14 @@ public class ClaimController {
      */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            LocalDate roundsBy) {
+            LocalDate roundsBy, LocalDate dueBy) {
         static ClaimView of(Claim c, LocalDate roundsBy) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundsBy);
+                    c.getCorrects(), roundsBy, c.getDueBy());
         }
     }
 

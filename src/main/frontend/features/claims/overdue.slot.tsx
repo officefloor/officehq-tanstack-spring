@@ -5,7 +5,7 @@ import { counts, useClaims, type ClaimView } from './useClaims';
 import { claimDue, sumSkippingNa, useLate, useRates, type Late, type RateView } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
-import { DEFAULT_TERMS, isOverdue } from './overdue';
+import { isOverdue } from './overdue';
 
 /**
  * A person's overdue claims that count (open: OPEN or PENDING, person not on hold): how many, and their dues added
@@ -15,13 +15,12 @@ function overdueOf(
   person: PersonView,
   mine: ClaimView[],
   rates: RateView[] | undefined,
-  terms: number,
   today: string,
   floor: string | undefined,
   late: Late | undefined,
 ): { count: number; total: string } {
   const held = person.held ? new Set([person.id]) : undefined;
-  const overdue = mine.filter((c) => counts(c, held) && isOverdue(c, terms, today));
+  const overdue = mine.filter((c) => counts(c, held) && isOverdue(c, today));
   return { count: overdue.length, total: sumSkippingNa(overdue.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late))) };
 }
 
@@ -34,7 +33,6 @@ function useOverdueInputs(sheetId: string) {
     claims: claims.data ?? [],
     rates: rates.data,
     today,
-    terms: settings.data?.terms ?? DEFAULT_TERMS,
     floor: settings.data?.floor,
     late: useLate(sheetId),
   };
@@ -50,9 +48,9 @@ function OverdueHead() {
 }
 
 function PersonOverdue({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
-  const { claims, rates, today, terms, floor, late } = useOverdueInputs(sheetId);
+  const { claims, rates, today, floor, late } = useOverdueInputs(sheetId);
   const mine = claims.filter((c) => c.personId === person.id);
-  const { count, total } = overdueOf(person, mine, rates, terms, today, floor, late);
+  const { count, total } = overdueOf(person, mine, rates, today, floor, late);
   return (
     <>
       <td data-testid="person-overdue-count">{count}</td>
@@ -64,9 +62,9 @@ function PersonOverdue({ sheetId, person }: { sheetId: string; user: string; per
 // The sheet's overdue count and overdue-total: everyone's added up.
 function OverdueTotal({ sheetId }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
-  const { claims, rates, today, terms, floor, late } = useOverdueInputs(sheetId);
+  const { claims, rates, today, floor, late } = useOverdueInputs(sheetId);
   const each = (people.data ?? []).map((p) =>
-    overdueOf(p, claims.filter((c) => c.personId === p.id), rates, terms, today, floor, late),
+    overdueOf(p, claims.filter((c) => c.personId === p.id), rates, today, floor, late),
   );
   return (
     <section data-testid="overdue-rollup">

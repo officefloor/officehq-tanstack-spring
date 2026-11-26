@@ -4,7 +4,7 @@ import { gradeOn, type Grade, type PersonView } from '../people/usePeople';
 import { counts, isBound, type ClaimView } from '../claims/useClaims';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
-import { DEFAULT_TERMS, dueBy, isOverdue } from '../claims/overdue';
+import { dueBy, isOverdue } from '../claims/overdue';
 
 /**
  * A grade's rate as the store holds it: a percent that always carries two decimals, in force from
@@ -82,16 +82,16 @@ export function atLeast(value: string, floor: string | undefined): string {
   return hundredths(value) < hundredths(floor) ? format(hundredths(floor)) : value;
 }
 
-/** What a claim's late charge depends on: the sheet's late percent, its terms and its today; and
+/** What a claim's late charge depends on: the sheet's late percent and its today; and
  *  its policy date in force (the sheet's today when none is set), which decides how a claim rounds. */
-export type Late = { pct: string; terms: number; today: string; policyDate: string };
+export type Late = { pct: string; today: string; policyDate: string };
 
 /** The sheet's late charge inputs; undefined while they load. */
 export function useLate(sheetId: string): Late | undefined {
   const settings = useSettings(sheetId).data;
   const today = useSheetToday(sheetId);
   if (settings === undefined || today === '') return undefined;
-  return { pct: settings.latePct ?? '0.00', terms: settings.terms ?? DEFAULT_TERMS, today, policyDate: settings.policyDate || today };
+  return { pct: settings.latePct ?? '0.00', today, policyDate: settings.policyDate || today };
 }
 
 /** A claim rounds half up when the date it rounds by is before the sheet's policy date, else half to even. */
@@ -113,10 +113,10 @@ function daysBetween(from: string, to: string): number {
  * days it is overdue, rounded like the claim's due; undefined when there is none, as for a correction.
  */
 export function lateCharge(c: ClaimView, figure: string, late: Late | undefined): string | undefined {
-  if (figure === 'n/a' || late === undefined || isCorrection(c) || hundredths(late.pct) === 0n || !isOverdue(c, late.terms, late.today)) {
+  if (figure === 'n/a' || late === undefined || isCorrection(c) || hundredths(late.pct) === 0n || !isOverdue(c, late.today)) {
     return undefined;
   }
-  const periods = Math.floor(daysBetween(dueBy(c.date, late.terms), late.today) / 30);
+  const periods = Math.floor(daysBetween(dueBy(c), late.today) / 30);
   if (periods <= 0) return undefined;
   return due(figure, format(hundredths(late.pct) * BigInt(periods)), roundsHalfUp(c, late));
 }

@@ -78,12 +78,12 @@ public class AccessService {
 
     /**
      * Save the settings the form sent: the clerk limit when {@code setLimit} (null clears it), then
-     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears it). The floor, the terms and the late percent move dues, so their change is followed by the rollup lines.
+     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears it), then each grade's own terms in {@code gradeTerms} (null clears it). The floor and the late percent move dues, so their change is followed by the rollup lines.
      */
     @Transactional
     public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, Integer terms,
             BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate, boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom,
-            String user) {
+            java.util.Map<String, Integer> gradeTerms, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         if (setLimit) {
@@ -101,15 +101,18 @@ public class AccessService {
             });
         }
         if (terms != null) {
-            // Terms move due-by and overdue, and with them any late charge.
-            rollup.tracking(sheetId, user, () -> {
-                sheet.setTerms(terms);
-                entityManager.flush();
-                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
-                        "key=terms", "value=" + terms));
-                return sheet;
-            });
+            // Terms apply to claims created from now on: a claim's due-by is fixed when it is created.
+            sheet.setTerms(terms);
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=terms", "value=" + terms));
         }
+        // A grade's own terms (null: the sheet's terms). A claim's due-by is fixed when it is
+        // created, so no figure moves.
+        gradeTerms.forEach((grade, days) -> {
+            sheet.setGradeTerms(grade, days);
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=terms-" + grade, "value=" + (days == null ? "" : days.toString())));
+        });
         if (latePct != null) {
             rollup.tracking(sheetId, user, () -> {
                 sheet.setLatePct(latePct);

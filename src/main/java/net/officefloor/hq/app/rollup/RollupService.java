@@ -167,7 +167,7 @@ public class RollupService {
 
     /**
      * An overdue claim's late charge: the sheet's late percent of the figure for every full 30 days
-     * it is overdue (an OPEN claim whose due-by — its date plus the terms — is before the sheet's
+     * it is overdue (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
      * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
      * statement: it follows the sheet's today. Runs in the caller's transaction.
      */
@@ -180,7 +180,7 @@ public class RollupService {
         if (sheet == null || sheet.getLatePct() == null || sheet.getLatePct().signum() == 0) {
             return null;
         }
-        LocalDate dueBy = c.getDate().plusDays(sheet.getTerms());
+        LocalDate dueBy = c.getDueBy();
         long days = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday());
         long periods = days / 30;
         if (periods <= 0) {

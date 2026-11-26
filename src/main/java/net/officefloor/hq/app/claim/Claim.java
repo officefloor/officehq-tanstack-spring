@@ -71,6 +71,10 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
+    /** The claim's due-by: fixed when the claim is created, its date plus the terms of its person's grade then. */
+    @Column(name = "due_by", nullable = false)
+    private LocalDate dueBy;
+
     /** The claim's place in the list (newest first): given when added, and again when moved to another person. */
     @Column(name = "list_seq", nullable = false)
     private long listSeq;
@@ -126,6 +130,14 @@ public class Claim {
 
     public void setDate(LocalDate date) {
         this.date = date;
+    }
+
+    public LocalDate getDueBy() {
+        return dueBy;
+    }
+
+    public void setDueBy(LocalDate dueBy) {
+        this.dueBy = dueBy;
     }
 
     public String getNote() {

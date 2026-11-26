@@ -9,7 +9,7 @@ import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
-import { DEFAULT_TERMS, dueBy, isOverdue } from './overdue';
+import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
@@ -203,7 +203,6 @@ function ClaimRow({
   const periods = usePeriods(sheetId);
   const settings = useSettings(sheetId);
   const today = useSheetToday(sheetId);
-  const terms = settings.data?.terms ?? DEFAULT_TERMS;
   const late = useLate(sheetId);
   const selection = useClaimSelection(sheetId);
   const [reason, setReason] = useState('');
@@ -265,8 +264,8 @@ function ClaimRow({
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
-      <span data-testid="claim-due-by">{dueBy(c.date, terms)}</span>{' '}
-      <span data-testid="claim-overdue">{isOverdue(c, terms, today) ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
+      <span data-testid="claim-overdue">{isOverdue(c, today) ? 'yes' : 'no'}</span>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
           Cancel

@@ -46,6 +46,9 @@ public class AccessController {
             @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String latePct,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsA,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsB,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsC,
             @NotBlank @Size(max = 200) String user) {
 
         /** The period-numbering-from date sent; null when blank (off). */
@@ -80,6 +83,21 @@ public class AccessController {
             return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.strip()).setScale(2);
         }
 
+        /** The grades' own terms sent, by grade, in grade order: a value of null clears it (the sheet's terms); a grade left out is not changed. */
+        java.util.Map<String, Integer> gradeTermsValue() {
+            java.util.Map<String, Integer> out = new java.util.LinkedHashMap<>();
+            put(out, "A", termsA);
+            put(out, "B", termsB);
+            put(out, "C", termsC);
+            return out;
+        }
+
+        private static void put(java.util.Map<String, Integer> out, String grade, String value) {
+            if (value != null) {
+                out.put(grade, value.isBlank() ? null : Integer.valueOf(value.strip()));
+            }
+        }
+
         Integer termsValue() {
             return terms == null ? null : Integer.valueOf(terms.strip());
         }
@@ -93,16 +111,17 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off). */
+    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
-            String periodNumberingFrom) {
+            String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC) {
         static SettingsView of(Sheet sheet) {
             BigDecimal limit = sheet.getClerkLimit();
             return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString(),
                     sheet.getFloor().setScale(2).toPlainString(), sheet.getTerms(),
                     sheet.getLatePct().setScale(2).toPlainString(),
                     sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
-                    sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString());
+                    sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
+                    sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"));
         }
     }
 
@@ -132,6 +151,7 @@ public class AccessController {
         return SettingsView.of(service.saveSettings(sheetId, request.clerkLimit() != null, request.clerkLimitValue(),
                 request.floorValue(), request.termsValue(), request.latePctValue(),
                 request.policyDate() != null, request.policyDateValue(),
-                request.periodNumberingFrom() != null, request.periodNumberingFromValue(), request.user()));
+                request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
+                request.gradeTermsValue(), request.user()));
     }
 }

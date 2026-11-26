@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
+import { GRADES } from '../people/usePeople';
 import { rolesKey, settingsKey, useRoles, useSettings, type RoleView, type SettingsView } from './useAccess';
 
 const ROLES = ['clerk', 'steward'];
@@ -18,8 +19,11 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // one dated on or after it half to even.
 // Its period-numbering-from date (YYYY-MM-DD; blank: off): while the sheet's today is on or after it,
 // a claim opened is numbered within its period (<period>-<n>; X-<n> for a claim in no period).
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null };
-const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null };
+// Each grade's own terms (whole days; blank: the sheet's terms). A claim's due-by is fixed when it is
+// created: its date plus the terms of its person's grade on its date.
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null };
+const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, termsA: null, termsB: null, termsC: null };
+const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TERMS = /^\d{1,5}$/;
 
@@ -29,10 +33,11 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      if (f.clerkLimit === null && f.floor === null && f.terms === null && f.latePct === null && f.policyDate === null && f.periodNumberingFrom === null) return Promise.reject(new Error('nothing to save'));
+      if (Object.values(f).every((v) => v === null)) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
       if (f.terms !== null && !TERMS.test(f.terms)) return Promise.reject(new Error('invalid terms'));
+      if (GRADES.some((g) => { const v = f[gradeTermsKey(g)]; return v !== null && v !== '' && !TERMS.test(v); })) return Promise.reject(new Error('invalid grade terms'));
       if (f.latePct !== null && !LIMIT.test(f.latePct)) return Promise.reject(new Error('invalid late percent'));
       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
       if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
@@ -67,6 +72,9 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             latePct: fields.latePct?.trim() ?? null,
             policyDate: fields.policyDate?.trim() ?? null,
             periodNumberingFrom: fields.periodNumberingFrom?.trim() ?? null,
+            termsA: fields.termsA?.trim() ?? null,
+            termsB: fields.termsB?.trim() ?? null,
+            termsC: fields.termsC?.trim() ?? null,
           });
         }}
       >
@@ -76,6 +84,12 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           Floor: <strong data-testid="setting-floor-current">{settings.data?.floor ?? ''}</strong>
           {' · '}
           Terms (days): <strong data-testid="setting-terms-current">{settings.data?.terms ?? ''}</strong>
+          {GRADES.map((g) => (
+            <span key={g}>
+              {' · '}
+              Grade {g} terms: <strong data-testid={`setting-terms-${g}-current`}>{settings.data?.[gradeTermsKey(g)] ?? ''}</strong>
+            </span>
+          ))}
           {' · '}
           Late %: <strong data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</strong>
           {' · '}
@@ -115,6 +129,21 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={change('terms')}
           />
         </label>{' '}
+        {GRADES.map((g) => (
+          <span key={g}>
+            <label>
+              New grade {g} terms (days){' '}
+              <input
+                data-testid={`setting-terms-${g}`}
+                inputMode="numeric"
+                placeholder="blank: the sheet's terms"
+                value={fields[gradeTermsKey(g)] ?? ''}
+                onFocus={touch(gradeTermsKey(g))}
+                onChange={change(gradeTermsKey(g))}
+              />
+            </label>{' '}
+          </span>
+        ))}
         <label>
           New late %{' '}
           <input
@@ -151,7 +180,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off.
           </p>
         )}
       </form>

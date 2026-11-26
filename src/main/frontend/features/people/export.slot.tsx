@@ -5,7 +5,6 @@ import { peopleKey, type PersonView } from './usePeople';
 import { claimsKey, type ClaimView } from '../claims/useClaims';
 import { personDueTotal, ratesKey, type Late, type RateView } from '../rates/useRates';
 import { settingsKey, type SettingsView } from '../access/useAccess';
-import { DEFAULT_TERMS } from '../claims/overdue';
 import type { SheetView } from '../sheet/useSheet';
 
 /** A CSV value: wrapped in double quotes (any quote inside doubled) when it holds a comma, a quote or a line break. */
@@ -24,7 +23,7 @@ export function peopleCsv(
   const late: Late | undefined =
     settings === undefined || today === ''
       ? undefined
-      : { pct: settings.latePct ?? '0.00', terms: settings.terms ?? DEFAULT_TERMS, today, policyDate: settings.policyDate || today };
+      : { pct: settings.latePct ?? '0.00', today, policyDate: settings.policyDate || today };
   const lines = [['name', 'grade', 'retired-from', 'due-total']];
   for (const p of people) {
     const mine = claims.filter((c) => c.personId === p.id);
