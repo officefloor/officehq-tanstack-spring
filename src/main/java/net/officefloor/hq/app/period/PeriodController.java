@@ -134,6 +134,20 @@ public class PeriodController {
         return new GenerateResult(service.rollover(sheetId, form.user(), form.year()).size());
     }
 
+    /** Who undoes the last rollover. */
+    public record RolloverUndoForm(@NotBlank @Size(max = 100) String user) {}
+
+    /**
+     * Undoes the sheet's last rollover (stewards only, else 403) on the sheet-today it was made: its
+     * periods are removed and its opening balances taken back. Nothing to undo, a later day, or a
+     * generated period a claim belongs to is refused (409).
+     */
+    @PostMapping("/rollover/undo")
+    public java.util.Map<String, String> rolloverUndo(@PathVariable String sheetId, @Valid @RequestBody RolloverUndoForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return java.util.Map.of("fy", "FY" + service.undoRollover(sheetId, form.user()).getFy());
+    }
+
     /** The calendar year to generate quarters for: a whole number (else 400). */
     public record GenerateQuartersForm(@NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(9999) Integer year,
                                        @NotBlank @Size(max = 100) String user) {}

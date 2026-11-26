@@ -153,6 +153,13 @@ public class Period {
         this.personOpening.merge(personId, amount, BigDecimal::add);
     }
 
+    /** Takes back an amount added to a person's opening balance for the period; none left: none kept. */
+    public void takeOpening(Long personId, BigDecimal amount) {
+        BigDecimal left = this.personOpening.getOrDefault(personId, BigDecimal.ZERO).subtract(amount);
+        if (left.signum() == 0) this.personOpening.remove(personId);
+        else this.personOpening.put(personId, left);
+    }
+
     /** Fixes each person's carried figure for the period (by person id). */
     public void fixCarried(Map<Long, BigDecimal> carried) {
         this.personCarried.clear();

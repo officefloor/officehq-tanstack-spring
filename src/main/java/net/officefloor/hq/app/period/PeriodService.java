@@ -36,10 +36,12 @@ public class PeriodService {
     private final ClaimService claimService;
     private final RoleService roles;
     private final PoolService poolService;
+    private final RolloverRepository rollovers;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, Audit audit, ClaimRepository claims,
                          PersonRepository people, ClaimService claimService, RoleService roles,
-                         PoolService poolService) {
+                         PoolService poolService, RolloverRepository rollovers) {
+        this.rollovers = rollovers;
         this.poolService = poolService;
         this.roles = roles;
         this.periods = periods;
@@ -330,7 +332,8 @@ public class PeriodService {
      * new year's first period their open figure at the end of the old year's last period (the figures,
      * late charge included, of their claims that count which are due by a date inside a period of the
      * old year and were OPEN or PENDING at the end of that last period's last day). A period belongs to
-     * the fiscal year its from-date falls in. A year with no periods, or anyone but a steward, is refused.
+     * the fiscal year its from-date falls in. No opening balance is set when the new year's first
+     * period already existed. A year with no periods, or anyone but a steward, is refused.
      *
      * @return the periods made
      */
@@ -379,22 +382,75 @@ public class PeriodService {
         }
 
         List<Period> made = generateFiscalYear(sheetId, user, year + 1);
+        Rollover record = new Rollover(sheetId, year, name, today);
+        made.forEach(p -> record.addPeriod(p.getId()));
+        // The opening balances go on the new year's first period only when this rollover made it, so
+        // rolling a year over again does not carry the same figures in twice.
         Period first = inFiscalYear(sheetId, year + 1, startMonth).stream()
-                .min(java.util.Comparator.comparing(Period::getFrom)).orElse(null);
+                .min(java.util.Comparator.comparing(Period::getFrom))
+                .filter(p -> made.stream().anyMatch(m -> m.getId().equals(p.getId())))
+                .orElse(null);
         if (first != null) {
             for (Person p : everyone) {
                 BigDecimal amount = open.get(p.getId());
                 if (amount.signum() <= 0) continue;
                 first.addOpening(p.getId(), amount);
+                record.addOpening(first.getId(), p.getId(), amount);
                 audit.recordOnCommit("OPENING_SET sheet=" + sheetId + " by=" + name
                         + " name=" + p.getName() + " period=" + first.getName()
                         + " amount=" + amount.toPlainString());
             }
             periods.flush();
         }
+        rollovers.saveAndFlush(record);
         audit.recordOnCommit("ROLLOVER sheet=" + sheetId + " by=" + name
                 + " fy=FY" + year + " periods=" + made.size());
         return made;
+    }
+
+    /**
+     * Undoes the sheet's last rollover, by a steward only and on the same sheet-today it was made:
+     * removes the periods it generated and takes back the opening balances it set. Anyone but a
+     * steward, no rollover left to undo, a later (or earlier) day, or a generated period that a claim
+     * (of any status) is dated or due inside is refused, changing nothing.
+     */
+    @Transactional
+    public Rollover undoRollover(String sheetId, String user) {
+        sheets.lock(sheetId);
+        String name = user.strip();
+        if (roles.roleOf(sheetId, name) != net.officefloor.hq.app.role.Role.STEWARD) {
+            throw new NotStewardException(name + " is not a steward: only a steward may undo a rollover");
+        }
+        Rollover last = rollovers.findFirstBySheetIdOrderByIdDesc(sheetId)
+                .filter(r -> !r.isUndone())
+                .orElseThrow(() -> new BadPeriodException("There is no rollover to undo on sheet " + sheetId));
+        if (!last.getMadeOn().equals(sheets.today(sheetId))) {
+            throw new BadPeriodException("The rollover of FY" + last.getFy()
+                    + " can only be undone on the day it was made, " + last.getMadeOn());
+        }
+        List<Period> generated = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> last.getPeriodIds().contains(p.getId()))
+                .toList();
+        for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
+            for (Period p : generated) {
+                if ((c.getDate() != null && p.contains(c.getDate()))
+                        || (c.getDueBy() != null && p.contains(c.getDueBy()))) {
+                    throw new BadPeriodException("The period '" + p.getName()
+                            + "' the rollover made has a claim in it");
+                }
+            }
+        }
+        for (Rollover.Opening o : last.getOpenings()) {
+            if (last.getPeriodIds().contains(o.getPeriodId())) continue;
+            periods.findByIdAndSheetId(o.getPeriodId(), sheetId)
+                    .ifPresent(p -> p.takeOpening(o.getPersonId(), o.getAmount()));
+        }
+        periods.deleteAll(generated);
+        last.undo();
+        periods.flush();
+        rollovers.flush();
+        audit.recordOnCommit("ROLLOVER_UNDONE sheet=" + sheetId + " by=" + name + " fy=FY" + last.getFy());
+        return last;
     }
 
     /** The sheet's periods whose from-date falls in the fiscal year FY<year>, earliest first. */
