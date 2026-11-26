@@ -1,0 +1,57 @@
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 5a4ee5df..133bea6a 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -140,7 +140,7 @@ export function daysBetween(from: string, to: string): number {
+ 
+ /**
+  * An overdue claim's late charge on its figure: for each full 30 days it is overdue, the late percent in force on that
+- * boundary date (its due-by plus its grace days, plus 30, 60, 90 ... days) of the figure, rounded like the claim's due, the charges added up;
++ * boundary date (its due-by plus its grace days, plus 30, 60, 90 ... days) of the figure plus the charges of the boundaries before it (compounding), rounded like the claim's due, the charges added up;
+  * a boundary whose percent is 0.00 adds nothing. Undefined when there is none, as for a correction.
+  */
+ export function lateCharge(c: ClaimView, figure: string, late: Late | undefined, grade?: Grade): string | undefined {
+@@ -153,7 +153,9 @@ export function lateCharge(c: ClaimView, figure: string, late: Late | undefined,
+   for (let k = 1; k <= periods; k++) {
+     const pct = latePctOn(late, addDays(from, 30 * k));
+     if (hundredths(pct) === 0n) continue;
+-    charges.push(due(figure, pct, roundsHalfUp(c, late)));
++    // Compounding: each boundary charges on the figure plus the charges of the boundaries before it.
++    const base = charges.length === 0 ? figure : sumSkippingNa([figure, ...charges]);
++    charges.push(due(base, pct, roundsHalfUp(c, late)));
+   }
+   return charges.length === 0 ? undefined : sumSkippingNa(charges);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index da054e26..51274139 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -334,7 +334,7 @@ public class RollupService {
+ 
+     /**
+      * An overdue claim's late charge: for each full 30 days it is overdue, the late percent in force on that
+-     * boundary date (the due-by plus its grace days, see {@link #overdueFrom}, plus 30, 60, 90 ... days) of the figure, rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
++     * boundary date (the due-by plus its grace days, see {@link #overdueFrom}, plus 30, 60, 90 ... days) of the figure plus the charges of the boundaries before it (compounding), rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
+      * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
+      * statement: it follows the sheet's today. Runs in the caller's transaction.
+      */
+@@ -378,7 +378,7 @@ public class RollupService {
+             return null;
+         }
+         // For each full 30 days overdue, the late percent in force on that boundary date (the due-by,
+-        // plus any grace days, plus 30, 60, 90 ... days) of the figure, rounded like the claim; a 0.00
++        // plus any grace days, plus 30, 60, 90 ... days) of the figure plus the charges before it, rounded like the claim; a 0.00
+         // percent adds nothing.
+         LocalDate dueBy = overdueFrom(sheet, person, c);
+         long periods = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
+@@ -389,7 +389,9 @@ public class RollupService {
+             if (latePct == null || latePct.signum() == 0) {
+                 continue;
+             }
+-            BigDecimal one = figure.multiply(latePct).movePointLeft(2).setScale(2, mode);
++            // Compounding: each boundary charges on the figure plus the charges of the boundaries before it.
++            BigDecimal base = total == null ? figure : figure.add(total);
++            BigDecimal one = base.multiply(latePct).movePointLeft(2).setScale(2, mode);
+             total = total == null ? one : total.add(one);
+         }
+         return total;
