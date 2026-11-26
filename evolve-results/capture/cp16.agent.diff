@@ -1,0 +1,595 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 9804fb9b..f56be117 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -13,6 +13,7 @@ import org.springframework.context.ApplicationEventPublisher;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -24,9 +25,11 @@ public class ClaimService {
+     private final RateRepository rates;
+     private final SheetService sheets;
+     private final ApplicationEventPublisher events;
++    private final RollupService rollup;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+-            ApplicationEventPublisher events) {
++            ApplicationEventPublisher events, RollupService rollup) {
++        this.rollup = rollup;
+         this.claims = claims;
+         this.people = people;
+         this.rates = rates;
+@@ -44,28 +47,32 @@ public class ClaimService {
+     /** Add a claim to a person on the sheet; a missing date takes the sheet's today. */
+     @Transactional
+     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String user) {
+-        LocalDate today = sheets.today(sheetId);
+-        Person person = people.findByIdAndSheetId(personId, sheetId)
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-        Claim saved = claims.save(new Claim(sheetId, personId, amount, date != null ? date : today, clean(note)));
+-        audit("CLAIM_ADDED", sheetId, user, person, saved);
+-        return saved;
++        return rollup.tracking(sheetId, user, () -> {
++            LocalDate today = sheets.today(sheetId);
++            Person person = people.findByIdAndSheetId(personId, sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++            Claim saved = claims.save(new Claim(sheetId, personId, amount, date != null ? date : today, clean(note)));
++            audit("CLAIM_ADDED", sheetId, user, person, saved);
++            return saved;
++        });
+     }
+ 
+     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
+     @Transactional
+     public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String user) {
+-        LocalDate today = sheets.today(sheetId);
+-        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+-        claim.setAmount(amount);
+-        claim.setDate(date != null ? date : today);
+-        claim.setNote(clean(note));
+-        Claim saved = claims.save(claim);
+-        Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-        audit("CLAIM_EDITED", sheetId, user, person, saved);
+-        return saved;
++        return rollup.tracking(sheetId, user, () -> {
++            LocalDate today = sheets.today(sheetId);
++            Claim claim = claims.findByIdAndSheetId(id, sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++            claim.setAmount(amount);
++            claim.setDate(date != null ? date : today);
++            claim.setNote(clean(note));
++            Claim saved = claims.save(claim);
++            Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++            audit("CLAIM_EDITED", sheetId, user, person, saved);
++            return saved;
++        });
+     }
+ 
+     /**
+@@ -74,47 +81,50 @@ public class ClaimService {
+      */
+     @Transactional
+     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user) {
++        // Locked first, so the figures before the change are read after any racing change commits.
+         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+-        if (!claim.getStatus().canMoveTo(next)) {
+-            throw new ResponseStatusException(HttpStatus.CONFLICT,
+-                    "A " + claim.getStatus() + " claim cannot become " + next);
+-        }
+-        if (next == ClaimStatus.SETTLED && user.strip().equals(claim.getOpenedBy())) {
+-            // Four eyes: whoever opened a claim cannot also settle it.
+-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
+-        }
+-        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-        claim.setStatus(next);
+-        String settledDue = null;
+-        if (next == ClaimStatus.SETTLED) {
+-            // The due is fixed now, at the person's grade rate in force on the claim's date; with no
+-            // such rate there is nothing to fix.
+-            claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+-                    .map(Rate::getPct)
+-                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+-                    .orElse(null));
+-            settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
+-        }
+-        Long number = claim.getNumber();
+-        if (next == ClaimStatus.OPEN) {
+-            claim.setNumber(sheets.nextClaimNumber(sheetId));
+-            claim.setOpenedBy(user.strip());
+-            number = claim.getNumber();
+-        } else if (next == ClaimStatus.VOID) {
+-            // The number is cleared, and never given to another claim; the audit line keeps it.
+-            claim.setNumber(null);
+-        }
+-        Claim saved = claims.save(claim);
+-        String event = switch (next) {
+-            case OPEN -> "CLAIM_OPENED";
+-            case SETTLED -> "CLAIM_SETTLED";
+-            case VOID -> "CLAIM_VOIDED";
+-            case DRAFT -> throw new IllegalStateException();
+-        };
+-        audit(event, sheetId, user, person, saved, number, settledDue);
+-        return saved;
++        return rollup.tracking(sheetId, user, () -> {
++            if (!claim.getStatus().canMoveTo(next)) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT,
++                        "A " + claim.getStatus() + " claim cannot become " + next);
++            }
++            if (next == ClaimStatus.SETTLED && user.strip().equals(claim.getOpenedBy())) {
++                // Four eyes: whoever opened a claim cannot also settle it.
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
++            }
++            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++            claim.setStatus(next);
++            String settledDue = null;
++            if (next == ClaimStatus.SETTLED) {
++                // The due is fixed now, at the person's grade rate in force on the claim's date; with no
++                // such rate there is nothing to fix.
++                claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
++                        .map(Rate::getPct)
++                        .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
++                        .orElse(null));
++                settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
++            }
++            Long number = claim.getNumber();
++            if (next == ClaimStatus.OPEN) {
++                claim.setNumber(sheets.nextClaimNumber(sheetId));
++                claim.setOpenedBy(user.strip());
++                number = claim.getNumber();
++            } else if (next == ClaimStatus.VOID) {
++                // The number is cleared, and never given to another claim; the audit line keeps it.
++                claim.setNumber(null);
++            }
++            Claim saved = claims.save(claim);
++            String event = switch (next) {
++                case OPEN -> "CLAIM_OPENED";
++                case SETTLED -> "CLAIM_SETTLED";
++                case VOID -> "CLAIM_VOIDED";
++                case DRAFT -> throw new IllegalStateException();
++            };
++            audit(event, sheetId, user, person, saved, number, settledDue);
++            return saved;
++        });
+     }
+ 
+     /** Records the change; it is written to the audit file only if the transaction commits. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 4bd0e6cc..1aec77fd 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.orm.ObjectOptimisticLockingFailureException;
+ import org.springframework.stereotype.Service;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -16,8 +17,11 @@ public class PersonService {
+     private final PersonRepository people;
+     private final SheetService sheets;
+     private final ApplicationEventPublisher events;
++    private final RollupService rollup;
+ 
+-    public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events) {
++    public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events,
++            RollupService rollup) {
++        this.rollup = rollup;
+         this.people = people;
+         this.sheets = sheets;
+         this.events = events;
+@@ -31,29 +35,33 @@ public class PersonService {
+ 
+     @Transactional
+     public Person add(String sheetId, String name, String grade, String user) {
+-        sheets.get(sheetId);
+-        String trimmed = name.strip();
+-        requireUnique(sheetId, trimmed, null);
+-        Person saved = people.save(new Person(sheetId, trimmed, grade));
+-        audit("PERSON_ADDED", sheetId, user, saved);
+-        return saved;
++        return rollup.tracking(sheetId, user, () -> {
++            sheets.get(sheetId);
++            String trimmed = name.strip();
++            requireUnique(sheetId, trimmed, null);
++            Person saved = people.save(new Person(sheetId, trimmed, grade));
++            audit("PERSON_ADDED", sheetId, user, saved);
++            return saved;
++        });
+     }
+ 
+     @Transactional
+     public Person update(String sheetId, Long id, String name, String grade, String user, Long version) {
+-        Person person = people.findByIdAndSheetId(id, sheetId)
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-        if (version != null && version != person.getVersion()) {
+-            throw new ObjectOptimisticLockingFailureException(Person.class, id);
+-        }
+-        String trimmed = name.strip();
+-        requireUnique(sheetId, trimmed, person.getId());
+-        person.setName(trimmed);
+-        person.setGrade(grade);
+-        // Flushed here so a save that raced another one is refused before it is audited.
+-        Person saved = people.saveAndFlush(person);
+-        audit("PERSON_EDITED", sheetId, user, saved);
+-        return saved;
++        return rollup.tracking(sheetId, user, () -> {
++            Person person = people.findByIdAndSheetId(id, sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++            if (version != null && version != person.getVersion()) {
++                throw new ObjectOptimisticLockingFailureException(Person.class, id);
++            }
++            String trimmed = name.strip();
++            requireUnique(sheetId, trimmed, person.getId());
++            person.setName(trimmed);
++            person.setGrade(grade);
++            // Flushed here so a save that raced another one is refused before it is audited.
++            Person saved = people.saveAndFlush(person);
++            audit("PERSON_EDITED", sheetId, user, saved);
++            return saved;
++        });
+     }
+ 
+     /** Records the change; it is written to the audit file only if the transaction commits. */
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 5338da90..1bb08540 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -8,6 +8,7 @@ import net.officefloor.hq.app.AuditEvent;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.stereotype.Service;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ @Service
+@@ -16,8 +17,11 @@ public class RateService {
+     private final RateRepository rates;
+     private final SheetService sheets;
+     private final ApplicationEventPublisher events;
++    private final RollupService rollup;
+ 
+-    public RateService(RateRepository rates, SheetService sheets, ApplicationEventPublisher events) {
++    public RateService(RateRepository rates, SheetService sheets, ApplicationEventPublisher events,
++            RollupService rollup) {
++        this.rollup = rollup;
+         this.rates = rates;
+         this.sheets = sheets;
+         this.events = events;
+@@ -35,16 +39,18 @@ public class RateService {
+      */
+     @Transactional
+     public Rate set(String sheetId, String grade, LocalDate from, BigDecimal pct, String user) {
+-        sheets.get(sheetId);
+-        Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, pct));
+-        rate.setPct(pct);
+-        Rate saved = rates.save(rate);
+-        List<String> fields = new ArrayList<>(List.of(
+-                "grade=" + saved.getGrade(), "rate=" + saved.getPct().setScale(2).toPlainString()));
+-        if (from != null) {
+-            fields.add("from=" + from);
+-        }
+-        events.publishEvent(new AuditEvent("RATE_SET", sheetId, user.strip(), fields.toArray(String[]::new)));
+-        return saved;
++        return rollup.tracking(sheetId, user, () -> {
++            sheets.get(sheetId);
++            Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, pct));
++            rate.setPct(pct);
++            Rate saved = rates.save(rate);
++            List<String> fields = new ArrayList<>(List.of(
++                    "grade=" + saved.getGrade(), "rate=" + saved.getPct().setScale(2).toPlainString()));
++            if (from != null) {
++                fields.add("from=" + from);
++            }
++            events.publishEvent(new AuditEvent("RATE_SET", sheetId, user.strip(), fields.toArray(String[]::new)));
++            return saved;
++        });
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+new file mode 100644
+index 00000000..7c6ee65a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -0,0 +1,144 @@
++package net.officefloor.hq.app.rollup;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.LocalDate;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Objects;
++import java.util.function.Supplier;
++import net.officefloor.hq.app.AuditEvent;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.claim.ClaimStatus;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.rate.Rate;
++import net.officefloor.hq.app.rate.RateRepository;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import org.springframework.context.ApplicationEventPublisher;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Propagation;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The sheet's figures as the screen shows them — each person's claimed and due-total, and the
++ * sheet's claimed-total and due-total — and the ROLLUP / TOTALS audit lines that follow a change
++ * that moves any of them.
++ */
++@Service
++public class RollupService {
++
++    /** One person's figures: claimed (two decimals) and due-total (two decimals or n/a). */
++    public record Figures(String name, String claimed, String dueTotal) {
++    }
++
++    /** Every person's figures, in the order they were added, and the sheet's totals. */
++    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {
++    }
++
++    private final PersonRepository people;
++    private final ClaimRepository claims;
++    private final RateRepository rates;
++    private final SheetRepository sheets;
++    private final ApplicationEventPublisher events;
++
++    public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
++            SheetRepository sheets, ApplicationEventPublisher events) {
++        this.people = people;
++        this.claims = claims;
++        this.rates = rates;
++        this.sheets = sheets;
++        this.events = events;
++    }
++
++    /**
++     * Run a change and follow its own audit lines with the rollup lines for whatever figures it
++     * moved. Runs in the caller's transaction.
++     */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public <T> T tracking(String sheetId, String user, Supplier<T> change) {
++        Snapshot before = snapshot(sheetId);
++        T result = change.get();
++        people.flush();
++        audit(sheetId, user, before, snapshot(sheetId));
++        return result;
++    }
++
++    /** The sheet's figures as the store holds them now. */
++    @Transactional(readOnly = true)
++    public Snapshot snapshot(String sheetId) {
++        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
++        Map<Long, Figures> figures = new LinkedHashMap<>();
++        BigDecimal claimedTotal = zero();
++        BigDecimal dueTotal = zero();
++        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
++            BigDecimal claimed = zero();
++            BigDecimal due = zero();
++            boolean anyFixed = false;
++            for (Claim c : all) {
++                if (!c.getPersonId().equals(p.getId()) || !counts(c)) {
++                    continue;
++                }
++                claimed = claimed.add(c.getAmount());
++                BigDecimal figure = figure(sheetId, p, c);
++                if (figure != null) {
++                    due = due.add(figure);
++                }
++                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)) {
++                    anyFixed = true;
++                }
++            }
++            boolean rateToday = today != null && rates.findInForce(sheetId, p.getGrade(), today).isPresent();
++            String dueText = !rateToday && !anyFixed ? "n/a" : due.setScale(2).toPlainString();
++            if (!"n/a".equals(dueText)) {
++                dueTotal = dueTotal.add(due);
++            }
++            claimedTotal = claimedTotal.add(claimed);
++            figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2).toPlainString(), dueText));
++        }
++        return new Snapshot(figures, claimedTotal.setScale(2).toPlainString(), dueTotal.setScale(2).toPlainString());
++    }
++
++    /** Publish a ROLLUP line per person whose figures moved, then TOTALS if the sheet's totals moved. */
++    private void audit(String sheetId, String user, Snapshot before, Snapshot after) {
++        String by = user.strip();
++        after.people().forEach((id, now) -> {
++            Figures then = before.people().get(id);
++            if (then == null || !then.claimed().equals(now.claimed()) || !then.dueTotal().equals(now.dueTotal())) {
++                events.publishEvent(new AuditEvent("ROLLUP", sheetId, by,
++                        "person=" + now.name(), "claimed=" + now.claimed(), "due-total=" + now.dueTotal()));
++            }
++        });
++        if (!Objects.equals(before.claimedTotal(), after.claimedTotal())
++                || !Objects.equals(before.dueTotal(), after.dueTotal())) {
++            events.publishEvent(new AuditEvent("TOTALS", sheetId, by,
++                    "claimed-total=" + after.claimedTotal(), "due-total=" + after.dueTotal()));
++        }
++    }
++
++    private static boolean counts(Claim c) {
++        return c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.SETTLED;
++    }
++
++    /** The figure a claim shows: its settled due, else its bound figure, else its live due (null: n/a). */
++    private BigDecimal figure(String sheetId, Person person, Claim c) {
++        if (c.getSettledDue() != null) {
++            return c.getSettledDue();
++        }
++        if (c.isStated()) {
++            return c.getStatedDue();
++        }
++        return rates.findInForce(sheetId, person.getGrade(), c.getDate())
++                .map(Rate::getPct)
++                .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
++                .orElse(null);
++    }
++
++    private static BigDecimal zero() {
++        return BigDecimal.ZERO.setScale(2);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 607ecf51..f7d04545 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -52,6 +52,6 @@ public class SheetController {
+     /** Change the sheet's today. */
+     @PostMapping("/{id}/today")
+     public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
+-        return SheetView.of(service.setToday(id, request.today()));
++        return SheetView.of(service.setToday(id, request.today(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 91cde8a2..46f49baf 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -6,15 +6,18 @@ import org.springframework.http.HttpStatus;
+ import org.springframework.web.server.ResponseStatusException;
+ import org.springframework.dao.DataIntegrityViolationException;
+ import org.springframework.stereotype.Service;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ @Service
+ public class SheetService {
+ 
+     private final SheetRepository sheets;
++    private final RollupService rollup;
+ 
+-    public SheetService(SheetRepository sheets) {
++    public SheetService(SheetRepository sheets, RollupService rollup) {
+         this.sheets = sheets;
++        this.rollup = rollup;
+     }
+ 
+     /** Load a sheet by id; one never loaded before starts empty (and is created now). */
+@@ -44,10 +47,12 @@ public class SheetService {
+ 
+     /** Change the sheet's today. */
+     @Transactional
+-    public Sheet setToday(String id, LocalDate today) {
++    public Sheet setToday(String id, LocalDate today, String user) {
+         Sheet sheet = get(id);
+-        sheet.setToday(today);
+-        return sheets.save(sheet);
++        return rollup.tracking(id, user, () -> {
++            sheet.setToday(today);
++            return sheets.save(sheet);
++        });
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index b14219ed..e905282e 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -16,6 +16,7 @@ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
++import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -28,9 +29,11 @@ public class StatementService {
+     private final RateRepository rates;
+     private final SheetService sheets;
+     private final ApplicationEventPublisher events;
++    private final RollupService rollup;
+ 
+     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
+-            RateRepository rates, SheetService sheets, ApplicationEventPublisher events) {
++            RateRepository rates, SheetService sheets, ApplicationEventPublisher events, RollupService rollup) {
++        this.rollup = rollup;
+         this.statements = statements;
+         this.people = people;
+         this.claims = claims;
+@@ -52,37 +55,39 @@ public class StatementService {
+      */
+     @Transactional
+     public Statement take(String sheetId, Long personId, String user) {
+-        LocalDate today = sheets.today(sheetId);
+-        Person person = people.lockByIdAndSheetId(personId, sheetId)
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-        List<Claim> mine = claims.findBySheetIdAndPersonId(sheetId, personId);
+-        boolean anyFixed = false;
+-        BigDecimal total = BigDecimal.ZERO.setScale(2);
+-        int counted = 0;
+-        for (Claim c : mine) {
+-            if (!counts(c)) {
+-                c.bind(false, null);
+-                continue;
++        return rollup.tracking(sheetId, user, () -> {
++            LocalDate today = sheets.today(sheetId);
++            Person person = people.lockByIdAndSheetId(personId, sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++            List<Claim> mine = claims.findBySheetIdAndPersonId(sheetId, personId);
++            boolean anyFixed = false;
++            BigDecimal total = BigDecimal.ZERO.setScale(2);
++            int counted = 0;
++            for (Claim c : mine) {
++                if (!counts(c)) {
++                    c.bind(false, null);
++                    continue;
++                }
++                counted++;
++                BigDecimal figure = figure(sheetId, person, c);
++                if (figure != null) {
++                    total = total.add(figure);
++                }
++                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)) {
++                    anyFixed = true;
++                }
++                c.bind(true, figure);
+             }
+-            counted++;
+-            BigDecimal figure = figure(sheetId, person, c);
+-            if (figure != null) {
+-                total = total.add(figure);
+-            }
+-            if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)) {
+-                anyFixed = true;
+-            }
+-            c.bind(true, figure);
+-        }
+-        claims.saveAll(mine);
+-        // As the screen shows it: n/a when the grade has no rate in force today and no counting claim
+-        // keeps a fixed figure.
+-        boolean rateToday = rates.findInForce(sheetId, person.getGrade(), today).isPresent();
+-        String dueTotal = !rateToday && !anyFixed ? "n/a" : total.toPlainString();
+-        Statement saved = statements.save(new Statement(sheetId, personId, today, dueTotal, counted));
+-        events.publishEvent(new AuditEvent("STATEMENT", sheetId, user.strip(),
+-                "name=" + person.getName(), "due-total=" + dueTotal, "claims=" + counted));
+-        return saved;
++            claims.saveAll(mine);
++            // As the screen shows it: n/a when the grade has no rate in force today and no counting claim
++            // keeps a fixed figure.
++            boolean rateToday = rates.findInForce(sheetId, person.getGrade(), today).isPresent();
++            String dueTotal = !rateToday && !anyFixed ? "n/a" : total.toPlainString();
++            Statement saved = statements.save(new Statement(sheetId, personId, today, dueTotal, counted));
++            events.publishEvent(new AuditEvent("STATEMENT", sheetId, user.strip(),
++                    "name=" + person.getName(), "due-total=" + dueTotal, "claims=" + counted));
++            return saved;
++        });
+     }
+ 
+     private static boolean counts(Claim c) {
