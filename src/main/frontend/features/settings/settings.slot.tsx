@@ -105,7 +105,8 @@ type SaveBody = {
  * - the alert threshold (blank: off; not dated): a person whose due-total rises above it is alerted
  *   (an ALERT audit line).
  * - the parent sheet (blank: none; not dated): a grade with no rate in force on a date here takes
- *   the parent's rate for that grade and date, then the parent's parent's, up to three levels up.
+ *   the parent's rate for that grade and date, then the parent's parent's, up to three levels up;
+ *   then, for a clone, the rate of the sheet it was cloned from (and its parents and source).
  *   The sheet itself, a sheet never loaded, or one that has this sheet as an ancestor is refused.
  * - the fiscal year start month (1 to 12; blank: 1; not dated): a fiscal year runs twelve months
  *   from the first of it, and is named FY<yyyy> by the calendar year its first day falls in.

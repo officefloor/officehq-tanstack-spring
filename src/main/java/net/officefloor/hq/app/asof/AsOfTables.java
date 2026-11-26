@@ -99,13 +99,22 @@ public class AsOfTables {
         // A sheet that had no parent as it stood took nothing from one: no parent's rows are copied.
         boolean hadParent = own.getOrDefault("SHEET", List.of()).stream()
                 .anyMatch(r -> r.get("PARENT_ID") != null);
+        // Then the sheet it was cloned from (and that sheet's parents and source, and so on), whose
+        // rates it takes too, also as they stand now.
         List<String> seen = new ArrayList<>(List.of(sheetId));
-        for (String at = hadParent ? parent : null; at != null && !seen.contains(at); ) {
-            seen.add(at);
-            all.add(json.readValue(dump(at), ROWS));
-            String up = at;
-            at = jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?",
-                    rs -> rs.next() ? rs.getString(1) : null, up);
+        String base = sheetId;
+        while (base != null) {
+            for (String at = base.equals(sheetId) ? (hadParent ? parent : null) : parentOf(base);
+                 at != null && !seen.contains(at); at = parentOf(at)) {
+                seen.add(at);
+                all.add(json.readValue(dump(at), ROWS));
+            }
+            String source = jdbc.query("SELECT CLONED_FROM FROM SHEET WHERE ID = ?",
+                    rs -> rs.next() ? rs.getString(1) : null, base);
+            if (source == null || seen.contains(source)) break;
+            seen.add(source);
+            all.add(json.readValue(dump(source), ROWS));
+            base = source;
         }
         DriverManagerDataSource ds = new DriverManagerDataSource(
                 "jdbc:h2:mem:asof_" + UUID.randomUUID().toString().replace("-", ""), "sa", "");
@@ -154,6 +163,10 @@ public class AsOfTables {
             }
             throw new IllegalStateException("Could not build the as-of view of sheet " + sheetId, e);
         }
+    }
+
+    private String parentOf(String sheetId) {
+        return jdbc.query("SELECT PARENT_ID FROM SHEET WHERE ID = ?", rs -> rs.next() ? rs.getString(1) : null, sheetId);
     }
 
     private static String quote(String name) {

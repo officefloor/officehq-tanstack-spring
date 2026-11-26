@@ -40,6 +40,9 @@ import org.springframework.transaction.annotation.Transactional;
  * clone's own numbering, in the order the originals were opened. Statements are not copied (so no
  * claim of the clone is stated), nor are watches, delegations or the sheet's history.
  * <p>
+ * The clone remembers its source: a grade with no rate in force on a date on the clone nor on its
+ * parents takes the source's (see {@code RateRepository#lineage}).
+ * <p>
  * The source sheet records {@code SHEET_CLONE_MADE to=<id>}; the clone records
  * {@code SHEET_CLONED from=<id>}, then a ROLLUP line for every person and its TOTALS.
  */
@@ -90,6 +93,7 @@ public class SheetCloneService {
                 "CREATED_BY", r -> by,
                 "CREATED_AT", r -> Timestamp.from(Instant.now()),
                 "ARCHIVED", r -> false,
+                "CLONED_FROM", r -> sheetId,
                 "LAST_CLAIM_NUMBER", r -> 0L));
 
         Function<Map<String, Object>, Object> sheetCol = r -> target;

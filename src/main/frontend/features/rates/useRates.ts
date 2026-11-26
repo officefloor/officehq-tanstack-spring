@@ -31,6 +31,7 @@ export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as cons
 
 /**
  * The sheet's own rates (level 0), then its parent's (level 1) and so on up to three levels up,
+ * then (for a clone) its source's and that sheet's parents' and source's, as the next levels,
  * each sheet's by grade then from-date (the one with none first).
  */
 export function useRates(sheetId: string) {
@@ -44,7 +45,7 @@ export function useRates(sheetId: string) {
 /**
  * The grade's rate in force on a date (yyyy-mm-dd): the sheet's own ({@link levelRateOn} at level
  * 0); when it has none, its parent's for that grade and date, then the parent's parent's, up to
- * three levels up. Undefined when none applies, or when the date is not known yet.
+ * three levels up, then the clone source's (and so on: each further level in turn). Undefined when none applies, or when the date is not known yet.
  */
 export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined): string | undefined {
   if (rates === undefined || date === undefined) return undefined;

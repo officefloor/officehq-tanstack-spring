@@ -37,19 +37,29 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
     @Query("select s.parentId from Sheet s where s.id = :sheetId")
     String parentOf(String sheetId);
 
+    /** The sheet this one was cloned from; null when it is not a clone. */
+    @Query("select s.clonedFrom from Sheet s where s.id = :sheetId")
+    String sourceOf(String sheetId);
+
     /**
-     * The sheet itself, then its parent, the parent's parent, and so on, up to
-     * {@link #PARENT_LEVELS} levels up (stopping early at a sheet with no parent).
+     * The sheets a grade's rate is looked for on, in order: the sheet itself, then its parent, the
+     * parent's parent, and so on, up to {@link #PARENT_LEVELS} levels up (stopping early at a sheet
+     * with no parent); then, when the sheet was cloned, the sheet it was cloned from and that
+     * sheet's parents and source in the same way, and so on. A sheet already in the line ends it.
      */
     default List<String> lineage(String sheetId) {
         List<String> out = new java.util.ArrayList<>();
-        out.add(sheetId);
-        String at = sheetId;
-        for (int level = 0; level < PARENT_LEVELS; level++) {
-            String parent = parentOf(at);
-            if (parent == null || out.contains(parent)) break;
-            out.add(parent);
-            at = parent;
+        String base = sheetId;
+        while (base != null && !out.contains(base)) {
+            out.add(base);
+            String at = base;
+            for (int level = 0; level < PARENT_LEVELS; level++) {
+                String parent = parentOf(at);
+                if (parent == null || out.contains(parent)) break;
+                out.add(parent);
+                at = parent;
+            }
+            base = sourceOf(base);
         }
         return out;
     }
@@ -89,7 +99,7 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
 
     /**
      * The grade's rate percent for a claim dated {@code date} and added under {@code addedSeq}
-     * ({@link #ownForClaim}), looking up the sheet's parents as {@link #inForce} does.
+     * ({@link #ownForClaim}), looking up the sheet's parents and clone source as {@link #inForce} does.
      */
     default Optional<BigDecimal> forClaim(String sheetId, String grade, LocalDate date, Long addedSeq) {
         for (String id : lineage(sheetId)) {
@@ -102,7 +112,7 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
     /**
      * The grade's rate in force on {@code date}: the sheet's own ({@link #ownInForce}); when it has
      * none, its parent's for that grade and date, then the parent's parent's, up to
-     * {@link #PARENT_LEVELS} levels up.
+     * {@link #PARENT_LEVELS} levels up; then the clone source's, and so on ({@link #lineage}).
      */
     default Optional<Rate> inForce(String sheetId, String grade, LocalDate date) {
         for (String id : lineage(sheetId)) {

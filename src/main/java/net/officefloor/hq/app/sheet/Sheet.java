@@ -84,6 +84,14 @@ public class Sheet {
     @Column(name = "parent_id")
     private String parentId;
 
+    /**
+     * The sheet this one was cloned from (none: not a clone): a grade with no rate in force on a
+     * date here nor on its parents takes the source's rate, then the source's parents', then its
+     * own source's, and so on. Set when the clone is made; not dated.
+     */
+    @Column(name = "cloned_from")
+    private String clonedFrom;
+
     /** The pot (none: no pot): shared out over each balanced pool's members as their cuts. */
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
@@ -186,6 +194,8 @@ public class Sheet {
     public LocalDate entryDateInForce() { return entryDate != null ? entryDate : today; }
 
     public String getParentId() { return parentId; }
+
+    public String getClonedFrom() { return clonedFrom; }
 
     public void setParentId(String parentId) { this.parentId = parentId; }
 
