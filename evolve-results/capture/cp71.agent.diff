@@ -1,0 +1,155 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index f020204f..f5206140 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -32,7 +32,24 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+       ]),
+   });
+ 
+-  const announce = usePersonRowAction(person.id, take.reset);
++  const cancel = useSingleFlightMutation({
++    mutationFn: () =>
++      postJson<StatementView>(
++        `/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements/cancel`,
++        { user },
++      ),
++    onSettled: () =>
++      Promise.all([
++        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++      ]),
++  });
++
++  const resetAll = () => {
++    take.reset();
++    cancel.reset();
++  };
++  const announce = usePersonRowAction(person.id, resetAll);
+ 
+   return (
+     <td>
+@@ -45,17 +62,34 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+         disabled={take.isPending}
+         onClick={() => {
+           announce();
+-          take.reset();
++          resetAll();
+           take.mutate();
+         }}
+       >
+         Statement
++      </button>{' '}
++      <button
++        type="button"
++        data-testid="person-unstate"
++        disabled={cancel.isPending}
++        onClick={() => {
++          announce();
++          resetAll();
++          cancel.mutate();
++        }}
++      >
++        Cancel statement
+       </button>
+       {take.isError && (
+         <p role="alert" data-testid="person-error">
+           The statement could not be taken.
+         </p>
+       )}
++      {cancel.isError && (
++        <p role="alert" data-testid="person-error">
++          The statement could not be cancelled.
++        </p>
++      )}
+     </td>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index a7ae205d..1757ad83 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -163,7 +163,7 @@ public class PeriodService {
+     }
+ 
+     /**
+-     * Once the sheet's today has changed, close every open period whose to-date plus the sheet's grace
++     * Once the sheet's today has changed, close every open (neither closed nor soft-closed) period whose to-date plus the sheet's grace
+      * days is before the new today, in order of their to-dates, exactly as a close by hand would (its
+      * audit line marked auto=yes). Nothing closes while the sheet has no grace days. Runs in the today
+      * change's transaction.
+@@ -178,7 +178,7 @@ public class PeriodService {
+         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+         LocalDate today = sheet.getToday();
+         List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
+-                .filter(p -> !p.isClosed() && p.getToDate().plusDays(grace).isBefore(today))
++                .filter(p -> !p.isFixed() && p.getToDate().plusDays(grace).isBefore(today))
+                 .sorted(java.util.Comparator.comparing(Period::getToDate))
+                 .toList();
+         for (Period p : due) {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index da5f8465..613e7521 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -52,4 +52,13 @@ public class StatementController {
+         access.requireEditor(sheetId, request.user());
+         return StatementView.of(service.take(sheetId, personId, request.user()));
+     }
++
++    /** Cancel a person's last statement: a steward only. */
++    @PostMapping("/people/{personId}/statements/cancel")
++    public StatementView cancel(@PathVariable String sheetId, @PathVariable long personId,
++            @Valid @RequestBody StatementRequest request) {
++        access.requireEditor(sheetId, request.user());
++        access.requireSteward(sheetId, request.user(), "Only a steward can cancel a statement");
++        return StatementView.of(service.cancel(sheetId, personId, request.user()));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+index 90fe8576..23489175 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+@@ -7,4 +7,7 @@ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+     /** The sheet's statements, oldest first. */
+     List<Statement> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** The person's last statement, if any. */
++    java.util.Optional<Statement> findFirstBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index bb380b19..4b5ebf17 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -93,6 +93,32 @@ public class StatementService {
+         });
+     }
+ 
++    /**
++     * Cancel the person's last statement: the claims it bound become live again (a figure bound by a statement
++     * before it is not restored), and the statement is removed. Refused (409) when the person has none.
++     */
++    @Transactional
++    public Statement cancel(String sheetId, Long personId, String user) {
++        return rollup.tracking(sheetId, user, () -> {
++            Person person = people.lockByIdAndSheetId(personId, sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++            Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The person has no statement"));
++            // Every statement re-binds all of the person's claims, so the claims bound now are those the last bound.
++            List<Claim> mine = claims.findBySheetIdAndPersonId(sheetId, personId);
++            for (Claim c : mine) {
++                if (c.isStated()) {
++                    c.bind(false, null);
++                }
++            }
++            claims.saveAll(mine);
++            statements.delete(last);
++            events.publishEvent(new AuditEvent("STATEMENT_CANCELLED", sheetId, user.strip(),
++                    "name=" + person.getName(), "due-total=" + last.getDueTotal()));
++            return last;
++        });
++    }
++
+     /** The figure a claim shows now: its settled due, else its bound figure, else its rate figure — no floor, no late charge (null: n/a). */
+     private BigDecimal figure(String sheetId, Person person, Claim c) {
+         if (c.getSettledDue() != null) {
