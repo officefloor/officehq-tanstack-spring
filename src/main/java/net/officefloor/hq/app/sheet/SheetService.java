@@ -65,6 +65,7 @@ public class SheetService {
         Sheet sheet = get(id);
         return rollup.tracking(id, user, () -> {
             if (!today.equals(sheet.getToday())) {
+                rollup.auditSnapshot(id, user);
                 history.endOfDay(sheet);
             }
             sheet.setToday(today);

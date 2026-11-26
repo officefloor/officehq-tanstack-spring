@@ -12,13 +12,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * Writes each {@link AuditEvent} to the audit file once the change it records has committed. A line
  * of a change made by a user acting as a steward through a delegation ends with
  * {@code for=<the steward who delegated>}, decided when the change is made; the lines that only
- * report figures (ROLLUP, TOTALS, ALERT) do not.
+ * report figures (ROLLUP, TOTALS, ALERT, SNAPSHOT) do not.
  */
 @Component
 public class AuditListener {
 
     /** The lines that only report figures, never marked as made for a steward. */
-    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT");
+    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT", "SNAPSHOT");
 
     private final Audit audit;
     private final AccessService access;

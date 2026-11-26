@@ -186,6 +186,17 @@ public class RollupService {
         return totals;
     }
 
+    /**
+     * Publish one SNAPSHOT line per person, in list order, with the due-total as it stands now: written
+     * when the sheet's today is about to change, for the day being left.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void auditSnapshot(String sheetId, String user) {
+        String by = user.strip();
+        snapshot(sheetId).people().values().forEach(f -> events.publishEvent(new AuditEvent("SNAPSHOT", sheetId, by,
+                "name=" + f.name(), "due-total=" + f.dueTotal())));
+    }
+
     /** Publish a ROLLUP line per person whose figures moved, then TOTALS if the sheet's totals moved. */
     private void audit(String sheetId, String user, Snapshot before, Snapshot after) {
         String by = user.strip();
