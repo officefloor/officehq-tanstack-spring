@@ -81,12 +81,33 @@ public class PersonController {
     public record GradeView(LocalDate from, String grade) {
     }
 
+    /** The people (by id) to give {@code grade} from {@code from} (missing: the sheet's today), and who asks. */
+    public record BulkGradeRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            LocalDate from,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** How many people a bulk grade changed and how many it refused. */
+    public record BulkGradeView(int changed, int refused) {
+    }
+
     private final PersonService service;
+    private final BulkGradeService bulk;
     private final AccessService access;
 
-    public PersonController(PersonService service, AccessService access) {
+    public PersonController(PersonService service, BulkGradeService bulk, AccessService access) {
         this.service = service;
+        this.bulk = bulk;
         this.access = access;
+    }
+
+    /** Give each selected person the grade from the date, in list order, as the person form would. */
+    @PostMapping("/bulk-grade")
+    public BulkGradeView bulkGrade(@PathVariable String sheetId, @Valid @RequestBody BulkGradeRequest request) {
+        access.requireEditor(sheetId, request.user());
+        BulkGradeService.Result r = bulk.grade(sheetId, request.ids(), request.grade(), request.from(), request.user());
+        return new BulkGradeView(r.changed(), r.refused());
     }
 
     /** The sheet's people, in the order they were added. */
