@@ -5,9 +5,9 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
-import { counts, useClaims, type ClaimView } from '../claims/useClaims';
+import { useClaims } from '../claims/useClaims';
 import { useSheetToday } from '../sheet/useSheet';
-import { claimDue, rateOn, ratesKey, sumSkippingNa, useLate, useRates, type Late, type RateView } from './useRates';
+import { personDueTotal, rateOn, ratesKey, sumSkippingNa, useLate, useRates, type RateView } from './useRates';
 import { useSettings } from '../access/useAccess';
 
 const PCT = /^\d{1,5}(\.\d{1,2})?$/;
@@ -141,19 +141,6 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
 
 function DueHead() {
   return <th>Due total</th>;
-}
-
-/**
- * A person's due-total: the sum of the figures of their claims that count (each already rounded:
- * a settled claim's frozen due, a stated claim's bound figure, or else its live due). 'n/a' when their
- * grade has no rate in force on the sheet's today, unless a counting claim keeps a fixed figure.
- */
-function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
-  const held = person.held ? new Set([person.id]) : undefined;
-  const counted = mine.filter((c) => counts(c, held));
-  const rateToday = today ? rateOn(rates, person.grade, today) : undefined;
-  if (rateToday === undefined && !counted.some((c) => c.settledDue !== null || (c.stated && c.statedDue !== null))) return 'n/a';
-  return sumSkippingNa(counted.map((c) => claimDue(c, rates, person.grade, floor, late)));
 }
 
 function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {

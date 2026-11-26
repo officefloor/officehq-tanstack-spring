@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -43,12 +44,16 @@ public class PersonController {
     public record HoldRequest(@NotNull Boolean held, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Name another person on the sheet (by id) as the person's patron. */
+    public record PatronRequest(@NotNull Long patronId, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom, boolean held) {
-        static PersonView of(Person p) {
+            LocalDate retiredFrom, boolean held, List<Long> patronIds) {
+        static PersonView of(Person p, List<Long> patronIds) {
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom(), p.isHeld());
+                    p.getRetiredFrom(), p.isHeld(), patronIds);
         }
     }
 
@@ -61,32 +66,45 @@ public class PersonController {
     /** The sheet's people, in the order they were added. */
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
-        return service.list(sheetId).stream().map(PersonView::of).toList();
+        Map<Long, List<Long>> patrons = service.patrons(sheetId);
+        return service.list(sheetId).stream()
+                .map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of())))
+                .toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.add(sheetId, request.name(), request.grade(), request.user()));
+        return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.user()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.update(sheetId, id, request.name(), request.grade(), request.user(),
+        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.user(),
                 request.version()));
     }
 
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody RetireRequest request) {
-        return PersonView.of(service.retire(sheetId, id, request.date(), request.user()));
+        return view(sheetId, service.retire(sheetId, id, request.date(), request.user()));
     }
 
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody HoldRequest request) {
-        return PersonView.of(service.hold(sheetId, id, request.held(), request.user()));
+        return view(sheetId, service.hold(sheetId, id, request.held(), request.user()));
+    }
+
+    @PostMapping("/{id}/patrons")
+    public PersonView addPatron(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody PatronRequest request) {
+        return view(sheetId, service.addPatron(sheetId, id, request.patronId(), request.user()));
+    }
+
+    private PersonView view(String sheetId, Person p) {
+        return PersonView.of(p, service.patrons(sheetId).getOrDefault(p.getId(), List.of()));
     }
 
     /** Someone else saved the person after the editor loaded it (also raised by a race at commit). */

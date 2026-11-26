@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
-import type { Grade } from '../people/usePeople';
-import type { ClaimView } from '../claims/useClaims';
+import type { Grade, PersonView } from '../people/usePeople';
+import { counts, type ClaimView } from '../claims/useClaims';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { DEFAULT_TERMS, dueBy, isOverdue } from '../claims/overdue';
@@ -120,4 +120,17 @@ export function claimDue(
   const figure = c.stated ? (c.statedDue ?? 'n/a') : atLeast(due(c.amount, rateOn(rates, grade, c.date)), floor);
   const charge = lateCharge(c, figure, late);
   return charge === undefined ? figure : sumSkippingNa([figure, charge]);
+}
+
+/**
+ * A person's due-total: the sum of the figures of their claims that count (each already rounded:
+ * a settled claim's frozen due, a stated claim's bound figure, or else its live due). 'n/a' when their
+ * grade has no rate in force on the sheet's today, unless a counting claim keeps a fixed figure.
+ */
+export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
+  const held = person.held ? new Set([person.id]) : undefined;
+  const counted = mine.filter((c) => counts(c, held));
+  const rateToday = today ? rateOn(rates, person.grade, today) : undefined;
+  if (rateToday === undefined && !counted.some((c) => c.settledDue !== null || (c.stated && c.statedDue !== null))) return 'n/a';
+  return sumSkippingNa(counted.map((c) => claimDue(c, rates, person.grade, floor, late)));
 }

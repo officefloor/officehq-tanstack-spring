@@ -1,7 +1,10 @@
 package net.officefloor.hq.app.person;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
@@ -19,9 +22,11 @@ public class PersonService {
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
+    private final PersonPatronRepository patrons;
 
     public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events,
-            RollupService rollup) {
+            RollupService rollup, PersonPatronRepository patrons) {
+        this.patrons = patrons;
         this.rollup = rollup;
         this.people = people;
         this.sheets = sheets;
@@ -97,6 +102,38 @@ public class PersonService {
                     "name=" + saved.getName()));
             return saved;
         });
+    }
+
+    /** Each person's patrons (by id), keyed by the person's id, in the order they were named. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<Long>> patrons(String sheetId) {
+        Map<Long, List<Long>> byPerson = new HashMap<>();
+        for (PersonPatron link : patrons.findBySheetIdOrderByIdAsc(sheetId)) {
+            byPerson.computeIfAbsent(link.getPersonId(), k -> new ArrayList<>()).add(link.getPatronId());
+        }
+        return byPerson;
+    }
+
+    /**
+     * Name another person on the sheet as the person's patron. Naming themselves, someone not on the
+     * sheet, or a patron they already have is refused.
+     */
+    @Transactional
+    public Person addPatron(String sheetId, Long id, Long patronId, String user) {
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        Person patron = people.findByIdAndSheetId(patronId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "No such patron"));
+        if (person.getId().equals(patron.getId())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "A person cannot be their own patron");
+        }
+        if (patrons.existsByPersonIdAndPatronId(person.getId(), patron.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Already a patron");
+        }
+        patrons.saveAndFlush(new PersonPatron(sheetId, person.getId(), patron.getId()));
+        events.publishEvent(new AuditEvent("PATRON_ADDED", sheetId, user.strip(),
+                "name=" + person.getName(), "patron=" + patron.getName()));
+        return person;
     }
 
     /** Records the change; it is written to the audit file only if the transaction commits. */

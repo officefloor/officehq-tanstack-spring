@@ -14,6 +14,8 @@ export type PersonView = {
   retiredFrom: string | null;
   /** On hold: the person's OPEN claims count in no live total (their SETTLED ones still do). */
   held: boolean;
+  /** The ids of the people this person has named as patrons, in the order they were named. */
+  patronIds: number[];
 };
 
 /** The ids of the people on hold, for deciding which claims count. */
