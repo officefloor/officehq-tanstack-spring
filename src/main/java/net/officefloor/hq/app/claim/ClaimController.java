@@ -138,7 +138,13 @@ public class ClaimController {
                                  LocalDate date,
                                  @NotBlank @Size(max = 100) String user) {}
 
+    /** The claims selected to void together, the reason from the sheet's list (none: blank), and who does it. */
+    public record BulkVoidForm(@NotNull @Size(max = 1000) List<@NotNull Long> ids,
+                               @Size(max = 200) String reason,
+                               @NotBlank @Size(max = 100) String user) {}
+
     private final ClaimService service;
+    private final BulkVoidService bulkVoid;
     private final BulkRedateService bulkRedate;
     private final BulkReassignService bulkReassign;
     private final BulkOpenService bulkOpen;
@@ -147,7 +153,8 @@ public class ClaimController {
     private final RoleService roles;
 
     public ClaimController(ClaimService service, BulkOpenService bulkOpen, BulkSettleService bulkSettle,
-                           BulkReassignService bulkReassign, BulkRedateService bulkRedate, RoleService roles) {
+                           BulkReassignService bulkReassign, BulkRedateService bulkRedate, BulkVoidService bulkVoid, RoleService roles) {
+        this.bulkVoid = bulkVoid;
         this.bulkRedate = bulkRedate;
         this.bulkReassign = bulkReassign;
         this.roles = roles;
@@ -193,6 +200,16 @@ public class ClaimController {
     @PostMapping("/claims/redate")
     public BulkRedateService.Result redateSelected(@PathVariable String sheetId, @Valid @RequestBody BulkRedateForm form) {
         return bulkRedate.redate(sheetId, form.user(), form.ids(), form.date());
+    }
+
+    /**
+     * Voids the selected claims in list order (people in list order, newest claim first within a
+     * person), each by the rules of voiding one; one that cannot be voided is left as it is.
+     * Answers how many were voided and refused.
+     */
+    @PostMapping("/claims/void")
+    public BulkVoidService.Result voidSelected(@PathVariable String sheetId, @Valid @RequestBody BulkVoidForm form) {
+        return bulkVoid.voidSelected(sheetId, form.user(), form.ids(), form.reason());
     }
 
     /** Every tag ever used on the sheet's claims, in order: the sheet shows a due-total for each. */
