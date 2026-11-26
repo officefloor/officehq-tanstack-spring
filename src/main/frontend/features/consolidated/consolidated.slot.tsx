@@ -9,6 +9,7 @@ import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate, useSettings } from '../settings/useSettings';
 import { useSheet, useSheetToday } from '../sheet/useSheet';
 import { SheetBody } from '../../slots/defs/sheetBody';
+import { cutFiguresOf, usePools } from '../pools/usePools';
 import { useDescendants } from './useDescendants';
 
 /**
@@ -18,6 +19,7 @@ import { useDescendants } from './useDescendants';
  */
 type Figures = {
   names: string[][]; dueFigures: bigint[]; overdueFigures: bigint[];
+  settledFigures: bigint[]; openFigures: bigint[]; cutFigures: bigint[];
   grades: Record<Grade, bigint>; statuses: Record<Status, number>;
 };
 
@@ -29,6 +31,8 @@ const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i)
 /** Whether two sheets' figures are the same. */
 function same(a: Figures, b: Figures): boolean {
   return sameList(a.dueFigures, b.dueFigures) && sameList(a.overdueFigures, b.overdueFigures)
+    && sameList(a.settledFigures, b.settledFigures) && sameList(a.openFigures, b.openFigures)
+    && sameList(a.cutFigures, b.cutFigures)
     && a.names.length === b.names.length && a.names.every((n, i) => sameList(n, b.names[i]))
     && sameList(Object.keys(a.grades), Object.keys(b.grades))
     && Object.keys(a.grades).every((g) => a.grades[g] === b.grades[g]) && STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
@@ -60,16 +64,18 @@ function useOwnFigures(sheetId: string): Figures | undefined {
   const settings = useSettings(sheetId).data;
   const sheet = useSheet(sheetId).data;
   const grades = useGradeEntries(sheetId).data;
-  const ready = people.data !== undefined && claims !== undefined && rates !== undefined
+  const pools = usePools(sheetId).data;
+  const ready = people.data !== undefined && claims !== undefined && rates !== undefined && pools !== undefined
     && settings !== undefined && sheet !== undefined && grades !== undefined;
   const today = useSheetToday(sheetId);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, today);
-  const { dueFigures, overdueFigures } = useSheetTotals(sheetId);
+  const { dueFigures, overdueFigures, settledFigures, openFigures } = useSheetTotals(sheetId);
   if (!ready) return undefined;
   return {
     names: people.data!.map((p) => [...new Set([p.name, ...(p.aliases ?? [])].map(nameKey))]),
-    dueFigures, overdueFigures,
+    dueFigures, overdueFigures, settledFigures, openFigures,
+    cutFigures: cutFiguresOf(pools!, people.data!),
     grades: gradeDueTotals(people.data!, claims!, rates, today, floor, late, grades!.map((g) => g.grade)),
     statuses: statusCounts(claims!),
   };
@@ -88,7 +94,8 @@ function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id: 
 /**
  * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
  * parent, their children, and so on): the number of people, each counted once across the tree (people
- * whose names or aliases match, as names are compared, are one person); the due-total and overdue-total,
+ * whose names or aliases match, as names are compared, are one person); the due-total, overdue-total,
+ * settled-total, open-total and cut total,
  * the trim rule applied once over all people of the tree (see {@link trimmedSum}); and per grade, the due-totals of the people on it
  * (retired people left out), and per status, the count of claims in it, each sheet's as its own summary
  * shows it, added up. A sheet with no children shows its own figures.
@@ -112,11 +119,13 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
     ? (all as Figures[]).reduce((s, f) => ({
       names: [...s.names, ...f.names],
       dueFigures: [...s.dueFigures, ...f.dueFigures], overdueFigures: [...s.overdueFigures, ...f.overdueFigures],
+      settledFigures: [...s.settledFigures, ...f.settledFigures], openFigures: [...s.openFigures, ...f.openFigures],
+      cutFigures: [...s.cutFigures, ...f.cutFigures],
       grades: Object.fromEntries([...new Set([...Object.keys(s.grades), ...Object.keys(f.grades)])]
         .map((g) => [g, (s.grades[g] ?? 0n) + (f.grades[g] ?? 0n)])) as Record<Grade, bigint>,
       statuses: Object.fromEntries(STATUSES.map((st) => [st, s.statuses[st] + f.statuses[st]])) as Record<Status, number>,
     }), {
-      names: [], dueFigures: [], overdueFigures: [],
+      names: [], dueFigures: [], overdueFigures: [], settledFigures: [], openFigures: [], cutFigures: [],
       grades: {} as Record<Grade, bigint>,
       statuses: Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<Status, number>,
     })
@@ -125,6 +134,9 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
     people: distinctPeople(sum.names),
     dueTotal: trimmedSum(sum.dueFigures),
     overdueTotal: trimmedSum(sum.overdueFigures),
+    settledTotal: trimmedSum(sum.settledFigures),
+    openTotal: trimmedSum(sum.openFigures),
+    cutTotal: trimmedSum(sum.cutFigures),
   };
 
   return (
@@ -134,7 +146,13 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
       Consolidated due total:{' '}
       <strong data-testid="consolidated-due-total">{fig(totals ? showHundredths(totals.dueTotal) : '')}</strong>{' '}
       Consolidated overdue total:{' '}
-      <strong data-testid="consolidated-overdue-total">{fig(totals ? showHundredths(totals.overdueTotal) : '')}</strong>
+      <strong data-testid="consolidated-overdue-total">{fig(totals ? showHundredths(totals.overdueTotal) : '')}</strong>{' '}
+      Consolidated settled total:{' '}
+      <strong data-testid="consolidated-settled-total">{fig(totals ? showHundredths(totals.settledTotal) : '')}</strong>{' '}
+      Consolidated open total:{' '}
+      <strong data-testid="consolidated-open-total">{fig(totals ? showHundredths(totals.openTotal) : '')}</strong>{' '}
+      Consolidated cut total:{' '}
+      <strong data-testid="consolidated-cut-total">{fig(totals ? showHundredths(totals.cutTotal) : '')}</strong>
       {(sum ? Object.keys(sum.grades) : (own ? Object.keys(own.grades) : GRADES)).map((g) => (
         <span key={g}>
           {' '}Consolidated grade {g} due total:{' '}

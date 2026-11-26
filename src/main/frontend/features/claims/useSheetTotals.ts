@@ -70,13 +70,15 @@ export function trimmedSum(figures: bigint[]): bigint {
 /**
  * The sheet's due-total (the people's due-totals trimmed and added up, skipping the people whose due-total is
  * n/a), its overdue count (everyone's added up) and overdue-total (the people's overdue-totals trimmed and added
- * up), its settled-total and open-total (everyone's added up, not trimmed), and its age buckets (the people's
- * age buckets added up, not trimmed), in hundredths. See {@link trimmedSum}.
+ * up), its settled-total and open-total (the people's settled-totals and open-totals trimmed and added up),
+ * and its age buckets (the people's age buckets added up, not trimmed), in hundredths. See {@link trimmedSum}.
  */
 export function useSheetTotals(sheetId: string): {
   dueTotal: bigint; overdueCount: number; overdueTotal: bigint; settledTotal: bigint; openTotal: bigint; aged: AgedDue;
   /** The people's figures before trimming: the due-totals that are not n/a, and every person's overdue-total. */
   dueFigures: bigint[]; overdueFigures: bigint[];
+  /** Every person's settled-total and open-total, before trimming. */
+  settledFigures: bigint[]; openFigures: bigint[];
 } {
   const all = useClaims(sheetId).data ?? [];
   const people = usePeople(sheetId).data ?? [];
@@ -94,13 +96,17 @@ export function useSheetTotals(sheetId: string): {
     (s, a) => ({ d0to30: s.d0to30 + a.d0to30, d31to60: s.d31to60 + a.d31to60, d61: s.d61 + a.d61 }),
     { d0to30: 0n, d31to60: 0n, d61: 0n });
   const overdueFigures = late.map((o) => o.total);
+  const settledFigures = splits.map((d) => d.settled);
+  const openFigures = splits.map((d) => d.open);
   return {
     dueTotal,
     dueFigures,
     overdueFigures,
+    settledFigures,
+    openFigures,
     aged,
-    settledTotal: splits.reduce((s, d) => s + d.settled, 0n),
-    openTotal: splits.reduce((s, d) => s + d.open, 0n),
+    settledTotal: trimmedSum(settledFigures),
+    openTotal: trimmedSum(openFigures),
     overdueCount: late.reduce((n, o) => n + o.count, 0),
     overdueTotal: trimmedSum(overdueFigures),
   };

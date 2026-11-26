@@ -92,3 +92,8 @@ export function cutTotalOf(pools: Pool[], personId: number | null): bigint {
   }
   return total;
 }
+
+/** Every person's cut total ({@link cutTotalOf}), before trimming. */
+export function cutFiguresOf(pools: Pool[], people: { id: number }[]): bigint[] {
+  return people.map((p) => cutTotalOf(pools, p.id));
+}
