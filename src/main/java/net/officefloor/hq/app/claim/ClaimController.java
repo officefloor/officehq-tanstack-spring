@@ -81,6 +81,7 @@ public class ClaimController {
      * own, or for a correction the date of the claim it corrects); {@code log} its status log, oldest
      * first, one line per status it has had ({@code <STATUS> by <user> on <date> due=<due>}); {@code proofs} its proofs count; {@code lockedBy} the user whose open editor locks it (none: unlocked); {@code deferredUntil}
      * the date it was last deferred until (none: never), deferred while open and the sheet's today is before it;
+     * {@code deferredBound} whether it was deferred while a statement bound it (its deferral waits for the binding to end, then applies whatever its status);
      * {@code lateEntry} whether it was added while its period was soft-closed.
      */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
@@ -90,7 +91,8 @@ public class ClaimController {
                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
                             List<String> comments, Integer settleBatch, List<String> lines, Long addedSeq,
                             LocalDate reviewDay, boolean waived, Map<String, Integer> proofKinds, boolean held,
-                            List<ShareView> shares, String reviewAssigned, LocalDate pendingDay) {
+                            List<ShareView> shares, String reviewAssigned, LocalDate pendingDay,
+                            boolean deferredBound) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return of(c, roundsOn, log, List.of());
         }
@@ -120,7 +122,7 @@ public class ClaimController {
                     c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewDay(), c.isWaived(),
                     Map.of(ProofKind.RECEIPT, c.getReceiptProofs(), ProofKind.PHOTO, c.getPhotoProofs()), c.isHeld(),
-                    shares, c.getReviewAssigned(), c.getPendingDay());
+                    shares, c.getReviewAssigned(), c.getPendingDay(), c.isDeferredBound());
         }
     }
 

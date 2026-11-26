@@ -184,6 +184,21 @@ public class Period {
         this.personTotals.putAll(perPerson);
     }
 
+    /**
+     * Hands person {@code fromId}'s figures for the period (fixed due-total, carried and opening
+     * balance) to person {@code intoId}, added to theirs, as a merge does.
+     */
+    public void mergePerson(Long fromId, Long intoId) {
+        mergeEntry(personTotals, fromId, intoId);
+        mergeEntry(personCarried, fromId, intoId);
+        mergeEntry(personOpening, fromId, intoId);
+    }
+
+    private static void mergeEntry(Map<Long, BigDecimal> figures, Long fromId, Long intoId) {
+        BigDecimal moved = figures.remove(fromId);
+        if (moved != null) figures.merge(intoId, moved, BigDecimal::add);
+    }
+
     /** Reopens the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;

@@ -165,9 +165,10 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   const reviewSla = useSettings(sheetId).data?.reviewSla;
   const pendingSla = useSettings(sheetId).data?.pendingSla;
   // Shown as deferred while its deferred-until date is after the sheet's today, whatever its status
-  // since (only an open one counts as deferred in the figures).
+  // since (only an open one counts as deferred in the figures), unless a statement binds it: its
+  // deferral then waits for the binding to end.
   const shownDeferred = deferred || (claim.deferredUntil !== null && sheet?.today !== undefined
-    && sheet.today < claim.deferredUntil);
+    && sheet.today < claim.deferredUntil && !isBound(claim));
   const periodClosed = periodOf(usePeriods(sheetId).data, claim.dueBy)?.closed ?? false;
   // The lock request in flight, so a cancel releases the lock only after it is taken.
   const locking = useRef<Promise<unknown>>(Promise.resolve());

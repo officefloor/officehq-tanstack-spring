@@ -104,6 +104,13 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /**
+     * Whether it was deferred while a statement bound it: the deferral takes effect only once the
+     * binding ends, and then whatever its status (a claim settled while bound stays deferred).
+     */
+    @Column(name = "deferred_bound", nullable = false)
+    private boolean deferredBound;
+
     /** The last sheet-today on which a reminder was written for the claim; none when never reminded. */
     @Column(name = "reminded")
     private LocalDate reminded;
@@ -192,6 +199,7 @@ public class Claim {
         c.terms = terms;
         c.listed = listed;
         c.deferredUntil = deferredUntil;
+        c.deferredBound = deferredBound;
         c.reminded = reminded;
         c.escalated = escalated;
         c.reviewDay = reviewDay;
@@ -305,7 +313,7 @@ public class Claim {
      */
     public boolean countsAs(ClaimStatus as, Person person, LocalDate today) {
         if (as == null || !as.counts()) return false;
-        if (as.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
+        if (deferredAs(as, today)) return false;
         boolean bound = stated;
         // A hold (the claim's own or its person's) no longer takes a claim out of any total; only a
         // retirement reached by today does: the person's open claims, unless bound, leave the live totals.
@@ -319,7 +327,7 @@ public class Claim {
      */
     public boolean countsInClaimed(Person person, LocalDate today) {
         if (!status.counts()) return false;
-        if (status.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
+        if (isDeferredOn(today)) return false;
         return !(status.isOpen() && !stated && person.retiredOn(today));
     }
 
@@ -396,8 +404,29 @@ public class Claim {
      * From that date on it is an open claim like any other.
      */
     public boolean isDeferredOn(LocalDate today) {
-        return status.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+        return deferredAs(status, today);
     }
+
+    /**
+     * Whether the claim, had it the status {@code as}, is deferred on {@code today}: its deferred-until
+     * date is after today and no statement binds it (a bound claim's deferral waits for the binding to
+     * end); open, or (deferred while bound) any status that counts.
+     */
+    private boolean deferredAs(ClaimStatus as, LocalDate today) {
+        if (as == null || deferredUntil == null || today == null || !today.isBefore(deferredUntil) || stated) return false;
+        return as.isOpen() || (deferredBound && as.counts());
+    }
+
+    /** Whether it was deferred while a statement bound it. */
+    public boolean isDeferredBound() { return deferredBound; }
+
+    /** Defers it until {@code until}; {@code whileBound} when a statement binds it now. */
+    public void defer(LocalDate until, boolean whileBound) {
+        this.deferredUntil = until;
+        this.deferredBound = whileBound;
+    }
+
+    public void setDeferredBound(boolean deferredBound) { this.deferredBound = deferredBound; }
 
     /** Binds the claim to {@code figure} (which may be none) until the person's next statement. */
     public void bind(BigDecimal figure) {

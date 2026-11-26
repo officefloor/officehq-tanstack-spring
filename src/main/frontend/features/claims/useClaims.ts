@@ -71,6 +71,11 @@ export type Claim = {
   addedSeq: number | null;
   /** The date it was last deferred until (yyyy-mm-dd); null when never deferred. */
   deferredUntil: string | null;
+  /**
+   * Whether it was deferred while a statement bound it: the deferral waits for the binding to end,
+   * then applies whatever its status (a claim settled while bound stays deferred).
+   */
+  deferredBound?: boolean;
   /** The last sheet-today on which a reminder was written for it (yyyy-mm-dd); null when never reminded. */
   reminded: string | null;
   /** The sheet's today on which it went to REVIEW (yyyy-mm-dd); null when it never did. */
@@ -102,12 +107,14 @@ export type Claim = {
 export type ClaimShare = { personId: number; name: string; share: string };
 
 /**
- * Whether the claim is deferred on `today`: open, with a deferred-until date after today. Until
- * then it counts in no total, is not overdue and cannot be settled; from that day on it is an
- * open claim like any other.
+ * Whether the claim is deferred on `today`: a deferred-until date after today and no statement
+ * binding it (a bound claim's deferral waits for the binding to end); open, or — deferred while
+ * bound — settled. Until then it counts in no total, is not overdue and cannot be settled; from
+ * that day on it is an open claim like any other.
  */
 export function deferredOn(claim: Claim, today: string | undefined): boolean {
-  return isOpen(claim) && claim.deferredUntil !== null && today !== undefined && today < claim.deferredUntil;
+  if (claim.deferredUntil === null || today === undefined || today >= claim.deferredUntil || isBound(claim)) return false;
+  return isOpen(claim) || (claim.deferredBound === true && claim.status === 'SETTLED');
 }
 
 /** Whether the claim is a correction (a negative amount): its due has no floor and no late charge. */
@@ -140,9 +147,9 @@ export function counts(claim: Claim, person: Pick<Person, 'holds' | 'retiredFrom
  * (the claim's own or its person's) does not take it out; only the due figures leave while held.
  */
 export function countsInClaimed(claim: Claim, person: Pick<Person, 'retiredFrom'> | undefined, today: string | undefined): boolean {
+  if (deferredOn(claim, today)) return false;
   if (claim.status === 'SETTLED') return true;
   if (!isOpen(claim)) return false;
-  if (deferredOn(claim, today)) return false;
   if (isBound(claim)) return true;
   return person === undefined || !retiredOn(person, today);
 }

@@ -104,7 +104,8 @@ public class HistoryService {
         List<SheetState.ClaimRec> claimRecs = claims.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
                 .map(c -> new SheetState.ClaimRec(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(),
                         c.getStatus(), c.getNumber(), c.getSettledDue(), c.isStated(), c.getStatedDue(),
-                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getAddedSeq(), c.isHeld()))
+                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getAddedSeq(), c.isHeld(),
+                        c.isDeferredBound()))
                 .toList();
         return new SheetState(sheet.getPolicyDate(), settings, rateRecs, personRecs, claimRecs);
     }

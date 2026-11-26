@@ -866,7 +866,9 @@ public class ClaimService {
     /**
      * Defers an OPEN claim until {@code until}, a date after the sheet's today: until the sheet's
      * today reaches it the claim counts in no total, is not overdue, cannot be settled and is left
-     * unbound by a statement. Refused (409) for a claim that is not OPEN, a date not after today, or
+     * unbound by a statement. A claim a statement binds is deferred only once the binding ends (the
+     * statement is cancelled, or the next one leaves it unbound): until then it keeps counting and can
+     * be settled, and the deferral then applies whatever its status. Refused (409) for a claim that is not OPEN, a date not after today, or
      * a claim dated in a closed period.
      */
     @Transactional
@@ -885,7 +887,8 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
-        claim.setDeferredUntil(until);
+        // Deferred while a statement binds it: it keeps counting (and can be settled) until the binding ends.
+        claim.defer(until, claim.isBound());
         claims.flush();
         audit.recordOnCommit(record("CLAIM_DEFERRED", sheetId, user, person, claim) + " until=" + until);
         rollup.recordChanges(sheetId, user, before);
