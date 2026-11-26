@@ -1,0 +1,64 @@
+{
+  "checkpoint": 21,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp21_retire",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person can be retired from a date (defaults to the sheet's today). A claim dated after a person's\nretirement date is refused with an error; claims dated on or before it are allowed even if added\nlater. Retired people are left out of the list (no row for them on the screen at all) unless \"show\nretired\" is on: a toggle on the screen, off when the screen is first opened and left as it is by\nloading a sheet. Their claims keep counting in every total. Show retired yes/no and retired-from.\nRetiring writes PERSON_RETIRED name=<name> from=<date>. A person with a retirement date set counts\nas retired at once, whatever the date, even one after the sheet's today: the row shows retired yes,\nthe list hides it, and every rule that speaks of a retired person or member applies to them.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person can be retired from a date (defaults to the sheet's today). A claim dated after a person's\nretirement date is refused with an error; claims dated on or before it are allowed even if added\nlater. Retired people are left out of the list (no row for them on the screen at all) unless \"show\nretired\" is on: a toggle on the screen, off when the screen is first opened and left as it is by\nloading a sheet. Their claims keep counting in every total. Show retired yes/no and retired-from.\nRetiring writes PERSON_RETIRED name=<name> from=<date>. A person with a retirement date set counts\nas retired at once, whatever the date, even one after the sheet's today: the row shows retired yes,\nthe list hides it, and every rule that speaks of a retired person or member applies to them.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2fa8fdc178a9d62fb7828236337185681854d051",
+  "reset_sha": "",
+  "preagent_sha": "2d5000fd5bf5dd11796dc0fd1eec1dc65124cc9f",
+  "prev_sha": "2d5000fd5bf5dd11796dc0fd1eec1dc65124cc9f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8976232,
+    "input_tokens": 32,
+    "output_tokens": 8574,
+    "cache_read_tokens": 819756,
+    "cache_creation_tokens": 70258,
+    "num_turns": 18,
+    "duration_ms": 195600,
+    "duration_api_ms": 82823,
+    "model": "claude-opus-5-5",
+    "session_id": "69649397-b03c-4cf0-862c-e082995f5568",
+    "stop_reason": "success",
+    "result_text": "Retiring a person now works, and all 4 tests in the acceptance spec pass when I run `bin/e2e`.\n\n**What it does**\n- **Retire:** each person's row has a date box and a Retire button. A blank date uses the sheet's today. Retiring writes `PERSON_RETIRED name=<name> from=<date>` to the audit file. If retiring fails, the row shows an error.\n- **Retired at once:** a person counts as retired as soon as a retirement date is set, even if that date is after the sheet's today. The row shows retired yes/no and the retired-from date.\n- **Claims:** adding a claim, or editing a draft claim, to a date after the person's retirement date is refused, and the claim form shows an error saying why. Claims dated on or before it are still allowed, even if added later. Quick-add goes through the same check.\n- **Show retired:** a checkbox on the screen. It starts off, and loading a sheet doesn't change it. When it's off, retired people get no row at all.\n- **Totals:** retired people's claims still count in every total, because the totals are worked out from all claims, not from the rows on screen.\n\n**Where the changes are**\n- **Database:** a new migration `V16__person_retired.sql` adds a `retired_from` date column to the person table.\n- **Server:** a new `POST /api/sheets/{sheetId}/people/{id}/retire` endpoint. Person data sent to the screen now includes `retired` and `retiredFrom`. The claim date check is in `ClaimService`.\n- **Front end:** the retire cell is a new `features/people/retire.slot.tsx`. The checkbox and the hiding of retired rows are in `people.slot.tsx`; the checkbox is kept in the URL as `showRetired`, so it survives loading a sheet. The claim error message is in `claims.slot.tsx`.\n\nThe change request doesn't cover a few things, so I made these calls:\n- **Retiring again:** retiring someone who is already retired just replaces their date.\n- **No un-retire:** there is no way to un-retire anyone.\n- **Editing still allowed:** retired people can still be edited and can still have statements taken, as the tests expect.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8976232,
+        "num_turns": 18,
+        "duration_ms": 195600,
+        "duration_api_ms": 82823,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp21.agent.jsonl",
+  "agent_diff_file": "cp21.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
