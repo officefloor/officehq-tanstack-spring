@@ -1,0 +1,263 @@
+diff --git a/src/main/frontend/features/snapshotLines/snapshotLines.slot.tsx b/src/main/frontend/features/snapshotLines/snapshotLines.slot.tsx
+new file mode 100644
+index 00000000..b2034926
+--- /dev/null
++++ b/src/main/frontend/features/snapshotLines/snapshotLines.slot.tsx
+@@ -0,0 +1,40 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { type PersonView } from '../people/usePeople';
++
++/** One SNAPSHOT written for a person: the day being left and their due-total then. */
++type SnapshotLineView = { personId: number; day: string; dueTotal: string };
++
++// Keyed under the sheet, so re-loading the sheet (or changing its today) re-reads the lines.
++const snapshotLinesKey = (sheetId: string) => ['sheet', sheetId, 'snapshot-lines'] as const;
++
++function useSnapshotLines(sheetId: string) {
++  return useQuery({
++    queryKey: snapshotLinesKey(sheetId),
++    queryFn: () => getJson<SnapshotLineView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/snapshot-lines`),
++  });
++}
++
++function SnapshotLinesHead() {
++  return <th>Snapshots</th>;
++}
++
++// The person's snapshot lines, oldest first: one per SNAPSHOT written for them.
++function PersonSnapshotLines({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
++  const lines = (useSnapshotLines(sheetId).data ?? []).filter((l) => l.personId === person.id);
++  return (
++    <td>
++      {lines.map((l, i) => (
++        <div key={i} data-testid="person-snapshot-line">
++          {l.day} {l.dueTotal}
++        </div>
++      ))}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 21, Component: SnapshotLinesHead }),
++  PersonCells.fill({ order: 21, Component: PersonSnapshotLines }),
++];
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+index 206aa3e5..7c8477a7 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+@@ -149,6 +149,7 @@ public class PersonMergeService {
+ 
+             // Holds, watchers, grades, aliases and the person themselves are dropped.
+             native_("DELETE FROM person_watch WHERE person_id = :from", fromId, toId);
++            native_("DELETE FROM person_snapshot_line WHERE person_id = :from", fromId, toId);
+             entityManager.flush();
+             entityManager.detach(from);
+             native_("DELETE FROM person_hold WHERE person_id = :from", fromId, toId);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index c6d09f1c..fad9d718 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -196,6 +196,7 @@ public class PersonTransferService {
+         native_("DELETE FROM person_patron WHERE person_id = :p OR patron_id = :p", pid, null);
+         native_("DELETE FROM pool_member WHERE person_id = :p", pid, null);
+         native_("DELETE FROM person_watch WHERE person_id = :p", pid, null);
++        native_("DELETE FROM person_snapshot_line WHERE person_id = :p", pid, null);
+         native_("DELETE FROM person_hold WHERE person_id = :p", pid, null);
+         native_("DELETE FROM period_person_total WHERE person_id = :p", pid, null);
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/SnapshotLine.java b/src/main/java/net/officefloor/hq/app/person/SnapshotLine.java
+new file mode 100644
+index 00000000..2d00c53d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/SnapshotLine.java
+@@ -0,0 +1,64 @@
++package net.officefloor.hq.app.person;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/**
++ * One SNAPSHOT written for a person: the day the sheet's today was leaving, and the person's due-total
++ * as it stood then. The id orders the lines as they were written.
++ */
++@Entity
++@Table(name = "person_snapshot_line")
++public class SnapshotLine {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "snapshot_day", nullable = false)
++    private LocalDate day;
++
++    @Column(name = "due_total", nullable = false)
++    private String dueTotal;
++
++    protected SnapshotLine() {
++    }
++
++    public SnapshotLine(String sheetId, Long personId, LocalDate day, String dueTotal) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.day = day;
++        this.dueTotal = dueTotal;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public Long getPersonId() {
++        return personId;
++    }
++
++    public LocalDate getDay() {
++        return day;
++    }
++
++    public String getDueTotal() {
++        return dueTotal;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/SnapshotLineController.java b/src/main/java/net/officefloor/hq/app/person/SnapshotLineController.java
+new file mode 100644
+index 00000000..8912ccc3
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/SnapshotLineController.java
+@@ -0,0 +1,34 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The snapshot lines written for the sheet's people. */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/snapshot-lines")
++public class SnapshotLineController {
++
++    /** One snapshot line: the person, the day being left, their due-total then. */
++    public record SnapshotLineView(long personId, LocalDate day, String dueTotal) {
++    }
++
++    private final SnapshotLineRepository lines;
++
++    public SnapshotLineController(SnapshotLineRepository lines) {
++        this.lines = lines;
++    }
++
++    /** Every snapshot line of the sheet, oldest first. */
++    @GetMapping
++    @Transactional(readOnly = true)
++    public List<SnapshotLineView> list(@PathVariable String sheetId) {
++        return lines.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .map(l -> new SnapshotLineView(l.getPersonId(), l.getDay(), l.getDueTotal()))
++                .toList();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/SnapshotLineRepository.java b/src/main/java/net/officefloor/hq/app/person/SnapshotLineRepository.java
+new file mode 100644
+index 00000000..ac3df2be
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/SnapshotLineRepository.java
+@@ -0,0 +1,10 @@
++package net.officefloor.hq.app.person;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface SnapshotLineRepository extends JpaRepository<SnapshotLine, Long> {
++
++    /** Every snapshot line of the sheet, oldest first. */
++    List<SnapshotLine> findBySheetIdOrderByIdAsc(String sheetId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 254eda39..86d16b94 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -16,6 +16,8 @@ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.person.SnapshotLine;
++import net.officefloor.hq.app.person.SnapshotLineRepository;
+ import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.rate.RateRepository;
+ import net.officefloor.hq.app.sheet.Sheet;
+@@ -53,10 +55,12 @@ public class RollupService {
+     private final ApplicationEventPublisher events;
+     private final ClaimLogRepository logs;
+     private final SheetParentRepository parents;
++    private final SnapshotLineRepository snapshotLines;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+             SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs,
+-            SheetParentRepository parents) {
++            SheetParentRepository parents, SnapshotLineRepository snapshotLines) {
++        this.snapshotLines = snapshotLines;
+         this.parents = parents;
+         this.logs = logs;
+         this.people = people;
+@@ -205,13 +209,20 @@ public class RollupService {
+ 
+     /**
+      * Publish one SNAPSHOT line per person, in list order, with the due-total as it stands now: written
+-     * when the sheet's today is about to change, for the day being left.
++     * when the sheet's today is about to change, for the day being left. Each is also kept as the
++     * person's snapshot line (the day being left and the due-total).
+      */
+     @Transactional(propagation = Propagation.MANDATORY)
+     public void auditSnapshot(String sheetId, String user) {
+         String by = user.strip();
+-        snapshot(sheetId).people().values().forEach(f -> events.publishEvent(new AuditEvent("SNAPSHOT", sheetId, by,
+-                "name=" + f.name(), "due-total=" + f.dueTotal())));
++        LocalDate day = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        snapshot(sheetId).people().forEach((id, f) -> {
++            if (day != null) {
++                snapshotLines.save(new SnapshotLine(sheetId, id, day, f.dueTotal()));
++            }
++            events.publishEvent(new AuditEvent("SNAPSHOT", sheetId, by, "name=" + f.name(),
++                    "due-total=" + f.dueTotal()));
++        });
+     }
+ 
+     /**
+diff --git a/src/main/resources/db/migration/V80__person_snapshot_line.sql b/src/main/resources/db/migration/V80__person_snapshot_line.sql
+new file mode 100644
+index 00000000..65092a0b
+--- /dev/null
++++ b/src/main/resources/db/migration/V80__person_snapshot_line.sql
+@@ -0,0 +1,10 @@
++-- One line per SNAPSHOT written for a person: the day being left and their due-total then (as shown,
++-- e.g. 'n/a'), in the order written.
++CREATE TABLE person_snapshot_line (
++    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id     VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    person_id    BIGINT       NOT NULL REFERENCES person (id),
++    snapshot_day DATE         NOT NULL,
++    due_total    VARCHAR(40)  NOT NULL
++);
++CREATE INDEX person_snapshot_line_sheet ON person_snapshot_line (sheet_id, id);
