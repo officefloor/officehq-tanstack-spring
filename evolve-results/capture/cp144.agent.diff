@@ -1,0 +1,182 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 8cf2467e..b2f85e5f 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -17,7 +17,7 @@ import { useTemplates } from '../templates/useTemplates';
+ type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
+ const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
+ const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
+-// A claim number: sheet-wide (a whole number of 1 or more) or within a period (`P1-2`, `X-1`).
++// A claim number: sheet-wide, within its fiscal year (`FY2026-3`; an older one a whole number of 1 or more), or within a period (`P1-2`, `X-1`).
+ const NUMBER = /^(0*[1-9]\d*|\S+-\d+)$/;
+ 
+ /** Why the server refused a claim for its correction, or undefined when that is not why: a
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 7bccec6a..60ec0c20 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -232,6 +232,13 @@ public class Claim {
+         this.numberSeq = null;
+     }
+ 
++    /** Give the claim a sheet-wide number in its fiscal year: {@code <FY>-<n>}. */
++    public void setNumber(String number) {
++        this.number = number;
++        this.numberSeries = null;
++        this.numberSeq = null;
++    }
++
+     /** Give the claim its number within a series: {@code <series>-<seq>}. */
+     public void setSeriesNumber(String series, long seq) {
+         this.number = series + "-" + seq;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 1d02a9d1..ac684a29 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -758,14 +758,17 @@ public class ClaimService {
+ 
+     /**
+      * Give the claim the next number of the sequence it is numbered in: when per-period numbering is on,
+-     * its period's (the one its due-by falls in; X in none), counting from 1 in each; else the sheet's.
++     * its period's (the one its due-by falls in; X in none), counting from 1 in each; else the sheet tree's
++     * within the fiscal year its due-by falls in, {@code <FY>-<n>}, counting from 1 in each fiscal year.
+      */
+     public void assignNextNumber(String sheetId, Claim claim) {
+-        if (sheets.get(sheetId).numbersByPeriod()) {
++        var sheet = sheets.get(sheetId);
++        if (sheet.numbersByPeriod()) {
+             String series = periods.containing(sheetId, claim.getDueBy()).map(p -> p.getName()).orElse("X");
+             claim.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
+         } else {
+-            claim.setNumber(sheets.nextClaimNumber(sheetId));
++            String fy = sheet.fiscalYearOf(claim.getDueBy() != null ? claim.getDueBy() : claim.getDate());
++            claim.setNumber(fy + "-" + sheets.nextFiscalClaimNumber(sheetId, fy));
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index eb27b6ee..117e36e2 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -128,7 +128,7 @@ public class SheetCloneService {
+         }, sheetId);
+ 
+         // Claims, numbered afresh.
+-        Map<Object, CloneNumber> numbers = renumber(sheetId, source.getToday(), own.get("PERIOD_NUMBERING_FROM"),
++        Map<Object, CloneNumber> numbers = renumber(sheetId, source, own.get("PERIOD_NUMBERING_FROM"),
+                 periodRows);
+         Map<Object, Long> listSeqs = new HashMap<>();
+         for (Map<String, Object> c : jdbc.queryForList(
+@@ -159,8 +159,15 @@ public class SheetCloneService {
+                 r.put("SPLIT_FROM", byOldNumber.getOrDefault(r.get("SPLIT_FROM"), (String) r.get("SPLIT_FROM")));
+             }
+         }, sheetId);
+-        long lastNumber = numbers.values().stream().filter(n -> n.series() == null).count();
+-        jdbc.update("UPDATE sheet SET last_claim_number = ? WHERE id = ?", lastNumber, toId);
++        // The clone's last number in each fiscal year, so its next one counts on from there.
++        Map<String, Long> lastByYear = new HashMap<>();
++        numbers.values().stream().filter(n -> n.series() == null).forEach(n -> {
++            int dash = n.number().lastIndexOf('-');
++            lastByYear.merge(n.number().substring(0, dash), Long.parseLong(n.number().substring(dash + 1)), Math::max);
++        });
++        lastByYear.forEach((fy, last) -> jdbc.update(
++                "MERGE INTO sheet_fy_claim_number (sheet_id, fiscal_year, last_number) KEY (sheet_id, fiscal_year)"
++                        + " VALUES (?, ?, ?)", toId, fy, last));
+         copy("CLAIM_LOG", "SELECT * FROM claim_log WHERE sheet_id = ? ORDER BY id", r -> {
+             r.put("SHEET_ID", toId);
+             r.put("CLAIM_ID", claims.get(r.get("CLAIM_ID")));
+@@ -189,8 +196,9 @@ public class SheetCloneService {
+      * claims were opened — by the sheet's today when each was opened, then by the order they were added
+      * (people in list order, each one's claims as added) — by the clone's own numbering.
+      */
+-    private Map<Object, CloneNumber> renumber(String sheetId, LocalDate today, Object numberingFrom,
++    private Map<Object, CloneNumber> renumber(String sheetId, Sheet source, Object numberingFrom,
+             List<Map<String, Object>> periods) {
++        LocalDate today = source.getToday();
+         record Numbered(Object id, LocalDate opened, int order, LocalDate dueBy) {
+         }
+         List<Numbered> list = new ArrayList<>();
+@@ -206,7 +214,6 @@ public class SheetCloneService {
+         boolean byPeriod = numberingFrom != null && !today.isBefore(toDate(numberingFrom));
+         Map<Object, CloneNumber> numbers = new LinkedHashMap<>();
+         Map<String, Long> seqs = new HashMap<>();
+-        long next = 0;
+         for (Numbered n : list) {
+             if (byPeriod) {
+                 String series = periods.stream()
+@@ -217,7 +224,10 @@ public class SheetCloneService {
+                 long seq = seqs.merge(series, 1L, Long::sum);
+                 numbers.put(n.id(), new CloneNumber(series + "-" + seq, series, seq));
+             } else {
+-                numbers.put(n.id(), new CloneNumber(Long.toString(++next), null, null));
++                // Sheet-wide numbers count from 1 in each fiscal year of the due-by.
++                String fy = source.fiscalYearOf(n.dueBy());
++                long seq = seqs.merge("\u0000" + fy, 1L, Long::sum);
++                numbers.put(n.id(), new CloneNumber(fy + "-" + seq, null, null));
+             }
+         }
+         return numbers;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index f2f2cae4..4cb6cace 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -35,6 +35,17 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
+     @Query(value = "UPDATE sheet SET last_claim_number = :number WHERE id = :id", nativeQuery = true)
+     int setLastClaimNumber(@Param("id") String id, @Param("number") long number);
+ 
++    /** The last claim number given out in the fiscal year on any of these sheets (0 when none). */
++    @Query(value = "SELECT COALESCE(MAX(last_number), 0) FROM sheet_fy_claim_number"
++            + " WHERE sheet_id IN (:ids) AND fiscal_year = :fy", nativeQuery = true)
++    long lastFiscalClaimNumberOf(@Param("ids") java.util.Collection<String> ids, @Param("fy") String fy);
++
++    /** Record the last claim number the sheet gave out in the fiscal year. */
++    @Modifying(flushAutomatically = true, clearAutomatically = false)
++    @Query(value = "MERGE INTO sheet_fy_claim_number (sheet_id, fiscal_year, last_number) KEY (sheet_id, fiscal_year)"
++            + " VALUES (:id, :fy, :number)", nativeQuery = true)
++    int setLastFiscalClaimNumber(@Param("id") String id, @Param("fy") String fy, @Param("number") long number);
++
+     /** Advance the sheet's last settle batch number by one, locking the sheet's row until the transaction ends. */
+     @Modifying(flushAutomatically = true, clearAutomatically = false)
+     @Query(value = "UPDATE sheet SET last_settle_batch = last_settle_batch + 1 WHERE id = :id", nativeQuery = true)
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 288f5aeb..f3500343 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -122,6 +122,22 @@ public class SheetService {
+         return next;
+     }
+ 
++    /**
++     * Give out the next claim number of the sheet's tree within a fiscal year ({@code FY<yyyy>}): the
++     * tree shares one sequence per fiscal year, counting from 1 in each. Runs in the caller's
++     * transaction, so a change that is refused and rolled back gives no number out.
++     */
++    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
++    public long nextFiscalClaimNumber(String id, String fiscalYear) {
++        java.util.SortedSet<String> tree = tree(id);
++        if (sheets.lockClaimNumbers(tree) < 1 || sheets.findById(id).isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such sheet");
++        }
++        long next = sheets.lastFiscalClaimNumberOf(tree, fiscalYear) + 1;
++        sheets.setLastFiscalClaimNumber(id, fiscalYear, next);
++        return next;
++    }
++
+     /** The sheets of the sheet's tree: its topmost ancestor and every descendant of that one. */
+     private java.util.SortedSet<String> tree(String id) {
+         String root = id;
+diff --git a/src/main/resources/db/migration/V78__sheet_fy_claim_number.sql b/src/main/resources/db/migration/V78__sheet_fy_claim_number.sql
+new file mode 100644
+index 00000000..d4b0b57f
+--- /dev/null
++++ b/src/main/resources/db/migration/V78__sheet_fy_claim_number.sql
+@@ -0,0 +1,9 @@
++-- Sheet-wide claim numbers restart each fiscal year (<FY>-<n>): the last number each sheet gave out in
++-- each fiscal year. A tree of sheets shares one sequence per fiscal year: the next is one past the
++-- highest any sheet of the tree has given in that year. Numbers given before stay as they were.
++CREATE TABLE sheet_fy_claim_number (
++    sheet_id    VARCHAR(255) NOT NULL,
++    fiscal_year VARCHAR(16)  NOT NULL,
++    last_number BIGINT       NOT NULL,
++    PRIMARY KEY (sheet_id, fiscal_year)
++);
