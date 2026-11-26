@@ -30,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PersonTransferService {
 
     private final PersonRepository people;
+    private final PersonService personService;
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
     private final ClaimService claimService;
@@ -41,8 +42,9 @@ public class PersonTransferService {
 
     public PersonTransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository logs,
             ClaimService claimService, SheetService sheets, AccessService access, RollupService rollup,
-            EntityManager entityManager, ApplicationEventPublisher events) {
+            EntityManager entityManager, ApplicationEventPublisher events, PersonService personService) {
         this.people = people;
+        this.personService = personService;
         this.claims = claims;
         this.logs = logs;
         this.claimService = claimService;
@@ -92,7 +94,8 @@ public class PersonTransferService {
         names.addAll(person.getAliases());
         for (String n : names) {
             if (!people.findBySheetIdAndNameIgnoreCase(target, n).isEmpty()
-                    || !people.findBySheetIdAndAliasIgnoreCase(target, n).isEmpty()) {
+                    || !people.findBySheetIdAndAliasIgnoreCase(target, n).isEmpty()
+                    || personService.usedInTree(target, n, person.getId())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, n + " is already on sheet " + target);
             }
         }

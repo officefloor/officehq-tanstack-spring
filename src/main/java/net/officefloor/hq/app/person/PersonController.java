@@ -79,14 +79,14 @@ public class PersonController {
     /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
-            Integer terms, String contact, List<String> aliases) {
-        static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
+            Integer terms, String contact, List<String> aliases, boolean clashing) {
+        static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean clashing) {
             List<GradeView> grades = p.grades().entrySet().stream()
                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
-                    p.getTerms(), p.getContact(), p.getAliases());
+                    p.getTerms(), p.getContact(), p.getAliases(), clashing);
         }
     }
 
@@ -133,8 +133,10 @@ public class PersonController {
     public List<PersonView> list(@PathVariable String sheetId) {
         Map<Long, List<Long>> patrons = service.patrons(sheetId);
         LocalDate today = service.today(sheetId);
+        java.util.Set<Long> clashing = service.clashing(sheetId);
         return service.list(sheetId).stream()
-                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of())))
+                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
+                        clashing.contains(p.getId())))
                 .toList();
     }
 
@@ -214,7 +216,8 @@ public class PersonController {
     }
 
     private PersonView view(String sheetId, Person p) {
-        return PersonView.of(p, service.today(sheetId), service.patrons(sheetId).getOrDefault(p.getId(), List.of()));
+        return PersonView.of(p, service.today(sheetId), service.patrons(sheetId).getOrDefault(p.getId(), List.of()),
+                service.clashing(sheetId).contains(p.getId()));
     }
 
     /** Someone else saved the person after the editor loaded it (also raised by a race at commit). */

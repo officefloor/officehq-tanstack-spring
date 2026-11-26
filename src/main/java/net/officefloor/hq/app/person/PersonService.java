@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.sheet.SheetParentRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -24,9 +25,12 @@ public class PersonService {
     private final RollupService rollup;
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
+    private final SheetParentRepository parents;
 
     public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events,
-            RollupService rollup, PersonPatronRepository patrons, PersonWatchRepository watches) {
+            RollupService rollup, PersonPatronRepository patrons, PersonWatchRepository watches,
+            SheetParentRepository parents) {
+        this.parents = parents;
         this.watches = watches;
         this.patrons = patrons;
         this.rollup = rollup;
@@ -76,6 +80,12 @@ public class PersonService {
             }
             String trimmed = name.strip();
             requireUnique(sheetId, trimmed, person.getId());
+            // A person whose alias clashes across the sheet's tree may not be edited until it no longer does.
+            for (String alias : person.getAliases()) {
+                if (usedInTree(sheetId, alias, person.getId())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Alias already in use in the sheet's tree");
+                }
+            }
             person.setName(trimmed);
             // Terms changed from what the person had are recorded on the audit line (blank when cleared).
             String termsChange = java.util.Objects.equals(terms, person.getTerms()) ? null
@@ -254,9 +264,72 @@ public class PersonService {
     private void requireUnique(String sheetId, String name, Long self) {
         boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream()
                 .anyMatch(p -> !p.getId().equals(self));
-        if (taken || !people.findBySheetIdAndAliasIgnoreCase(sheetId, name).isEmpty()) {
+        if (taken || !people.findBySheetIdAndAliasIgnoreCase(sheetId, name).isEmpty()
+                || usedInTree(sheetId, name, self)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Name already in use");
         }
+    }
+
+    /**
+     * The other sheets of the sheet's tree: its ancestors, and every descendant of its topmost ancestor
+     * (so its own descendants too), among the sheets that exist.
+     */
+    @Transactional(readOnly = true)
+    public List<String> treeSheets(String sheetId) {
+        List<String> ancestors = parents.ancestors(sheetId, Integer.MAX_VALUE);
+        String root = ancestors.isEmpty() ? sheetId : ancestors.get(ancestors.size() - 1);
+        java.util.LinkedHashSet<String> tree = new java.util.LinkedHashSet<>(ancestors);
+        tree.add(root);
+        tree.addAll(parents.descendants(root));
+        tree.addAll(parents.descendants(sheetId));
+        tree.remove(sheetId);
+        return List.copyOf(tree);
+    }
+
+    /**
+     * Whether another sheet of the sheet's tree has a person (other than {@code self}) whose name or alias
+     * is the given one, ignoring case.
+     */
+    @Transactional(readOnly = true)
+    public boolean usedInTree(String sheetId, String name, Long self) {
+        String n = name.strip();
+        for (String other : treeSheets(sheetId)) {
+            boolean used = java.util.stream.Stream.concat(
+                    people.findBySheetIdAndNameIgnoreCase(other, n).stream(),
+                    people.findBySheetIdAndAliasIgnoreCase(other, n).stream())
+                    .anyMatch(p -> !p.getId().equals(self));
+            if (used) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The ids of the sheet's people whose name or an alias is also a name or alias on another sheet of
+     * the sheet's tree (ignoring case).
+     */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> clashing(String sheetId) {
+        java.util.Set<String> used = new java.util.HashSet<>();
+        for (String other : treeSheets(sheetId)) {
+            for (Person p : people.findBySheetIdOrderByIdAsc(other)) {
+                used.add(p.getName().toLowerCase(java.util.Locale.ROOT));
+                p.getAliases().forEach(a -> used.add(a.toLowerCase(java.util.Locale.ROOT)));
+            }
+        }
+        java.util.Set<Long> out = new java.util.HashSet<>();
+        if (used.isEmpty()) {
+            return out;
+        }
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            boolean clash = used.contains(p.getName().toLowerCase(java.util.Locale.ROOT))
+                    || p.getAliases().stream().anyMatch(a -> used.contains(a.toLowerCase(java.util.Locale.ROOT)));
+            if (clash) {
+                out.add(p.getId());
+            }
+        }
+        return out;
     }
 
     /**
@@ -283,7 +356,8 @@ public class PersonService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "An alias cannot be blank");
         }
         if (!people.findBySheetIdAndNameIgnoreCase(sheetId, trimmed).isEmpty()
-                || !people.findBySheetIdAndAliasIgnoreCase(sheetId, trimmed).isEmpty()) {
+                || !people.findBySheetIdAndAliasIgnoreCase(sheetId, trimmed).isEmpty()
+                || usedInTree(sheetId, trimmed, null)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Name already in use");
         }
         person.addAlias(trimmed);

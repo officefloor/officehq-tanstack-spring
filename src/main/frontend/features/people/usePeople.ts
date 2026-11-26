@@ -37,6 +37,8 @@ export type PersonView = {
   contact: string | null;
   /** The person's aliases, sorted as names are compared (ignoring case). */
   aliases: string[];
+  /** Whether the person's name or an alias is also a name or alias on another sheet of the sheet's tree. */
+  clashing: boolean;
 };
 
 /** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */

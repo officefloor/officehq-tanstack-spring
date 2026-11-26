@@ -12,7 +12,8 @@ function AliasesHead() {
 
 // The person's aliases (sorted as names are compared, ignoring case), an entry and a button that adds
 // one. The quick-add bar and the paste box find the person by an alias as by the name. The server
-// refuses a blank alias and one equal (ignoring case) to any name or alias on the sheet.
+// refuses a blank alias and one equal (ignoring case) to any name or alias on the sheet
+// or on any other sheet of its tree.
 function PersonAliases({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const [alias, setAlias] = useState('');
   const queryClient = useQueryClient();
