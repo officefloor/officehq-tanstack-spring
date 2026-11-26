@@ -1,0 +1,17 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/http';
+
+export type Grade = 'A' | 'B' | 'C';
+export const GRADES: Grade[] = ['A', 'B', 'C'];
+export type PersonView = { id: number; name: string; grade: Grade };
+
+export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as const;
+
+// The sheet's people, in the order they were added, as the store holds them. Keyed under the
+// sheet, so re-loading the sheet re-reads them.
+export function usePeople(sheetId: string) {
+  return useQuery({
+    queryKey: peopleKey(sheetId),
+    queryFn: () => getJson<PersonView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`),
+  });
+}
