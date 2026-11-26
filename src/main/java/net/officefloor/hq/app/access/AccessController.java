@@ -30,6 +30,22 @@ public class AccessController {
             @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Delegate the steward role to {@code name} from a from-date to a to-date (blank: the sheet's today); {@code user} is who asks. */
+    public record DelegateRequest(
+            @NotBlank @Size(max = 200) String name,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String to,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A delegation: the user, who delegated, and its from- and to-date. */
+    public record DelegationView(long id, String name, String by, String from, String to) {
+        static DelegationView of(Delegation d) {
+            return new DelegationView(d.getId(), d.getUserName(), d.getDelegatedBy(),
+                    d.getFromDate().toString(), d.getToDate().toString());
+        }
+    }
+
     public record RoleView(String name, String role) {
         static RoleView of(SheetRole r) {
             return new RoleView(r.getUserName(), r.getRole().name());
@@ -75,7 +91,7 @@ public class AccessController {
             return date(periodNumberingFrom);
         }
 
-        private static LocalDate date(String value) {
+        static LocalDate date(String value) {
             if (value == null || value.isBlank()) {
                 return null;
             }
@@ -208,6 +224,18 @@ public class AccessController {
     public RoleView setRole(@PathVariable String sheetId, @Valid @RequestBody RoleRequest request) {
         service.requireEditor(sheetId, request.user());
         return RoleView.of(service.setRole(sheetId, request.name(), request.role(), request.user()));
+    }
+
+    @GetMapping("/delegations")
+    public List<DelegationView> delegations(@PathVariable String sheetId) {
+        return service.delegations(sheetId).stream().map(DelegationView::of).toList();
+    }
+
+    @PostMapping("/delegations")
+    public DelegationView delegate(@PathVariable String sheetId, @Valid @RequestBody DelegateRequest request) {
+        service.requireEditor(sheetId, request.user());
+        return DelegationView.of(service.delegate(sheetId, request.name(),
+                SettingsRequest.date(request.from()), SettingsRequest.date(request.to()), request.user()));
     }
 
     @GetMapping("/settings")

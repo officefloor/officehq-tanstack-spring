@@ -20,6 +20,18 @@ export function settingOn(history: DatedValue[] | undefined, key: string, date: 
   return best !== undefined ? best.value : start;
 }
 
+/** A delegation of the steward role to `name` by the steward `by`, from `from` to `to` (YYYY-MM-DD, inclusive). */
+export type DelegationView = { id: number; name: string; by: string; from: string; to: string };
+
+export const delegationsKey = (sheetId: string) => ['sheet', sheetId, 'delegations'] as const;
+
+export function useDelegations(sheetId: string) {
+  return useQuery({
+    queryKey: delegationsKey(sheetId),
+    queryFn: () => getJson<DelegationView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/delegations`),
+  });
+}
+
 export const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'] as const;
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
 

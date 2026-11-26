@@ -24,10 +24,12 @@ public class AccessService {
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
+    private final DelegationRepository delegations;
 
     public AccessService(SheetRoleRepository roles, SheetService sheets, EntityManager entityManager,
-            ApplicationEventPublisher events, RollupService rollup) {
+            ApplicationEventPublisher events, RollupService rollup, DelegationRepository delegations) {
         this.rollup = rollup;
+        this.delegations = delegations;
         this.roles = roles;
         this.sheets = sheets;
         this.entityManager = entityManager;
@@ -40,10 +42,86 @@ public class AccessService {
         return roles.findBySheetIdOrderByUserNameAsc(sheetId);
     }
 
-    /** The user's role on the sheet: clerk unless given another. */
+    /**
+     * The role the user acts in on the sheet: a steward while a delegation to them is in force on the
+     * sheet's today, else the role given them (clerk unless given another).
+     */
     @Transactional(readOnly = true)
     public Role roleOf(String sheetId, String user) {
+        Role given = givenRoleOf(sheetId, user);
+        if (given != Role.steward && delegation(sheetId, user) != null) {
+            return Role.steward;
+        }
+        return given;
+    }
+
+    /** The role given the user on the sheet, ignoring delegations: clerk unless given another. */
+    @Transactional(readOnly = true)
+    public Role givenRoleOf(String sheetId, String user) {
         return roles.findById(new SheetRole.Key(sheetId, user.strip())).map(SheetRole::getRole).orElse(Role.clerk);
+    }
+
+    /** The sheet's delegations, in the order they were made. */
+    @Transactional(readOnly = true)
+    public List<Delegation> delegations(String sheetId) {
+        sheets.get(sheetId);
+        return delegations.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /**
+     * The delegation in force for the user on the sheet's today (the latest made, when more than one
+     * is), or null when none is or the sheet does not exist.
+     */
+    @Transactional(readOnly = true)
+    public Delegation delegation(String sheetId, String user) {
+        if (sheetId == null || user == null) {
+            return null;
+        }
+        LocalDate today;
+        try {
+            today = sheets.today(sheetId);
+        } catch (ResponseStatusException noSheet) {
+            return null;
+        }
+        return delegations.findBySheetIdAndUserNameOrderByIdDesc(sheetId, user.strip()).stream()
+                .filter(d -> d.covers(today)).findFirst().orElse(null);
+    }
+
+    /**
+     * The steward the user acts for on the sheet's today: who delegated the steward role to them,
+     * while they are not a steward themselves; null otherwise.
+     */
+    @Transactional(readOnly = true)
+    public String actingFor(String sheetId, String user) {
+        if (user == null || givenRoleOf(sheetId, user) == Role.steward) {
+            return null;
+        }
+        Delegation d = delegation(sheetId, user);
+        return d == null ? null : d.getDelegatedBy();
+    }
+
+    /**
+     * Delegate the steward role to {@code name} from {@code from} to {@code to} (inclusive; a blank
+     * date is the sheet's today). Refused unless {@code user} is given the steward role, or when the
+     * to-date is before the from-date.
+     */
+    @Transactional
+    public Delegation delegate(String sheetId, String name, LocalDate from, LocalDate to, String user) {
+        Sheet sheet = sheets.get(sheetId);
+        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+        String by = user.strip();
+        if (givenRoleOf(sheetId, by) != Role.steward) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can delegate the steward role");
+        }
+        LocalDate f = from != null ? from : sheet.getToday();
+        LocalDate t = to != null ? to : sheet.getToday();
+        if (t.isBefore(f)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The to-date is before the from-date");
+        }
+        Delegation saved = delegations.saveAndFlush(new Delegation(sheetId, name.strip(), by, f, t));
+        events.publishEvent(new AuditEvent("DELEGATED", sheetId, by,
+                "user=" + saved.getUserName(), "from=" + f, "to=" + t));
+        return saved;
     }
 
     /** Give a user name a role on the sheet; refused for an unknown role. */
