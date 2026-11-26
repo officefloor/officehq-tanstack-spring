@@ -104,6 +104,14 @@ public class Person {
     @Column(name = "arrived_on")
     private java.time.LocalDate arrivedOn;
 
+    /** The reason of the steward's flag on the person; null when never flagged. */
+    @Column(name = "flag_reason", length = 200)
+    private String flagReason;
+
+    /** The last day (of the sheet's today) the flag is in force; null when never flagged. */
+    @Column(name = "flag_until")
+    private LocalDate flagUntil;
+
     /** The person's place in the sheet's list, lowest first: only the order matters, not the value. */
     // Moving a person in the list is not an edit of them: an editor open on them may still save.
     @org.hibernate.annotations.OptimisticLock(excluded = true)
@@ -251,4 +259,19 @@ public class Person {
     public long getPosition() { return position; }
 
     public void setPosition(long position) { this.position = position; }
+
+    public String getFlagReason() { return flagReason; }
+
+    public LocalDate getFlagUntil() { return flagUntil; }
+
+    /** Flags the person with a reason until a date, replacing any flag they had. */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+
+    /** Whether the person is flagged on {@code today}: on or before the flag's until-date. */
+    public boolean isFlaggedOn(LocalDate today) {
+        return flagReason != null && flagUntil != null && today != null && !today.isAfter(flagUntil);
+    }
 }

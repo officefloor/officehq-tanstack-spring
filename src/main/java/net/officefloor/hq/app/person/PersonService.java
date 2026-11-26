@@ -7,6 +7,9 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.SheetTag;
 import net.officefloor.hq.app.claim.SheetTagRepository;
+import net.officefloor.hq.app.role.PermissionDeniedException;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -26,10 +29,12 @@ public class PersonService {
     private final SheetRepository sheetRepository;
     private final SheetTagRepository sheetTags;
     private final PersonSnapshotRepository snapshots;
+    private final RoleService roles;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, EntityManager entityManager,
                          RollupService rollup, SheetRepository sheetRepository, SheetTagRepository sheetTags,
-                         PersonSnapshotRepository snapshots) {
+                         PersonSnapshotRepository snapshots, RoleService roles) {
+        this.roles = roles;
         this.snapshots = snapshots;
         this.sheetTags = sheetTags;
         this.sheetRepository = sheetRepository;
@@ -177,7 +182,10 @@ public class PersonService {
             termsChanged = !held.containsKey(termsFrom) || !java.util.Objects.equals(terms, held.get(termsFrom));
             person.setTermsFrom(termsFrom, terms);
         } else {
-            termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+            // (also when they differ from those in force on the sheet's today, which a later dated
+            // record may hold)
+            termsChanged = !java.util.Objects.equals(terms, person.getTerms())
+                    || !java.util.Objects.equals(terms, person.termsOn(today));
             person.setTerms(terms);
         }
         Integer termsToday = person.termsOn(today);
@@ -255,6 +263,31 @@ public class PersonService {
         audit.recordOnCommit("PERSON_HELD sheet=" + sheetId + " by=" + user.strip()
                 + " name=" + person.getName() + " from=" + start);
         rollup.recordChanges(sheetId, user, before);
+        return person;
+    }
+
+    /**
+     * A steward flags a person with a reason until a date (none: the sheet's today), replacing any
+     * flag they had. While the sheet's today is on or before that date only a steward may open a claim
+     * of theirs. Refused (403) to anyone but a steward, and (400) for a blank reason.
+     */
+    @Transactional
+    public Person flag(String sheetId, String user, Long id, String reason, LocalDate until) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        String by = user.strip();
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new PermissionDeniedException(by + " is not a steward: only a steward may flag a person");
+        }
+        String why = reason == null ? "" : reason.strip();
+        if (why.isEmpty()) {
+            throw new BadFlagException("A flag needs a reason");
+        }
+        LocalDate last = until != null ? until : sheets.today(sheetId);
+        person.flag(why, last);
+        people.flush();
+        audit.recordOnCommit("PERSON_FLAGGED sheet=" + sheetId + " by=" + by
+                + " name=" + person.getName() + " reason=" + why + " until=" + last);
         return person;
     }
 

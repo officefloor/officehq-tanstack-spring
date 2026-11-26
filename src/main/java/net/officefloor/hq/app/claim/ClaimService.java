@@ -13,6 +13,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.role.PermissionDeniedException;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -309,6 +310,11 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         if (next == ClaimStatus.SETTLED) {
             requireProof(sheetId, claim, person, "settled");
+        }
+        if (next == ClaimStatus.OPEN && person.isFlaggedOn(sheets.today(sheetId))
+                && roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new PermissionDeniedException(person.getName() + " is flagged (" + person.getFlagReason()
+                    + ") until " + person.getFlagUntil() + ": only a steward may open their claims");
         }
         if (next == ClaimStatus.OPEN) {
             requireNote(sheetId, claim, person);

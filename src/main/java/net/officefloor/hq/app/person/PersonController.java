@@ -76,7 +76,8 @@ public class PersonController {
     public record PersonView(Long id, String name, String grade, List<GradeView> grades, long version,
                              boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds,
                              Integer terms, Integer firstTerms, List<TermsView> termsHistory, String contact, List<String> tags, List<String> aliases, boolean clashing,
-                             String originSheetId, List<RetirementView> retirements, List<SnapshotView> snapshots) {
+                             String originSheetId, List<RetirementView> retirements, List<SnapshotView> snapshots,
+                             String flagReason, LocalDate flagUntil, String flagShown) {
         static PersonView of(Person p, LocalDate today, Set<String> treeNames, List<PersonSnapshot> snapshots) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
@@ -91,7 +92,8 @@ public class PersonController {
                     p.termsOn(today), p.getTerms(), terms, p.getContact(), p.getTags(), p.getAliases(), PersonService.clashes(p, treeNames),
                     p.getOriginSheetId(),
                     p.getRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
-                    snapshots.stream().map(s -> new SnapshotView(s.getDay(), s.getDueTotal())).toList());
+                    snapshots.stream().map(s -> new SnapshotView(s.getDay(), s.getDueTotal())).toList(),
+                    p.getFlagReason(), p.getFlagUntil(), p.isFlaggedOn(today) ? p.getFlagReason() : "");
         }
     }
 
@@ -210,6 +212,17 @@ public class PersonController {
                            @Valid @RequestBody HoldForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.hold(sheetId, form.user(), id, form.from(), form.to()));
+    }
+
+    /** A flag to give a person: its reason and the last day it is in force (none: the sheet's today). */
+    public record FlagForm(@Size(max = 200) String reason, LocalDate until, @NotBlank @Size(max = 100) String user) {}
+
+    /** A steward flags the person (see {@link PersonService#flag}). */
+    @PostMapping("/{id}/flag")
+    public PersonView flag(@PathVariable String sheetId, @PathVariable Long id,
+                           @Valid @RequestBody FlagForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(sheetId, service.flag(sheetId, form.user(), id, form.reason(), form.until()));
     }
 
     /** Move a person one place up or down the list. */
