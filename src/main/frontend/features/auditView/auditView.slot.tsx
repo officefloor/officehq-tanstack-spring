@@ -8,7 +8,8 @@ type Shown = { filter: string; press: number };
 
 // The audit viewer: the sheet's lines read back from the audit file, newest first. A blank filter
 // lists them all; a name lists only the lines about that person (name= or person=, compared as
-// names are). Each press of Show reads the file afresh; the viewer keeps no record of its own.
+// names are), followed by the matching lines of the sheet's descendants (sheets by id), then those
+// from the sheet the person came from. Each press of Show reads the file afresh; the viewer keeps no record of its own.
 function AuditView({ sheetId }: { sheetId: string; user: string }) {
   const [filter, setFilter] = useState('');
   const [shown, setShown] = useState<Shown | null>(null);

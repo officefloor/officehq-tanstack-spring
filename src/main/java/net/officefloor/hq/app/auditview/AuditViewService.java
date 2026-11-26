@@ -8,6 +8,7 @@ import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetParentRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,16 +26,19 @@ public class AuditViewService {
 
     private final Audit audit;
     private final PersonRepository people;
+    private final SheetParentRepository parents;
 
-    public AuditViewService(Audit audit, PersonRepository people) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetParentRepository parents) {
         this.audit = audit;
         this.people = people;
+        this.parents = parents;
     }
 
     /**
      * The sheet's audit lines, newest first. A blank filter lists them all; otherwise only the lines
      * carrying {@code name=<filter>} or {@code person=<filter>}, names compared ignoring case and
-     * surrounding spaces. When the filter names a person of this sheet who was transferred here, the
+     * surrounding spaces. A filtered list then carries the lines about them from each of the sheet's
+     * descendants (each sheet's lines newest first, sheets in order of id). When the filter names a person of this sheet who was transferred here, the
      * lines about them from the sheet they came from follow (newest first, up to their transfer here),
      * and so on back through each sheet they were transferred from before.
      */
@@ -46,6 +50,8 @@ public class AuditViewService {
         if (who.isEmpty()) {
             return out;
         }
+        parents.descendants(sheetId).stream().sorted()
+                .forEach(d -> out.addAll(segment(all, d, who, all.size() - 1)));
         String origin = people.findBySheetIdAndNameIgnoreCase(sheetId, filter.strip()).stream()
                 .map(Person::getOriginSheet).filter(o -> o != null && !o.isBlank()).findFirst().orElse(null);
         String into = sheetId;
