@@ -12,6 +12,7 @@ import { useDelegations, useRoles, useSettings } from '../access/useAccess';
 import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
 import { useVoidReasons } from '../voidReasons/useVoidReasons';
+import { useTemplates } from '../templates/useTemplates';
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
@@ -84,9 +85,26 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     },
   });
 
+  // A template's button adds a DRAFT claim with the template's amount and note as the store holds them
+  // now, dated as a claim with no date, under every rule of the claim form; a refusal is shown as the
+  // claim form's error.
+  const templates = useTemplates(sheetId);
+  const [template, setTemplate] = useState('');
+  const fromTemplate = useSingleFlightMutation({
+    mutationFn: (name: string) => {
+      if (name === '') return Promise.reject(new Error('no template'));
+      return postJson<ClaimView>(`${sheet}/people/${person.id}/claims/from-template`, { template: name, user });
+    },
+    onSettled: () => Promise.all([
+      queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      queryClient.invalidateQueries({ queryKey: tagsKey(sheetId) }),
+    ]),
+  });
+
   const change = (f: Partial<Fields>) => {
     setFields((prev) => ({ ...prev, ...f }));
     save.reset();
+    fromTemplate.reset();
   };
 
   const openEditor = (c: ClaimView) => {
@@ -143,6 +161,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
           onSubmit={(e) => {
             e.preventDefault();
             save.reset();
+            fromTemplate.reset();
             save.mutate({ id: editing, f: fields });
           }}
         >
@@ -212,7 +231,48 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
                   : 'A claim needs an amount with at most two decimals; a negative one is a correction.'}
             </p>
           )}
+          {!save.isError && fromTemplate.isError && (
+            <p role="alert" data-testid="claim-form-error">
+              {fromTemplate.error instanceof HttpError && fromTemplate.error.status === 409
+                ? person.retiredFrom !== null && blankDate > person.retiredFrom
+                  ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
+                  : 'No claim due inside a closed period can be added.'
+                : fromTemplate.error instanceof HttpError && fromTemplate.error.status !== 404
+                  ? 'This claim cannot be added from the template.'
+                  : 'Choose a template of this sheet to add a claim from.'}
+            </p>
+          )}
         </form>
+        <span data-testid="claim-template">
+          <select
+            data-testid="claim-template-select"
+            aria-label="Claim template"
+            value={template}
+            onChange={(e) => {
+              setTemplate(e.target.value);
+              fromTemplate.reset();
+            }}
+          >
+            <option value="">Template…</option>
+            {(templates.data ?? []).map((t) => (
+              <option key={t.id} value={t.name}>
+                {t.name}
+              </option>
+            ))}
+          </select>{' '}
+          <button
+            type="button"
+            data-testid="claim-template-add"
+            disabled={fromTemplate.isPending}
+            onClick={() => {
+              save.reset();
+              fromTemplate.reset();
+              fromTemplate.mutate(template);
+            }}
+          >
+            Add from template
+          </button>
+        </span>
         <ul data-testid="claim-list">
           {mine.map((c) => (
             <ClaimRow

@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.claim;
 
 import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.template.ClaimTemplateService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -162,14 +163,22 @@ public class ClaimController {
     public record BulkSettleView(int settled, int refused) {
     }
 
+    /** Who adds a claim from a template, and the template's name. */
+    public record FromTemplateRequest(@NotBlank @Size(max = 200) String template,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
     private final ClaimService service;
     private final BulkClaimService bulk;
+    private final ClaimTemplateService templates;
     private final AccessService access;
 
-    public ClaimController(ClaimService service, BulkClaimService bulk, AccessService access) {
+    public ClaimController(ClaimService service, BulkClaimService bulk, ClaimTemplateService templates,
+            AccessService access) {
         this.service = service;
         this.access = access;
         this.bulk = bulk;
+        this.templates = templates;
     }
 
     /** The sheet's claims, newest first. */
@@ -203,6 +212,18 @@ public class ClaimController {
             @Valid @RequestBody ClaimRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.refValue(), request.tags(), request.user()));
+    }
+
+    /**
+     * Add a DRAFT claim to a person with a template's amount and note as they are now, dated as a claim
+     * given no date, under every rule of the claim form.
+     */
+    @PostMapping("/people/{personId}/claims/from-template")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView addFromTemplate(@PathVariable String sheetId, @PathVariable long personId,
+            @Valid @RequestBody FromTemplateRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, templates.addClaim(sheetId, personId, request.template(), request.user()));
     }
 
     /** Change a claim's amount, date and note. */
