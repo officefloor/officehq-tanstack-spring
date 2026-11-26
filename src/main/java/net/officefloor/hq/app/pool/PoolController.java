@@ -76,7 +76,7 @@ public class PoolController {
     @GetMapping
     public List<PoolView> list(@PathVariable String sheetId) {
         List<Pool> pools = service.list(sheetId);
-        Map<Long, BigDecimal> cuts = PoolService.allCuts(pools, service.pot(sheetId));
+        Map<Long, BigDecimal> cuts = PoolService.allCuts(pools, service.pot(sheetId), service.today(sheetId));
         return pools.stream().map(p -> PoolView.of(p, cuts)).toList();
     }
 

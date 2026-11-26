@@ -5,6 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { usePersonRowAction } from './usePersonRowAction';
 import { peopleKey, type PersonView } from './usePeople';
+import { poolsKey } from '../pools/usePools';
 
 function HoldHead() {
   return <th>Hold</th>;
@@ -30,6 +31,8 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
       setFrom('');
       setTo('');
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      // A hold in force on today moves the person's pool cuts to the other members.
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
   });
 
