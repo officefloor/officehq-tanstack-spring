@@ -1,0 +1,201 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 303293df..125a36cd 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -127,7 +127,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+ /**
+  * The sheet's claimed-total (everyone's OPEN, PENDING and SETTLED claims added up, leaving out corrections), due-total (everyone's due-total
+  * trimmed and added up, skipping the people whose due-total is n/a), overdue count (everyone's added up) and
+- * overdue-total (everyone's trimmed and added up), settled-total, open-total and age buckets (everyone's added
++ * overdue-total, settled-total and open-total (everyone's trimmed and added up), and age buckets (everyone's added
+  * up, not trimmed); see trimmedSum.
+  */
+ function ClaimedTotal({ sheetId }: { sheetId: string }) {
+diff --git a/src/main/frontend/features/claims/useSheetTotals.ts b/src/main/frontend/features/claims/useSheetTotals.ts
+index 148332b9..3206b316 100644
+--- a/src/main/frontend/features/claims/useSheetTotals.ts
++++ b/src/main/frontend/features/claims/useSheetTotals.ts
+@@ -70,13 +70,15 @@ export function trimmedSum(figures: bigint[]): bigint {
+ /**
+  * The sheet's due-total (the people's due-totals trimmed and added up, skipping the people whose due-total is
+  * n/a), its overdue count (everyone's added up) and overdue-total (the people's overdue-totals trimmed and added
+- * up), its settled-total and open-total (everyone's added up, not trimmed), and its age buckets (the people's
+- * age buckets added up, not trimmed), in hundredths. See {@link trimmedSum}.
++ * up), its settled-total and open-total (the people's settled-totals and open-totals trimmed and added up),
++ * and its age buckets (the people's age buckets added up, not trimmed), in hundredths. See {@link trimmedSum}.
+  */
+ export function useSheetTotals(sheetId: string): {
+   dueTotal: bigint; overdueCount: number; overdueTotal: bigint; settledTotal: bigint; openTotal: bigint; aged: AgedDue;
+   /** The people's figures before trimming: the due-totals that are not n/a, and every person's overdue-total. */
+   dueFigures: bigint[]; overdueFigures: bigint[];
++  /** Every person's settled-total and open-total, before trimming. */
++  settledFigures: bigint[]; openFigures: bigint[];
+ } {
+   const all = useClaims(sheetId).data ?? [];
+   const people = usePeople(sheetId).data ?? [];
+@@ -94,13 +96,17 @@ export function useSheetTotals(sheetId: string): {
+     (s, a) => ({ d0to30: s.d0to30 + a.d0to30, d31to60: s.d31to60 + a.d31to60, d61: s.d61 + a.d61 }),
+     { d0to30: 0n, d31to60: 0n, d61: 0n });
+   const overdueFigures = late.map((o) => o.total);
++  const settledFigures = splits.map((d) => d.settled);
++  const openFigures = splits.map((d) => d.open);
+   return {
+     dueTotal,
+     dueFigures,
+     overdueFigures,
++    settledFigures,
++    openFigures,
+     aged,
+-    settledTotal: splits.reduce((s, d) => s + d.settled, 0n),
+-    openTotal: splits.reduce((s, d) => s + d.open, 0n),
++    settledTotal: trimmedSum(settledFigures),
++    openTotal: trimmedSum(openFigures),
+     overdueCount: late.reduce((n, o) => n + o.count, 0),
+     overdueTotal: trimmedSum(overdueFigures),
+   };
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 23503c00..6e3519f1 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -9,6 +9,7 @@ import { showHundredths, useRates } from '../rates/useRates';
+ import { useFloor, useLate, useSettings } from '../settings/useSettings';
+ import { useSheet, useSheetToday } from '../sheet/useSheet';
+ import { SheetBody } from '../../slots/defs/sheetBody';
++import { cutFiguresOf, usePools } from '../pools/usePools';
+ import { useDescendants } from './useDescendants';
+ 
+ /**
+@@ -18,6 +19,7 @@ import { useDescendants } from './useDescendants';
+  */
+ type Figures = {
+   names: string[][]; dueFigures: bigint[]; overdueFigures: bigint[];
++  settledFigures: bigint[]; openFigures: bigint[]; cutFigures: bigint[];
+   grades: Record<Grade, bigint>; statuses: Record<Status, number>;
+ };
+ 
+@@ -29,6 +31,8 @@ const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i)
+ /** Whether two sheets' figures are the same. */
+ function same(a: Figures, b: Figures): boolean {
+   return sameList(a.dueFigures, b.dueFigures) && sameList(a.overdueFigures, b.overdueFigures)
++    && sameList(a.settledFigures, b.settledFigures) && sameList(a.openFigures, b.openFigures)
++    && sameList(a.cutFigures, b.cutFigures)
+     && a.names.length === b.names.length && a.names.every((n, i) => sameList(n, b.names[i]))
+     && sameList(Object.keys(a.grades), Object.keys(b.grades))
+     && Object.keys(a.grades).every((g) => a.grades[g] === b.grades[g]) && STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
+@@ -60,16 +64,18 @@ function useOwnFigures(sheetId: string): Figures | undefined {
+   const settings = useSettings(sheetId).data;
+   const sheet = useSheet(sheetId).data;
+   const grades = useGradeEntries(sheetId).data;
+-  const ready = people.data !== undefined && claims !== undefined && rates !== undefined
++  const pools = usePools(sheetId).data;
++  const ready = people.data !== undefined && claims !== undefined && rates !== undefined && pools !== undefined
+     && settings !== undefined && sheet !== undefined && grades !== undefined;
+   const today = useSheetToday(sheetId);
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, today);
+-  const { dueFigures, overdueFigures } = useSheetTotals(sheetId);
++  const { dueFigures, overdueFigures, settledFigures, openFigures } = useSheetTotals(sheetId);
+   if (!ready) return undefined;
+   return {
+     names: people.data!.map((p) => [...new Set([p.name, ...(p.aliases ?? [])].map(nameKey))]),
+-    dueFigures, overdueFigures,
++    dueFigures, overdueFigures, settledFigures, openFigures,
++    cutFigures: cutFiguresOf(pools!, people.data!),
+     grades: gradeDueTotals(people.data!, claims!, rates, today, floor, late, grades!.map((g) => g.grade)),
+     statuses: statusCounts(claims!),
+   };
+@@ -88,7 +94,8 @@ function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id:
+ /**
+  * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
+  * parent, their children, and so on): the number of people, each counted once across the tree (people
+- * whose names or aliases match, as names are compared, are one person); the due-total and overdue-total,
++ * whose names or aliases match, as names are compared, are one person); the due-total, overdue-total,
++ * settled-total, open-total and cut total,
+  * the trim rule applied once over all people of the tree (see {@link trimmedSum}); and per grade, the due-totals of the people on it
+  * (retired people left out), and per status, the count of claims in it, each sheet's as its own summary
+  * shows it, added up. A sheet with no children shows its own figures.
+@@ -112,11 +119,13 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+     ? (all as Figures[]).reduce((s, f) => ({
+       names: [...s.names, ...f.names],
+       dueFigures: [...s.dueFigures, ...f.dueFigures], overdueFigures: [...s.overdueFigures, ...f.overdueFigures],
++      settledFigures: [...s.settledFigures, ...f.settledFigures], openFigures: [...s.openFigures, ...f.openFigures],
++      cutFigures: [...s.cutFigures, ...f.cutFigures],
+       grades: Object.fromEntries([...new Set([...Object.keys(s.grades), ...Object.keys(f.grades)])]
+         .map((g) => [g, (s.grades[g] ?? 0n) + (f.grades[g] ?? 0n)])) as Record<Grade, bigint>,
+       statuses: Object.fromEntries(STATUSES.map((st) => [st, s.statuses[st] + f.statuses[st]])) as Record<Status, number>,
+     }), {
+-      names: [], dueFigures: [], overdueFigures: [],
++      names: [], dueFigures: [], overdueFigures: [], settledFigures: [], openFigures: [], cutFigures: [],
+       grades: {} as Record<Grade, bigint>,
+       statuses: Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<Status, number>,
+     })
+@@ -125,6 +134,9 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+     people: distinctPeople(sum.names),
+     dueTotal: trimmedSum(sum.dueFigures),
+     overdueTotal: trimmedSum(sum.overdueFigures),
++    settledTotal: trimmedSum(sum.settledFigures),
++    openTotal: trimmedSum(sum.openFigures),
++    cutTotal: trimmedSum(sum.cutFigures),
+   };
+ 
+   return (
+@@ -134,7 +146,13 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+       Consolidated due total:{' '}
+       <strong data-testid="consolidated-due-total">{fig(totals ? showHundredths(totals.dueTotal) : '')}</strong>{' '}
+       Consolidated overdue total:{' '}
+-      <strong data-testid="consolidated-overdue-total">{fig(totals ? showHundredths(totals.overdueTotal) : '')}</strong>
++      <strong data-testid="consolidated-overdue-total">{fig(totals ? showHundredths(totals.overdueTotal) : '')}</strong>{' '}
++      Consolidated settled total:{' '}
++      <strong data-testid="consolidated-settled-total">{fig(totals ? showHundredths(totals.settledTotal) : '')}</strong>{' '}
++      Consolidated open total:{' '}
++      <strong data-testid="consolidated-open-total">{fig(totals ? showHundredths(totals.openTotal) : '')}</strong>{' '}
++      Consolidated cut total:{' '}
++      <strong data-testid="consolidated-cut-total">{fig(totals ? showHundredths(totals.cutTotal) : '')}</strong>
+       {(sum ? Object.keys(sum.grades) : (own ? Object.keys(own.grades) : GRADES)).map((g) => (
+         <span key={g}>
+           {' '}Consolidated grade {g} due total:{' '}
+diff --git a/src/main/frontend/features/pools/cutTotals.slot.tsx b/src/main/frontend/features/pools/cutTotals.slot.tsx
+index 1ad1fac9..643f721a 100644
+--- a/src/main/frontend/features/pools/cutTotals.slot.tsx
++++ b/src/main/frontend/features/pools/cutTotals.slot.tsx
+@@ -3,7 +3,9 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import type { Person } from '../people/usePeople';
+ import { showHundredths } from '../rates/useRates';
+-import { cutTotalOf, usePools } from './usePools';
++import { trimmedSum } from '../claims/useSheetTotals';
++import { usePeople } from '../people/usePeople';
++import { cutFiguresOf, cutTotalOf, usePools } from './usePools';
+ 
+ function PersonCutTotal({ sheetId, person }: { sheetId: string; person: Person }) {
+   const fig = useFigure();
+@@ -11,13 +13,14 @@ function PersonCutTotal({ sheetId, person }: { sheetId: string; person: Person }
+   return <td data-testid="person-cut-total">{fig(showHundredths(cutTotalOf(pools, person.id)))}</td>;
+ }
+ 
+-/** The sheet's cut total: everyone's cut total added up. */
++/** The sheet's cut total: everyone's cut total trimmed and added up (see trimmedSum). */
+ function SheetCutTotal({ sheetId }: { sheetId: string }) {
+   const fig = useFigure();
+   const pools = usePools(sheetId).data ?? [];
++  const people = usePeople(sheetId).data ?? [];
+   return (
+     <p>
+-      Cut total: <strong data-testid="rollup-cut-total">{fig(showHundredths(cutTotalOf(pools, null)))}</strong>
++      Cut total: <strong data-testid="rollup-cut-total">{fig(showHundredths(trimmedSum(cutFiguresOf(pools, people))))}</strong>
+     </p>
+   );
+ }
+diff --git a/src/main/frontend/features/pools/usePools.ts b/src/main/frontend/features/pools/usePools.ts
+index e3e9f859..52256716 100644
+--- a/src/main/frontend/features/pools/usePools.ts
++++ b/src/main/frontend/features/pools/usePools.ts
+@@ -92,3 +92,8 @@ export function cutTotalOf(pools: Pool[], personId: number | null): bigint {
+   }
+   return total;
+ }
++
++/** Every person's cut total ({@link cutTotalOf}), before trimming. */
++export function cutFiguresOf(pools: Pool[], people: { id: number }[]): bigint[] {
++  return people.map((p) => cutTotalOf(pools, p.id));
++}
