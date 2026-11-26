@@ -20,7 +20,7 @@ function overdueOf(
   late: Late | undefined,
 ): { count: number; total: string } {
   const holds = holdsOf([person]);
-  const overdue = mine.filter((c) => counts(c, holds) && isOverdue(c, today));
+  const overdue = mine.filter((c) => counts(c, holds) && isOverdue(c, today, gradeOn(person, c.date), late?.history));
   return { count: overdue.length, total: sumSkippingNa(overdue.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late))) };
 }
 

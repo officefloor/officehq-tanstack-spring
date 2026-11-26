@@ -162,6 +162,14 @@ public class Sheet {
             LATE_PCT, new java.math.BigDecimal("0.00"),
             TERMS, java.math.BigDecimal.valueOf(14));
 
+    /** The prefix of a grade's grace days key (grace-A, grace-B, grace-C). */
+    public static final String GRACE = "grace";
+
+    /** The key of a grade's grace days. */
+    public static String gradeGraceKey(String grade) {
+        return GRACE + "-" + grade;
+    }
+
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) {
         return TERMS + "-" + grade;
@@ -255,6 +263,18 @@ public class Sheet {
     public Integer gradeTermsOn(String grade, LocalDate date) {
         java.math.BigDecimal own = settingOn(gradeTermsKey(grade), date);
         return own == null ? null : own.intValue();
+    }
+
+    /** The grade's grace days in force on the date; null when it has none. */
+    public Integer gradeGraceOn(String grade, LocalDate date) {
+        java.math.BigDecimal grace = settingOn(gradeGraceKey(grade), date);
+        return grace == null ? null : grace.intValue();
+    }
+
+    /** The grade's grace days in force on the date; 0 when it has none. */
+    public int graceFor(String grade, LocalDate date) {
+        java.math.BigDecimal grace = grade == null ? null : settingOn(gradeGraceKey(grade), date);
+        return grace == null ? 0 : grace.intValue();
     }
 
     /** The terms in force on the date for the grade: its own, else the sheet's. */

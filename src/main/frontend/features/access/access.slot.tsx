@@ -23,6 +23,9 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // quick-add bar, a pasted line with a blank date, a correction) is dated it instead of the sheet's today.
 // Each grade's own terms (whole days; blank: the sheet's terms). A claim's due-by is fixed when it is
 // created: its date plus the terms of its person's grade on its date.
+// Each grade's grace days (whole days; blank: none), dated like the floor: a claim whose person's grade
+// on its date has grace in force on that date is overdue only once its due-by plus the grace is before
+// the sheet's today, and its late charge's 30-day boundaries count from there. Its due-by is unchanged.
 // Its cap (two decimals; blank: none): a person's due-total is at most it, the rest shown as their excess.
 // Its proof threshold (two decimals; blank: none): a claim whose due is above the threshold in force on
 // its date cannot be settled or approved while it has no proofs.
@@ -33,8 +36,8 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // sheet's today. The policy date, the period-numbering-from date, the entry date and the grace days are not dated.
 // Its grace days (whole days; blank: off): when the sheet's today changes, each open period whose
 // to-date plus the grace days is before the new today closes, as a close by hand would.
-type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold';
-const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold', 'noteThreshold'];
+type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold' | 'graceA' | 'graceB' | 'graceC';
+const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold', 'noteThreshold', 'graceA', 'graceB', 'graceC'];
 // Its permission matrix (not dated): for each of open, settle, void, reassign, close and reopen, the
 // roles that may take it, comma separated (e.g. clerk,steward); blank keeps the standing rule (open,
 // settle, void and close by clerk and steward; reassign and reopen by steward).
@@ -50,15 +53,16 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
 const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, noteThreshold: null,
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, noteThreshold: null, graceA: null, graceB: null, graceC: null,
   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
-  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', noteThresholdFrom: '',
+  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', noteThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '',
 };
 const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TERMS = /^\d{1,5}$/;
+const gradeGraceKey = (g: string) => `grace${g}` as 'graceA' | 'graceB' | 'graceC';
 
 function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId);
@@ -72,6 +76,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
       if (f.terms !== null && !TERMS.test(f.terms)) return Promise.reject(new Error('invalid terms'));
       if (GRADES.some((g) => { const v = f[gradeTermsKey(g)]; return v !== null && v !== '' && !TERMS.test(v); })) return Promise.reject(new Error('invalid grade terms'));
+      if (GRADES.some((g) => { const v = f[gradeGraceKey(g)]; return v !== null && v !== '' && !TERMS.test(v); })) return Promise.reject(new Error('invalid grade grace days'));
       if (f.latePct !== null && !LIMIT.test(f.latePct)) return Promise.reject(new Error('invalid late percent'));
       if (f.cap !== null && f.cap !== '' && !LIMIT.test(f.cap)) return Promise.reject(new Error('invalid cap'));
       if (f.proofThreshold !== null && f.proofThreshold !== '' && !LIMIT.test(f.proofThreshold)) return Promise.reject(new Error('invalid proof threshold'));
@@ -140,6 +145,9 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             cap: fields.cap?.trim() ?? null,
             proofThreshold: fields.proofThreshold?.trim() ?? null,
             noteThreshold: fields.noteThreshold?.trim() ?? null,
+            graceA: fields.graceA?.trim() ?? null,
+            graceB: fields.graceB?.trim() ?? null,
+            graceC: fields.graceC?.trim() ?? null,
             clerkLimitFrom: fields.clerkLimitFrom.trim(),
             floorFrom: fields.floorFrom.trim(),
             termsFrom: fields.termsFrom.trim(),
@@ -150,6 +158,9 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             capFrom: fields.capFrom.trim(),
             proofThresholdFrom: fields.proofThresholdFrom.trim(),
             noteThresholdFrom: fields.noteThresholdFrom.trim(),
+            graceAFrom: fields.graceAFrom.trim(),
+            graceBFrom: fields.graceBFrom.trim(),
+            graceCFrom: fields.graceCFrom.trim(),
             permOpen: fields.permOpen?.trim() ?? null,
             permSettle: fields.permSettle?.trim() ?? null,
             permVoid: fields.permVoid?.trim() ?? null,
@@ -182,6 +193,12 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           Entry date: <strong data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</strong>
           {' · '}
           Grace days: <strong data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</strong>
+          {GRADES.map((g) => (
+            <span key={g}>
+              {' · '}
+              Grade {g} grace: <strong data-testid={`setting-grace-${g}-current`}>{settings.data?.[gradeGraceKey(g)] ?? ''}</strong>
+            </span>
+          ))}
           {' · '}
           Cap: <strong data-testid="setting-cap-current">{settings.data?.cap ?? ''}</strong>
           {' · '}
@@ -246,6 +263,22 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
               />
             </label>
             {fromInput(gradeTermsKey(g), `setting-terms-${g}-from`)}{' '}
+          </span>
+        ))}
+        {GRADES.map((g) => (
+          <span key={g}>
+            <label>
+              New grade {g} grace (days){' '}
+              <input
+                data-testid={`setting-grace-${g}`}
+                inputMode="numeric"
+                placeholder="blank: none"
+                value={fields[gradeGraceKey(g)] ?? ''}
+                onFocus={touch(gradeGraceKey(g))}
+                onChange={change(gradeGraceKey(g))}
+              />
+            </label>
+            {fromInput(gradeGraceKey(g), `setting-grace-${g}-from`)}{' '}
           </span>
         ))}
         <label>
@@ -356,7 +389,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; the note threshold is a number of 0.00 or more with at most two decimals, or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; a grade's grace is a whole number of days, or blank for none; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; the note threshold is a number of 0.00 or more with at most two decimals, or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
           </p>
         )}
       </form>

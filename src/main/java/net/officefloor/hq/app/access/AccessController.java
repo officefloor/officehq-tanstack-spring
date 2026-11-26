@@ -81,6 +81,12 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String noteThreshold,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String noteThresholdFrom,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceDays,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceA,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceB,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceC,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String graceAFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String graceBFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String graceCFrom,
             @Size(max = 100) String permOpen,
             @Size(max = 100) String permSettle,
             @Size(max = 100) String permVoid,
@@ -129,7 +135,7 @@ public class AccessController {
 
         /**
          * The dated settings sent, in the order they are saved: the clerk limit, the floor, the terms,
-         * each grade's own terms, the late percent, the cap, the proof threshold, the note threshold. A setting left out (null) is not changed;
+         * each grade's own terms, the late percent, the cap, the proof threshold, the note threshold, each grade's grace days. A setting left out (null) is not changed;
          * its from-date left blank is the sheet's today.
          */
         List<AccessService.DatedSetting> dated() {
@@ -144,6 +150,9 @@ public class AccessController {
             money(out, Sheet.CAP, cap, capFrom);
             money(out, Sheet.PROOF_THRESHOLD, proofThreshold, proofThresholdFrom);
             money(out, Sheet.NOTE_THRESHOLD, noteThreshold, noteThresholdFrom);
+            days(out, Sheet.gradeGraceKey("A"), graceA, graceAFrom);
+            days(out, Sheet.gradeGraceKey("B"), graceB, graceBFrom);
+            days(out, Sheet.gradeGraceKey("C"), graceC, graceCFrom);
             return out;
         }
 
@@ -183,10 +192,11 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code noteThreshold} has two decimals, or is null for none. */
+    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none. */
     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold,
-            String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String noteThreshold, String entryDate) {
+            String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String noteThreshold, String entryDate,
+            Integer graceA, Integer graceB, Integer graceC) {
         static SettingsView of(Sheet sheet) {
             java.time.LocalDate today = sheet.getToday();
             List<DatedView> history = sheet.getSettings().stream()
@@ -201,7 +211,8 @@ public class AccessController {
                     sheet.getPermission("open"), sheet.getPermission("settle"), sheet.getPermission("void"),
                     sheet.getPermission("reassign"), sheet.getPermission("close"), sheet.getPermission("reopen"),
                     sheet.getGraceDays(), money(sheet.getNoteThreshold()),
-                    sheet.getEntryDate() == null ? null : sheet.getEntryDate().toString());
+                    sheet.getEntryDate() == null ? null : sheet.getEntryDate().toString(),
+                    sheet.gradeGraceOn("A", today), sheet.gradeGraceOn("B", today), sheet.gradeGraceOn("C", today));
         }
 
         private static String money(BigDecimal value) {
@@ -214,7 +225,7 @@ public class AccessController {
         static DatedView of(SheetSetting s) {
             BigDecimal v = s.getValue();
             String text = v == null ? null
-                    : s.getKey().startsWith(Sheet.TERMS) ? String.valueOf(v.intValue()) : v.setScale(2).toPlainString();
+                    : s.getKey().startsWith(Sheet.TERMS) || s.getKey().startsWith(Sheet.GRACE + "-") ? String.valueOf(v.intValue()) : v.setScale(2).toPlainString();
             return new DatedView(s.getKey(), s.getFromDate().toString(), text);
         }
     }

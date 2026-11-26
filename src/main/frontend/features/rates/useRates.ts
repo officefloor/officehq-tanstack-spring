@@ -4,7 +4,7 @@ import { gradeOn, holdsOf, type Grade, type PersonView } from '../people/usePeop
 import { counts, isBound, type ClaimView } from '../claims/useClaims';
 import { settingOn, useSettings, type DatedValue, type SettingsView } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
-import { dueBy, isOverdue } from '../claims/overdue';
+import { isOverdue, overdueFrom } from '../claims/overdue';
 
 /**
  * A grade's rate as the store holds it: a percent that always carries two decimals, in force from
@@ -140,14 +140,14 @@ export function daysBetween(from: string, to: string): number {
 
 /**
  * An overdue claim's late charge on its figure: for each full 30 days it is overdue, the late percent in force on that
- * boundary date (its due-by plus 30, 60, 90 ... days) of the figure, rounded like the claim's due, the charges added up;
+ * boundary date (its due-by plus its grace days, plus 30, 60, 90 ... days) of the figure, rounded like the claim's due, the charges added up;
  * a boundary whose percent is 0.00 adds nothing. Undefined when there is none, as for a correction.
  */
-export function lateCharge(c: ClaimView, figure: string, late: Late | undefined): string | undefined {
-  if (figure === 'n/a' || late === undefined || isCorrection(c) || !isOverdue(c, late.today)) {
+export function lateCharge(c: ClaimView, figure: string, late: Late | undefined, grade?: Grade): string | undefined {
+  if (figure === 'n/a' || late === undefined || isCorrection(c) || !isOverdue(c, late.today, grade, late.history)) {
     return undefined;
   }
-  const from = dueBy(c);
+  const from = overdueFrom(c, grade, late.history);
   const periods = Math.floor(daysBetween(from, late.today) / 30);
   const charges: string[] = [];
   for (let k = 1; k <= periods; k++) {
@@ -181,7 +181,7 @@ export function claimDue(
   if (c.settledDue !== null) return c.settledDue;
   const live = due(c.amount, rateOn(rates, grade, c.date), roundsHalfUp(c, late));
   const figure = isBound(c) ? (c.statedDue ?? 'n/a') : live;
-  const charge = lateCharge(c, figure, late);
+  const charge = lateCharge(c, figure, late, grade);
   const charged = charge === undefined ? figure : sumSkippingNa([figure, charge]);
   // The floor is applied last, to the figure with its late charge.
   return isCorrection(c) ? charged : atLeast(charged, floorOn(late, c.date, floor));

@@ -98,7 +98,7 @@ public class RollupService {
                 BigDecimal figure = due(sheetId, p, c);
                 if (figure != null) {
                     due = due.add(figure);
-                    if (overdue(c, today)) {
+                    if (overdue(sheet, p, c, today)) {
                         overdue = overdue.add(figure);
                     }
                 }
@@ -137,11 +137,24 @@ public class RollupService {
     }
 
     /**
-     * A claim is overdue when it is open (OPEN or PENDING), not deferred, and its due-by is before the
-     * sheet's today.
+     * A claim is overdue when it is open (OPEN or PENDING), not deferred, and its due-by plus the grace
+     * days (see {@link #overdueFrom}) is before the sheet's today.
      */
-    private static boolean overdue(Claim c, LocalDate today) {
-        return today != null && c.getStatus().isOpen() && !c.isDeferredOn(today) && c.getDueBy() != null && c.getDueBy().isBefore(today);
+    private static boolean overdue(Sheet sheet, Person p, Claim c, LocalDate today) {
+        LocalDate from = overdueFrom(sheet, p, c);
+        return today != null && c.getStatus().isOpen() && !c.isDeferredOn(today) && from != null && from.isBefore(today);
+    }
+
+    /**
+     * The date a claim's lateness counts from: its due-by plus the grace days in force on the claim's
+     * date for its person's grade in force on that date (none: its due-by). Null when it has no due-by.
+     */
+    public static LocalDate overdueFrom(Sheet sheet, Person p, Claim c) {
+        LocalDate dueBy = c.getDueBy();
+        if (dueBy == null || sheet == null || p == null) {
+            return dueBy;
+        }
+        return dueBy.plusDays(sheet.graceFor(p.gradeOn(c.getDate()), c.getDate()));
     }
 
     /**
@@ -302,7 +315,7 @@ public class RollupService {
             return c.getSettledDue();
         }
         BigDecimal figure = c.isBound() ? c.getStatedDue() : rateFigure(book, person, c);
-        BigDecimal charge = lateCharge(book, c, figure);
+        BigDecimal charge = lateCharge(book, person, c, figure);
         return floored(book, c, figure == null || charge == null ? figure : figure.add(charge));
     }
 
@@ -321,16 +334,16 @@ public class RollupService {
 
     /**
      * An overdue claim's late charge: for each full 30 days it is overdue, the late percent in force on that
-     * boundary date (the due-by plus 30, 60, 90 ... days) of the figure, rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
+     * boundary date (the due-by plus its grace days, see {@link #overdueFrom}, plus 30, 60, 90 ... days) of the figure, rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
      * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
      * statement: it follows the sheet's today. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
-    public BigDecimal lateCharge(String sheetId, Claim c, BigDecimal figure) {
-        return lateCharge(live(sheetId), c, figure);
+    public BigDecimal lateCharge(String sheetId, Person person, Claim c, BigDecimal figure) {
+        return lateCharge(live(sheetId), person, c, figure);
     }
 
-    private BigDecimal lateCharge(Book book, Claim c, BigDecimal figure) {
+    private BigDecimal lateCharge(Book book, Person person, Claim c, BigDecimal figure) {
         if (figure == null || !c.getStatus().isOpen() || c.getSettledDue() != null) {
             return null;
         }
@@ -339,7 +352,7 @@ public class RollupService {
         if (c.isDeferredOn(sheet == null ? null : sheet.getToday())) {
             return null;
         }
-        return charge(book, c, figure);
+        return charge(book, person, c, figure);
     }
 
     /**
@@ -351,12 +364,12 @@ public class RollupService {
     public BigDecimal openDue(String sheetId, Person person, Claim c) {
         Book book = live(sheetId);
         BigDecimal figure = rateFigure(book, person, c);
-        BigDecimal charge = charge(book, c, figure);
+        BigDecimal charge = charge(book, person, c, figure);
         return floored(book, c, figure == null || charge == null ? figure : figure.add(charge));
     }
 
     /** The late charge on this figure as the sheet's today makes it, whatever the claim's status. */
-    private BigDecimal charge(Book book, Claim c, BigDecimal figure) {
+    private BigDecimal charge(Book book, Person person, Claim c, BigDecimal figure) {
         if (figure == null || c.isCorrection()) {
             return null;
         }
@@ -364,9 +377,10 @@ public class RollupService {
         if (sheet == null) {
             return null;
         }
-        // For each full 30 days overdue, the late percent in force on that boundary date (the due-by
-        // plus 30, 60, 90 ... days) of the figure, rounded like the claim; a 0.00 percent adds nothing.
-        LocalDate dueBy = c.getDueBy();
+        // For each full 30 days overdue, the late percent in force on that boundary date (the due-by,
+        // plus any grace days, plus 30, 60, 90 ... days) of the figure, rounded like the claim; a 0.00
+        // percent adds nothing.
+        LocalDate dueBy = overdueFrom(sheet, person, c);
         long periods = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
         RoundingMode mode = rounding(book, sheet, c);
         BigDecimal total = null;
