@@ -1,0 +1,90 @@
+diff --git a/src/main/frontend/features/people/patrons.slot.tsx b/src/main/frontend/features/people/patrons.slot.tsx
+index ec3e200e..b99a03db 100644
+--- a/src/main/frontend/features/people/patrons.slot.tsx
++++ b/src/main/frontend/features/people/patrons.slot.tsx
+@@ -5,10 +5,30 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { useSettings } from '../access/useAccess';
+ import { useClaims } from '../claims/useClaims';
+-import { addDays, claimDue, sumSkippingNa, useLate, useRates } from '../rates/useRates';
++import { addDays, claimDue, format, hundredths, useLate, useRates } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { gradeOn, peopleKey, usePeople, type PersonView } from './usePeople';
+ 
++/** Hundredths divided by a whole number, rounded half to even. */
++function divideHalfEven(value: bigint, by: bigint): bigint {
++  let q = value / by;
++  const twice = (value % by) * 2n;
++  if (twice > by || (twice === by && q % 2n === 1n)) q += 1n;
++  return q;
++}
++
++/**
++ * The patrons' shares in hundredths, in the order they were named: 100.00 split equally, each share
++ * rounded half to even to two decimals, the remainder going to the first-named patron.
++ */
++export function patronShares(count: number): bigint[] {
++  if (count === 0) return [];
++  const each = divideHalfEven(10000n, BigInt(count));
++  const shares = Array.from({ length: count }, () => each);
++  shares[0] += 10000n - each * BigInt(count);
++  return shares;
++}
++
+ function PatronsHead() {
+   return (
+     <>
+@@ -18,9 +38,10 @@ function PatronsHead() {
+   );
+ }
+ 
+-// The person's patrons (names, sorted), a picker that names one more, and their backing: the
+-// patrons' settled figures over their SETTLED claims dated within the 90 days up to and including
+-// the sheet's today, added up (0.00 with none). The server refuses the person
++// The person's patrons (each as "<name> <share>", sorted by name), a picker that names one more, and
++// their backing: over the patrons, each patron's settled figures over their SETTLED claims dated
++// within the 90 days up to and including the sheet's today, times their share divided by 100, added
++// up exactly and rounded half to even (0.00 with none). The server refuses the person
+ // themselves and a patron they already have.
+ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+   const people = usePeople(sheetId);
+@@ -50,22 +71,29 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
+   const patrons = person.patronIds
+     .map((id) => everyone.find((p) => p.id === id))
+     .filter((p): p is PersonView => p !== undefined);
+-  const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
++  const shares = patronShares(patrons.length);
++  const labels = patrons
++    .map((p, i) => ({ name: p.name, label: `${p.name} ${format(shares[i])}` }))
++    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
++    .map((x) => x.label);
+   // Only the patrons' SETTLED claims dated within the 90 days up to and including the sheet's today
+-  // count, each at its frozen figure.
++  // count, each at its frozen figure (n/a skipped). Figure cents x share hundredths-of-a-percent is
++  // in 1/10000 of a cent; the sum is rounded once.
+   const windowStart = today ? addDays(today, -89) : '';
+-  const backing = sumSkippingNa(
+-    patrons.flatMap((p) =>
+-      (claims.data ?? [])
+-        .filter((c) => c.personId === p.id && c.status === 'SETTLED' && !!today && c.date >= windowStart && c.date <= today)
+-        .map((c) => claimDue(c, rates.data, gradeOn(p, c.date), floor, late)),
+-    ),
+-  );
++  const exact = patrons.reduce((total, p, i) => {
++    const figure = (claims.data ?? [])
++      .filter((c) => c.personId === p.id && c.status === 'SETTLED' && !!today && c.date >= windowStart && c.date <= today)
++      .map((c) => claimDue(c, rates.data, gradeOn(p, c.date), floor, late))
++      .filter((v) => v !== 'n/a')
++      .reduce((s, v) => s + hundredths(v), 0n);
++    return total + figure * shares[i];
++  }, 0n);
++  const backing = format(exact < 0n ? -divideHalfEven(-exact, 10000n) : divideHalfEven(exact, 10000n));
+ 
+   return (
+     <>
+       <td>
+-        <span data-testid="person-patrons">{names.join(', ')}</span>{' '}
++        <span data-testid="person-patrons">{labels.join(', ')}</span>{' '}
+         <select
+           data-testid="person-patron-select"
+           aria-label="Patron"
