@@ -27,11 +27,13 @@ public class SheetHistoryService {
     private final JsonMapper json;
     private final SheetTables tables;
     private final SheetParentRepository parents;
+    private final net.officefloor.hq.app.rate.RateVersionRepository rateVersions;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public SheetHistoryService(SheetSnapshotRepository snapshots, PersonRepository people, ClaimRepository claims,
             RateRepository rates, JsonMapper json, SheetTables tables, javax.sql.DataSource dataSource,
-            SheetParentRepository parents) {
+            SheetParentRepository parents, net.officefloor.hq.app.rate.RateVersionRepository rateVersions) {
+        this.rateVersions = rateVersions;
         this.parents = parents;
         this.tables = tables;
         this.jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
@@ -53,7 +55,9 @@ public class SheetHistoryService {
                 .map(rates::findBySheetIdOrderByGradeAscFromDateAsc).toList();
         SheetState state = SheetState.of(sheet, rates.findBySheetIdOrderByGradeAscFromDateAsc(sheet.getId()),
                 people.findBySheetIdOrderByPositionAscIdAsc(sheet.getId()), claims.findBySheetIdOrderByIdDesc(sheet.getId()),
-                ancestorRates);
+                ancestorRates, r -> rateVersions.findByRateIdOrderByVersionDesc(r.getId()).stream()
+                        .map(v -> new SheetState.RateVersionState(v.getPct(), v.getToDate(), v.getForwardAfter()))
+                        .toList());
         // Flush first, so every row kept for the sheet is read as it stands.
         people.flush();
         snapshots.save(new SheetSnapshot(sheet.getId(), sheet.getToday(), json.writeValueAsString(state),

@@ -12,7 +12,18 @@ import { isOverdue, overdueFrom } from '../claims/overdue';
  * when it has one. `level` is 0 (or missing) for the sheet's own rate, 1 for its parent sheet's, 2 for
  * the parent's parent's, 3 for the next one up.
  */
-export type RateView = { grade: Grade; from: string | null; to: string | null; pct: string; level?: number; version?: number };
+/** forwardAfter: a forward-only rate's stamp (null or absent: it applies to every claim); it applies only
+ *  to claims whose addedSeq is greater. older: the rate's older versions, newest first. */
+export type RateView = {
+  grade: Grade;
+  from: string | null;
+  to: string | null;
+  pct: string;
+  level?: number;
+  version?: number;
+  forwardAfter?: number | null;
+  older?: { pct: string; to: string | null; forwardAfter: number | null }[];
+};
 
 /** The sheet's own rates, leaving out those of its ancestors. */
 export const ownRates = (rates: RateView[] | undefined): RateView[] => (rates ?? []).filter((r) => !r.level);
@@ -51,6 +62,34 @@ function rateOnLevel(rates: RateView[], level: number, grade: Grade, date: strin
   }
   if (best?.to != null && best.to < date) return undefined;
   return best?.pct;
+}
+
+/**
+ * The rate a claim is worked out at: as {@link rateOn}, but a forward-only rate (version) applies only to
+ * claims added after it was saved (addedSeq greater than its stamp); a claim added before it keeps the
+ * rate's newest older version that applies to it, else the grade's next earlier-dated rate.
+ */
+export function rateForClaim(rates: RateView[] | undefined, grade: Grade, date: string, addedSeq: number | undefined): string | undefined {
+  const levels = [...new Set((rates ?? []).map((r) => r.level ?? 0))].sort((a, b) => a - b);
+  for (const level of levels) {
+    const pct = claimRateOnLevel(rates ?? [], level, grade, date, addedSeq ?? 0);
+    if (pct !== undefined) return pct;
+  }
+  return undefined;
+}
+
+function claimRateOnLevel(rates: RateView[], level: number, grade: Grade, date: string, addedSeq: number): string | undefined {
+  const applies = (forwardAfter: number | null | undefined) => forwardAfter == null || addedSeq > forwardAfter;
+  const dated = rates
+    .filter((r) => (r.level ?? 0) === level && r.grade === grade && (r.from === null || r.from <= date))
+    .sort((a, b) => ((b.from ?? '') < (a.from ?? '') ? -1 : (b.from ?? '') > (a.from ?? '') ? 1 : 0));
+  for (const r of dated) {
+    const v = applies(r.forwardAfter) ? { pct: r.pct, to: r.to } : (r.older ?? []).find((o) => applies(o.forwardAfter));
+    if (v === undefined) continue;
+    if (v.to != null && v.to < date) return undefined;
+    return v.pct;
+  }
+  return undefined;
 }
 
 /** A two-decimal string (negative for a correction) as a whole number of hundredths, exactly. */
@@ -200,7 +239,7 @@ export function claimDue(
   late?: Late,
 ): string {
   if (c.settledDue !== null) return c.settledDue;
-  const live = due(c.amount, rateOn(rates, grade, c.date), roundsHalfUp(c, late));
+  const live = due(c.amount, rateForClaim(rates, grade, c.date, c.addedSeq), roundsHalfUp(c, late));
   const figure = isBound(c) ? (c.statedDue ?? 'n/a') : live;
   const charge = lateCharge(c, figure, late, grade);
   const charged = charge === undefined ? figure : sumSkippingNa([figure, charge]);

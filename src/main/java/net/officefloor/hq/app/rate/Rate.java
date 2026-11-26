@@ -43,6 +43,13 @@ public class Rate {
     @Column(name = "version", nullable = false)
     private int version = 1;
 
+    /**
+     * For a forward-only rate (saved with a from-date on or after the sheet's today): the stamp it took
+     * when saved; it applies only to claims stamped after it. Null: it applies to every claim.
+     */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     protected Rate() {
     }
 
@@ -88,12 +95,22 @@ public class Rate {
      * Make the given values the rate's newest version; the values it held become the older version
      * returned (to be kept).
      */
-    public RateVersion supersede(BigDecimal newPct, LocalDate newToDate) {
-        RateVersion older = new RateVersion(id, version, pct, toDate);
+    public RateVersion supersede(BigDecimal newPct, LocalDate newToDate, Long newForwardAfter) {
+        RateVersion older = new RateVersion(id, version, pct, toDate, forwardAfter);
         version++;
         pct = newPct;
         toDate = newToDate;
+        forwardAfter = newForwardAfter;
         return older;
+    }
+
+    /** The stamp of a forward-only rate's newest version; null when it applies to every claim. */
+    public Long getForwardAfter() {
+        return forwardAfter;
+    }
+
+    public void setForwardAfter(Long forwardAfter) {
+        this.forwardAfter = forwardAfter;
     }
 
     public BigDecimal getPct() {

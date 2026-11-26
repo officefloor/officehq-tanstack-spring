@@ -8,6 +8,8 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'D
 /** A claim as the store holds it; `amount` always carries two decimals. */
 export type ClaimView = {
   id: number;
+  /** The claim's stamp, taken when it was added: a forward-only rate applies to it only when stamped before it. */
+  addedSeq?: number;
   personId: number;
   amount: string;
   date: string;

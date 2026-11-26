@@ -75,12 +75,17 @@ public class RateService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The rate ends before it starts");
         }
         return rollup.tracking(sheetId, user, () -> {
+            // Forward-only: saved with a from-date on or after the sheet's today, it applies only to
+            // claims added after it; the claims already on the sheet keep the rates they had.
+            LocalDate today = sheets.today(sheetId);
+            Long forwardAfter = from != null && today != null && !from.isBefore(today) ? rates.nextForwardAfter() : null;
             Rate saved = rates.findExact(sheetId, grade, from).map(existing -> {
-                versions.save(existing.supersede(pct, to));
+                versions.save(existing.supersede(pct, to, forwardAfter));
                 return rates.save(existing);
             }).orElseGet(() -> {
                 Rate rate = new Rate(sheetId, grade, from, pct);
                 rate.setToDate(to);
+                rate.setForwardAfter(forwardAfter);
                 return rates.save(rate);
             });
             List<String> fields = new ArrayList<>(List.of(

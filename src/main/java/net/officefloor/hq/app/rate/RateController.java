@@ -39,23 +39,32 @@ public class RateController {
      * A grade's rate as the screen shows it; the percent always carries two decimals, and from is
      * null when the rate applies from the beginning of time; to is null when it has no to-date. Level 0
      * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up. Version is
-     * how many versions the rate has (it shows its newest).
+     * how many versions the rate has (it shows its newest). ForwardAfter is the stamp of a forward-only
+     * rate (null: it applies to every claim): it applies only to claims whose addedSeq is greater; older
+     * lists the rate's older versions, newest first, which a claim added before a forward-only version keeps.
      */
-    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level, int version) {
-        static RateView of(Rate r) {
-            return of(r, 0);
-        }
+    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level, int version,
+            Long forwardAfter, List<OlderView> older) {
+    }
 
-        static RateView of(Rate r, int level) {
-            return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString(), level,
-                    r.getVersion());
-        }
+    /** An older version of a rate: its percent, to-date and forward-only stamp. */
+    public record OlderView(String pct, LocalDate to, Long forwardAfter) {
+    }
+
+    private RateView view(Rate r, int level) {
+        return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString(), level,
+                r.getVersion(), r.getForwardAfter(),
+                versions.findByRateIdOrderByVersionDesc(r.getId()).stream()
+                        .map(v -> new OlderView(v.getPct().setScale(2).toPlainString(), v.getToDate(), v.getForwardAfter()))
+                        .toList());
     }
 
     private final RateService service;
     private final AccessService access;
+    private final RateVersionRepository versions;
 
-    public RateController(RateService service, AccessService access) {
+    public RateController(RateService service, AccessService access, RateVersionRepository versions) {
+        this.versions = versions;
         this.service = service;
         this.access = access;
     }
@@ -66,7 +75,7 @@ public class RateController {
      */
     @GetMapping
     public List<RateView> list(@PathVariable String sheetId) {
-        return service.listWithAncestors(sheetId).stream().map(l -> RateView.of(l.rate(), l.level())).toList();
+        return service.listWithAncestors(sheetId).stream().map(l -> view(l.rate(), l.level())).toList();
     }
 
     /** Set a grade's rate from a from-date, as a new version of the one it had from that date. */
@@ -74,6 +83,6 @@ public class RateController {
     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
             @Valid @RequestBody RateRequest request) {
         access.requireEditor(sheetId, request.user());
-        return RateView.of(service.set(sheetId, grade, request.from(), request.to(), request.pctValue(), request.user()));
+        return view(service.set(sheetId, grade, request.from(), request.to(), request.pctValue(), request.user()), 0);
     }
 }

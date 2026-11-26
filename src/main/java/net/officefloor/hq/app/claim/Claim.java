@@ -88,6 +88,10 @@ public class Claim {
     @Column(name = "list_seq", nullable = false)
     private long listSeq;
 
+    /** The claim's stamp from rate_claim_seq, taken when it was added: a forward-only rate applies to it only when stamped before it. */
+    @Column(name = "added_seq", nullable = false)
+    private long addedSeq;
+
     /** The date an OPEN claim is deferred until; none when it was never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -346,6 +350,14 @@ public class Claim {
 
     public void setLateEntry(boolean lateEntry) {
         this.lateEntry = lateEntry;
+    }
+
+    public long getAddedSeq() {
+        return addedSeq;
+    }
+
+    public void setAddedSeq(long addedSeq) {
+        this.addedSeq = addedSeq;
     }
 
     public String getSplitFrom() {

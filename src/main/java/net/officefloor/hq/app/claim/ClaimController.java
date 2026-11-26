@@ -107,7 +107,7 @@ public class ClaimController {
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch,
-            List<LineView> lines) {
+            List<LineView> lines, long addedSeq) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
                 List<ClaimComment> comments, List<ClaimLine> lines) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
@@ -120,7 +120,7 @@ public class ClaimController {
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
                     c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
                     comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch(),
-                    lines.stream().map(LineView::of).toList());
+                    lines.stream().map(LineView::of).toList(), c.getAddedSeq());
         }
     }
 

@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface RateRepository extends JpaRepository<Rate, Long> {
 
@@ -12,6 +13,10 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
     List<Rate> findBySheetIdOrderByGradeAscFromDateAsc(String sheetId);
 
     List<Rate> findBySheetIdAndGrade(String sheetId, String grade);
+
+    /** A stamp for a forward-only rate being saved, ordered with the stamps claims take when added. */
+    @Query(value = "SELECT NEXT VALUE FOR rate_claim_seq", nativeQuery = true)
+    long nextForwardAfter();
 
     Optional<Rate> findBySheetIdAndGradeAndFromDate(String sheetId, String grade, LocalDate fromDate);
 

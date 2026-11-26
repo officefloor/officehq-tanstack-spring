@@ -30,7 +30,12 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
     public record SettingState(String key, LocalDate from, BigDecimal value) {
     }
 
-    public record RateState(String grade, BigDecimal pct, LocalDate from, LocalDate to) {
+    /** A rate: its newest values, its forward-only stamp (null: applies to every claim) and its older versions, newest first (null in a state kept before rates were forward-only). */
+    public record RateState(String grade, BigDecimal pct, LocalDate from, LocalDate to, Long forwardAfter,
+            List<RateVersionState> older) {
+    }
+
+    public record RateVersionState(BigDecimal pct, LocalDate to, Long forwardAfter) {
     }
 
     public record GradeState(LocalDate from, String grade) {
@@ -45,18 +50,18 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
 
     public record ClaimState(long id, long personId, BigDecimal amount, LocalDate date, String note,
             ClaimStatus status, String number, BigDecimal settledDue, boolean stated, BigDecimal statedDue,
-            String corrects, LocalDate dueBy, LocalDate deferredUntil, Integer terms) {
+            String corrects, LocalDate dueBy, LocalDate deferredUntil, Integer terms, Long addedSeq) {
     }
 
     /** The state of the sheet as the entities given hold it. */
     public static SheetState of(Sheet sheet, List<Rate> rates, List<Person> people, List<Claim> claims,
-            List<List<Rate>> ancestorRates) {
+            List<List<Rate>> ancestorRates, java.util.function.Function<Rate, List<RateVersionState>> olderOf) {
         List<SettingState> settings = new ArrayList<>();
         for (SheetSetting s : sheet.getSettings()) {
             settings.add(new SettingState(s.getKey(), s.getFromDate(), s.getValue()));
         }
-        List<RateState> rateStates = rateStates(rates);
-        List<List<RateState>> ancestors = ancestorRates.stream().map(SheetState::rateStates).toList();
+        List<RateState> rateStates = rateStates(rates, olderOf);
+        List<List<RateState>> ancestors = ancestorRates.stream().map(r -> rateStates(r, olderOf)).toList();
         List<PersonState> personStates = new ArrayList<>();
         for (Person p : people) {
             List<GradeState> grades = new ArrayList<>();
@@ -77,15 +82,18 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
         List<ClaimState> claimStates = claims.stream()
                 .map(c -> new ClaimState(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(), c.getNote(),
                         c.getStatus(), c.getNumber(), c.getSettledDue(), c.isStated(), c.getStatedDue(),
-                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getTerms()))
+                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getTerms(), c.getAddedSeq()))
                 .toList();
         return new SheetState(sheet.getId(), sheet.getPolicyDate(), settings, rateStates, personStates, claimStates,
                 ancestors);
     }
 
-    private static List<RateState> rateStates(List<Rate> rates) {
+    private static List<RateState> rateStates(List<Rate> rates,
+            java.util.function.Function<Rate, List<RateVersionState>> olderOf) {
         return rates.stream()
-                .map(r -> new RateState(r.getGrade(), r.getPct(), r.getFromDate(), r.getToDate())).toList();
+                .map(r -> new RateState(r.getGrade(), r.getPct(), r.getFromDate(), r.getToDate(), r.getForwardAfter(),
+                        olderOf.apply(r)))
+                .toList();
     }
 
     /**
@@ -136,6 +144,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                 c.setDueBy(cs.dueBy());
                 c.setTerms(cs.terms());
                 c.setDeferredUntil(cs.deferredUntil());
+                c.setAddedSeq(cs.addedSeq() == null ? 0 : cs.addedSeq());
                 claims.put(cs.id(), c);
                 numbers.put(c, cs.number());
             }
@@ -169,6 +178,26 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                 own = inForce(ancestorRates.get(i), grade, date);
             }
             return own;
+        }
+
+        @Override
+        public Optional<Rate> rateForClaim(String grade, LocalDate date, long addedSeq) {
+            Optional<Rate> own = claimRate(rates, grade, date, addedSeq);
+            for (int i = 0; own.isEmpty() && i < ancestorRates.size(); i++) {
+                own = claimRate(ancestorRates.get(i), grade, date, addedSeq);
+            }
+            return own;
+        }
+
+        private Optional<Rate> claimRate(List<RateState> rates, String grade, LocalDate date, long addedSeq) {
+            return net.officefloor.hq.app.rate.RateChoice.choose(sheet.getId(), grade, date, addedSeq, rates.stream()
+                    .filter(r -> r.grade().equals(grade))
+                    .map(r -> new net.officefloor.hq.app.rate.RateChoice.Candidate(r.from(),
+                            new net.officefloor.hq.app.rate.RateChoice.Values(r.pct(), r.to(), r.forwardAfter()),
+                            () -> r.older() == null ? List.<net.officefloor.hq.app.rate.RateChoice.Values>of()
+                                    : r.older().stream().map(v -> new net.officefloor.hq.app.rate.RateChoice.Values(
+                                            v.pct(), v.to(), v.forwardAfter())).toList()))
+                    .toList());
         }
 
         private Optional<Rate> inForce(List<RateState> rates, String grade, LocalDate date) {

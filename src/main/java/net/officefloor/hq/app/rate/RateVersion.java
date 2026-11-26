@@ -31,10 +31,15 @@ public class RateVersion {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** The stamp the version was saved with when forward-only; null when it applied to every claim. */
+    @Column(name = "forward_after")
+    private Long forwardAfter;
+
     protected RateVersion() {
     }
 
-    RateVersion(Long rateId, int version, BigDecimal pct, LocalDate toDate) {
+    RateVersion(Long rateId, int version, BigDecimal pct, LocalDate toDate, Long forwardAfter) {
+        this.forwardAfter = forwardAfter;
         this.rateId = rateId;
         this.version = version;
         this.pct = pct;
@@ -59,5 +64,9 @@ public class RateVersion {
 
     public LocalDate getToDate() {
         return toDate;
+    }
+
+    public Long getForwardAfter() {
+        return forwardAfter;
     }
 }

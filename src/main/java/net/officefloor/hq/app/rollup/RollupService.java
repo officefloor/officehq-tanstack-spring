@@ -56,10 +56,13 @@ public class RollupService {
     private final ClaimLogRepository logs;
     private final SheetParentRepository parents;
     private final SnapshotLineRepository snapshotLines;
+    private final net.officefloor.hq.app.rate.RateVersionRepository rateVersions;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
             SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs,
-            SheetParentRepository parents, SnapshotLineRepository snapshotLines) {
+            SheetParentRepository parents, SnapshotLineRepository snapshotLines,
+            net.officefloor.hq.app.rate.RateVersionRepository rateVersions) {
+        this.rateVersions = rateVersions;
         this.snapshotLines = snapshotLines;
         this.parents = parents;
         this.logs = logs;
@@ -309,6 +312,12 @@ public class RollupService {
         /** The grade's rate in force on the date. */
         java.util.Optional<Rate> rateInForce(String grade, LocalDate date);
 
+        /**
+         * The grade's rate a claim dated on the date, stamped {@code addedSeq} when added, is worked out
+         * at: as {@link #rateInForce} but a forward-only rate applies only to claims added after it.
+         */
+        java.util.Optional<Rate> rateForClaim(String grade, LocalDate date, long addedSeq);
+
         /** The date a claim rounds by: its own, or for a correction that of the claim it corrects. */
         LocalDate roundingDate(Claim c);
     }
@@ -331,6 +340,27 @@ public class RollupService {
         return java.util.Optional.empty();
     }
 
+    /** As {@link #rateInForce(String, String, LocalDate)}, for a claim stamped {@code addedSeq}: see {@link Book#rateForClaim}. */
+    public java.util.Optional<Rate> rateForClaim(String sheetId, String grade, LocalDate date, long addedSeq) {
+        java.util.Optional<Rate> own = claimRate(sheetId, grade, date, addedSeq);
+        if (own.isPresent()) {
+            return own;
+        }
+        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
+            java.util.Optional<Rate> r = claimRate(ancestor, grade, date, addedSeq);
+            if (r.isPresent()) {
+                return r;
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    private java.util.Optional<Rate> claimRate(String sheetId, String grade, LocalDate date, long addedSeq) {
+        return net.officefloor.hq.app.rate.RateChoice.choose(sheetId, grade, date, addedSeq,
+                rates.findBySheetIdAndGrade(sheetId, grade).stream()
+                        .map(r -> net.officefloor.hq.app.rate.RateChoice.of(r, rateVersions)).toList());
+    }
+
     /** The book as the store holds it now. */
     public Book live(String sheetId) {
         return new Book() {
@@ -342,6 +372,11 @@ public class RollupService {
             @Override
             public java.util.Optional<Rate> rateInForce(String grade, LocalDate date) {
                 return RollupService.this.rateInForce(sheetId, grade, date);
+            }
+
+            @Override
+            public java.util.Optional<Rate> rateForClaim(String grade, LocalDate date, long addedSeq) {
+                return RollupService.this.rateForClaim(sheetId, grade, date, addedSeq);
             }
 
             @Override
@@ -466,7 +501,7 @@ public class RollupService {
     /** As above, from the book given. */
     public BigDecimal rateFigure(Book book, Person person, Claim c) {
         RoundingMode mode = rounding(book, book.sheet(), c);
-        return book.rateInForce(person.gradeOn(c.getDate()), c.getDate())
+        return book.rateForClaim(person.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq())
                 .map(Rate::getPct)
                 .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, mode))
                 .orElse(null);

@@ -21,6 +21,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Query(value = "SELECT NEXT VALUE FOR claim_list_seq", nativeQuery = true)
     long nextListSeq();
 
+    /** A new stamp for a claim being added, ordered with the stamps of forward-only rates. */
+    @Query(value = "SELECT NEXT VALUE FOR rate_claim_seq", nativeQuery = true)
+    long nextAddedSeq();
+
     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
 
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);

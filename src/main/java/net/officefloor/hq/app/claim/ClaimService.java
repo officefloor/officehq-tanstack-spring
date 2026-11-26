@@ -115,6 +115,7 @@ public class ClaimService {
             claim.setDueBy(dueBy);
             claim.setTerms(terms);
             claim.setListSeq(claims.nextListSeq());
+            claim.setAddedSeq(claims.nextAddedSeq());
             claim.setLateEntry(periods.containing(sheetId, dueBy).filter(p -> p.isSoftClosed()).isPresent());
             Claim saved = claims.save(claim);
             recordTags(sheetId, saved.getTags());
@@ -653,6 +654,8 @@ public class ClaimService {
             // The part belongs to the period its own due-by falls in: numbered in it, and a late entry while it is soft-closed.
             part.setLateEntry(periods.containing(sheetId, part.getDueBy()).filter(p -> p.isSoftClosed()).isPresent());
             part.setListSeq(claims.nextListSeq());
+            // A part split off keeps the rates of the claim it was split from.
+            part.setAddedSeq(original.getAddedSeq());
             part.setStatus(ClaimStatus.OPEN);
             assignNextNumber(sheetId, part);
             part.setOpenedBy(user.strip());
