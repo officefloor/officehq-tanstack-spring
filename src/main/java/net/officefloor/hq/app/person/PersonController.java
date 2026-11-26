@@ -68,6 +68,10 @@ public class PersonController {
     public record MergeRequest(@NotNull Long intoId, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Transfer the person to another sheet (by id). */
+    public record TransferRequest(@Size(max = 200) String toSheet, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Start ({@code on}) or stop watching the person as the signed-in user. */
     public record WatchRequest(boolean on, @NotBlank @Size(max = 200) String user) {
     }
@@ -105,9 +109,11 @@ public class PersonController {
     private final BulkGradeService bulk;
     private final AccessService access;
     private final PersonMergeService merges;
+    private final PersonTransferService transfers;
 
     public PersonController(PersonService service, BulkGradeService bulk, AccessService access,
-            PersonMergeService merges) {
+            PersonMergeService merges, PersonTransferService transfers) {
+        this.transfers = transfers;
         this.merges = merges;
         this.service = service;
         this.bulk = bulk;
@@ -182,6 +188,16 @@ public class PersonController {
         access.requireEditor(sheetId, request.user());
         access.requireSteward(sheetId, request.user(), "Only a steward can merge people");
         return view(sheetId, merges.merge(sheetId, id, request.intoId(), request.user()));
+    }
+
+    /** A steward transfers the person to another sheet; they leave this one entirely. */
+    @PostMapping("/{id}/transfer")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transfer(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody TransferRequest request) {
+        access.requireEditor(sheetId, request.user());
+        access.requireSteward(sheetId, request.user(), "Only a steward can transfer people");
+        transfers.transfer(sheetId, id, request.toSheet(), request.user());
     }
 
     @PostMapping("/{id}/watch")

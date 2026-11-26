@@ -693,7 +693,7 @@ public class ClaimService {
      * Give the claim the next number of the sequence it is numbered in: when per-period numbering is on,
      * its period's (the one its due-by falls in; X in none), counting from 1 in each; else the sheet's.
      */
-    private void assignNextNumber(String sheetId, Claim claim) {
+    public void assignNextNumber(String sheetId, Claim claim) {
         if (sheets.get(sheetId).numbersByPeriod()) {
             String series = periods.containing(sheetId, claim.getDueBy()).map(p -> p.getName()).orElse("X");
             claim.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
@@ -854,7 +854,7 @@ public class ClaimService {
     }
 
     /** Keeps each of the tags (as a claim keeps them; null: none) among the tags ever used on the sheet. */
-    private void recordTags(String sheetId, String claimTags) {
+    public void recordTags(String sheetId, String claimTags) {
         if (claimTags == null) {
             return;
         }
