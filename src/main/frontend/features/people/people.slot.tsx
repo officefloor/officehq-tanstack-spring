@@ -13,6 +13,7 @@ import { dueTotalOf } from '../claims/dueTotal';
 import { useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
 import { useColumnShown } from '../columns/useColumns';
+import { usePeopleFilter } from '../roles/useVisiblePeople';
 
 /** How the list can be ordered on this screen. `added` is the list order itself. */
 const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
@@ -73,7 +74,9 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   // The order the list is shown in belongs to this user's screen only. It lives in the URL
   // (`sortPeople`), so loading a sheet leaves it as it is; it is "added" (list order) when the screen opens.
   const [sortBy, setSortBy] = useSearchParam('sortPeople', asSortKey);
-  const shownPeople = useSortedPeople(sheetId, (people.data ?? []).filter((p) => showRetired || !p.retired), sortBy, today);
+  // A restricted user's list shows only the people of their crews and themselves.
+  const visible = usePeopleFilter(sheetId, user, people.data ?? []);
+  const shownPeople = useSortedPeople(sheetId, visible((people.data ?? []).filter((p) => showRetired || !p.retired)), sortBy, today);
 
   return (
     <section data-testid="people">

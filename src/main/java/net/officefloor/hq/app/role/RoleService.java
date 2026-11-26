@@ -134,7 +134,9 @@ public class RoleService {
     @Transactional(readOnly = true)
     public void requireAllowed(String sheetId, String user, String action) {
         Role role = roleOf(sheetId, user);
-        if (!sheets.get(sheetId).allows(action, role.code())) {
+        // A restricted user is a clerk in every rule: only their people list is narrowed.
+        Role rule = role == Role.RESTRICTED ? Role.CLERK : role;
+        if (!sheets.get(sheetId).allows(action, rule.code())) {
             throw new PermissionDeniedException("A " + role.code() + " may not " + action + " on sheet " + sheetId);
         }
     }
