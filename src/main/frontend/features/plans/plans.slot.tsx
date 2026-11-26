@@ -8,11 +8,11 @@ import { usePersonRowAction } from '../people/usePersonRowAction';
 import type { PersonView } from '../people/usePeople';
 import { plansKey, usePlans, type PlanView } from './usePlans';
 
-type Fields = { amount: string; start: string; every: string; end: string };
-const EMPTY: Fields = { amount: '', start: '', every: '', end: '' };
+type Fields = { amount: string; start: string; every: string; day: string; end: string };
+const EMPTY: Fields = { amount: '', start: '', every: '', day: '', end: '' };
 // An amount the claim form takes for a claim that corrects nothing: at most two decimals, not negative.
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
-const EVERY = /^\d+$/;
+const NUMBER = /^\d+$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function PlansHead() {
@@ -20,8 +20,9 @@ function PlansHead() {
 }
 
 // The person's plans (each with how many claims it has made so far) and a form that adds one: an
-// amount, a start date (blank: the sheet's today), every N days (at least 1) and an end date. An end
-// before the start, or a bad amount or interval, is refused, shown on the row.
+// amount, a start date (blank: the sheet's today), either every N days (at least 1) or a day of the
+// month (1 to 31, monthly), and an end date. An end before the start, a bad amount, interval or day, or
+// both or neither of every and day, is refused, shown on the row.
 function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const plans = usePlans(sheetId);
   const [fields, setFields] = useState<Fields>(EMPTY);
@@ -29,9 +30,22 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
 
   const add = useSingleFlightMutation({
     mutationFn: (f: Fields) => {
-      const body = { amount: f.amount.trim(), start: f.start.trim(), every: f.every.trim(), end: f.end.trim(), user };
+      const body = {
+        amount: f.amount.trim(),
+        start: f.start.trim(),
+        every: f.every.trim(),
+        day: f.day.trim(),
+        end: f.end.trim(),
+        user,
+      };
       if (!AMOUNT.test(body.amount)) return Promise.reject(new Error('invalid amount'));
-      if (!EVERY.test(body.every) || Number(body.every) < 1) return Promise.reject(new Error('invalid interval'));
+      if ((body.every === '') === (body.day === '')) return Promise.reject(new Error('every or day'));
+      if (body.every !== '' && (!NUMBER.test(body.every) || Number(body.every) < 1)) {
+        return Promise.reject(new Error('invalid interval'));
+      }
+      if (body.day !== '' && (!NUMBER.test(body.day) || Number(body.day) < 1 || Number(body.day) > 31)) {
+        return Promise.reject(new Error('invalid day'));
+      }
       if (!DATE.test(body.end) || (body.start !== '' && !DATE.test(body.start))) {
         return Promise.reject(new Error('invalid date'));
       }
@@ -58,8 +72,17 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
       <ul>
         {mine.map((p) => (
           <li key={p.id} data-testid={`plan-row-${p.id}`}>
-            <span data-testid="plan-amount-shown">{p.amount}</span> every{' '}
-            <span data-testid="plan-every">{p.every}</span> days from{' '}
+            <span data-testid="plan-amount-shown">{p.amount}</span>{' '}
+            {p.day != null ? (
+              <>
+                monthly on day <span data-testid="plan-day">{p.day}</span>
+              </>
+            ) : (
+              <>
+                every <span data-testid="plan-every">{p.every}</span> days
+              </>
+            )}{' '}
+            from{' '}
             <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>; made{' '}
             <span data-testid="plan-generated">{p.generated}</span>
           </li>
@@ -97,6 +120,14 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
           onChange={(e) => change({ every: e.target.value })}
         />{' '}
         <input
+          data-testid="plan-form-day"
+          aria-label="Plan day of the month"
+          placeholder="Or day of month (1-31)"
+          inputMode="numeric"
+          value={fields.day}
+          onChange={(e) => change({ day: e.target.value })}
+        />{' '}
+        <input
           data-testid="plan-form-end"
           aria-label="Plan end"
           placeholder="End (yyyy-mm-dd)"
@@ -109,8 +140,8 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
       </form>
       {add.isError && (
         <p role="alert" data-testid="plan-error">
-          A plan needs an amount (not negative) with at most two decimals, every 1 day or more, and an end not
-          before its start.
+          A plan needs an amount (not negative) with at most two decimals, either every 1 day or more or a day of
+          the month from 1 to 31, and an end not before its start.
         </p>
       )}
     </td>

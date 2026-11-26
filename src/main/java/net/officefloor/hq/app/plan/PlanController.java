@@ -23,15 +23,24 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}")
 public class PlanController {
 
+    private static final String NUMBER = "\\s*(\\d{1,9})?\\s*";
     private static final String DATE = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*";
 
-    /** A plan as its form sends it: the amount as the claim form takes one, dates as yyyy-mm-dd (start may be blank). */
+    /**
+     * A plan as its form sends it: the amount as the claim form takes one, dates as yyyy-mm-dd (start may
+     * be blank), and either every N days or a day of the month (the other blank or left out).
+     */
     public record PlanRequest(@NotNull @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String amount,
-            @Pattern(regexp = DATE) String start, @NotNull @Pattern(regexp = "\\s*\\d{1,9}\\s*") String every,
+            @Pattern(regexp = DATE) String start, @Pattern(regexp = NUMBER) String every,
+            @Pattern(regexp = NUMBER) String day,
             @NotNull @Pattern(regexp = DATE) String end, @NotBlank @Size(max = 200) String user) {
 
         BigDecimal amountValue() {
             return new BigDecimal(amount.strip()).setScale(2);
+        }
+
+        static Integer number(String text) {
+            return text == null || text.isBlank() ? null : Integer.valueOf(text.strip());
         }
 
         static LocalDate date(String text) {
@@ -55,11 +64,11 @@ public class PlanController {
     }
 
     /** A plan as the screen shows it, with how many claims it has made so far. */
-    public record PlanView(long id, long personId, String amount, LocalDate start, int every, LocalDate end,
-            long generated) {
+    public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
+            LocalDate end, long generated) {
         static PlanView of(Plan p, long generated) {
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                    p.getEvery(), p.getEnd(), generated);
+                    p.getEvery(), p.getDay(), p.getEnd(), generated);
         }
     }
 
@@ -85,7 +94,8 @@ public class PlanController {
             @Valid @RequestBody PlanRequest request) {
         access.requireEditor(sheetId, request.user());
         Plan p = service.add(sheetId, personId, request.amountValue(), PlanRequest.date(request.start()),
-                Integer.parseInt(request.every().strip()), PlanRequest.date(request.end()), request.user());
+                PlanRequest.number(request.every()), PlanRequest.number(request.day()), PlanRequest.date(request.end()),
+                request.user());
         return PlanView.of(p, 0);
     }
 

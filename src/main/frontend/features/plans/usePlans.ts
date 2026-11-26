@@ -1,13 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** A person's plan: an amount (two decimals), every N days from the start up to the end, and how many claims it has made. */
+/**
+ * A person's plan: an amount (two decimals), from the start up to the end either every N days or monthly
+ * on a day of the month (the other null), and how many claims it has made.
+ */
 export type PlanView = {
   id: number;
   personId: number;
   amount: string;
   start: string;
-  every: number;
+  every: number | null;
+  day: number | null;
   end: string;
   generated: number;
 };

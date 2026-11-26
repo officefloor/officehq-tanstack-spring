@@ -73,29 +73,37 @@ public class PlanService {
     }
 
     /**
-     * Add a plan to a person. A start left out takes the sheet's today. An end before the start, an
-     * interval below 1, or an amount the claim form would refuse for a claim correcting nothing
+     * Add a plan to a person, either every N days ({@code every}) or monthly on a day of the month
+     * ({@code day}, 1 to 31): exactly one of the two is given. A start left out takes the sheet's today.
+     * An end before the start, an interval below 1, a day outside 1 to 31, or an amount the claim form would refuse for a claim correcting nothing
      * (negative), is refused.
      */
     @Transactional
-    public Plan add(String sheetId, Long personId, BigDecimal amount, LocalDate start, int every, LocalDate end,
-            String user) {
+    public Plan add(String sheetId, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
+            LocalDate end, String user) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         LocalDate from = start != null ? start : sheets.get(sheetId).getToday();
         if (amount.signum() < 0) {
             throw refused("A plan's amount cannot be negative");
         }
-        if (every < 1) {
+        if ((every == null) == (day == null)) {
+            throw refused("A plan repeats either every N days or on a day of the month");
+        }
+        if (every != null && every < 1) {
             throw refused("A plan repeats every 1 day or more");
+        }
+        if (day != null && (day < 1 || day > 31)) {
+            throw refused("A plan's day of the month is 1 to 31");
         }
         if (end == null || end.isBefore(from)) {
             throw refused("A plan's end cannot be before its start");
         }
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2), from, every, end));
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2), from, every, day, end));
         events.publishEvent(new AuditEvent("PLAN_ADDED", sheetId, user.strip(), "name=" + person.getName(),
                 "amount=" + saved.getAmount().setScale(2).toPlainString(), "start=" + saved.getStart(),
-                "every=" + saved.getEvery(), "end=" + saved.getEnd()));
+                saved.getDay() != null ? "day=" + saved.getDay() : "every=" + saved.getEvery(),
+                "end=" + saved.getEnd()));
         return saved;
     }
 
