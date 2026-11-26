@@ -1,7 +1,9 @@
 package net.officefloor.hq.app.person;
 
 import java.util.List;
+import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,10 +14,12 @@ public class PersonService {
 
     private final PersonRepository people;
     private final SheetService sheets;
+    private final ApplicationEventPublisher events;
 
-    public PersonService(PersonRepository people, SheetService sheets) {
+    public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events) {
         this.people = people;
         this.sheets = sheets;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -25,22 +29,32 @@ public class PersonService {
     }
 
     @Transactional
-    public Person add(String sheetId, String name, String grade) {
+    public Person add(String sheetId, String name, String grade, String user) {
         sheets.get(sheetId);
         String trimmed = name.strip();
         requireUnique(sheetId, trimmed, null);
-        return people.save(new Person(sheetId, trimmed, grade));
+        Person saved = people.save(new Person(sheetId, trimmed, grade));
+        audit("PERSON_ADDED", sheetId, user, saved);
+        return saved;
     }
 
     @Transactional
-    public Person update(String sheetId, Long id, String name, String grade) {
+    public Person update(String sheetId, Long id, String name, String grade, String user) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         String trimmed = name.strip();
         requireUnique(sheetId, trimmed, person.getId());
         person.setName(trimmed);
         person.setGrade(grade);
-        return people.save(person);
+        Person saved = people.save(person);
+        audit("PERSON_EDITED", sheetId, user, saved);
+        return saved;
+    }
+
+    /** Records the change; it is written to the audit file only if the transaction commits. */
+    private void audit(String event, String sheetId, String user, Person p) {
+        events.publishEvent(new AuditEvent(event, sheetId, user.strip(),
+                "name=" + p.getName(), "grade=" + p.getGrade()));
     }
 
     /** Refuses a name already used by another person on the sheet (ignoring case). */

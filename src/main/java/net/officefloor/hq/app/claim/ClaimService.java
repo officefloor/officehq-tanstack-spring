@@ -3,7 +3,10 @@ package net.officefloor.hq.app.claim;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -16,11 +19,14 @@ public class ClaimService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final SheetService sheets;
+    private final ApplicationEventPublisher events;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
+            ApplicationEventPublisher events) {
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
+        this.events = events;
     }
 
     /** Every claim on the sheet, newest first. */
@@ -32,23 +38,37 @@ public class ClaimService {
 
     /** Add a claim to a person on the sheet; a missing date takes the sheet's today. */
     @Transactional
-    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
+    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String user) {
         LocalDate today = sheets.today(sheetId);
-        people.findByIdAndSheetId(personId, sheetId)
+        Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        return claims.save(new Claim(sheetId, personId, amount, date != null ? date : today, clean(note)));
+        Claim saved = claims.save(new Claim(sheetId, personId, amount, date != null ? date : today, clean(note)));
+        audit("CLAIM_ADDED", sheetId, user, person, saved);
+        return saved;
     }
 
     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
     @Transactional
-    public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note) {
+    public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String user) {
         LocalDate today = sheets.today(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         claim.setAmount(amount);
         claim.setDate(date != null ? date : today);
         claim.setNote(clean(note));
-        return claims.save(claim);
+        Claim saved = claims.save(claim);
+        Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        audit("CLAIM_EDITED", sheetId, user, person, saved);
+        return saved;
+    }
+
+    /** Records the change; it is written to the audit file only if the transaction commits. */
+    private void audit(String event, String sheetId, String user, Person person, Claim c) {
+        events.publishEvent(new AuditEvent(event, sheetId, user.strip(),
+                "person=" + person.getName(),
+                "amount=" + c.getAmount().setScale(2).toPlainString(),
+                "date=" + c.getDate()));
     }
 
     private static String clean(String note) {
