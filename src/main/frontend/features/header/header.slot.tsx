@@ -3,12 +3,15 @@ import { findByNameOrAlias, usePeople } from '../people/usePeople';
 import { useStatusCounts } from '../summary/summary.slot';
 import { usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
 import { usePersonOverdueTotal, useSheetOverdue } from '../claims/overdue.slot';
+import { useCrews } from '../crews/useCrews';
 
 // The sheet's header counters, shown at the top of the sheet at all times. Each repeats a figure
 // shown elsewhere and is worked out by the same hook: the people on the sheet (retired included),
 // the summary's claim count per status, and the sheet's due-total and overdue-total. Then the
 // signed-in user's own figures: the due-total and overdue-total of the person on the sheet who has
 // the user's name (by name, else alias, as names are compared), blank when there is no such person.
+// Last, the user's crew total: the due-totals of the crews that person leads, added up; blank when
+// there is no such person or they lead no crew.
 function Header({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const statusCounts = useStatusCounts(sheetId);
@@ -17,6 +20,12 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
   const me = findByNameOrAlias(people.data, user);
   const myDue = usePersonDueTotal(sheetId, me);
   const myOverdue = usePersonOverdueTotal(sheetId, me);
+  const crews = useCrews(sheetId);
+  const led = me ? (crews.data ?? []).filter((c) => c.leadId === me.id) : [];
+  const myCrewDue =
+    led.length === 0
+      ? ''
+      : (led.reduce((cents, c) => cents + Math.round(Number(c.dueTotal) * 100), 0) / 100).toFixed(2);
   return (
     <header data-testid="sheet-header">
       <span>
@@ -43,6 +52,10 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
       {' · '}
       <span>
         My overdue total: <strong data-testid="my-overdue-total">{myOverdue ?? ''}</strong>
+      </span>
+      {' · '}
+      <span>
+        My crew total: <strong data-testid="my-crew-due-total">{myCrewDue}</strong>
       </span>
     </header>
   );
