@@ -89,17 +89,23 @@ public class PersonService {
         });
     }
 
-    /** Retire the person from a date (a missing one takes the sheet's today); they count as retired at once. */
+    /**
+     * Retire the person from a date (a missing one takes the sheet's today); they count as retired at once,
+     * and from the day the date is reached their open claims leave the live totals. Followed by the rollup
+     * lines for the figures it moved.
+     */
     @Transactional
     public Person retire(String sheetId, Long id, LocalDate date, String user) {
-        LocalDate from = date != null ? date : sheets.today(sheetId);
-        Person person = people.findByIdAndSheetId(id, sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        person.setRetiredFrom(from);
-        Person saved = people.saveAndFlush(person);
-        events.publishEvent(new AuditEvent("PERSON_RETIRED", sheetId, user.strip(),
-                "name=" + saved.getName(), "from=" + from));
-        return saved;
+        return rollup.tracking(sheetId, user, () -> {
+            LocalDate from = date != null ? date : sheets.today(sheetId);
+            Person person = people.findByIdAndSheetId(id, sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+            person.setRetiredFrom(from);
+            Person saved = people.saveAndFlush(person);
+            events.publishEvent(new AuditEvent("PERSON_RETIRED", sheetId, user.strip(),
+                    "name=" + saved.getName(), "from=" + from));
+            return saved;
+        });
     }
 
     /**

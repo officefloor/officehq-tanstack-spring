@@ -154,6 +154,14 @@ public class Person {
         return retiredFrom != null && day.isAfter(retiredFrom);
     }
 
+    /**
+     * Whether the person's retirement date is reached on {@code today} (on or after it): from then their
+     * open claims leave every live total unless a statement binds them, as a hold's would.
+     */
+    public boolean retiredOn(LocalDate today) {
+        return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+    }
+
     /** Whether the person has any hold. */
     public boolean isHeld() {
         return !holds.isEmpty();

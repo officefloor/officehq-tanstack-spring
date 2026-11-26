@@ -210,22 +210,29 @@ public class RollupService {
     /**
      * Whether a claim counts by the status it had at some past moment ({@code status}; null: it did
      * not exist yet): SETTLED counts; open (OPEN or PENDING) counts unless deferred now on
-     * {@code today}, or still open now, dated within a hold of its person and not bound by a statement
-     * (a hold leaves out only the claims open now).
+     * {@code today}, or still open now, dated within a hold of its person (or its person's retirement
+     * date reached on {@code today}) and not bound by a statement (a hold or a retirement leaves out only
+     * the claims open now).
      */
     public static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
         return status == ClaimStatus.SETTLED
                 || (status != null && status.isOpen() && !c.isDeferredOn(today)
-                        && (c.isBound() || !c.getStatus().isOpen() || !p.heldOn(c.getDate())));
+                        && (c.isBound() || !c.getStatus().isOpen() || !leftOut(p, c, today)));
     }
 
     /**
      * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or dated
-     * within a hold of their person and not bound by a statement.
+     * within a hold of their person (or their person's retirement date is reached on {@code today}) and
+     * not bound by a statement.
      */
     public static boolean counts(Person p, Claim c, LocalDate today) {
         return c.getStatus() == ClaimStatus.SETTLED
-                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.heldOn(c.getDate())));
+                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !leftOut(p, c, today)));
+    }
+
+    /** Whether an open claim's person leaves it out: dated within a hold, or retired on {@code today}. */
+    private static boolean leftOut(Person p, Claim c, LocalDate today) {
+        return p.heldOn(c.getDate()) || p.retiredOn(today);
     }
 
     /**

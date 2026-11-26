@@ -21,6 +21,9 @@ export type PersonView = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
+  /** Whether the retirement date is reached on the sheet's today: from then their open (OPEN or PENDING)
+   *  claims count in no live total unless a statement binds them, as a hold's would. */
+  retiredNow: boolean;
   /** Whether the person has any hold (see `holds`). */
   held: boolean;
   /** The person's holds, earliest first: their open (OPEN or PENDING) claims dated within one count in no
@@ -42,9 +45,13 @@ export function gradeOn(person: PersonView, date: string): Grade {
   return best?.grade ?? person.grade;
 }
 
-/** The holds of these people, by person id, for deciding which claims count. */
+/** A hold covering every date: a person whose retirement date is reached is left out like one. */
+const RETIRED_HOLD: HoldView = { from: '0000-01-01', to: null };
+
+/** The holds of these people, by person id, for deciding which claims count — a person whose retirement
+ *  date is reached counts as held on every date. */
 export function holdsOf(people: PersonView[] | undefined): Holds {
-  return new Map((people ?? []).map((p) => [p.id, p.holds ?? []]));
+  return new Map((people ?? []).map((p) => [p.id, p.retiredNow ? [...(p.holds ?? []), RETIRED_HOLD] : p.holds ?? []]));
 }
 
 /** Whether one of the holds covers the date (an ISO date). */
