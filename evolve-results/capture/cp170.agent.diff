@@ -1,0 +1,93 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index fcdc7997..e5456cda 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -14,7 +14,8 @@ import type { Rate } from './useRates';
+  * The sheet's rates: each grade's rate in force on the sheet's today (n/a when none applies), every
+  * rate with its from- and to-date and its version count (setting a rate again keeps the old value
+  * as an older version; the newest is in force), and the form that sets one (a blank from-date: from the beginning
+- * of time; a blank to-date: no end; a to-date before the from-date is refused).
++ * of time; a blank to-date: no end; a to-date before the from-date is refused), and a calendar of
++ * each grade's rate in force on the first day of each month of the sheet's today's year (n/a when none).
+  */
+ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+   const fig = useFigure();
+@@ -118,6 +119,26 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+           ))}
+         </tbody>
+       </table>
++      <table data-testid="rate-calendar">
++        <thead>
++          <tr>
++            <th>Grade</th>
++            {calendarMonths(today).map((m) => (
++              <th key={m}>{m}</th>
++            ))}
++          </tr>
++        </thead>
++        <tbody>
++          {GRADES.map((g) => (
++            <tr key={g}>
++              <td>{g}</td>
++              {calendarMonths(today).map((m) => (
++                <td key={m} data-testid={`rate-month-${g}-${m}`}>{fig(rateOn(rates.data, g, `${m}-01`) ?? 'n/a')}</td>
++              ))}
++            </tr>
++          ))}
++        </tbody>
++      </table>
+       <table data-testid="rate-list">
+         <thead>
+           <tr>
+@@ -144,6 +165,13 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+   );
+ }
+ 
++/** The months (yyyy-mm) of the calendar year of the sheet's today; none while today is not known. */
++function calendarMonths(today: string | undefined): string[] {
++  if (today === undefined) return [];
++  const year = today.slice(0, 4);
++  return Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
++}
++
+ /** What a candidate rate would change: how many claims show a different due, and the sum of the differences. */
+ type Preview = { count: number; diff: string };
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 27d617c9..81c9f265 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -47,7 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
+  * <p>
+  * Each crew is also a pool, listed after the pools (in the order the crews were added) under its
+  * name: its lead and members (in the order added) are its members at equal shares, 100.00 split as
+- * patrons' shares are (the remainder on the lead). Its pot is the sheet's pot. A pool's name is never
++ * patrons' shares are (the remainder on the first; a person no longer on the sheet is left out). Its pot is the sheet's pot. A pool's name is never
+  * a crew's.
+  */
+ @Service
+@@ -104,16 +104,21 @@ public class PoolService {
+         }
+         List<PoolLine> result = new ArrayList<>(all.stream().map(p -> done.get(p.getId())).toList());
+         for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+-            result.add(line(crew.getId(), crew.getName(), crewMembers(crew), true, byId, poolsById, pot, today));
++            result.add(line(crew.getId(), crew.getName(), crewMembers(crew, byId), true, byId, poolsById, pot, today));
+         }
+         return result;
+     }
+ 
+-    /** A crew's pool members: its lead, then its members, at equal shares, the remainder on the lead. */
+-    private static List<PoolMember> crewMembers(Crew crew) {
++    /**
++     * A crew's pool members: its lead, then its members, at equal shares, the remainder on the first;
++     * a person no longer on the sheet (transferred away) is left out.
++     */
++    private static List<PoolMember> crewMembers(Crew crew, Map<Long, Person> byId) {
+         List<Long> ids = new ArrayList<>();
+         ids.add(crew.getLeadId());
+         crew.getMembers().stream().map(CrewMember::getPersonId).forEach(ids::add);
++        ids.removeIf(id -> !byId.containsKey(id));
++        if (ids.isEmpty()) return List.of();
+         long each = 10000L / ids.size();
+         List<PoolMember> members = new ArrayList<>();
+         for (int i = 0; i < ids.size(); i++) {
