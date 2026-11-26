@@ -1,0 +1,64 @@
+{
+  "checkpoint": 206,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp206_restricted-role",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A fourth role, restricted, can be assigned. A restricted user sees on the people list only the\npeople of the crews they lead or belong to (by a person with the user's name) and that person\nthemselves: no other row is on the screen. Every other figure (the totals row, the header, the\nsummary, the periods, the pools) is still over everyone on the sheet.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA fourth role, restricted, can be assigned. A restricted user sees on the people list only the\npeople of the crews they lead or belong to (by a person with the user's name) and that person\nthemselves: no other row is on the screen. Every other figure (the totals row, the header, the\nsummary, the periods, the pools) is still over everyone on the sheet.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "93c605df0b449109cd11ab82182da6f1c0c86d52",
+  "reset_sha": "",
+  "preagent_sha": "982fe0af816a2ae4b2de5bae9fadeb614a293d55",
+  "prev_sha": "982fe0af816a2ae4b2de5bae9fadeb614a293d55",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8590323999999999,
+    "input_tokens": 44,
+    "output_tokens": 9652,
+    "cache_read_tokens": 1011082,
+    "cache_creation_tokens": 57950,
+    "num_turns": 23,
+    "duration_ms": 322693,
+    "duration_api_ms": 98123,
+    "model": "claude-opus-5-5",
+    "session_id": "5b6a1f02-c003-4792-9b46-d235afcbc057",
+    "stop_reason": "success",
+    "result_text": "I added the `restricted` role, and all 4 acceptance tests pass with `bin/e2e`.\n\n**What a restricted user sees:** their people list shows only:\n- the person who has their name (matched ignoring case, or by alias if no name matches \u2014 the same way the \"My \u2026\" header figures find you), and\n- everyone in each crew that person leads or belongs to: the lead and all members.\n\nIf no person has the user's name, the list is empty. Everything else \u2014 the totals row, header, summary, periods, pools \u2014 still counts everyone on the sheet, because only the people list is filtered.\n\n**Changes:**\n- **Stored data:** a new migration, `V109__role_restricted.sql`, rebuilds the `sheet_role` table so the database accepts `restricted`. It has to rebuild because the old check on allowed roles has no name and can't be dropped on its own (the earlier viewer change did the same).\n- **Server:** `Role` gains `RESTRICTED`, and setting it writes `ROLE_SET \u2026 role=restricted` to the audit file. An unknown role like `x` is still refused.\n- **Front end:** `restricted` is added to the role options. A new `features/roles/useVisiblePeople.ts` works out which people a restricted user may see, and `people.slot.tsx` applies it to the list.\n\n**Choices the request didn't cover:**\n- **Permissions:** a restricted user follows the same rules as a clerk for open, settle, void and the rest. A permission setting can't name `restricted` separately.\n- **Steward delegation:** a restricted user who has been delegated the steward role for today sees the full list, the same way a delegation lifts a viewer's limits.\n- **Retired people:** who you are and who is in your crews is worked out from everyone on the sheet, including retired people. \"Show retired\" still decides whether retired rows appear.\n- **While loading:** the list shows no rows until the user's role has loaded, so a restricted user never briefly sees rows they shouldn't. For everyone else the rows appear a moment later than before.\n\nThe filter is applied on screen only. The server still sends everyone, because the sheet-wide totals are calculated in the browser from the full list. So it controls what's shown, not what data a restricted user can get from the server.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8590323999999999,
+        "num_turns": 23,
+        "duration_ms": 322693,
+        "duration_api_ms": 98123,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp206.agent.jsonl",
+  "agent_diff_file": "cp206.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

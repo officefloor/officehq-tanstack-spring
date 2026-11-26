@@ -1,0 +1,210 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index b43d461b..03c82161 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -13,6 +13,7 @@ import { dueTotalOf } from '../claims/dueTotal';
+ import { useRates } from '../rates/useRates';
+ import { useFloor, useLate } from '../settings/useSettings';
+ import { useColumnShown } from '../columns/useColumns';
++import { usePeopleFilter } from '../roles/useVisiblePeople';
+ 
+ /** How the list can be ordered on this screen. `added` is the list order itself. */
+ const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
+@@ -73,7 +74,9 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+   // The order the list is shown in belongs to this user's screen only. It lives in the URL
+   // (`sortPeople`), so loading a sheet leaves it as it is; it is "added" (list order) when the screen opens.
+   const [sortBy, setSortBy] = useSearchParam('sortPeople', asSortKey);
+-  const shownPeople = useSortedPeople(sheetId, (people.data ?? []).filter((p) => showRetired || !p.retired), sortBy, today);
++  // A restricted user's list shows only the people of their crews and themselves.
++  const visible = usePeopleFilter(sheetId, user, people.data ?? []);
++  const shownPeople = useSortedPeople(sheetId, visible((people.data ?? []).filter((p) => showRetired || !p.retired)), sortBy, today);
+ 
+   return (
+     <section data-testid="people">
+diff --git a/src/main/frontend/features/roles/roles.slot.tsx b/src/main/frontend/features/roles/roles.slot.tsx
+index 70b6db77..78820885 100644
+--- a/src/main/frontend/features/roles/roles.slot.tsx
++++ b/src/main/frontend/features/roles/roles.slot.tsx
+@@ -8,7 +8,7 @@ import type { RoleEntry } from './useRoles';
+ 
+ /**
+  * The sheet's roles: each user name given a role, and the form that gives one. Any name not listed
+- * is a clerk. A role that is not clerk, steward or viewer is refused (400); a viewer may set none (403).
++ * is a clerk. A role that is not clerk, steward, viewer or restricted is refused (400); a viewer may set none (403).
+  */
+ function Roles({ sheetId, user }: { sheetId: string; user: string }) {
+   const roles = useRoles(sheetId);
+diff --git a/src/main/frontend/features/roles/useRoles.ts b/src/main/frontend/features/roles/useRoles.ts
+index 53903a42..1b2f30b3 100644
+--- a/src/main/frontend/features/roles/useRoles.ts
++++ b/src/main/frontend/features/roles/useRoles.ts
+@@ -1,10 +1,14 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+-/** A user name's role on the sheet; a name with none listed is a clerk. A viewer sees everything and may change nothing. */
+-export type RoleEntry = { user: string; role: 'clerk' | 'steward' | 'viewer' };
++/**
++ * A user name's role on the sheet; a name with none listed is a clerk. A viewer sees everything and
++ * may change nothing. A restricted user is a clerk whose people list shows only the people of the
++ * crews they lead or belong to, and themselves.
++ */
++export type RoleEntry = { user: string; role: 'clerk' | 'steward' | 'viewer' | 'restricted' };
+ 
+-export const ROLES = ['clerk', 'steward', 'viewer'] as const;
++export const ROLES = ['clerk', 'steward', 'viewer', 'restricted'] as const;
+ 
+ export const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'] as const;
+ 
+@@ -48,3 +52,13 @@ export function isStewardOn(roles: RoleEntry[], delegations: DelegationEntry[],
+   if (roles.some((r) => r.user === me && r.role === 'steward')) return true;
+   return today !== undefined && delegations.some((d) => d.user === me && d.from <= today && today <= d.to);
+ }
++
++/**
++ * Whether `user` is restricted on the sheet on `today`: given the restricted role and not acting as a
++ * steward under a delegation that covers today (as the server judges it).
++ */
++export function isRestrictedOn(roles: RoleEntry[], delegations: DelegationEntry[], user: string, today: string | undefined): boolean {
++  const me = user.trim();
++  if (!roles.some((r) => r.user === me && r.role === 'restricted')) return false;
++  return !(today !== undefined && delegations.some((d) => d.user === me && d.from <= today && today <= d.to));
++}
+diff --git a/src/main/frontend/features/roles/useVisiblePeople.ts b/src/main/frontend/features/roles/useVisiblePeople.ts
+new file mode 100644
+index 00000000..30a85fbe
+--- /dev/null
++++ b/src/main/frontend/features/roles/useVisiblePeople.ts
+@@ -0,0 +1,52 @@
++import type { Person } from '../people/usePeople';
++import type { Crew } from '../crews/useCrews';
++import { useCrews } from '../crews/useCrews';
++import { useSheetToday } from '../sheet/useSheet';
++import { isRestrictedOn, useDelegations, useRoles } from './useRoles';
++
++/** A name as names are compared: trimmed, ignoring case. */
++const nameKey = (name: string) => name.trim().toLowerCase();
++
++/** The person on the sheet who has the user's name (by name, else by alias), if any. */
++function personNamed(people: Person[], user: string): Person | undefined {
++  const key = nameKey(user);
++  if (!key) return undefined;
++  return people.find((p) => nameKey(p.name) === key) ?? people.find((p) => (p.aliases ?? []).some((a) => nameKey(a) === key));
++}
++
++/**
++ * The ids of the people a restricted user may see: the person with the user's name, and everyone
++ * (lead and members) of each crew that person leads or belongs to. None when there is no such person.
++ */
++export function visibleIdsFor(people: Person[], crews: Crew[], user: string): Set<number> {
++  const me = personNamed(people, user);
++  const ids = new Set<number>();
++  if (!me) return ids;
++  ids.add(me.id);
++  for (const c of crews) {
++    if (c.lead.id === me.id || c.members.some((m) => m.id === me.id)) {
++      ids.add(c.lead.id);
++      c.members.forEach((m) => ids.add(m.id));
++    }
++  }
++  return ids;
++}
++
++/**
++ * Which people the user's people list may show: everyone, unless the user is restricted on the
++ * sheet, when only {@link visibleIdsFor} them. Shows no one until the user's role is known, so a
++ * restricted user never glimpses a row they may not see. Only the people list is narrowed: every
++ * other figure stays over everyone on the sheet. `everyone` is the sheet's whole list, retired too,
++ * so who the user is and who their crews hold is judged over all of it.
++ */
++export function usePeopleFilter(sheetId: string, user: string, everyone: Person[]): (people: Person[]) => Person[] {
++  const roles = useRoles(sheetId);
++  const delegations = useDelegations(sheetId);
++  const crews = useCrews(sheetId);
++  const today = useSheetToday(sheetId);
++  if (roles.isPending || delegations.isPending) return () => [];
++  if (!isRestrictedOn(roles.data ?? [], delegations.data ?? [], user, today)) return (people) => people;
++  if (crews.isPending) return () => [];
++  const ids = visibleIdsFor(everyone, crews.data ?? [], user);
++  return (people) => people.filter((p) => ids.has(p.id));
++}
+diff --git a/src/main/java/net/officefloor/hq/app/role/Role.java b/src/main/java/net/officefloor/hq/app/role/Role.java
+index e1992829..5e05aaab 100644
+--- a/src/main/java/net/officefloor/hq/app/role/Role.java
++++ b/src/main/java/net/officefloor/hq/app/role/Role.java
+@@ -1,9 +1,10 @@
+ package net.officefloor.hq.app.role;
+ 
+-/** A user's role on a sheet: a clerk (the default for any name), a steward, or a viewer
+- * (who sees everything and may change nothing). */
++/** A user's role on a sheet: a clerk (the default for any name), a steward, a viewer
++ * (who sees everything and may change nothing), or restricted (a clerk in every rule, whose people
++ * list shows only the people of the crews they lead or belong to, and themselves). */
+ public enum Role {
+-    CLERK, STEWARD, VIEWER;
++    CLERK, STEWARD, VIEWER, RESTRICTED;
+ 
+     /** The role as it is stored and shown: lower case. */
+     public String code() {
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index d8e88d1c..581bef21 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -16,12 +16,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+-/** The sheet's roles: list them, and set a user name's role (clerk, steward or viewer). */
++/** The sheet's roles: list them, and set a user name's role (clerk, steward, viewer or restricted). */
+ @RestController
+ @RequestMapping("/api/sheets/{sheetId}/roles")
+ public class RoleController {
+ 
+-    /** A role as the form submits it: the user name and the role (clerk, steward or viewer, else 400). */
++    /** A role as the form submits it: the user name and the role (clerk, steward, viewer or restricted, else 400). */
+     public record RoleForm(
+             @NotBlank @Size(max = 100) String name,
+             @NotNull String role,
+@@ -62,7 +62,7 @@ public class RoleController {
+     @ResponseStatus(HttpStatus.BAD_REQUEST)
+     static class UnknownRoleException extends RuntimeException {
+         UnknownRoleException(String role) {
+-            super("No role " + role + ": a role is clerk, steward or viewer");
++            super("No role " + role + ": a role is clerk, steward, viewer or restricted");
+         }
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 57aac7f3..6e5d1734 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -134,7 +134,9 @@ public class RoleService {
+     @Transactional(readOnly = true)
+     public void requireAllowed(String sheetId, String user, String action) {
+         Role role = roleOf(sheetId, user);
+-        if (!sheets.get(sheetId).allows(action, role.code())) {
++        // A restricted user is a clerk in every rule: only their people list is narrowed.
++        Role rule = role == Role.RESTRICTED ? Role.CLERK : role;
++        if (!sheets.get(sheetId).allows(action, rule.code())) {
+             throw new PermissionDeniedException("A " + role.code() + " may not " + action + " on sheet " + sheetId);
+         }
+     }
+diff --git a/src/main/resources/db/migration/V109__role_restricted.sql b/src/main/resources/db/migration/V109__role_restricted.sql
+new file mode 100644
+index 00000000..179833a3
+--- /dev/null
++++ b/src/main/resources/db/migration/V109__role_restricted.sql
+@@ -0,0 +1,13 @@
++-- A fourth role, restricted: sees on the people list only the people of the crews they lead or
++-- belong to, and themselves. The role check is widened by rebuilding the table (the V40 check
++-- constraint is unnamed).
++CREATE TABLE sheet_role_v109 (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id  VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    user_name VARCHAR(100) NOT NULL,
++    role      VARCHAR(20)  NOT NULL CHECK (role IN ('clerk', 'steward', 'viewer', 'restricted')),
++    CONSTRAINT sheet_role_user_key UNIQUE (sheet_id, user_name)
++);
++INSERT INTO sheet_role_v109 (sheet_id, user_name, role) SELECT sheet_id, user_name, role FROM sheet_role;
++DROP TABLE sheet_role;
++ALTER TABLE sheet_role_v109 RENAME TO sheet_role;
