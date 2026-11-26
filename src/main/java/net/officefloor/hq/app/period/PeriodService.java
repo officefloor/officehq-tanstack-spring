@@ -159,7 +159,8 @@ public class PeriodService {
     /**
      * Each person's carried figure for the period as it stands now (by person id): the figures (late
      * charge included) of their claims that count which are due by a date inside a period ending
-     * before this one starts and were still OPEN or PENDING at the end of this period's last day.
+     * before this one starts and were still OPEN or PENDING at the end of this period's last day,
+     * plus their opening balance for it.
      */
     private Map<Long, BigDecimal> carried(String sheetId, Period period) {
         LocalDate today = sheets.today(sheetId);
@@ -192,6 +193,10 @@ public class PeriodService {
                 perPerson.merge(person.getId(), figure, BigDecimal::add);
             }
         }
+        // Each person's opening balance for the period is carried into it too.
+        period.getPersonOpening().forEach((person, opening) -> {
+            if (byId.containsKey(person)) perPerson.merge(person, opening, BigDecimal::add);
+        });
         return perPerson;
     }
 

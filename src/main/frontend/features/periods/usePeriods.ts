@@ -14,11 +14,12 @@ import { hundredths, showHundredths } from '../rates/useRates';
  * person's due-total for it (`personTotals`, by person id). A soft-closed period (`softClosed`) keeps
  * them fixed the same way, while claims dated in it can still be added and changed. `cap`, when set,
  * is the most open (OPEN or PENDING) claims a person may have in it. `personCarried` is each
- * person's carried figure for it (by person id), fixed when it was closed or soft-closed.
+ * person's carried figure for it (by person id), fixed when it was closed or soft-closed;
+ * `personOpening` each person's opening balance for it (by person id), pasted in.
  */
 export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
   personTotals?: Record<string, string>; softClosed?: boolean; cap?: number | null;
-  personCarried?: Record<string, string> };
+  personCarried?: Record<string, string>; personOpening?: Record<string, string> };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
 
@@ -92,7 +93,8 @@ export function periodDueTotal(period: Period, claims: Claim[], people: Person[]
  * A person's carried figure for a period, in hundredths: while the period is closed or soft-closed,
  * the figure fixed for them then (0 for someone added since); else the live figures (late charge included) of
  * their claims that count which belong to a period ending before this one starts and were still
- * OPEN or PENDING at the end of this period's last day (by the status log).
+ * OPEN or PENDING at the end of this period's last day (by the status log), plus their opening
+ * balance for the period.
  */
 export function personPeriodCarried(period: Period, periods: Period[], person: Person, claims: Claim[],
                                     rates: Rate[] | undefined, floor: FloorOn, late: Late): bigint {
@@ -101,7 +103,8 @@ export function personPeriodCarried(period: Period, periods: Period[], person: P
     return fixed === undefined ? 0n : hundredths(fixed);
   }
   const earlier = periods.filter((q) => q.to < period.from);
-  return claims
+  const opening = period.personOpening?.[String(person.id)];
+  return (opening === undefined ? 0n : hundredths(opening)) + claims
     .filter((c) => {
       if (c.personId !== person.id) return false;
       if (!earlier.some((q) => q.from <= c.dueBy && c.dueBy <= q.to)) return false;
