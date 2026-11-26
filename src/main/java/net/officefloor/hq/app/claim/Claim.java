@@ -108,6 +108,10 @@ public class Claim {
     @Column(name = "ref")
     private String ref;
 
+    /** The claim's tags: trimmed, lower-cased, without repeats, sorted and comma separated; none when not given. */
+    @Column(name = "tags")
+    private String tags;
+
     protected Claim() {
     }
 
@@ -327,5 +331,13 @@ public class Claim {
 
     public void setRef(String ref) {
         this.ref = ref;
+    }
+
+    public String getTags() {
+        return tags;
+    }
+
+    public void setTags(String tags) {
+        this.tags = tags;
     }
 }

@@ -35,10 +35,12 @@ public class ClaimService {
     private final ClaimLogRepository logs;
     private final PersonService watchers;
     private final HolidayService holidays;
+    private final SheetTagRepository tags;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access,
-            ClaimLogRepository logs, PersonService watchers, HolidayService holidays) {
+            ClaimLogRepository logs, PersonService watchers, HolidayService holidays, SheetTagRepository tags) {
+        this.tags = tags;
         this.holidays = holidays;
         this.watchers = watchers;
         this.logs = logs;
@@ -79,6 +81,13 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
             String ref, String user) {
+        return add(sheetId, personId, amount, date, note, corrects, ref, null, user);
+    }
+
+    /** As above, carrying tags (a comma separated text; null or blank: none). */
+    @Transactional
+    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
+            String ref, String tagText, String user) {
         return rollup.tracking(sheetId, user, () -> {
             Person person = people.findByIdAndSheetId(personId, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -93,13 +102,22 @@ public class ClaimService {
             Claim claim = new Claim(sheetId, personId, amount, day, clean(note));
             claim.setCorrects(amount.signum() < 0 ? corrects : null);
             claim.setRef(reference);
+            claim.setTags(cleanTags(tagText));
             claim.setDueBy(dueBy);
             claim.setListSeq(claims.nextListSeq());
             claim.setLateEntry(periods.containing(sheetId, dueBy).filter(p -> p.isSoftClosed()).isPresent());
             Claim saved = claims.save(claim);
+            recordTags(sheetId, saved.getTags());
             log(sheetId, user, person, saved);
+            List<String> extra = new java.util.ArrayList<>();
+            if (saved.getRef() != null) {
+                extra.add("ref=" + saved.getRef());
+            }
+            if (saved.getTags() != null) {
+                extra.add("tags=" + saved.getTags());
+            }
             audit("CLAIM_ADDED", sheetId, user, person, saved, saved.getNumber(),
-                    saved.getRef() == null ? null : "ref=" + saved.getRef());
+                    extra.isEmpty() ? null : String.join(" ", extra));
             if (saved.isLateEntry()) {
                 audit("LATE_ENTRY", sheetId, user, person, saved, null, null);
             }
@@ -114,6 +132,15 @@ public class ClaimService {
     @Transactional
     public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String corrects,
             String ref, String user) {
+        Claim current = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return update(sheetId, id, amount, date, note, corrects, ref, current.getTags(), user);
+    }
+
+    /** As above, setting the claim's tags (a comma separated text; null or blank: none). */
+    @Transactional
+    public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String corrects,
+            String ref, String tagText, String user) {
         return rollup.tracking(sheetId, user, () -> {
             LocalDate today = sheets.today(sheetId);
             Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -133,12 +160,14 @@ public class ClaimService {
             requireRefUnused(sheetId, reference, claim.getId());
             claim.setAmount(amount);
             claim.setRef(reference);
+            claim.setTags(cleanTags(tagText));
             claim.setCorrects(amount.signum() < 0 ? corrects : null);
             claim.setDate(day);
             claim.setNote(clean(note));
             // A save closes the editor, so its lock goes with it.
             claim.setLockedBy(null);
             Claim saved = claims.save(claim);
+            recordTags(sheetId, saved.getTags());
             Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
             audit("CLAIM_EDITED", sheetId, user, person, saved);
@@ -464,6 +493,8 @@ public class ClaimService {
             }
             part.setOpenedBy(user.strip());
             part.setSplitFrom(original.getNumber());
+            // A claim split off another carries the original's tags.
+            part.setTags(original.getTags());
             Claim saved = claims.save(part);
             log(sheetId, user, person, saved);
             audit("CLAIM_SPLIT", sheetId, user, person, original, original.getNumber(), "into=" + saved.getNumber());
@@ -709,6 +740,42 @@ public class ClaimService {
             fields.add(last);
         }
         events.publishEvent(new AuditEvent(event, sheetId, user.strip(), fields.toArray(String[]::new)));
+    }
+
+    /**
+     * Tags as a claim keeps them: each of the comma separated tags trimmed and lower-cased, blanks and
+     * repeats dropped, sorted and joined by commas; null when none is left.
+     */
+    public static String cleanTags(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        java.util.SortedSet<String> set = new java.util.TreeSet<>();
+        for (String t : text.split(",")) {
+            String tag = t.strip().toLowerCase(java.util.Locale.ROOT);
+            if (!tag.isEmpty()) {
+                set.add(tag);
+            }
+        }
+        return set.isEmpty() ? null : String.join(",", set);
+    }
+
+    /** Keeps each of the tags (as a claim keeps them; null: none) among the tags ever used on the sheet. */
+    private void recordTags(String sheetId, String claimTags) {
+        if (claimTags == null) {
+            return;
+        }
+        for (String tag : claimTags.split(",")) {
+            if (!tags.existsBySheetIdAndName(sheetId, tag)) {
+                tags.save(new SheetTag(sheetId, tag));
+            }
+        }
+    }
+
+    /** Every tag ever used on the sheet, by name. */
+    @Transactional(readOnly = true)
+    public List<String> tags(String sheetId) {
+        return tags.findBySheetIdOrderByNameAsc(sheetId).stream().map(SheetTag::getName).toList();
     }
 
     /** An external reference without surrounding spaces; null when blank (no reference). */

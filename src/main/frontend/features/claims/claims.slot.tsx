@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { gradeOn, holdsOf, usePeople, type Grade, type PersonView } from '../people/usePeople';
-import { claimed, claimsKey, logLine, useClaims, type ClaimView } from './useClaims';
+import { claimed, claimsKey, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
@@ -12,8 +12,8 @@ import { useRoles, useSettings } from '../access/useAccess';
 import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
 
-type Fields = { amount: string; date: string; note: string; corrects: string; ref: string };
-const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '' };
+type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
+const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
 const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
 // A claim number: sheet-wide (a whole number of 1 or more) or within a period (`P1-2`, `X-1`).
 const NUMBER = /^(0*[1-9]\d*|\S+-\d+)$/;
@@ -65,7 +65,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       // for an edit; decided by the server.
       const corrects = f.corrects.trim();
       const body = { amount: f.amount.trim(), date: f.date.trim() || null, note: f.note,
-        corrects: corrects === '' ? null : corrects, ref: f.ref.trim() === '' ? null : f.ref.trim(), user };
+        corrects: corrects === '' ? null : corrects, ref: f.ref.trim() === '' ? null : f.ref.trim(),
+        tags: f.tags.trim() === '' ? null : f.tags, user };
       if (!AMOUNT.test(body.amount)) return Promise.reject(new Error('invalid amount'));
       if (corrects !== '' && !NUMBER.test(corrects)) return Promise.reject(new Error('invalid number'));
       return id === undefined
@@ -75,7 +76,10 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     onSuccess: async () => {
       setFields(EMPTY);
       setEditing(undefined);
-      await queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: tagsKey(sheetId) }),
+      ]);
     },
   });
 
@@ -87,7 +91,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const openEditor = (c: ClaimView) => {
     save.reset();
     setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects),
-      ref: c.ref ?? '' });
+      ref: c.ref ?? '', tags: c.tags ?? '' });
     setEditing(c.id);
   };
 
@@ -177,6 +181,13 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             placeholder="Reference"
             value={fields.ref}
             onChange={(e) => change({ ref: e.target.value })}
+          />{' '}
+          <input
+            data-testid="claim-form-tags"
+            aria-label="Tags, comma separated"
+            placeholder="Tags (a, b)"
+            value={fields.tags}
+            onChange={(e) => change({ tags: e.target.value })}
           />{' '}
           <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
             {editing === undefined ? 'Add claim' : 'Save claim'}
@@ -337,7 +348,7 @@ function ClaimRow({
     mutationFn: (amount: string) => {
       if (!AMOUNT.test(amount)) return Promise.reject(new Error('invalid amount'));
       return putJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}`,
-        { amount, date: c.date, note: c.note, corrects: c.corrects, ref: c.ref ?? null, user });
+        { amount, date: c.date, note: c.note, corrects: c.corrects, ref: c.ref ?? null, tags: c.tags ?? null, user });
     },
     onSuccess: () => setInlineAmount(''),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
@@ -485,6 +496,7 @@ function ClaimRow({
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
       <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
+      <span data-testid="claim-tags">{c.tags ?? ''}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods.data, c.dueBy)?.name ?? ''}</span>{' '}
       <span data-testid="claim-due">{claimDue(c, rates, grade, settings.data?.floor, late)}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}

@@ -51,6 +51,8 @@ export type ClaimView = {
   lockedBy: string | null;
   /** The claim's external reference, unique on the sheet without regard to case; null when none. */
   ref?: string | null;
+  /** The claim's tags, sorted and comma and space separated (`a, b`); empty when none. */
+  tags?: string;
 };
 
 export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };
@@ -122,4 +124,22 @@ export function useClaims(sheetId: string) {
  *  decimals; added in whole cents, so the sum is exact (a correction's negative amount included). */
 export function claimed(claims: ClaimView[], holds?: Holds): string {
   return format(claims.filter((c) => counts(c, holds)).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+}
+
+export const tagsKey = (sheetId: string) => ['sheet', sheetId, 'tags'] as const;
+
+// Every tag ever used on the sheet, by name. Keyed under the sheet, so re-loading the sheet re-reads them.
+export const tagsQuery = (sheetId: string) =>
+  queryOptions({
+    queryKey: tagsKey(sheetId),
+    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/tags`),
+  });
+
+export function useTags(sheetId: string) {
+  return useQuery(tagsQuery(sheetId));
+}
+
+/** The claim's tags, one by one. */
+export function tagsOf(c: ClaimView): string[] {
+  return (c.tags ?? '').split(',').map((t) => t.trim()).filter((t) => t !== '');
 }
