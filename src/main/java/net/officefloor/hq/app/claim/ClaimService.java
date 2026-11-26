@@ -686,7 +686,7 @@ public class ClaimService {
 
     /**
      * Holds an OPEN or PENDING claim, or releases it when held (CLAIM_HELD / CLAIM_RELEASED). While
-     * held and not bound by a statement it leaves every live total, as a held person's claims do.
+     * held it still counts in every total: a hold is shown and audited only.
      * Refused (409) for any other status.
      */
     @Transactional

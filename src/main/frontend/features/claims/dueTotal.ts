@@ -69,7 +69,7 @@ export type SplitDue = { settled: bigint; open: bigint };
 /**
  * Splits a person's untrimmed due-total before the cap: the due ({@link claimDue}) of their SETTLED claims that count
  * (at their frozen figures, corrections included) and of their OPEN and PENDING claims that count (late charge
- * included; a held, deferred or retired-and-excluded claim is left out, as from the due-total). The two add up
+ * included; a deferred or retired-and-excluded claim is left out, as from the due-total). The two add up
  * to the sum of the person's figures.
  */
 export function splitDueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,

@@ -2,7 +2,7 @@ import { useLiveReads } from '../../api/liveReads';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Person } from '../people/usePeople';
-import { heldOn, retiredOn } from '../people/usePeople';
+import { retiredOn } from '../people/usePeople';
 
 /**
  * Where a claim is in its life: DRAFT -> OPEN -> SETTLED, and DRAFT, OPEN or PENDING -> VOID (and SETTLED -> VOID by a steward within 7 days of settling). A clerk
@@ -117,18 +117,14 @@ export function fixedFigure(claim: Claim): string | null {
 }
 
 /**
- * Only OPEN, PENDING and SETTLED claims count toward the due-total and every due figure; an open
- * claim not bound by a statement that is held, or dated within one of its person's holds, does not (it still
- * counts toward claimed: see {@link countsInClaimed}), nor does one
+ * Only OPEN, PENDING and SETTLED claims count toward the due-total and every due figure; a hold (the claim's own
+ * or its person's) no longer takes a claim out. An open claim
  * deferred past the sheet's `today`; nor, from the day its person's retirement date is reached
  * (`today` on or after it), does any of their open claims not bound by a statement.
  */
 export function counts(claim: Claim, person: Pick<Person, 'holds' | 'retiredFrom'> | undefined, today: string | undefined): boolean {
-  if (!countsInClaimed(claim, person, today)) return false;
-  if (claim.status === 'SETTLED' || isBound(claim)) return true;
-  // A held claim leaves the due figures exactly as a held person's claims do.
-  if (claim.held) return false;
-  return person === undefined || !heldOn(person, claim.date);
+  // A hold (the claim's own or its person's) no longer takes a claim out of any total.
+  return countsInClaimed(claim, person, today);
 }
 
 /**

@@ -152,7 +152,7 @@ public class Claim {
     @Column(name = "waived", nullable = false)
     private boolean waived;
 
-    /** Whether the claim is held: while open and not bound by a statement it leaves every live total, as a held person's claims do. */
+    /** Whether the claim is held: shown and audited only; a held claim still counts in every total. */
     @Column(name = "held", nullable = false)
     private boolean held;
 
@@ -281,7 +281,7 @@ public class Claim {
 
     /**
      * Whether the claim counts toward its person's due figures: OPEN, PENDING or SETTLED, except an
-     * open claim not bound by a statement that is itself held or whose date falls within one of the person's holds, and
+     * open claim not bound by a statement whose person's retirement is reached, and
      * an open claim deferred past {@code today}.
      */
     public boolean countsFor(Person person, LocalDate today) {
@@ -297,9 +297,9 @@ public class Claim {
         if (as == null || !as.counts()) return false;
         if (as.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
         boolean bound = stated;
-        // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
-        // So does a retirement reached by today: the person's open claims, unless bound, leave the live totals.
-        return !(as.isOpen() && status.isOpen() && !bound && (held || person.heldOn(date) || person.retiredOn(today)));
+        // A hold (the claim's own or its person's) no longer takes a claim out of any total; only a
+        // retirement reached by today does: the person's open claims, unless bound, leave the live totals.
+        return !(as.isOpen() && status.isOpen() && !bound && person.retiredOn(today));
     }
 
     /**
