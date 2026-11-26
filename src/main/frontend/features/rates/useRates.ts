@@ -36,28 +36,39 @@ export function rateOn(rates: RateView[] | undefined, grade: Grade, date: string
   return best?.pct;
 }
 
-/** A two-decimal string as a whole number of hundredths, exactly. */
-function hundredths(value: string): bigint {
-  const [whole, frac = ''] = value.split('.');
-  return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
+/** A two-decimal string (negative for a correction) as a whole number of hundredths, exactly. */
+export function hundredths(value: string): bigint {
+  const negative = value.trim().startsWith('-');
+  const [whole, frac = ''] = value.trim().replace(/^[-+]/, '').split('.');
+  const abs = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  return negative ? -abs : abs;
 }
 
-function format(cents: bigint): string {
-  return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
+/** Hundredths as a two-decimal string, with a leading minus when negative. */
+export function format(cents: bigint): string {
+  const abs = cents < 0n ? -cents : cents;
+  return `${cents < 0n ? '-' : ''}${abs / 100n}.${String(abs % 100n).padStart(2, '0')}`;
 }
 
 /**
  * An amount times a percent rate, divided by 100, rounded half to even to two decimals; 'n/a' when
- * there is no rate. Done in whole hundredths so the result is exact (amounts are never negative).
+ * there is no rate. Done in whole hundredths so the result is exact; a negative amount (a
+ * correction) rounds like its positive, with the sign kept.
  */
 export function due(amount: string, pct: string | undefined): string {
   if (pct === undefined) return 'n/a';
   // amount cents x rate hundredths-of-a-percent = due in 1/10000 of a cent.
-  const exact = hundredths(amount) * hundredths(pct);
+  const signed = hundredths(amount) * hundredths(pct);
+  const exact = signed < 0n ? -signed : signed;
   let cents = exact / 10000n;
   const rest = exact % 10000n;
   if (rest > 5000n || (rest === 5000n && cents % 2n === 1n)) cents += 1n;
-  return format(cents);
+  return format(signed < 0n ? -cents : cents);
+}
+
+/** A claim with a negative amount is a correction: no floor and no late charge. */
+export function isCorrection(c: ClaimView): boolean {
+  return hundredths(c.amount) < 0n;
 }
 
 /** Two-decimal values added up exactly, skipping 'n/a'. */
@@ -93,10 +104,10 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * An overdue claim's late charge on its figure: the late percent of the figure for every full 30
- * days it is overdue, rounded like a due; undefined when there is none.
+ * days it is overdue, rounded like a due; undefined when there is none, as for a correction.
  */
 export function lateCharge(c: ClaimView, figure: string, late: Late | undefined): string | undefined {
-  if (figure === 'n/a' || late === undefined || hundredths(late.pct) === 0n || !isOverdue(c, late.terms, late.today)) {
+  if (figure === 'n/a' || late === undefined || isCorrection(c) || hundredths(late.pct) === 0n || !isOverdue(c, late.terms, late.today)) {
     return undefined;
   }
   const periods = Math.floor(daysBetween(dueBy(c.date, late.terms), late.today) / 30);
@@ -108,6 +119,7 @@ export function lateCharge(c: ClaimView, figure: string, late: Late | undefined)
  * A claim's due: the one fixed when it was settled (any late charge frozen in), or else its figure —
  * the one its person's last statement bound it to, or else its live due at the rate in force on its
  * date for the grade its person had on that date, but at least the sheet's floor — plus its late charge, which no statement binds.
+ * A correction (a negative amount) has neither floor nor late charge.
  */
 export function claimDue(
   c: ClaimView,
@@ -117,7 +129,8 @@ export function claimDue(
   late?: Late,
 ): string {
   if (c.settledDue !== null) return c.settledDue;
-  const figure = c.stated ? (c.statedDue ?? 'n/a') : atLeast(due(c.amount, rateOn(rates, grade, c.date)), floor);
+  const live = due(c.amount, rateOn(rates, grade, c.date));
+  const figure = c.stated ? (c.statedDue ?? 'n/a') : isCorrection(c) ? live : atLeast(live, floor);
   const charge = lateCharge(c, figure, late);
   return charge === undefined ? figure : sumSkippingNa([figure, charge]);
 }

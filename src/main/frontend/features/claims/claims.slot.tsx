@@ -11,9 +11,20 @@ import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
 import { DEFAULT_TERMS, dueBy, isOverdue } from './overdue';
 
-type Fields = { amount: string; date: string; note: string };
-const EMPTY: Fields = { amount: '', date: '', note: '' };
-const AMOUNT = /^\d+(\.\d{1,2})?$/;
+type Fields = { amount: string; date: string; note: string; corrects: string };
+const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
+const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
+const NUMBER = /^\d+$/;
+
+/** Why the server refused a claim for its correction, or undefined when that is not why: a
+ *  negative amount must name a settled claim of the same person, and only it may name one. */
+function correctionRefusal(f: Fields): string | undefined {
+  const negative = f.amount.trim().startsWith('-') && !/^-0*(\.0*)?$/.test(f.amount.trim());
+  if (negative && f.corrects.trim() === '') return 'A negative amount is a correction: name the number of the settled claim it corrects.';
+  if (negative) return `Claim ${f.corrects.trim()} is not a settled claim of this person, so it cannot be corrected.`;
+  if (f.corrects.trim() !== '') return 'Only a correction (a negative amount) names a claim it corrects.';
+  return undefined;
+}
 
 function ClaimsHead() {
   return (
@@ -30,6 +41,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const all = useClaims(sheetId);
   const mine = (all.data ?? []).filter((c) => c.personId === person.id);
   const rates = useRates(sheetId);
+  const periods = usePeriods(sheetId);
   const today = useSheetToday(sheetId);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [editing, setEditing] = useState<number | undefined>(undefined);
@@ -39,8 +51,11 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const save = useSingleFlightMutation({
     mutationFn: ({ id, f }: { id: number | undefined; f: Fields }) => {
       // A blank date takes the sheet's today, decided by the server.
-      const body = { amount: f.amount.trim(), date: f.date.trim() || null, note: f.note, user };
+      const corrects = f.corrects.trim();
+      const body = { amount: f.amount.trim(), date: f.date.trim() || null, note: f.note,
+        corrects: corrects === '' ? null : Number(corrects), user };
       if (!AMOUNT.test(body.amount)) return Promise.reject(new Error('invalid amount'));
+      if (corrects !== '' && (!NUMBER.test(corrects) || Number(corrects) < 1)) return Promise.reject(new Error('invalid number'));
       return id === undefined
         ? postJson<ClaimView>(`${sheet}/people/${person.id}/claims`, body)
         : putJson<ClaimView>(`${sheet}/claims/${id}`, body);
@@ -59,7 +74,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   const openEditor = (c: ClaimView) => {
     save.reset();
-    setFields({ amount: c.amount, date: c.date, note: c.note });
+    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
     setEditing(c.id);
   };
 
@@ -103,6 +118,14 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
             value={fields.note}
             onChange={(e) => change({ note: e.target.value })}
           />{' '}
+          <input
+            data-testid="claim-form-corrects"
+            aria-label="Corrects claim number"
+            placeholder="Corrects #"
+            inputMode="numeric"
+            value={fields.corrects}
+            onChange={(e) => change({ corrects: e.target.value })}
+          />{' '}
           <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
             {editing === undefined ? 'Add claim' : 'Save claim'}
           </button>
@@ -113,8 +136,13 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
                   ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
                   : editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
                     ? 'Only a draft claim can be edited; void it and add a new one.'
-                    : 'No claim dated inside a closed period can be added or edited.'
-                : 'A claim needs an amount of 0.00 or more, with at most two decimals.'}
+                    : periodOf(periods.data, fields.date.trim() || today)?.closed
+                        || (editing !== undefined && periodOf(periods.data, mine.find((c) => c.id === editing)?.date ?? '')?.closed)
+                      ? 'No claim dated inside a closed period can be added or edited.'
+                      : correctionRefusal(fields) ?? 'No claim dated inside a closed period can be added or edited.'
+                : save.error instanceof Error && save.error.message === 'invalid number'
+                  ? 'The claim corrected is named by its number, a whole number.'
+                  : 'A claim needs an amount with at most two decimals; a negative one is a correction.'}
             </p>
           )}
         </form>
@@ -186,6 +214,7 @@ function ClaimRow({
     <li data-testid={`claim-row-${c.id}`}>
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-amount">{c.amount}</span>{' '}
+      <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}

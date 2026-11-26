@@ -51,6 +51,16 @@ public class ClaimService {
     /** Add a claim to a person on the sheet; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String user) {
+        return add(sheetId, personId, amount, date, note, null, user);
+    }
+
+    /**
+     * Add a claim to a person on the sheet; a missing date takes the sheet's today. A negative amount
+     * is a correction, allowed only when {@code corrects} names a SETTLED claim of the same person.
+     */
+    @Transactional
+    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, Long corrects,
+            String user) {
         return rollup.tracking(sheetId, user, () -> {
             LocalDate today = sheets.today(sheetId);
             Person person = people.findByIdAndSheetId(personId, sheetId)
@@ -58,7 +68,10 @@ public class ClaimService {
             LocalDate day = date != null ? date : today;
             requireNotRetired(person, day);
             periods.requireOpen(sheetId, day);
-            Claim saved = claims.save(new Claim(sheetId, personId, amount, day, clean(note)));
+            requireCorrects(sheetId, personId, amount, corrects);
+            Claim claim = new Claim(sheetId, personId, amount, day, clean(note));
+            claim.setCorrects(amount.signum() < 0 ? corrects : null);
+            Claim saved = claims.save(claim);
             audit("CLAIM_ADDED", sheetId, user, person, saved);
             return saved;
         });
@@ -69,7 +82,8 @@ public class ClaimService {
      * claim is refused: an open claim is changed by voiding it and adding a new one.
      */
     @Transactional
-    public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String user) {
+    public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, Long corrects,
+            String user) {
         return rollup.tracking(sheetId, user, () -> {
             LocalDate today = sheets.today(sheetId);
             Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -83,7 +97,9 @@ public class ClaimService {
             periods.requireOpen(sheetId, claim.getDate(), day);
             requireNotRetired(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")), day);
+            requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
             claim.setAmount(amount);
+            claim.setCorrects(amount.signum() < 0 ? corrects : null);
             claim.setDate(day);
             claim.setNote(clean(note));
             Claim saved = claims.save(claim);
@@ -171,6 +187,28 @@ public class ClaimService {
 
     private static String clean(String note) {
         return note == null ? "" : note.strip();
+    }
+
+    /**
+     * Refuses a correction (a negative amount) that does not name, by number, a SETTLED claim of the
+     * same person, and a claim that is not a correction but names one.
+     */
+    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, Long corrects) {
+        if (amount.signum() >= 0) {
+            if (corrects != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a negative amount corrects a claim");
+            }
+            return;
+        }
+        if (corrects == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A negative amount must name the claim it corrects");
+        }
+        boolean settled = claims.findBySheetIdAndPersonId(sheetId, personId).stream()
+                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+        if (!settled) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A correction must name a settled claim of the same person");
+        }
     }
 
     /** Refuses a claim dated after its person's retirement date. */

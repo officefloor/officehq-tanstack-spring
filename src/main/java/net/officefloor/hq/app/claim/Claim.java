@@ -11,7 +11,7 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
-/** A claim made by a person on a sheet: an amount (0.00 or more, two decimals), a date, a note and a status. */
+/** A claim made by a person on a sheet: an amount (two decimals; negative for a correction), a date, a note and a status. */
 @Entity
 @Table(name = "claim")
 public class Claim {
@@ -58,6 +58,10 @@ public class Claim {
     /** The figure the claim was bound to by that statement; none when it had none (n/a) or is unbound. */
     @Column(name = "stated_due", precision = 14, scale = 2)
     private BigDecimal statedDue;
+
+    /** For a correction (a negative amount): the number of the settled claim of the same person it corrects. */
+    @Column(name = "corrects")
+    private Long corrects;
 
     protected Claim() {
     }
@@ -136,6 +140,19 @@ public class Claim {
 
     public void setOpenedBy(String openedBy) {
         this.openedBy = openedBy;
+    }
+
+    public Long getCorrects() {
+        return corrects;
+    }
+
+    public void setCorrects(Long corrects) {
+        this.corrects = corrects;
+    }
+
+    /** Whether the claim is a correction: its amount is negative. */
+    public boolean isCorrection() {
+        return amount.signum() < 0;
     }
 
     public boolean isStated() {

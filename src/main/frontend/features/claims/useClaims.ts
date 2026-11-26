@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { format, hundredths } from '../rates/useRates';
 
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
@@ -20,6 +21,8 @@ export type ClaimView = {
   /** Whether the person's last statement bound the claim, to `statedDue` (null: n/a). */
   stated: boolean;
   statedDue: string | null;
+  /** For a correction (a negative amount): the number of the settled claim it corrects; else null. */
+  corrects: number | null;
 };
 
 /**
@@ -43,14 +46,8 @@ export function useClaims(sheetId: string) {
   return useQuery(claimsQuery(sheetId));
 }
 
-/** Amounts are added in whole cents, so the sum is exact. */
-function cents(amount: string): number {
-  const [whole, frac = ''] = amount.split('.');
-  return Number(whole) * 100 + Number((frac + '00').slice(0, 2));
-}
-
-/** The sum of the amounts of those of these claims that count (OPEN and SETTLED), with two decimals. */
+/** The sum of the amounts of those of these claims that count (OPEN and SETTLED), with two
+ *  decimals; added in whole cents, so the sum is exact (a correction's negative amount included). */
 export function claimed(claims: ClaimView[], held?: ReadonlySet<number>): string {
-  const total = claims.filter((c) => counts(c, held)).reduce((sum, c) => sum + cents(c.amount), 0);
-  return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
+  return format(claims.filter((c) => counts(c, held)).reduce((sum, c) => sum + hundredths(c.amount), 0n));
 }

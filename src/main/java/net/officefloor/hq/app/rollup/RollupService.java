@@ -168,12 +168,12 @@ public class RollupService {
     /**
      * An overdue claim's late charge: the sheet's late percent of the figure for every full 30 days
      * it is overdue (an OPEN claim whose due-by — its date plus the terms — is before the sheet's
-     * today), rounded half to even to two decimals; null when there is none. Never bound by a
+     * today), rounded half to even to two decimals; null when there is none, as for a correction. Never bound by a
      * statement: it follows the sheet's today. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
     public BigDecimal lateCharge(String sheetId, Claim c, BigDecimal figure) {
-        if (figure == null || c.getStatus() != ClaimStatus.OPEN || c.getSettledDue() != null) {
+        if (figure == null || c.getStatus() != ClaimStatus.OPEN || c.getSettledDue() != null || c.isCorrection()) {
             return null;
         }
         Sheet sheet = sheets.findById(sheetId).orElse(null);
@@ -192,7 +192,7 @@ public class RollupService {
 
     /**
      * A claim's live due: its amount at the rate in force on its date for its person's grade in force on that date, but at least the
-     * sheet's floor; null (n/a) when no rate is in force. Runs in the caller's transaction.
+     * sheet's floor (a correction has no floor); null (n/a) when no rate is in force. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
     public BigDecimal liveDue(String sheetId, Person person, Claim c) {
@@ -200,7 +200,7 @@ public class RollupService {
         return rates.findInForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
                 .map(Rate::getPct)
                 .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                .map(due -> floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due)
+                .map(due -> !c.isCorrection() && floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due)
                 .orElse(null);
     }
 
