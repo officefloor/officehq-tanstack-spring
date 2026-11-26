@@ -334,7 +334,7 @@ public class RollupService {
 
     /**
      * An overdue claim's late charge: for each full 30 days it is overdue, the late percent in force on that
-     * boundary date (the due-by plus its grace days, see {@link #overdueFrom}, plus 30, 60, 90 ... days) of the figure, rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
+     * boundary date (the due-by plus its grace days, see {@link #overdueFrom}, plus 30, 60, 90 ... days) of the figure plus the charges of the boundaries before it (compounding), rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
      * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
      * statement: it follows the sheet's today. Runs in the caller's transaction.
      */
@@ -378,7 +378,7 @@ public class RollupService {
             return null;
         }
         // For each full 30 days overdue, the late percent in force on that boundary date (the due-by,
-        // plus any grace days, plus 30, 60, 90 ... days) of the figure, rounded like the claim; a 0.00
+        // plus any grace days, plus 30, 60, 90 ... days) of the figure plus the charges before it, rounded like the claim; a 0.00
         // percent adds nothing.
         LocalDate dueBy = overdueFrom(sheet, person, c);
         long periods = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
@@ -389,7 +389,9 @@ public class RollupService {
             if (latePct == null || latePct.signum() == 0) {
                 continue;
             }
-            BigDecimal one = figure.multiply(latePct).movePointLeft(2).setScale(2, mode);
+            // Compounding: each boundary charges on the figure plus the charges of the boundaries before it.
+            BigDecimal base = total == null ? figure : figure.add(total);
+            BigDecimal one = base.multiply(latePct).movePointLeft(2).setScale(2, mode);
             total = total == null ? one : total.add(one);
         }
         return total;
