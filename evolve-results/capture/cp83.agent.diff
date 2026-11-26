@@ -1,0 +1,369 @@
+diff --git a/src/main/frontend/features/holidays/holidays.slot.tsx b/src/main/frontend/features/holidays/holidays.slot.tsx
+new file mode 100644
+index 00000000..925848f3
+--- /dev/null
++++ b/src/main/frontend/features/holidays/holidays.slot.tsx
+@@ -0,0 +1,71 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { holidaysKey, useHolidays, type HolidayView } from './useHolidays';
++
++const DATE = /^\d{4}-\d{2}-\d{2}$/;
++
++// The sheet's holidays and an entry that adds one. A claim's due-by, fixed when the claim is made,
++// is moved past the holidays on the sheet then (the server does it); a holiday added later leaves
++// existing due-by dates as they are. A date already on the list is refused, shown beside the entry.
++function Holidays({ sheetId, user }: { sheetId: string; user: string }) {
++  const holidays = useHolidays(sheetId);
++  const [date, setDate] = useState('');
++  const queryClient = useQueryClient();
++
++  const add = useSingleFlightMutation({
++    mutationFn: (d: string) => {
++      if (!DATE.test(d)) return Promise.reject(new Error('invalid date'));
++      return postJson<HolidayView>(`/api/sheets/${encodeURIComponent(sheetId)}/holidays`, { date: d, user });
++    },
++    onSuccess: async () => {
++      setDate('');
++      await queryClient.invalidateQueries({ queryKey: holidaysKey(sheetId) });
++    },
++  });
++
++  return (
++    <section data-testid="holidays-panel">
++      <h2>Holidays</h2>
++      <ul data-testid="holiday-list">
++        {(holidays.data ?? []).map((h) => (
++          <li key={h.id} data-testid={`holiday-row-${h.date}`}>
++            {h.date}
++          </li>
++        ))}
++      </ul>
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          add.reset();
++          add.mutate(date.trim());
++        }}
++      >
++        <label>
++          Date{' '}
++          <input
++            type="date"
++            data-testid="holiday-date"
++            value={date}
++            onChange={(e) => {
++              setDate(e.target.value);
++              add.reset();
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="holiday-add" disabled={add.isPending}>
++          Add holiday
++        </button>
++        {add.isError && (
++          <span role="alert" data-testid="holiday-error">
++            {' '}A holiday needs a date not already on the list.
++          </span>
++        )}
++      </form>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 7.5, Component: Holidays });
+diff --git a/src/main/frontend/features/holidays/useHolidays.ts b/src/main/frontend/features/holidays/useHolidays.ts
+new file mode 100644
+index 00000000..bbb1207b
+--- /dev/null
++++ b/src/main/frontend/features/holidays/useHolidays.ts
+@@ -0,0 +1,15 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/** One of the sheet's holidays: a date (YYYY-MM-DD), at most once per sheet. */
++export type HolidayView = { id: number; date: string };
++
++export const holidaysKey = (sheetId: string) => ['sheet', sheetId, 'holidays'] as const;
++
++// The sheet's holidays, by date. Keyed under the sheet, so re-loading the sheet re-reads them.
++export function useHolidays(sheetId: string) {
++  return useQuery({
++    queryKey: holidaysKey(sheetId),
++    queryFn: () => getJson<HolidayView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/holidays`),
++  });
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 22c44c1e..6985b0bc 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -5,6 +5,7 @@ import java.time.LocalDate;
+ import java.util.List;
+ import net.officefloor.hq.app.AuditEvent;
+ import net.officefloor.hq.app.access.AccessService;
++import net.officefloor.hq.app.holiday.HolidayService;
+ import net.officefloor.hq.app.period.PeriodService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+@@ -33,10 +34,12 @@ public class ClaimService {
+     private final AccessService access;
+     private final ClaimLogRepository logs;
+     private final PersonService watchers;
++    private final HolidayService holidays;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+             ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access,
+-            ClaimLogRepository logs, PersonService watchers) {
++            ClaimLogRepository logs, PersonService watchers, HolidayService holidays) {
++        this.holidays = holidays;
+         this.watchers = watchers;
+         this.logs = logs;
+         this.access = access;
+@@ -75,7 +78,7 @@ public class ClaimService {
+             LocalDate day = date != null ? date : sheets.entryDefault(sheetId);
+             requireNotRetired(person, day);
+             // A claim belongs to the period its due-by falls in: the due-by it would be fixed with.
+-            LocalDate dueBy = day.plusDays(termsFor(sheetId, person, day));
++            LocalDate dueBy = dueBy(sheetId, person, day);
+             periods.requireOpen(sheetId, dueBy);
+             requireCorrects(sheetId, personId, amount, corrects);
+             Claim claim = new Claim(sheetId, personId, amount, day, clean(note));
+@@ -434,7 +437,7 @@ public class ClaimService {
+             Claim original = claims.save(claim);
+ 
+             Claim part = new Claim(sheetId, claim.getPersonId(), amount, claim.getDate(), claim.getNote());
+-            part.setDueBy(claim.getDate().plusDays(termsFor(sheetId, person, claim.getDate())));
++            part.setDueBy(dueBy(sheetId, person, claim.getDate()));
+             // The part belongs to the period its own due-by falls in: numbered in it, and a late entry while it is soft-closed.
+             part.setLateEntry(periods.containing(sheetId, part.getDueBy()).filter(p -> p.isSoftClosed()).isPresent());
+             part.setListSeq(claims.nextListSeq());
+@@ -601,6 +604,11 @@ public class ClaimService {
+      * computed now that it has that status.
+      */
+     /** The terms a claim dated {@code day} is due by: the person's own, else their grade's, else the sheet's. */
++    /** The due-by fixed for a claim made now on the date: the date plus the terms, moved past the sheet's holidays. */
++    private LocalDate dueBy(String sheetId, Person person, LocalDate day) {
++        return holidays.pastHolidays(sheetId, day.plusDays(termsFor(sheetId, person, day)));
++    }
++
+     private int termsFor(String sheetId, Person person, LocalDate day) {
+         return person.getTerms() != null ? person.getTerms()
+                 : sheets.get(sheetId).termsFor(person.gradeOn(day), day);
+diff --git a/src/main/java/net/officefloor/hq/app/holiday/Holiday.java b/src/main/java/net/officefloor/hq/app/holiday/Holiday.java
+new file mode 100644
+index 00000000..560794e0
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/holiday/Holiday.java
+@@ -0,0 +1,45 @@
++package net.officefloor.hq.app.holiday;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** One of a sheet's holidays: a date, at most once per sheet. */
++@Entity
++@Table(name = "holiday")
++public class Holiday {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false, updatable = false)
++    private String sheetId;
++
++    @Column(name = "holiday_date", nullable = false, updatable = false)
++    private LocalDate date;
++
++    protected Holiday() {
++    }
++
++    public Holiday(String sheetId, LocalDate date) {
++        this.sheetId = sheetId;
++        this.date = date;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public LocalDate getDate() {
++        return date;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/holiday/HolidayController.java b/src/main/java/net/officefloor/hq/app/holiday/HolidayController.java
+new file mode 100644
+index 00000000..d5a4e48a
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/holiday/HolidayController.java
+@@ -0,0 +1,53 @@
++package net.officefloor.hq.app.holiday;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import java.time.LocalDate;
++import java.util.List;
++import net.officefloor.hq.app.access.AccessService;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.ResponseStatus;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/holidays")
++public class HolidayController {
++
++    public record HolidayRequest(@NotNull LocalDate date, @NotBlank @Size(max = 200) String user) {
++    }
++
++    public record HolidayView(long id, LocalDate date) {
++        static HolidayView of(Holiday h) {
++            return new HolidayView(h.getId(), h.getDate());
++        }
++    }
++
++    private final HolidayService service;
++    private final AccessService access;
++
++    public HolidayController(HolidayService service, AccessService access) {
++        this.service = service;
++        this.access = access;
++    }
++
++    /** The sheet's holidays, by date. */
++    @GetMapping
++    public List<HolidayView> list(@PathVariable String sheetId) {
++        return service.list(sheetId).stream().map(HolidayView::of).toList();
++    }
++
++    /** Add a holiday to the sheet. */
++    @PostMapping
++    @ResponseStatus(HttpStatus.CREATED)
++    public HolidayView add(@PathVariable String sheetId, @Valid @RequestBody HolidayRequest request) {
++        access.requireEditor(sheetId, request.user());
++        return HolidayView.of(service.add(sheetId, request.date(), request.user()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/holiday/HolidayRepository.java b/src/main/java/net/officefloor/hq/app/holiday/HolidayRepository.java
+new file mode 100644
+index 00000000..b58d8cea
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/holiday/HolidayRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.holiday;
++
++import java.time.LocalDate;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface HolidayRepository extends JpaRepository<Holiday, Long> {
++
++    /** The sheet's holidays, by date. */
++    List<Holiday> findBySheetIdOrderByDateAsc(String sheetId);
++
++    boolean existsBySheetIdAndDate(String sheetId, LocalDate date);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/holiday/HolidayService.java b/src/main/java/net/officefloor/hq/app/holiday/HolidayService.java
+new file mode 100644
+index 00000000..894495c4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/holiday/HolidayService.java
+@@ -0,0 +1,66 @@
++package net.officefloor.hq.app.holiday;
++
++import jakarta.persistence.EntityManager;
++import jakarta.persistence.LockModeType;
++import java.time.LocalDate;
++import java.util.List;
++import java.util.Set;
++import java.util.stream.Collectors;
++import net.officefloor.hq.app.AuditEvent;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.context.ApplicationEventPublisher;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++@Service
++public class HolidayService {
++
++    private final HolidayRepository holidays;
++    private final SheetService sheets;
++    private final EntityManager entityManager;
++    private final ApplicationEventPublisher events;
++
++    public HolidayService(HolidayRepository holidays, SheetService sheets, EntityManager entityManager,
++            ApplicationEventPublisher events) {
++        this.holidays = holidays;
++        this.sheets = sheets;
++        this.entityManager = entityManager;
++        this.events = events;
++    }
++
++    /** The sheet's holidays, by date. */
++    @Transactional(readOnly = true)
++    public List<Holiday> list(String sheetId) {
++        sheets.get(sheetId);
++        return holidays.findBySheetIdOrderByDateAsc(sheetId);
++    }
++
++    /** Add a holiday to the sheet; a date already on its list is refused. */
++    @Transactional
++    public Holiday add(String sheetId, LocalDate date, String user) {
++        // Lock the sheet so the same date added twice at once cannot both pass the check.
++        Sheet sheet = sheets.get(sheetId);
++        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
++        if (holidays.existsBySheetIdAndDate(sheetId, date)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "That date is already a holiday");
++        }
++        Holiday saved = holidays.saveAndFlush(new Holiday(sheetId, date));
++        events.publishEvent(new AuditEvent("HOLIDAY_ADDED", sheetId, user.strip(), "date=" + saved.getDate()));
++        return saved;
++    }
++
++    /** The date moved past the sheet's holidays: itself unless a holiday, else the next day that is not. */
++    @Transactional(readOnly = true)
++    public LocalDate pastHolidays(String sheetId, LocalDate date) {
++        Set<LocalDate> days = holidays.findBySheetIdOrderByDateAsc(sheetId).stream().map(Holiday::getDate)
++                .collect(Collectors.toSet());
++        LocalDate d = date;
++        while (days.contains(d)) {
++            d = d.plusDays(1);
++        }
++        return d;
++    }
++}
+diff --git a/src/main/resources/db/migration/V52__holiday.sql b/src/main/resources/db/migration/V52__holiday.sql
+new file mode 100644
+index 00000000..ae184444
+--- /dev/null
++++ b/src/main/resources/db/migration/V52__holiday.sql
+@@ -0,0 +1,8 @@
++-- A sheet's holidays: each a date, at most once per sheet. A claim's due-by fixed at its creation
++-- is moved past the holidays on the sheet then.
++CREATE TABLE holiday (
++    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id     VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    holiday_date DATE         NOT NULL,
++    CONSTRAINT holiday_unique UNIQUE (sheet_id, holiday_date)
++);
