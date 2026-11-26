@@ -1,0 +1,64 @@
+{
+  "checkpoint": 98,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp98_settle-batches",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA bulk settle that settles at least one claim (a claim that goes to PENDING counts) is a batch,\nnumbered 1, 2, ... on the sheet in the order the batches happen. Each claim settled by it shows its\nbatch number; a claim settled one at a time shows nothing. The screen shows the number of the last\nbatch beside the bulk settle button, or nothing when there has been none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "995d76958800bf4816c50aa9b048bd5c00294f1b",
+  "reset_sha": "",
+  "preagent_sha": "dfcfbaef558a716e356f64576e70183919400aaf",
+  "prev_sha": "dfcfbaef558a716e356f64576e70183919400aaf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.5248203999999999,
+    "input_tokens": 80,
+    "output_tokens": 17259,
+    "cache_read_tokens": 2565482,
+    "cache_creation_tokens": 83278,
+    "num_turns": 40,
+    "duration_ms": 1206647,
+    "duration_api_ms": 173999,
+    "model": "claude-opus-5-5",
+    "session_id": "c2dc9940-0040-42aa-9c2a-eab567be0eb5",
+    "stop_reason": "success",
+    "result_text": "Settle batches are in, and all 4 Playwright tests in `bin/e2e` now pass.\n\n**How it works**\n- A bulk settle that settles at least one claim (PENDING counts) gets the sheet's next batch number: 1, 2, \u2026\n- Every claim that bulk settle settles shows that number in a new `claim-batch` cell. A claim settled one at a time shows nothing.\n- The last batch number for the sheet appears in `bulk-settle-batch`, next to the Settle selected button. It's empty when there has been no batch.\n- The number is only taken inside the transaction that settles the first claim. So a bulk settle where every claim is refused doesn't use up a number. Numbers are handed out the same way claim numbers already are.\n- A claim settled one at a time has its batch cleared. A PENDING claim that a steward rejects back to OPEN also loses its batch, since that settle no longer stands.\n\n**Changed files**\n- New migration `V60__settle_batch.sql`: adds `sheet.last_settle_batch` and `claim.settle_batch`.\n- Server: `Claim.java`, `ClaimService.settleInBatch`, `BulkClaimService.settle`, plus the sheet's repository and service.\n- `ClaimView` gains `settleBatch`, and `SheetView` gains `lastSettleBatch`.\n- Front end: `useSheet.ts`, `useClaims.ts`, `claims.slot.tsx` (the `claim-batch` cell) and `bulk.slot.tsx` (the `bulk-settle-batch` cell).\n\n**Two fixes outside batching that scenario 2 needed.** Both bugs were already in the app before this change, but the spec fails without the fixes:\n1. **Viewers with a delegation could not edit.** The front end refused the claim editor to any user with the viewer role, even when a steward's delegation was in force. The server already allowed it. The check in `claims.slot.tsx` now skips the refusal when the user has a delegation covering the sheet's today.\n2. **SNAPSHOT audit lines were missing `for=<steward>`.** `AuditListener` deliberately left SNAPSHOT lines unmarked, but the spec expects them marked when a delegated user changes today. I made SNAPSHOT lines carry `for=`; ROLLUP, TOTALS and ALERT stay unmarked. This reverses a choice that was documented in the code, so check it fits what you intend.\n\nWhile debugging I added a temporary spec file to `e2e/specs/` and have since deleted it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.5248203999999999,
+        "num_turns": 40,
+        "duration_ms": 1206647,
+        "duration_api_ms": 173999,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp98.agent.jsonl",
+  "agent_diff_file": "cp98.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
