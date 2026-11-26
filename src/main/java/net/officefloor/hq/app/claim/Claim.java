@@ -87,6 +87,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** For a claim split off another: the number of the claim it was split from; else none. */
+    @Column(name = "split_from")
+    private String splitFrom;
+
     protected Claim() {
     }
 
@@ -256,5 +260,13 @@ public class Claim {
      */
     public boolean isDeferredOn(LocalDate today) {
         return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+    }
+
+    public String getSplitFrom() {
+        return splitFrom;
+    }
+
+    public void setSplitFrom(String splitFrom) {
+        this.splitFrom = splitFrom;
     }
 }

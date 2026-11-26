@@ -41,6 +41,8 @@ export type ClaimView = {
   /** How many proofs the claim carries; one with none cannot be settled or approved while its due is
    *  above the proof threshold in force on its date. */
   proofs: number;
+  /** For a claim split off another: the number of the claim it was split from; else null. */
+  splitFrom: string | null;
 };
 
 export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };

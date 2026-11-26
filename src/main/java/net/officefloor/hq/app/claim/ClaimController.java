@@ -61,6 +61,15 @@ public class ClaimController {
     public record DeferRequest(LocalDate until, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Who splits a claim, and the amount (more than 0.00, less than the claim's) split off it. */
+    public record SplitRequest(@NotNull @Pattern(regexp = "\\s*-?\\d{1,12}(\\.\\d{1,2})?\\s*") String amount,
+            @NotBlank @Size(max = 200) String user) {
+
+        BigDecimal amountValue() {
+            return new BigDecimal(amount.strip()).setScale(2);
+        }
+    }
+
     /** Who asks for a claim's status change. */
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
@@ -77,7 +86,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
-            int proofs) {
+            int proofs, String splitFrom) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
@@ -85,7 +94,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList(),
-                    c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs());
+                    c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom());
         }
     }
 
@@ -224,6 +233,18 @@ public class ClaimController {
             @Valid @RequestBody DeferRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.defer(sheetId, id, request.until(), request.user()));
+    }
+
+    /**
+     * Split an amount off an OPEN claim: a new OPEN claim with that amount, the same date and note, is
+     * listed under the person; the original keeps the rest. Answers the new claim.
+     */
+    @PostMapping("/claims/{id}/split")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView split(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody SplitRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.split(sheetId, id, request.amountValue(), request.user()));
     }
 
     /** Raise a claim's proofs count by one (not on a SETTLED or VOID claim). */

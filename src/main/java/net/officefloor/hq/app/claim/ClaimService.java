@@ -301,6 +301,57 @@ public class ClaimService {
     }
 
     /**
+     * Split an amount off an OPEN claim. The claim keeps the rest of its amount and loses any figure a
+     * statement bound it to; a new OPEN claim with the split-off amount, the same date and note, the next
+     * number, opened by the user, its due-by fixed now from the terms in force on the date and naming the
+     * original's number as split-from, is listed as its person's newest claim. Refused for an amount not
+     * more than 0.00 and less than the claim's, a claim that is not OPEN (PENDING, deferred, settled...),
+     * a claim in a closed period, and a user whose role may not open a claim.
+     */
+    @Transactional
+    public Claim split(String sheetId, Long id, BigDecimal amount, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDate());
+            LocalDate today = sheets.today(sheetId);
+            if (claim.getStatus() != ClaimStatus.OPEN || claim.isDeferredOn(today)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Only an OPEN claim that is not deferred can be split");
+            }
+            if (amount.signum() <= 0 || amount.compareTo(claim.getAmount()) >= 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "The amount split off must be more than 0.00 and less than the claim's");
+            }
+            // The new claim is opened by the user who splits.
+            access.require(sheetId, user, "open");
+            Person person = person(sheetId, claim);
+            claim.setAmount(claim.getAmount().subtract(amount));
+            claim.bind(false, null);
+            Claim original = claims.save(claim);
+
+            Claim part = new Claim(sheetId, claim.getPersonId(), amount, claim.getDate(), claim.getNote());
+            part.setDueBy(claim.getDate().plusDays(
+                    sheets.get(sheetId).termsFor(person.gradeOn(claim.getDate()), claim.getDate())));
+            part.setListSeq(claims.nextListSeq());
+            part.setStatus(ClaimStatus.OPEN);
+            if (sheets.get(sheetId).numbersByPeriod()) {
+                String series = periods.containing(sheetId, claim.getDate()).map(p -> p.getName()).orElse("X");
+                part.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
+            } else {
+                part.setNumber(sheets.nextClaimNumber(sheetId));
+            }
+            part.setOpenedBy(user.strip());
+            part.setSplitFrom(original.getNumber());
+            Claim saved = claims.save(part);
+            log(sheetId, user, person, saved);
+            audit("CLAIM_SPLIT", sheetId, user, person, original, original.getNumber(), "into=" + saved.getNumber());
+            audit("CLAIM_OPENED", sheetId, user, person, saved, saved.getNumber(), null);
+            return saved;
+        });
+    }
+
+    /**
      * Raise a claim's proofs count by one. Refused for a SETTLED or VOID claim, and for a claim in a
      * closed period (which would refuse an edit of it).
      */

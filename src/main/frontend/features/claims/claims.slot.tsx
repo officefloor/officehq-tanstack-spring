@@ -246,6 +246,17 @@ function ClaimRow({
     mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/proof`, { user }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // An amount (more than 0.00, less than the claim's) is split off an OPEN claim into a new OPEN claim;
+  // any other split is refused by the server and shown as the row's error.
+  const [splitAmount, setSplitAmount] = useState('');
+  const split = useSingleFlightMutation({
+    mutationFn: (amount: string) => {
+      if (!AMOUNT.test(amount)) return Promise.reject(new Error('invalid amount'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/split`, { amount, user });
+    },
+    onSuccess: () => setSplitAmount(''),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
   const [editRefused, setEditRefused] = useState(false);
   const act = (action: StatusAction) => {
@@ -253,6 +264,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     proof.reset();
+    split.reset();
     status.reset();
     status.mutate(action);
   };
@@ -261,6 +273,7 @@ function ClaimRow({
     status.reset();
     defer.reset();
     proof.reset();
+    split.reset();
     move.reset();
     move.mutate(moveTo);
   };
@@ -269,6 +282,7 @@ function ClaimRow({
     status.reset();
     move.reset();
     proof.reset();
+    split.reset();
     defer.reset();
     defer.mutate(deferTo.trim());
   };
@@ -277,8 +291,18 @@ function ClaimRow({
     status.reset();
     move.reset();
     defer.reset();
+    split.reset();
     proof.reset();
     proof.mutate();
+  };
+  const splitClaim = () => {
+    setEditRefused(false);
+    status.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    split.reset();
+    split.mutate(splitAmount.trim());
   };
 
   return (
@@ -305,6 +329,7 @@ function ClaimRow({
       <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+      <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
           Cancel
@@ -318,6 +343,7 @@ function ClaimRow({
             move.reset();
             defer.reset();
             proof.reset();
+            split.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -391,6 +417,20 @@ function ClaimRow({
       </button>{' '}
       <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={addProof}>
         Add proof
+      </button>{' '}
+      <input
+        data-testid="claim-split-amount"
+        aria-label="Amount to split off"
+        placeholder="Split amount"
+        inputMode="decimal"
+        value={splitAmount}
+        onChange={(e) => {
+          setSplitAmount(e.target.value);
+          split.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
+        Split
       </button>
       <ol data-testid="claim-log">
         {(c.log ?? []).map((e, i) => (
@@ -430,6 +470,19 @@ function ClaimRow({
           {periodOf(periods.data, c.date)?.closed
             ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
             : `A ${c.status} claim cannot take a proof.`}
+        </p>
+      )}
+      {split.isError && (
+        <p role="alert" data-testid="claim-error">
+          {!(split.error instanceof HttpError)
+            ? 'The amount to split off is a number with at most two decimals.'
+            : split.error.status === 403
+            ? 'Your role may not open a claim on this sheet, so it may not split one.'
+            : periodOf(periods.data, c.date)?.closed
+            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : c.status !== 'OPEN' || c.deferred
+            ? `Only an OPEN claim can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
+            : `The amount split off must be more than 0.00 and less than ${c.amount}.`}
         </p>
       )}
       {editRefused && (
