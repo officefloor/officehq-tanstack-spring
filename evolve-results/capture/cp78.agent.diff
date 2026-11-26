@@ -1,0 +1,83 @@
+diff --git a/src/main/frontend/features/claims/aged.slot.tsx b/src/main/frontend/features/claims/aged.slot.tsx
+new file mode 100644
+index 00000000..e3aeca97
+--- /dev/null
++++ b/src/main/frontend/features/claims/aged.slot.tsx
+@@ -0,0 +1,64 @@
++import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
++import { counts, isOpen, useClaims, type ClaimView } from './useClaims';
++import { claimDue, daysBetween, sumSkippingNa, useLate, useRates, type Late, type RateView } from '../rates/useRates';
++import { useSheetToday } from '../sheet/useSheet';
++import { useSettings } from '../access/useAccess';
++
++type Aged = { upTo30: string; upTo60: string; over60: string };
++
++/**
++ * A person's open claims that count (OPEN or PENDING, not deferred, person not on hold for them), their dues
++ * (as each claim shows it) added up by the claim's age on the sheet's today — the days from its date: 0 to 30,
++ * 31 to 60, and 61 or more. A claim dated after today is 0 to 30. Claims with no due (n/a) are skipped.
++ */
++function agedOf(
++  person: PersonView,
++  mine: ClaimView[],
++  rates: RateView[] | undefined,
++  today: string,
++  floor: string | undefined,
++  late: Late | undefined,
++): Aged {
++  const holds = holdsOf([person]);
++  const buckets: [string[], string[], string[]] = [[], [], []];
++  for (const c of mine) {
++    if (!isOpen(c) || !counts(c, holds)) continue;
++    const age = today ? daysBetween(c.date, today) : 0;
++    const due = claimDue(c, rates, gradeOn(person, c.date), floor, late);
++    buckets[age <= 30 ? 0 : age <= 60 ? 1 : 2].push(due);
++  }
++  return { upTo30: sumSkippingNa(buckets[0]), upTo60: sumSkippingNa(buckets[1]), over60: sumSkippingNa(buckets[2]) };
++}
++
++function AgedHead() {
++  return (
++    <>
++      <th>Aged 0–30</th>
++      <th>Aged 31–60</th>
++      <th>Aged 61+</th>
++    </>
++  );
++}
++
++function PersonAged({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
++  const claims = useClaims(sheetId);
++  const rates = useRates(sheetId);
++  const today = useSheetToday(sheetId);
++  const floor = useSettings(sheetId).data?.floor;
++  const late = useLate(sheetId);
++  const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
++  const aged = agedOf(person, mine, rates.data, today, floor, late);
++  return (
++    <>
++      <td data-testid="person-aged-0-30">{aged.upTo30}</td>
++      <td data-testid="person-aged-31-60">{aged.upTo60}</td>
++      <td data-testid="person-aged-61">{aged.over60}</td>
++    </>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 26, Component: AgedHead }),
++  PersonCells.fill({ order: 26, Component: PersonAged }),
++];
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index f48f4410..83d25f50 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -130,7 +130,7 @@ export function roundsHalfUp(c: ClaimView, late: Late | undefined): boolean {
+ }
+ 
+ /** Whole days from one date (YYYY-MM-DD) to another. */
+-function daysBetween(from: string, to: string): number {
++export function daysBetween(from: string, to: string): number {
+   const ms = (d: string) => {
+     const [y, m, day] = d.split('-').map(Number);
+     return Date.UTC(y, m - 1, day);
