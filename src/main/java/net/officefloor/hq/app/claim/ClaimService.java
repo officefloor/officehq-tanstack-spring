@@ -125,9 +125,10 @@ public class ClaimService {
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         LocalDate on = date != null ? date : sheets.get(sheetId).entryDateInForce();
         // The due-by is fixed now, from the person's own terms, else those of their grade, else the
-        // sheet's, on the claim's date; later changes to the terms or the claim's date leave it as it is.
+        // sheet's, each in force on the day the claim is created (the sheet's today), counted from the
+        // claim's date; later changes to the terms or the claim's date leave it as it is.
         // The claim belongs to the period containing it.
-        int terms = termsFor(sheetId, person, on);
+        int terms = termsFor(sheetId, person, sheets.today(sheetId));
         LocalDate due = holidays.businessDaysAfter(sheetId, on, terms);
         requireOpenPeriod(sheetId, due);
         requireNotRetired(person, on);
@@ -711,7 +712,7 @@ public class ClaimService {
      * Splits {@code amount} (above 0.00, below the claim's amount) off an OPEN claim. The claim keeps
      * the rest and loses any figure a statement bound it to; a new OPEN claim takes the split-off
      * amount, the same date and note, the next number, is opened by {@code user}, has its due-by fixed
-     * now from the terms in force on the date, and names the original's number as split-from.
+     * now from the terms in force on the sheet's today, counted from the date, and names the original's number as split-from.
      * Refused (409) for a claim that is not OPEN, a deferred one, one dated in a closed period or a
      * bad amount, and (403) to a role that may not open a claim.
      */
@@ -739,7 +740,7 @@ public class ClaimService {
         claim.setAmount(claim.getAmount().subtract(part));
         claim.unbind();
         Claim fresh = new Claim(sheetId, claim.getPersonId(), part, claim.getDate(), claim.getNote());
-        int terms = termsFor(sheetId, person, claim.getDate());
+        int terms = termsFor(sheetId, person, sheets.today(sheetId));
         fresh.setTerms(terms);
         fresh.setDueBy(holidays.businessDaysAfter(sheetId, claim.getDate(), terms));
         // Made while the period of its own due-by is soft-closed: a late entry.
@@ -1298,8 +1299,8 @@ public class ClaimService {
     }
 
     /**
-     * The terms a claim's due-by is fixed with: the person's own terms in force on its date, else their grade's, else the
-     * sheet's, on its date. The due-by is the terms-th business day after its date, weekends and the
+     * The terms a claim's due-by is fixed with: the person's own terms in force on {@code on} (the day the claim
+     * is created, the sheet's today then), else those of the grade they had that day, else the sheet's that day. The due-by is the terms-th business day after its date, weekends and the
      * sheet's holidays (those on it now) skipped.
      */
     private int termsFor(String sheetId, Person person, LocalDate on) {

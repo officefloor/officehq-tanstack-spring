@@ -56,7 +56,7 @@ export type Claim = {
   corrects: string | null;
   /** The date its rounding follows: its own, or for a correction the date of the claim it corrects. */
   roundsOn: string;
-  /** Its due-by (yyyy-mm-dd): fixed when it was created, from the terms of its person's grade on its date. */
+  /** Its due-by (yyyy-mm-dd): fixed when it was created, from the terms in force on the day it was created (the sheet's today then). */
   dueBy: string;
   /** Its status log, oldest first: one line per status it has had, `<STATUS> by <user> on <date> due=<due>`. */
   log: string[];

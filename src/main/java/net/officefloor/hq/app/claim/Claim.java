@@ -75,7 +75,7 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
-    /** Its due-by: fixed when it was created, from the terms of its person's grade in force on its date. */
+    /** Its due-by: fixed when it was created, from the terms in force on the day it was created (the sheet's today then). */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
