@@ -44,9 +44,11 @@ type StatusAction = 'open' | 'review' | 'settle' | 'void' | 'approve' | 'reject'
  * steward's Review makes it OPEN (403 for anyone else).
  * A steward approves a PENDING claim (not one they opened) or rejects it with a reason (403 for
  * anyone else). A steward re-settles a SETTLED claim at the figure it would have today as an open
- * claim bound by no statement (403 for anyone else). Add proof raises the claim's proofs count by one
- * (409 for a SETTLED or VOID claim); one whose due is above the proof threshold in force on its date
- * cannot be settled or approved while it has none (422). Only a DRAFT claim outside a closed period
+ * claim bound by no statement (403 for anyone else). Add proof raises the claim's proofs count by one,
+ * a proof of the kind chosen (receipt or photo; none chosen: a receipt), and the row shows the count of
+ * each kind beside the total (409 for a SETTLED or VOID claim); one whose due is above the proof
+ * threshold in force on its date cannot be settled or approved while it has none, nor, while the sheet
+ * has proof kinds, while it lacks a proof of any listed kind (422). Only a DRAFT claim outside a closed period
  * can be edited, and not by a viewer: pressing Edit on any other shows the claim's error instead of
  * opening its editor. A steward waives an OPEN or PENDING claim's late charge (403 for anyone
  * else, 409 for any other status or one already waived): it bears none from then on. Opening the editor locks the claim for other users (their Edit is refused,
@@ -80,9 +82,16 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/${action}`,
         action === 'reject' ? { user, reason }
           : action === 'void' ? { user, reason: voidReason === '' ? null : voidReason }
+          : action === 'proof' ? { user, kind: proofKind === '' ? null : proofKind }
           : { user }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+    onSuccess: (_data, action) => {
+      // A proof added: the kind chosen goes back to none (receipt) for the next one.
+      if (action === 'proof') setProofKind('');
+      return queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) });
+    },
   });
+  // The kind of the next proof: receipt or photo ('': none chosen, a receipt).
+  const [proofKind, setProofKind] = useState<'' | 'receipt' | 'photo'>('');
   // While the sheet has void reasons, a void needs one chosen from them (422 otherwise).
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const [voidReason, setVoidReason] = useState('');
@@ -311,6 +320,18 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>waived </span><span data-testid="claim-waived">{claim.waived ? 'yes' : 'no'}</span>{' '}
       <button type="button" data-testid="claim-waive" disabled={change.isPending} onClick={act('waive')}>Waive late charge</button>{' '}
       <span>proofs </span><span data-testid="claim-proofs">{claim.proofs}</span>{' '}
+      <span>(receipt </span><span data-testid="claim-proofs-receipt">{claim.proofKinds?.receipt ?? claim.proofs}</span>
+      <span>, photo </span><span data-testid="claim-proofs-photo">{claim.proofKinds?.photo ?? 0}</span><span>)</span>{' '}
+      <select
+        data-testid="claim-proof-kind"
+        aria-label="Proof kind"
+        value={proofKind}
+        onChange={(e) => { change.reset(); setProofKind(e.target.value as '' | 'receipt' | 'photo'); }}
+      >
+        <option value="">Kind: none (receipt)</option>
+        <option value="receipt">receipt</option>
+        <option value="photo">photo</option>
+      </select>{' '}
       <button type="button" data-testid="claim-proof" disabled={change.isPending} onClick={act('proof')}>Add proof</button>{' '}
       <span>reminded </span><span data-testid="claim-reminded">{claim.reminded ?? ''}</span>{' '}
       <button type="button" data-testid="claim-remind" disabled={change.isPending} onClick={act('remind')}>Remind</button>{' '}
@@ -497,7 +518,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
             : change.variables === 'proof'
             ? `A ${claim.status} claim cannot take a proof, nor one dated in a closed period.`
             : change.error instanceof HttpError && change.error.status === 422
-            ? 'This claim\'s due is above the proof threshold on its date: add a proof before it is settled or approved.'
+            ? 'This claim\'s due is above the proof threshold on its date: add a proof (one of each of the sheet\'s proof kinds, when set) before it is settled or approved.'
             : change.error instanceof HttpError && change.error.status === 400
             ? 'A rejection needs a reason.'
             : change.variables === 'settle' && deferred

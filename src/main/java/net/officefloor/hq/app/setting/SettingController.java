@@ -60,6 +60,10 @@ public class SettingController {
     static final String ALERT_THRESHOLD = "alert-threshold";
     /** The fiscal year's start month: 1 to 12 (blank: 1); not dated. */
     static final String FISCAL_START_MONTH = "fiscal-start-month";
+    /** The proof kinds: a comma separated list of receipt and photo (blank: none); not dated. */
+    static final String PROOF_KINDS = "proof-kinds";
+    /** The kinds a proof-kinds list may name. */
+    static final Set<String> KINDS = Set.copyOf(net.officefloor.hq.app.claim.ProofKind.ALL);
     /** The parent sheet: a sheet id (blank: none); not dated. */
     static final String PARENT = "parent";
     /** A grade's own terms: {@code terms-<grade>}. */
@@ -120,6 +124,7 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal alertThreshold,
             String rounding,
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal reviewThreshold,
+            @Size(max = 100) String proofKinds,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             Map<String, String> permissions,
@@ -129,11 +134,11 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold and review-sla can be saved")
+        @AssertTrue(message = "only clerk-limit, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold, review-sla and proof-kinds can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
                     PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ESCALATE_AFTER, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
-                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA));
+                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA, PROOF_KINDS));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
         }
@@ -195,6 +200,21 @@ public class SettingController {
             return v == null || ROUNDING_MODES.contains(v);
         }
 
+        /** The proof kinds as stored: each trimmed, repeats dropped, joined by commas; blank: none. */
+        String proofKindsValue() {
+            if (proofKinds == null || proofKinds.isBlank()) return null;
+            return String.join(",", java.util.Arrays.stream(proofKinds.split(",")).map(String::strip).distinct().toList());
+        }
+
+        @AssertTrue(message = "proof kinds are blank or a comma separated list of the kinds receipt and photo")
+        public boolean isProofKindsValid() {
+            if (!saved().contains(PROOF_KINDS) || proofKinds == null || proofKinds.isBlank()) return true;
+            for (String part : proofKinds.split(",", -1)) {
+                if (!KINDS.contains(part.strip())) return false;
+            }
+            return true;
+        }
+
         @AssertTrue(message = "a saved late percent needs a value")
         public boolean isLatePctGiven() {
             return !saved().contains(LATE_PCT) || latePct != null;
@@ -224,7 +244,8 @@ public class SettingController {
                                String proofThreshold, String noteThreshold, Map<String, List<DatedValue>> dated,
                                Map<String, String> permissions, Integer graceDays, LocalDate entryDate,
                                String pot, String parent, int fiscalStartMonth, String alertThreshold,
-                               String reviewThreshold, Integer escalateAfter, Integer reviewSla) {
+                               String reviewThreshold, Integer escalateAfter, Integer reviewSla,
+                               String proofKinds) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -247,7 +268,8 @@ public class SettingController {
                     sheet.getAlertThreshold() == null ? null : sheet.getAlertThreshold().toPlainString(),
                     sheet.getReviewThreshold() == null ? null : sheet.getReviewThreshold().toPlainString(),
                     sheet.getEscalateAfter(),
-                    sheet.getReviewSla());
+                    sheet.getReviewSla(),
+                    sheet.getProofKinds());
         }
 
         private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
@@ -305,7 +327,8 @@ public class SettingController {
                 keys.contains(ROUNDING), form.roundingValue(),
                 keys.contains(REVIEW_THRESHOLD), form.reviewThreshold(),
                 keys.contains(ESCALATE_AFTER), form.escalateAfter(),
-                keys.contains(REVIEW_SLA), form.reviewSla())));
+                keys.contains(REVIEW_SLA), form.reviewSla(),
+                keys.contains(PROOF_KINDS), form.proofKindsValue())));
     }
 
     /** The grades whose grace days the save names, each with its value (null: none). */

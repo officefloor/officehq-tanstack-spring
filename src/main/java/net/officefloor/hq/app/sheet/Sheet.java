@@ -108,6 +108,10 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The proof kinds (comma separated; none: off; not dated): a claim above its proof threshold needs a proof of each. */
+    @Column(name = "proof_kinds", length = 100)
+    private String proofKinds;
+
     /**
      * The permission matrix: for an action, the roles (codes, comma separated) that may take it. An
      * action not in it keeps the standing rule ({@link #STANDING_PERMISSIONS}).
@@ -213,6 +217,16 @@ public class Sheet {
     public Integer getReviewSla() { return reviewSla; }
 
     public void setReviewSla(Integer reviewSla) { this.reviewSla = reviewSla; }
+
+    /** The proof kinds, comma separated; none: off. */
+    public String getProofKinds() { return proofKinds; }
+
+    /** The proof kinds as a list; empty when off. */
+    public List<String> proofKindList() {
+        return proofKinds == null || proofKinds.isBlank() ? List.of() : List.of(proofKinds.split(","));
+    }
+
+    public void setProofKinds(String proofKinds) { this.proofKinds = proofKinds; }
 
     /** Whether a claim opened now is numbered within its period: the setting is a date, and today is on or after it. */
     public boolean periodNumberingOn() {

@@ -120,6 +120,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** How many of its proofs are photos (the rest are receipts). */
+    @Column(name = "photo_proofs", nullable = false)
+    private int photoProofs;
+
     /** The number of the claim this one was split from; none unless it was split off another. */
     @Column(name = "split_from")
     private String splitFrom;
@@ -180,6 +184,7 @@ public class Claim {
         c.escalated = escalated;
         c.reviewDay = reviewDay;
         c.proofs = proofs;
+        c.photoProofs = photoProofs;
         c.lateEntry = lateEntry;
         c.tags = tags;
         c.voidReason = voidReason;
@@ -329,8 +334,26 @@ public class Claim {
 
     public void setReviewDay(LocalDate reviewDay) { this.reviewDay = reviewDay; }
 
-    /** Raises the proofs count by one. */
-    public void addProof() { proofs++; }
+    /** How many of its proofs are receipts. */
+    public int getReceiptProofs() { return proofs - photoProofs; }
+
+    /** How many of its proofs are photos. */
+    public int getPhotoProofs() { return photoProofs; }
+
+    /** How many of its proofs are of a kind (receipt or photo). */
+    public int proofsOfKind(String kind) {
+        return switch (kind) {
+            case ProofKind.PHOTO -> photoProofs;
+            case ProofKind.RECEIPT -> getReceiptProofs();
+            default -> 0;
+        };
+    }
+
+    /** Raises the proofs count by one, a proof of the kind given (receipt or photo). */
+    public void addProof(String kind) {
+        proofs++;
+        if (ProofKind.PHOTO.equals(kind)) photoProofs++;
+    }
 
     public void setDeferredUntil(LocalDate deferredUntil) { this.deferredUntil = deferredUntil; }
 

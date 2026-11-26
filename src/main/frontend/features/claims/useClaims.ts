@@ -77,6 +77,8 @@ export type Claim = {
   reviewDay?: string | null;
   /** How many proofs the claim carries. */
   proofs: number;
+  /** How many of its proofs are of each kind (receipt, photo). */
+  proofKinds?: Partial<Record<'receipt' | 'photo', number>>;
   /** The number of the claim it was split off; null unless it was split from another. */
   splitFrom: string | null;
   /** Whether a steward waived its late charge: it bears none from then on. */

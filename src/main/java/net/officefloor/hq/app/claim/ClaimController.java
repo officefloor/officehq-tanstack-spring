@@ -47,6 +47,10 @@ public class ClaimController {
     /** Who is changing a claim's status. */
     public record StatusForm(@NotBlank @Size(max = 100) String user) {}
 
+    /** Who adds a proof, and its kind: receipt or photo (none: receipt, and not recorded). */
+    public record ProofForm(@NotBlank @Size(max = 100) String user,
+                            @jakarta.validation.constraints.Pattern(regexp = "receipt|photo") String kind) {}
+
     /** Who voids a claim, and the reason from the sheet's list (none: blank). */
     public record VoidForm(@NotBlank @Size(max = 100) String user, @Size(max = 200) String reason) {}
 
@@ -77,7 +81,7 @@ public class ClaimController {
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
                             List<String> comments, Integer settleBatch, List<String> lines, Long addedSeq,
-                            LocalDate reviewDay, boolean waived) {
+                            LocalDate reviewDay, boolean waived, Map<String, Integer> proofKinds) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return of(c, roundsOn, log, List.of());
         }
@@ -99,7 +103,8 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().toPlainString(),
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
                     c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines,
-                    c.getAddedSeq(), c.getReviewDay(), c.isWaived());
+                    c.getAddedSeq(), c.getReviewDay(), c.isWaived(),
+                    Map.of(ProofKind.RECEIPT, c.getReceiptProofs(), ProofKind.PHOTO, c.getPhotoProofs()));
         }
     }
 
@@ -362,9 +367,10 @@ public class ClaimController {
 
     /** Raises a claim's proofs count by one; refused (409) for a SETTLED or VOID claim, or in a closed period. */
     @PostMapping("/claims/{id}/proof")
-    public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+    public ClaimView addProof(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody ProofForm form) {
         roles.requireEditor(sheetId, form.user());
-        return view(service.addProof(sheetId, form.user(), id));
+        String kind = form.kind() == null || form.kind().isBlank() ? null : form.kind();
+        return view(service.addProof(sheetId, form.user(), id, kind));
     }
 
     /**

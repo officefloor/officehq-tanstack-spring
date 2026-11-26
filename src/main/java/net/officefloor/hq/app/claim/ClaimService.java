@@ -758,7 +758,7 @@ public class ClaimService {
      * a closed period.
      */
     @Transactional
-    public Claim addProof(String sheetId, String user, Long id) {
+    public Claim addProof(String sheetId, String user, Long id, String kind) {
         sheets.lock(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
@@ -769,9 +769,10 @@ public class ClaimService {
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
-        claim.addProof();
+        claim.addProof(kind == null ? ProofKind.RECEIPT : kind);
         claims.flush();
-        audit.recordOnCommit(record("CLAIM_PROOF_ADDED", sheetId, user, person, claim) + " proofs=" + claim.getProofs());
+        audit.recordOnCommit(record("CLAIM_PROOF_ADDED", sheetId, user, person, claim) + " proofs=" + claim.getProofs()
+                + (kind == null ? "" : " kind=" + kind));
         return claim;
     }
 
@@ -813,14 +814,19 @@ public class ClaimService {
      * sheet's; no threshold, or a due of n/a: no proof needed).
      */
     private void requireProof(String sheetId, Claim claim, Person person, String action) {
-        if (claim.getProofs() > 0) {
+        Sheet sheet = sheets.get(sheetId);
+        List<String> kinds = sheet.proofKindList();
+        List<String> missing = kinds.stream().filter(k -> claim.proofsOfKind(k) == 0).toList();
+        if (claim.getProofs() > 0 && missing.isEmpty()) {
             return;
         }
-        BigDecimal threshold = sheets.get(sheetId).proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
+        BigDecimal threshold = sheet.proofThresholdFor(person.gradeOn(claim.getDate()), claim.getDate());
         BigDecimal due = threshold == null ? null : due(claim, person);
         if (due != null && due.compareTo(threshold) > 0) {
             throw new ProofRequiredException("Claim " + claim.getId() + " has a due of " + due.toPlainString()
-                    + ", above the proof threshold " + threshold.toPlainString() + ": it needs a proof to be " + action);
+                    + ", above the proof threshold " + threshold.toPlainString() + ": it needs "
+                    + (claim.getProofs() == 0 ? "a proof" : "a proof of each kind " + String.join(", ", missing))
+                    + " to be " + action);
         }
     }
 

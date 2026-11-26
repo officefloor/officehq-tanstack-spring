@@ -49,6 +49,8 @@ export type Settings = {
   fiscalStartMonth: number;
   /** The alert threshold, a two-decimal string: a person whose due-total rises above it is alerted; null: off. */
   alertThreshold: string | null;
+  /** The proof kinds, comma separated (receipt, photo): a claim above its proof threshold needs a proof of each to be settled or approved; null: none. */
+  proofKinds?: string | null;
 };
 
 /**
