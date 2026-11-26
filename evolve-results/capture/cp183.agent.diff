@@ -1,0 +1,229 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index a7d022b1..ca1bfcb0 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -119,6 +119,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+             <th>Fiscal year</th>
+             <th>Cap</th>
+             <th>Closed</th>
++            <th>Locked</th>
+             <th />
+           </tr>
+         </thead>
+@@ -241,9 +242,14 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+  * soft-closed period fixes it afresh);
+  * reopening (stewards, unless the permissions say otherwise) makes it live again. Closing a closed
+  * period, reopening an open one, or either by a role the permissions do not allow, is refused, which shows the period's error until the next
+- * action on it.
++ * action on it. A steward locks and unlocks it; a locked period cannot be reopened. Anyone else,
++ * locking a locked period or unlocking an unlocked one, is refused the same way.
+  */
+-type PeriodAction = 'close' | 'soft-close' | 'reopen';
++type PeriodAction = 'close' | 'soft-close' | 'reopen' | 'lock' | 'unlock';
++
++const PAST: Record<PeriodAction, string> = {
++  close: 'closed', 'soft-close': 'soft-closed', reopen: 'reopened', lock: 'locked', unlock: 'unlocked',
++};
+ 
+ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
+   const queryClient = useQueryClient();
+@@ -259,6 +265,7 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
+   return (
+     <>
+       <td data-testid="period-closed">{period.closed ? 'yes' : period.softClosed ? 'soft' : 'no'}</td>
++      <td data-testid="period-locked">{period.locked ? 'yes' : 'no'}</td>
+       <td>
+         <button type="button" data-testid="period-close" disabled={act.isPending} onClick={() => run('close')}>
+           Close
+@@ -268,11 +275,17 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
+         </button>{' '}
+         <button type="button" data-testid="period-reopen" disabled={act.isPending} onClick={() => run('reopen')}>
+           Reopen
++        </button>{' '}
++        <button type="button" data-testid="period-lock" disabled={act.isPending} onClick={() => run('lock')}>
++          Lock
++        </button>{' '}
++        <button type="button" data-testid="period-unlock" disabled={act.isPending} onClick={() => run('unlock')}>
++          Unlock
+         </button>
+         {act.isError && (
+           <span role="alert" data-testid="period-error">
+             {' '}
+-            The period could not be {act.variables === 'reopen' ? 'reopened' : act.variables === 'soft-close' ? 'soft-closed' : 'closed'}
++            The period could not be {PAST[act.variables ?? 'close']}
+             {act.error instanceof HttpError && act.error.status === 403 ? ': your role is not allowed to (see the permissions).' : '.'}
+           </span>
+         )}
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 71cc208c..53fb14ad 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -15,11 +15,12 @@ import { hundredths, showHundredths } from '../rates/useRates';
+  * them fixed the same way, while claims dated in it can still be added and changed. `cap`, when set,
+  * is the most open (OPEN or PENDING) claims a person may have in it. `personCarried` is each
+  * person's carried figure for it (by person id), fixed when it was closed or soft-closed;
+- * `personOpening` each person's opening balance for it (by person id), pasted in.
++ * `personOpening` each person's opening balance for it (by person id), pasted in. `locked`: a
++ * steward has locked it, so it cannot be reopened.
+  */
+ export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
+   personTotals?: Record<string, string>; softClosed?: boolean; cap?: number | null;
+-  personCarried?: Record<string, string>; personOpening?: Record<string, string> };
++  personCarried?: Record<string, string>; personOpening?: Record<string, string>; locked?: boolean };
+ 
+ export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/period/LockedPeriodException.java b/src/main/java/net/officefloor/hq/app/period/LockedPeriodException.java
+new file mode 100644
+index 00000000..513a6f51
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/LockedPeriodException.java
+@@ -0,0 +1,12 @@
++package net.officefloor.hq.app.period;
++
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.ResponseStatus;
++
++/** A change refused because of the period's lock: reopening a locked period, or locking a locked one (or unlocking an unlocked one). */
++@ResponseStatus(HttpStatus.CONFLICT)
++public class LockedPeriodException extends RuntimeException {
++    public LockedPeriodException(String message) {
++        super(message);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index e9c05186..24155d5e 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -80,6 +80,10 @@ public class Period {
+     @Column(name = "claim_cap")
+     private Integer cap;
+ 
++    /** Whether a steward has locked the period: a locked period cannot be reopened. */
++    @Column(name = "locked", nullable = false)
++    private boolean locked;
++
+     protected Period() {}
+ 
+     public Period(String sheetId, String name, LocalDate from, LocalDate to) {
+@@ -113,6 +117,10 @@ public class Period {
+     /** Whether the period's figures are fixed: it is closed or soft-closed. */
+     public boolean isFixed() { return closed || softClosed; }
+ 
++    public boolean isLocked() { return locked; }
++
++    public void setLocked(boolean locked) { this.locked = locked; }
++
+     public BigDecimal getClosedTotal() { return closedTotal; }
+ 
+     public Map<Long, BigDecimal> getPersonTotals() { return personTotals; }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index f8f3bca3..3b34ea86 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -49,7 +49,7 @@ public class PeriodController {
+      */
+     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
+                              Map<Long, String> personTotals, boolean softClosed, Integer cap,
+-                             Map<Long, String> personCarried, Map<Long, String> personOpening) {
++                             Map<Long, String> personCarried, Map<Long, String> personOpening, boolean locked) {
+         static PeriodView of(Period p) {
+             Map<Long, String> perPerson = new TreeMap<>();
+             p.getPersonTotals().forEach((person, total) -> perPerson.put(person, total.toPlainString()));
+@@ -59,7 +59,7 @@ public class PeriodController {
+             p.getPersonOpening().forEach((person, o) -> opening.put(person, o.toPlainString()));
+             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(),
+                     p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(), perPerson,
+-                    p.isSoftClosed(), p.getCap(), carried, opening);
++                    p.isSoftClosed(), p.getCap(), carried, opening, p.isLocked());
+         }
+     }
+ 
+@@ -139,6 +139,20 @@ public class PeriodController {
+         return PeriodView.of(service.reopen(sheetId, form.user(), id));
+     }
+ 
++    /** Locks a period (stewards only, else 403); locking a locked one is refused (409). */
++    @PostMapping("/{id}/lock")
++    public PeriodView lock(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
++        roles.requireEditor(sheetId, form.user());
++        return PeriodView.of(service.setLocked(sheetId, form.user(), id, true));
++    }
++
++    /** Unlocks a period (stewards only, else 403); unlocking one not locked is refused (409). */
++    @PostMapping("/{id}/unlock")
++    public PeriodView unlock(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
++        roles.requireEditor(sheetId, form.user());
++        return PeriodView.of(service.setLocked(sheetId, form.user(), id, false));
++    }
++
+     /** A name taken by a racing add is refused like any duplicate. */
+     @ExceptionHandler(DataIntegrityViolationException.class)
+     @ResponseStatus(HttpStatus.CONFLICT)
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index b697f35a..b0048916 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -210,6 +210,9 @@ public class PeriodService {
+         Period period = periods.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+         roles.requireAllowed(sheetId, user, "reopen");
++        if (period.isLocked()) {
++            throw new LockedPeriodException("The period '" + period.getName() + "' is locked");
++        }
+         if (!period.isFixed()) {
+             throw new OpenPeriodException("The period '" + period.getName() + "' is not closed");
+         }
+@@ -220,6 +223,30 @@ public class PeriodService {
+         return period;
+     }
+ 
++    /**
++     * Locks or unlocks a period, by a steward only (a delegated steward included). Anyone else, locking a
++     * locked period or unlocking one not locked, is refused.
++     */
++    @Transactional
++    public Period setLocked(String sheetId, String user, Long id, boolean locked) {
++        sheets.lock(sheetId);
++        Period period = periods.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
++        String name = user.strip();
++        if (roles.roleOf(sheetId, name) != net.officefloor.hq.app.role.Role.STEWARD) {
++            throw new NotStewardException(name + " is not a steward: only a steward may lock or unlock a period");
++        }
++        if (period.isLocked() == locked) {
++            throw new LockedPeriodException("The period '" + period.getName() + "' is already "
++                    + (locked ? "locked" : "unlocked"));
++        }
++        period.setLocked(locked);
++        periods.flush();
++        audit.recordOnCommit((locked ? "PERIOD_LOCKED" : "PERIOD_UNLOCKED") + " sheet=" + sheetId + " by=" + name
++                + " period=" + period.getName());
++        return period;
++    }
++
+     @Transactional(readOnly = true)
+     public List<Period> list(String sheetId) {
+         sheets.get(sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index e64ed1ef..af14344b 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -129,7 +129,8 @@ public class SheetCloneService {
+ 
+         // Periods, every one open.
+         copy("PERIOD", "\"SHEET_ID\" = ?", new Object[] {sheetId}, true, Map.of(
+-                "SHEET_ID", sheetCol, "CLOSED", r -> false, "SOFT_CLOSED", r -> false, "CLOSED_TOTAL", r -> null));
++                "SHEET_ID", sheetCol, "CLOSED", r -> false, "SOFT_CLOSED", r -> false, "CLOSED_TOTAL", r -> null,
++                "LOCKED", r -> false));
+ 
+         Map<Long, Long> claims = copyClaims(sheetId, target, people);
+ 
+diff --git a/src/main/resources/db/migration/V103__period_locked.sql b/src/main/resources/db/migration/V103__period_locked.sql
+new file mode 100644
+index 00000000..9f3a4648
+--- /dev/null
++++ b/src/main/resources/db/migration/V103__period_locked.sql
+@@ -0,0 +1,2 @@
++-- A steward may lock a period: a locked period cannot be reopened until it is unlocked.
++ALTER TABLE period ADD COLUMN locked BOOLEAN NOT NULL DEFAULT FALSE;
