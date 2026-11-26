@@ -1,0 +1,236 @@
+diff --git a/src/main/frontend/features/claims/ClaimForm.tsx b/src/main/frontend/features/claims/ClaimForm.tsx
+index a188cfdb..ce59f8de 100644
+--- a/src/main/frontend/features/claims/ClaimForm.tsx
++++ b/src/main/frontend/features/claims/ClaimForm.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from 'react';
++import type { ReactNode } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson, putJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+@@ -10,13 +11,18 @@ import { useTemplates } from '../templates/useTemplates';
+  * A person's claim form: adds a claim to them, or — given `editing` — saves that claim's changes.
+  * Opening a claim's editor fills the form with its values (the form is keyed by what it edits).
+  * A blank date takes the sheet's entry date when one is set, else its today.
++ * A save of the editor refused for its values writes nothing: the editor closes (`onRefused`) and
++ * the add form shows why (`refusal`) until it is changed or submitted (`onClearRefusal`).
+  */
+-export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
++export function ClaimForm({ sheetId, user, personId, editing, onDone, onRefused, refusal, onClearRefusal }: {
+   sheetId: string;
+   user: string;
+   personId: number;
+   editing?: Claim;
+   onDone: () => void;
++  onRefused?: (message: ReactNode) => void;
++  refusal?: ReactNode | null;
++  onClearRefusal?: () => void;
+ }) {
+   const [amount, setAmount] = useState(editing?.amount ?? '');
+   const [date, setDate] = useState(editing?.date ?? '');
+@@ -47,6 +53,10 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
+         setTags('');
+       }
+     },
++    onError: (error) => {
++      // Another user's lock (423) leaves the editor open; any other refusal closes it.
++      if (editing && !(error instanceof HttpError && error.status === 423)) onRefused?.(refusalMessage(error, true));
++    },
+   });
+   // A claim from a template: a DRAFT with the template's amount and note as they are now, dated
+   // like a claim with no date, refused by every rule of this form (with this form's error).
+@@ -60,6 +70,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
+   const field = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
+     set(e.target.value);
+     save.reset();
++    onClearRefusal?.();
+     fromTemplate.reset();
+   };
+ 
+@@ -69,6 +80,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
+       onSubmit={(e) => {
+         e.preventDefault();
+         fromTemplate.reset();
++        onClearRefusal?.();
+         // An amount that is missing or with more than two decimals is refused (400) by the server,
+         // as is a negative amount (a correction) that does not name, by number, a SETTLED claim of
+         // the same person (422); the form then shows its error.
+@@ -94,6 +106,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
+             onChange={(e) => {
+               setTemplate(e.target.value);
+               save.reset();
++              onClearRefusal?.();
+               fromTemplate.reset();
+             }}
+           >
+@@ -108,6 +121,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
+             disabled={fromTemplate.isPending}
+             onClick={() => {
+               save.reset();
++              onClearRefusal?.();
+               submitFromTemplate({ template, user });
+             }}
+           >
+@@ -115,17 +129,24 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
+           </button>
+         </>
+       )}
+-      {(save.isError || fromTemplate.isError) && (
++      {(save.isError || fromTemplate.isError || (!editing && refusal)) && (
+         <p role="alert" data-testid="claim-form-error">
+-          {save.error instanceof HttpError && save.error.status === 423
+-            ? 'Another user is editing this claim: it is locked until they save or cancel.'
+-            : save.error instanceof HttpError && save.error.status === 409 && !editing
+-            ? 'That reference is already used by another claim on this sheet.'
+-            : <>A claim needs an amount with at most two decimals, and a valid date outside any closed
+-          period and not after the person's retirement date. A negative amount is a correction: it
+-          must name the number of a SETTLED claim of the same person it corrects. A reference must not already be used on the sheet.{editing && ' Only a DRAFT claim can be edited.'}</>}
++          {save.isError || fromTemplate.isError ? refusalMessage(save.error, !!editing) : refusal}
+         </p>
+       )}
+     </form>
+   );
+ }
++
++/** Why the server refused a save of the claim form (or an add from a template). */
++function refusalMessage(error: unknown, editing: boolean): ReactNode {
++  if (error instanceof HttpError && error.status === 423) {
++    return 'Another user is editing this claim: it is locked until they save or cancel.';
++  }
++  if (error instanceof HttpError && error.status === 409 && !editing) {
++    return 'That reference is already used by another claim on this sheet.';
++  }
++  return <>A claim needs an amount with at most two decimals, and a valid date outside any closed
++    period and not after the person's retirement date. A negative amount is a correction: it
++    must name the number of a SETTLED claim of the same person it corrects. A reference must not already be used on the sheet.{editing && ' Only a DRAFT claim can be edited.'}</>;
++}
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index ccaa952f..303293df 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -1,3 +1,7 @@
++import { useState } from 'react';
++import type { ReactNode } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
+ import { useFigure } from '../locale/useLocale';
+ import { useColumnShown } from '../columns/useColumns';
+ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
+@@ -15,7 +19,7 @@ import { overdueOf, scoreOf, useSheetTotals } from './useSheetTotals';
+ import { agedDueOf, dueTotalOf, excessOf, splitDueOf } from './dueTotal';
+ import { useFloor, useLate, useSettings } from '../settings/useSettings';
+ import type { Claim } from './useClaims';
+-import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from './useClaims';
++import { claimedTotal, claimsKey, deferredOn, dueBy, overdue, peopleById, useClaims } from './useClaims';
+ 
+ /**
+  * A person's band while both score thresholds are set: HIGH at or above the high one, MID at or above
+@@ -31,6 +35,7 @@ function bandOf(score: bigint, mid: number | null | undefined, high: number | nu
+ /** A person's claims, newest first, with the form that adds or edits them. */
+ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const fig = useFigure();
++  const queryClient = useQueryClient();
+   const shown = useColumnShown(sheetId, user);
+   const all = useClaims(sheetId).data ?? [];
+   const claims = all.filter((c) => c.personId === person.id);
+@@ -38,6 +43,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+   // Which claim's editor is open lives in the URL (`editClaim`).
+   const [editId, setEditId] = useSearchParam('editClaim', asString);
+   const editing = claims.find((c) => String(c.id) === editId);
++  // Why the last save of a claim's editor was refused: its editor closes (its lock released) and
++  // the add form shows the message.
++  const [refusal, setRefusal] = useState<ReactNode | null>(null);
+   const rates = useRates(sheetId).data;
+   const periods = usePeriods(sheetId).data;
+   const floor = useFloor(sheetId);
+@@ -87,7 +95,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+               overdue={overdue(c, today, charges.grace)}
+               deferred={deferredOn(c, today)}
+               editing={editing?.id === c.id}
+-              onEdit={() => setEditId(String(c.id))}
++              onEdit={() => { setRefusal(null); setEditId(String(c.id)); }}
+               onCancel={() => setEditId(undefined)}
+             />
+           ))}
+@@ -99,6 +107,17 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+           personId={person.id}
+           editing={editing}
+           onDone={() => setEditId(undefined)}
++          onRefused={(message) => {
++            if (editing) {
++              void postJson(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${editing.id}/unlock`, { user })
++                .catch(() => undefined)
++                .finally(() => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }));
++            }
++            setEditId(undefined);
++            setRefusal(message);
++          }}
++          refusal={editing ? null : refusal}
++          onClearRefusal={() => setRefusal(null)}
+         />
+       </td>
+     </>
+diff --git a/src/main/frontend/features/people/timeline.slot.tsx b/src/main/frontend/features/people/timeline.slot.tsx
+new file mode 100644
+index 00000000..f6925340
+--- /dev/null
++++ b/src/main/frontend/features/people/timeline.slot.tsx
+@@ -0,0 +1,58 @@
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import { useClaims } from '../claims/useClaims';
++import type { Claim } from '../claims/useClaims';
++import type { Person } from './usePeople';
++
++/** One dated thing about a person: its date, its kind's place within a date, a tie-break, and its text. */
++type Entry = { date: string; kind: number; tie: number; text: string };
++
++/**
++ * A person's timeline: one line per dated thing about them, by date; within a date their grade
++ * changes, then their claims (by their line text), then holds (in the order added), then
++ * retirements, then unretirements. The first grade (from the beginning of time) has no date.
++ */
++export function timelineOf(person: Person, claims: Claim[]): string[] {
++  const entries: Entry[] = [];
++  for (const g of person.grades ?? []) {
++    if (g.from !== null) entries.push({ date: g.from, kind: 0, tie: 0, text: `${g.from} grade ${g.grade}` });
++  }
++  for (const c of claims) {
++    if (c.personId !== person.id) continue;
++    entries.push({ date: c.date, kind: 1, tie: 0, text: `${c.date} claim ${c.amount} ${c.status}` });
++  }
++  (person.holds ?? []).forEach((h, i) =>
++    entries.push({ date: h.from, kind: 2, tie: i, text: h.to ? `${h.from} hold to ${h.to}` : `${h.from} hold` }),
++  );
++  const retirements = person.retirements ?? [];
++  retirements.forEach((r, i) => {
++    entries.push({ date: r.from, kind: 3, tie: i, text: `${r.from} retired` });
++    entries.push({ date: r.to, kind: 4, tie: i, text: `${r.to} unretired` });
++  });
++  if (person.retiredFrom) {
++    entries.push({ date: person.retiredFrom, kind: 3, tie: retirements.length, text: `${person.retiredFrom} retired` });
++  }
++  entries.sort((a, b) =>
++    a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind - b.kind || a.tie - b.tie || (a.text < b.text ? -1 : a.text > b.text ? 1 : 0),
++  );
++  return entries.map((e) => e.text);
++}
++
++function PersonTimeline({ sheetId, person }: { sheetId: string; person: Person }) {
++  const claims = useClaims(sheetId).data ?? [];
++  return (
++    <td>
++      <ul>
++        {timelineOf(person, claims).map((line, i) => (
++          <li key={i} data-testid="person-timeline-line">
++            {line}
++          </li>
++        ))}
++      </ul>
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 36, Component: () => <th>Timeline</th> }),
++  PersonCells.fill({ order: 36, Component: PersonTimeline }),
++];
