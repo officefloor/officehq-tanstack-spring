@@ -1,0 +1,186 @@
+diff --git a/src/main/frontend/features/people/bulkRetire.slot.tsx b/src/main/frontend/features/people/bulkRetire.slot.tsx
+new file mode 100644
+index 00000000..765f149b
+--- /dev/null
++++ b/src/main/frontend/features/people/bulkRetire.slot.tsx
+@@ -0,0 +1,74 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { usePersonSelection } from './usePersonSelection';
++
++type BulkRetireResult = { retired: number; refused: number };
++
++// Retire the ticked people from a date (blank: the sheet's today, decided by the server). Each is
++// retired in list order exactly as the row's retire would; shows how many were retired. The count
++// goes while it runs.
++function BulkRetire({ sheetId, user }: { sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const { selected, clear } = usePersonSelection(sheetId);
++  const [date, setDate] = useState('');
++  const retire = useSingleFlightMutation({
++    mutationFn: (v: { ids: number[]; date: string }) =>
++      postJson<BulkRetireResult>(`/api/sheets/${encodeURIComponent(sheetId)}/people/bulk-retire`, {
++        ids: v.ids,
++        date: v.date || null,
++        user,
++      }),
++    onSuccess: () => {
++      clear();
++      setDate('');
++    },
++    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
++  });
++
++  return (
++    <section data-testid="bulk-retire-section">
++      <h2>Retire selected people</h2>
++      <p>
++        {selected.size} selected{' '}
++        <label>
++          From{' '}
++          <input
++            type="date"
++            data-testid="bulk-retire-date"
++            value={date}
++            onChange={(e) => {
++              setDate(e.target.value);
++              retire.reset();
++            }}
++          />
++        </label>{' '}
++        <button
++          type="button"
++          data-testid="bulk-retire"
++          disabled={retire.isPending}
++          onClick={() => {
++            retire.reset();
++            retire.mutate({ ids: [...selected], date: date.trim() });
++          }}
++        >
++          Retire selected
++        </button>
++      </p>
++      {retire.isSuccess && (
++        <p>
++          Retired <span data-testid="bulk-retired">{retire.data.retired}</span>.
++        </p>
++      )}
++      {retire.isError && (
++        <p role="alert" data-testid="person-error">
++          The selected people could not be retired.
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 11.6, Component: BulkRetire });
+diff --git a/src/main/java/net/officefloor/hq/app/person/BulkRetireService.java b/src/main/java/net/officefloor/hq/app/person/BulkRetireService.java
+new file mode 100644
+index 00000000..b2712695
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/BulkRetireService.java
+@@ -0,0 +1,50 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import java.util.Collection;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.access.AccessService;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Retires many people at once. Each selected person, in list order, is retired from the date exactly as
++ * the row's retire would ({@link PersonService#retire}), each in its own transaction, with the same
++ * PERSON_RETIRED and rollup lines; one that is refused changes nothing. A user who may change nothing on
++ * the sheet (a viewer, or any user of an archived sheet) has each refused.
++ */
++@Service
++public class BulkRetireService {
++
++    /** How many people were retired and how many were refused. */
++    public record Result(int retired, int refused) {
++    }
++
++    private final PersonService service;
++    private final AccessService access;
++
++    public BulkRetireService(PersonService service, AccessService access) {
++        this.service = service;
++        this.access = access;
++    }
++
++    /** {@code date} null: the sheet's today, as the row's retire takes a blank date. */
++    public Result retire(String sheetId, Collection<Long> ids, LocalDate date, String user) {
++        Set<Long> wanted = new HashSet<>(ids);
++        List<Person> ordered = service.list(sheetId).stream().filter(p -> wanted.contains(p.getId())).toList();
++        int retired = 0;
++        int refused = wanted.size() - ordered.size();
++        for (Person p : ordered) {
++            try {
++                access.requireEditor(sheetId, user);
++                service.retire(sheetId, p.getId(), date, user);
++                retired++;
++            } catch (ResponseStatusException | org.springframework.dao.OptimisticLockingFailureException e) {
++                refused++;
++            }
++        }
++        return new Result(retired, refused);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index ad1a2cff..43e4ee69 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -110,18 +110,30 @@ public class PersonController {
+     public record BulkGradeView(int changed, int refused) {
+     }
+ 
++    /** The people (by id) to retire from {@code date} (missing: the sheet's today), and who asks. */
++    public record BulkRetireRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
++            LocalDate date,
++            @NotBlank @Size(max = 200) String user) {
++    }
++
++    /** How many people a bulk retire retired and how many it refused. */
++    public record BulkRetireView(int retired, int refused) {
++    }
++
+     private final PersonService service;
+     private final BulkGradeService bulk;
++    private final BulkRetireService bulkRetire;
+     private final AccessService access;
+     private final PersonMergeService merges;
+     private final PersonTransferService transfers;
+ 
+-    public PersonController(PersonService service, BulkGradeService bulk, AccessService access,
++    public PersonController(PersonService service, BulkGradeService bulk, BulkRetireService bulkRetire, AccessService access,
+             PersonMergeService merges, PersonTransferService transfers) {
+         this.transfers = transfers;
+         this.merges = merges;
+         this.service = service;
+         this.bulk = bulk;
++        this.bulkRetire = bulkRetire;
+         this.access = access;
+     }
+ 
+@@ -133,6 +145,13 @@ public class PersonController {
+         return new BulkGradeView(r.changed(), r.refused());
+     }
+ 
++    /** Retire each selected person from the date, in list order, as the row's retire would. */
++    @PostMapping("/bulk-retire")
++    public BulkRetireView bulkRetire(@PathVariable String sheetId, @Valid @RequestBody BulkRetireRequest request) {
++        BulkRetireService.Result r = bulkRetire.retire(sheetId, request.ids(), request.date(), request.user());
++        return new BulkRetireView(r.retired(), r.refused());
++    }
++
+     /** The sheet's people, in list order (by their positions). */
+     @GetMapping
+     public List<PersonView> list(@PathVariable String sheetId) {
