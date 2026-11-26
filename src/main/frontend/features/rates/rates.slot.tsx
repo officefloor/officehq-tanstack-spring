@@ -7,7 +7,7 @@ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { useSheetToday } from '../sheet/useSheet';
-import { personDueTotal, rateOn, ratesKey, sumSkippingNa, useLate, useRates, type RateView } from './useRates';
+import { personDueTotal, personExcess, rateOn, ratesKey, sumSkippingNa, useLate, useRates, type RateView } from './useRates';
 import { useSettings } from '../access/useAccess';
 
 const PCT = /^\d{1,5}(\.\d{1,2})?$/;
@@ -159,7 +159,12 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
 }
 
 function DueHead() {
-  return <th>Due total</th>;
+  return (
+    <>
+      <th>Due total</th>
+      <th>Excess</th>
+    </>
+  );
 }
 
 function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
@@ -168,11 +173,17 @@ function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; pe
   const today = useSheetToday(sheetId);
   const floor = useSettings(sheetId).data?.floor;
   const late = useLate(sheetId);
+  const cap = useSettings(sheetId).data?.cap;
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  return <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late)}</td>;
+  return (
+    <>
+      <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late, cap)}</td>
+      <td data-testid="person-excess">{personExcess(person, mine, rates.data, today, floor, late, cap)}</td>
+    </>
+  );
 }
 
-/** The sheet's due-total: everyone's due-total added up, skipping those with no rate. */
+/** The sheet's due-total: everyone's (capped) due-total added up, skipping those with no rate. */
 export function useSheetDueTotal(sheetId: string): string {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
@@ -180,8 +191,9 @@ export function useSheetDueTotal(sheetId: string): string {
   const today = useSheetToday(sheetId);
   const floor = useSettings(sheetId).data?.floor;
   const late = useLate(sheetId);
+  const cap = useSettings(sheetId).data?.cap;
   const totals = (people.data ?? []).map((p) =>
-    personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late),
+    personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap),
   );
   return sumSkippingNa(totals);
 }

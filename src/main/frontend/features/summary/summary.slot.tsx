@@ -25,6 +25,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId);
   const today = useSheetToday(sheetId);
   const floor = useSettings(sheetId).data?.floor;
+  const cap = useSettings(sheetId).data?.cap;
   const late = useLate(sheetId);
   const allClaims = claims.data ?? [];
   const statusCounts = useStatusCounts(sheetId);
@@ -33,7 +34,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
   const grades = GRADES.map((g) => {
     const onGrade = current.filter((p) => p.grade === g);
     const total = sumSkippingNa(
-      onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late)),
+      onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap)),
     );
     return { grade: g, count: onGrade.length, total };
   });

@@ -49,6 +49,7 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsA,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsB,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsC,
+            @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String cap,
             @NotBlank @Size(max = 200) String user) {
 
         /** The period-numbering-from date sent; null when blank (off). */
@@ -77,6 +78,11 @@ public class AccessController {
             } catch (DateTimeParseException e) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + policyDate);
             }
+        }
+
+        /** The cap sent; null when blank (no cap). */
+        BigDecimal capValue() {
+            return cap == null || cap.isBlank() ? null : new BigDecimal(cap.strip()).setScale(2);
         }
 
         BigDecimal clerkLimitValue() {
@@ -111,9 +117,9 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms. */
+    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap. */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
-            String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC) {
+            String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap) {
         static SettingsView of(Sheet sheet) {
             BigDecimal limit = sheet.getClerkLimit();
             return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString(),
@@ -121,7 +127,8 @@ public class AccessController {
                     sheet.getLatePct().setScale(2).toPlainString(),
                     sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
                     sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
-                    sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"));
+                    sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"),
+                    sheet.getCap() == null ? null : sheet.getCap().setScale(2).toPlainString());
         }
     }
 
@@ -152,6 +159,6 @@ public class AccessController {
                 request.floorValue(), request.termsValue(), request.latePctValue(),
                 request.policyDate() != null, request.policyDateValue(),
                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
-                request.gradeTermsValue(), request.user()));
+                request.gradeTermsValue(), request.cap() != null, request.capValue(), request.user()));
     }
 }

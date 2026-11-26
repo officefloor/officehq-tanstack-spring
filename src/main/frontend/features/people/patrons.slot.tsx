@@ -27,6 +27,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
   const rates = useRates(sheetId);
   const today = useSheetToday(sheetId);
   const floor = useSettings(sheetId).data?.floor;
+  const cap = useSettings(sheetId).data?.cap;
   const late = useLate(sheetId);
   const [patronId, setPatronId] = useState('');
   const queryClient = useQueryClient();
@@ -52,7 +53,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
   const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const backing = sumSkippingNa(
     patrons.map((p) =>
-      personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late),
+      personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap),
     ),
   );
 

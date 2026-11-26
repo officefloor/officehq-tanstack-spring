@@ -48,7 +48,7 @@ public class StatementService {
     }
 
     /**
-     * Take a statement for the person: record their due-total now, bind each of their claims that
+     * Take a statement for the person: record their due-total now (held to the sheet's cap), bind each of their claims that
      * counts to the figure it shows now, and unbind each that does not.
      */
     @Transactional
@@ -85,7 +85,7 @@ public class StatementService {
             // As the screen shows it: n/a when the grade in force today has no rate in force today and no
             // counting claim keeps a fixed figure or has one dated up to today.
             boolean rateToday = rates.findInForce(sheetId, person.gradeOn(today), today).isPresent();
-            String dueTotal = !rateToday && !anyFixed ? "n/a" : total.toPlainString();
+            String dueTotal = !rateToday && !anyFixed ? "n/a" : sheets.get(sheetId).capped(total).toPlainString();
             Statement saved = statements.save(new Statement(sheetId, personId, today, dueTotal, counted));
             events.publishEvent(new AuditEvent("STATEMENT", sheetId, user.strip(),
                     "name=" + person.getName(), "due-total=" + dueTotal, "claims=" + counted));

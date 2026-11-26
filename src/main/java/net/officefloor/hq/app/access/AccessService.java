@@ -78,12 +78,12 @@ public class AccessService {
 
     /**
      * Save the settings the form sent: the clerk limit when {@code setLimit} (null clears it), then
-     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears it), then each grade's own terms in {@code gradeTerms} (null clears it). The floor and the late percent move dues, so their change is followed by the rollup lines.
+     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears it), then each grade's own terms in {@code gradeTerms} (null clears it), then the cap when {@code setCap} (null clears it). The floor, the late percent and the cap move dues, so their change is followed by the rollup lines.
      */
     @Transactional
     public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, Integer terms,
             BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate, boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom,
-            java.util.Map<String, Integer> gradeTerms, String user) {
+            java.util.Map<String, Integer> gradeTerms, boolean setCap, BigDecimal cap, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         if (setLimit) {
@@ -137,6 +137,16 @@ public class AccessService {
             sheet.setPeriodNumberingFrom(periodNumberingFrom);
             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                     "key=period-numbering-from", "value=" + (periodNumberingFrom == null ? "" : periodNumberingFrom.toString())));
+        }
+        if (setCap) {
+            // A person's due-total is held to the cap: their capped figure moves the rollup.
+            rollup.tracking(sheetId, user, () -> {
+                sheet.setCap(cap);
+                entityManager.flush();
+                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                        "key=cap", "value=" + (cap == null ? "" : cap.toPlainString())));
+                return sheet;
+            });
         }
         return sheet;
     }

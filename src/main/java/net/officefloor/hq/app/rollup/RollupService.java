@@ -24,7 +24,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The sheet's figures as the screen shows them — each person's claimed and due-total, and the
+ * The sheet's figures as the screen shows them — each person's claimed and due-total (held to the
+ * sheet's cap), and the
  * sheet's claimed-total and due-total — and the ROLLUP / TOTALS audit lines that follow a change
  * that moves any of them.
  */
@@ -70,7 +71,8 @@ public class RollupService {
     /** The sheet's figures as the store holds them now. */
     @Transactional(readOnly = true)
     public Snapshot snapshot(String sheetId) {
-        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        LocalDate today = sheet == null ? null : sheet.getToday();
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = zero();
@@ -95,6 +97,10 @@ public class RollupService {
                 }
             }
             boolean rateToday = today != null && rates.findInForce(sheetId, p.gradeOn(today), today).isPresent();
+            // The due-total is held to the sheet's cap (n/a is never capped).
+            if (sheet != null) {
+                due = sheet.capped(due);
+            }
             String dueText = !rateToday && !anyFixed ? "n/a" : due.setScale(2).toPlainString();
             if (!"n/a".equals(dueText)) {
                 dueTotal = dueTotal.add(due);

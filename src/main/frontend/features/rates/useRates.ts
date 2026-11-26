@@ -148,9 +148,9 @@ export function claimDue(
  * A person's due-total: the sum of the figures of their claims that count (each already rounded:
  * a settled claim's frozen due, a stated claim's bound figure, or else its live due). 'n/a' when their
  * grade in force on the sheet's today has no rate in force then, unless a counting claim keeps a fixed
- * figure or has a figure and is dated up to today.
+ * figure or has a figure and is dated up to today. Before the sheet's cap is applied.
  */
-export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
+function uncappedDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
   const holds = holdsOf([person]);
   const counted = mine.filter((c) => counts(c, holds));
   const rateToday = today ? rateOn(rates, gradeOn(person, today), today) : undefined;
@@ -160,4 +160,25 @@ export function personDueTotal(person: PersonView, mine: ClaimView[], rates: Rat
     || (dues[i] !== 'n/a' && !!today && c.date <= today));
   if (rateToday === undefined && !kept) return 'n/a';
   return sumSkippingNa(dues);
+}
+
+/** A due-total held to the sheet's cap (two decimals; null or undefined: no cap): the cap when above it. 'n/a' is not capped. */
+export function capped(total: string, cap: string | null | undefined): string {
+  if (total === 'n/a' || cap == null || cap === '') return total;
+  return hundredths(total) > hundredths(cap) ? format(hundredths(cap)) : total;
+}
+
+/**
+ * A person's due-total as everything shows and adds it up: the sum of their figures (see
+ * uncappedDueTotal), held to the sheet's cap.
+ */
+export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined): string {
+  return capped(uncappedDueTotal(person, mine, rates, today, floor, late), cap);
+}
+
+/** How far the sum of a person's figures is above the sheet's cap; 0.00 when it is not (or is n/a). */
+export function personExcess(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined): string {
+  const total = uncappedDueTotal(person, mine, rates, today, floor, late);
+  if (total === 'n/a') return '0.00';
+  return format(hundredths(total) - hundredths(capped(total, cap)));
 }
