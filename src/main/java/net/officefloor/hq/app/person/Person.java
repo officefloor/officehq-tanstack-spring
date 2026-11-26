@@ -62,6 +62,10 @@ public class Person {
     @Column(name = "alias", nullable = false)
     private java.util.Set<String> aliases = new java.util.HashSet<>();
 
+    /** The person's place in the sheet's list, lowest first (ties in the order they were added). */
+    @Column(name = "position", nullable = false)
+    private long position;
+
     /** Raised on each save; a save against an older version is refused (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -118,6 +122,14 @@ public class Person {
 
     public Long getId() {
         return id;
+    }
+
+    public long getPosition() {
+        return position;
+    }
+
+    public void setPosition(long position) {
+        this.position = position;
     }
 
     public long getVersion() {

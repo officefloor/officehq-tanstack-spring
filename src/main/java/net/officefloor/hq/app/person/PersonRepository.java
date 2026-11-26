@@ -10,8 +10,17 @@ import org.springframework.data.repository.query.Param;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
-    /** The sheet's people in the order they were added. */
-    List<Person> findBySheetIdOrderByIdAsc(String sheetId);
+    /** The sheet's people in list order: by their position, then in the order they were added. */
+    List<Person> findBySheetIdOrderByPositionAscIdAsc(String sheetId);
+
+    /** The highest position held on the sheet (0 when it has no one). */
+    @Query("SELECT COALESCE(MAX(p.position), 0) FROM Person p WHERE p.sheetId = :sheetId")
+    long maxPosition(@Param("sheetId") String sheetId);
+
+    /** Set the person's position without raising their version (a move is not an edit of the person). */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE Person p SET p.position = :position WHERE p.id = :id")
+    int setPosition(@Param("id") Long id, @Param("position") long position);
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
 

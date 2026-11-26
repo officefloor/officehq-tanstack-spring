@@ -52,7 +52,7 @@ public class SheetHistoryService {
                 .ancestors(sheet.getId(), SheetParentRepository.RATE_LEVELS).stream()
                 .map(rates::findBySheetIdOrderByGradeAscFromDateAsc).toList();
         SheetState state = SheetState.of(sheet, rates.findBySheetIdOrderByGradeAscFromDateAsc(sheet.getId()),
-                people.findBySheetIdOrderByIdAsc(sheet.getId()), claims.findBySheetIdOrderByIdDesc(sheet.getId()),
+                people.findBySheetIdOrderByPositionAscIdAsc(sheet.getId()), claims.findBySheetIdOrderByIdDesc(sheet.getId()),
                 ancestorRates);
         // Flush first, so every row kept for the sheet is read as it stands.
         people.flush();

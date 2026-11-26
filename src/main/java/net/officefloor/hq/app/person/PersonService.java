@@ -42,7 +42,7 @@ public class PersonService {
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
         sheets.get(sheetId);
-        return people.findBySheetIdOrderByIdAsc(sheetId);
+        return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
     }
 
     @Transactional
@@ -62,6 +62,8 @@ public class PersonService {
             Person person = new Person(sheetId, trimmed, grade);
             person.setTerms(terms);
             person.setContact(cleanContact);
+            // A new person goes to the end of the list.
+            person.setPosition(people.maxPosition(sheetId) + 1);
             Person saved = people.save(person);
             audit("PERSON_ADDED", sheetId, user, saved, terms != null ? "terms=" + terms : null,
                     cleanContact != null ? "contact=" + cleanContact : null);
@@ -107,6 +109,39 @@ public class PersonService {
             audit("PERSON_EDITED", sheetId, user, saved, termsChange, contactChange);
             return saved;
         });
+    }
+
+    /**
+     * Swap the person with the one above ({@code up}) or below them in the list. The top person cannot move
+     * up nor the bottom one down. Writes PERSON_MOVED with the person's new position, counting from 1.
+     */
+    @Transactional
+    public Person move(String sheetId, Long id, boolean up, String user) {
+        people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        List<Person> all = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        int at = -1;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).getId().equals(id)) {
+                at = i;
+            }
+        }
+        int to = up ? at - 1 : at + 1;
+        if (at < 0 || to < 0 || to >= all.size()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    up ? "The top person cannot move up" : "The bottom person cannot move down");
+        }
+        Person person = all.get(at);
+        // The list is renumbered 1..n with the two swapped, so ties or gaps never make the swap a no-op.
+        for (int i = 0; i < all.size(); i++) {
+            long want = i == at ? to + 1L : i == to ? at + 1L : i + 1L;
+            if (all.get(i).getPosition() != want) {
+                people.setPosition(all.get(i).getId(), want);
+            }
+        }
+        events.publishEvent(new AuditEvent("PERSON_MOVED", sheetId, user.strip(),
+                "name=" + person.getName(), "position=" + (to + 1)));
+        return people.findByIdAndSheetId(id, sheetId).orElseThrow();
     }
 
     /**
@@ -313,7 +348,7 @@ public class PersonService {
     public java.util.Set<Long> clashing(String sheetId) {
         java.util.Set<String> used = new java.util.HashSet<>();
         for (String other : treeSheets(sheetId)) {
-            for (Person p : people.findBySheetIdOrderByIdAsc(other)) {
+            for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(other)) {
                 used.add(p.getName().toLowerCase(java.util.Locale.ROOT));
                 p.getAliases().forEach(a -> used.add(a.toLowerCase(java.util.Locale.ROOT)));
             }
@@ -322,7 +357,7 @@ public class PersonService {
         if (used.isEmpty()) {
             return out;
         }
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             boolean clash = used.contains(p.getName().toLowerCase(java.util.Locale.ROOT))
                     || p.getAliases().stream().anyMatch(a -> used.contains(a.toLowerCase(java.util.Locale.ROOT)));
             if (clash) {

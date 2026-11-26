@@ -72,6 +72,11 @@ public class PersonController {
     public record TransferRequest(@Size(max = 200) String toSheet, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Move the person one place {@code up} or {@code down} the list. */
+    public record MoveRequest(@NotNull @Pattern(regexp = "up|down") String direction,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Start ({@code on}) or stop watching the person as the signed-in user. */
     public record WatchRequest(boolean on, @NotBlank @Size(max = 200) String user) {
     }
@@ -128,7 +133,7 @@ public class PersonController {
         return new BulkGradeView(r.changed(), r.refused());
     }
 
-    /** The sheet's people, in the order they were added. */
+    /** The sheet's people, in list order (by their positions). */
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
         Map<Long, List<Long>> patrons = service.patrons(sheetId);
@@ -167,6 +172,14 @@ public class PersonController {
             @Valid @RequestBody HoldRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.hold(sheetId, id, request.from(), request.to(), request.user()));
+    }
+
+    /** Swap the person with the one above or below; the top cannot move up nor the bottom down. */
+    @PostMapping("/{id}/move")
+    public PersonView move(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody MoveRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.move(sheetId, id, "up".equals(request.direction()), request.user()));
     }
 
     @PostMapping("/{id}/patrons")

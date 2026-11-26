@@ -18,7 +18,7 @@ const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', contact:
 const body = (f: Fields) => ({ ...f, gradeFrom: f.gradeFrom || null, terms: f.terms.trim() || null, contact: f.contact.trim() || null });
 
 // The people on the sheet: a form that adds a person, or edits one whose editor is open (the
-// `editPerson` search param), and the list of everyone in the order they were added. The editor
+// `editPerson` search param), and the list of everyone in list order (each person's position). The editor
 // remembers the version of the person it loaded; if someone else has saved the person since, the
 // save is refused and the editor is re-filled with the person as the store now holds them.
 function People({ sheetId, user }: { sheetId: string; user: string }) {

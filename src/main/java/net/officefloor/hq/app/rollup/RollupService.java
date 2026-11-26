@@ -42,7 +42,7 @@ public class RollupService {
     public record Figures(String name, String claimed, String dueTotal, String overdueTotal) {
     }
 
-    /** Every person's figures, in the order they were added, and the sheet's totals. */
+    /** Every person's figures, in list order, and the sheet's totals. */
     public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {
     }
 
@@ -89,7 +89,7 @@ public class RollupService {
         BigDecimal claimedTotal = zero();
         List<BigDecimal> dueFigures = new java.util.ArrayList<>();
         List<BigDecimal> overdueFigures = new java.util.ArrayList<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             BigDecimal claimed = zero();
             BigDecimal due = zero();
             BigDecimal overdue = zero();
@@ -171,8 +171,8 @@ public class RollupService {
     }
 
     /**
-     * Each person's due-total for from..to (inclusive), for every person on the sheet in the order
-     * they were added: the due (as shown now) of their claims whose due-by falls in it (a claim belongs to the period of its due-by) that counted by the status
+     * Each person's due-total for from..to (inclusive), for every person on the sheet in list order:
+     * the due (as shown now) of their claims whose due-by falls in it (a claim belongs to the period of its due-by) that counted by the status
      * they had at the end of {@code to} (see {@link #countsAsOf}) added up, skipping those with none (n/a).
      */
     @Transactional(readOnly = true)
@@ -186,7 +186,7 @@ public class RollupService {
             }
         }
         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             BigDecimal total = zero();
             for (Claim c : all) {
                 if (!c.getPersonId().equals(p.getId()) || !countsAsOf(p, c, statusAtEnd.get(c.getId()), today)

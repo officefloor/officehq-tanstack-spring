@@ -67,7 +67,7 @@ export function heldOn(holds: HoldView[] | undefined, date: string): boolean {
 
 export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as const;
 
-// The sheet's people, in the order they were added, as the store holds them. Keyed under the
+// The sheet's people, in list order (their positions), as the store holds them. Keyed under the
 // sheet, so re-loading the sheet re-reads them.
 export const peopleQuery = (sheetId: string) =>
   queryOptions({
