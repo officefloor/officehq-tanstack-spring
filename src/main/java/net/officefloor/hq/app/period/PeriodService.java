@@ -108,6 +108,12 @@ public class PeriodService {
         if (period.isSoftClosed()) {
             throw new ClosedPeriodException("The period '" + period.getName() + "' is already soft-closed");
         }
+        softCloseNow(sheetId, user, period);
+        return period;
+    }
+
+    /** Soft-closes an open period as it stands now, and records it. */
+    private void softCloseNow(String sheetId, String user, Period period) {
         Map<Long, BigDecimal> perPerson = new HashMap<>();
         BigDecimal total = figures(sheetId, period, perPerson);
         period.softClose(total, perPerson);
@@ -116,7 +122,6 @@ public class PeriodService {
         periods.flush();
         audit.recordOnCommit("PERIOD_SOFT_CLOSED sheet=" + sheetId + " by=" + user.strip()
                 + " period=" + period.getName() + " total=" + total.toPlainString());
-        return period;
     }
 
     /**
@@ -333,7 +338,9 @@ public class PeriodService {
      * late charge included, of their claims that count which are due by a date inside a period of the
      * old year and were OPEN or PENDING at the end of that last period's last day). A period belongs to
      * the fiscal year its from-date falls in. No opening balance is set when the new year's first
-     * period already existed. A year with no periods, or anyone but a steward, is refused.
+     * period already existed. A year with no periods, or anyone but a steward, is refused. After the
+     * ROLLOVER record, every period of the old year still open is soft-closed (as {@link #softClose}
+     * would), in start-date order.
      *
      * @return the periods made
      */
@@ -405,6 +412,12 @@ public class PeriodService {
         rollovers.saveAndFlush(record);
         audit.recordOnCommit("ROLLOVER sheet=" + sheetId + " by=" + name
                 + " fy=FY" + year + " periods=" + made.size());
+        // Every period of the old year still open is soft-closed, in start-date order.
+        for (Period p : old) {
+            if (!p.isFixed()) {
+                softCloseNow(sheetId, user, p);
+            }
+        }
         return made;
     }
 
