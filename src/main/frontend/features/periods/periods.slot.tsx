@@ -9,7 +9,7 @@ import { usePeople } from '../people/usePeople';
 import { useRates } from '../rates/useRates';
 import { fiscalYearOf, useFloor, useLate, useSettings } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
-import { periodDueTotal, periodsKey, usePeriods } from './usePeriods';
+import { periodClaimsCount, periodDueTotal, periodsKey, usePeriods } from './usePeriods';
 import type { Period } from './usePeriods';
 import { ExportPeriods } from './ExportPeriods';
 
@@ -120,6 +120,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Due total</th>
             <th>Fiscal year</th>
             <th>Cap</th>
+            <th>Claims</th>
             <th>Closed</th>
             <th>Locked</th>
             <th />
@@ -134,6 +135,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="period-due-total">{fig(dueTotal(p))}</td>
               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
               <td data-testid="period-cap">{fig(p.cap ?? '')}</td>
+              <td data-testid="period-claims-count">{periodClaimsCount(p, claims)}</td>
               <PeriodClose sheetId={sheetId} user={user} period={p} />
             </tr>
           ))}

@@ -87,6 +87,12 @@ export function periodDueHundredths(period: Period, claims: Claim[], people: Per
   return people.reduce((sum, p) => sum + personPeriodDue(period, p, claims, rates, floor, late), 0n);
 }
 
+/** How many claims belong to a period (their due-by falls in it), VOID and DELETED claims left out. */
+export function periodClaimsCount(period: Period, claims: Claim[]): number {
+  return claims.filter((c) => c.status !== 'VOID' && c.status !== 'DELETED'
+    && period.from <= c.dueBy && c.dueBy <= period.to).length;
+}
+
 /** A period's due-total, as shown: the sum of everyone's due-total for it. */
 export function periodDueTotal(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
                                floor: FloorOn, late: Late): string {
