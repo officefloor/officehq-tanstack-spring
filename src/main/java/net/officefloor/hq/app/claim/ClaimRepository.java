@@ -45,4 +45,7 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT c FROM Claim c WHERE c.id = :id AND c.sheetId = :sheetId")
     Optional<Claim> lockByIdAndSheetId(@Param("id") Long id, @Param("sheetId") String sheetId);
+
+    /** The sheet's claims an open editor locks. */
+    List<Claim> findBySheetIdAndLockedByIsNotNull(String sheetId);
 }

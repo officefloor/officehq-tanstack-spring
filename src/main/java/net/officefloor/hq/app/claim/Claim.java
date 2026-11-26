@@ -91,6 +91,10 @@ public class Claim {
     @Column(name = "split_from")
     private String splitFrom;
 
+    /** The user whose open editor locks the claim for every other user; null while unlocked. */
+    @Column(name = "locked_by")
+    private String lockedBy;
+
     protected Claim() {
     }
 
@@ -278,5 +282,13 @@ public class Claim {
 
     public void setSplitFrom(String splitFrom) {
         this.splitFrom = splitFrom;
+    }
+
+    public String getLockedBy() {
+        return lockedBy;
+    }
+
+    public void setLockedBy(String lockedBy) {
+        this.lockedBy = lockedBy;
     }
 }

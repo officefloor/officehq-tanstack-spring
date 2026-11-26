@@ -43,6 +43,8 @@ export type ClaimView = {
   proofs: number;
   /** For a claim split off another: the number of the claim it was split from; else null. */
   splitFrom: string | null;
+  /** The user whose open editor locks the claim for everyone else; null while no editor holds it. */
+  lockedBy: string | null;
 };
 
 export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };

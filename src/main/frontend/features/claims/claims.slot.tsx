@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
@@ -8,7 +8,7 @@ import { claimed, claimsKey, logLine, useClaims, type ClaimView } from './useCla
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
-import { useSettings } from '../access/useAccess';
+import { useRoles, useSettings } from '../access/useAccess';
 import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
 
@@ -80,11 +80,43 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
     setEditing(c.id);
   };
 
+  // Cancelling the editor releases the lock its edit button took on the claim.
+  const unlock = (id: number) =>
+    postJson<ClaimView>(`${sheet}/claims/${id}/unlock`, { user })
+      .catch(() => undefined)
+      .then(() => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }));
+
   const cancel = () => {
+    save.reset();
+    if (editing !== undefined) void unlock(editing);
+    setFields(EMPTY);
+    setEditing(undefined);
+  };
+
+  // The edit button opens the claim's editor at once and asks for its lock (see ClaimRow); opening
+  // another claim's editor in this form releases the lock on the one it replaces.
+  const edit = (c: ClaimView) => {
+    if (editing !== undefined && editing !== c.id) void unlock(editing);
+    openEditor(c);
+  };
+
+  // The server refused the lock: the editor it opened closes again, holding nothing.
+  const lockRefused = (id: number) => {
+    if (editing !== id) return;
     save.reset();
     setFields(EMPTY);
     setEditing(undefined);
   };
+
+  // A lock this user holds outlives the screen (re-loading the sheet): the editor it belongs to is
+  // shown open again, once, when the person's claims are first on screen.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || all.data === undefined) return;
+    restored.current = true;
+    const held = mine.find((c) => c.lockedBy === user && c.status === 'DRAFT');
+    if (held !== undefined && editing === undefined) openEditor(held);
+  });
 
   return (
     <>
@@ -133,7 +165,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
           </button>
           {save.isError && (
             <p role="alert" data-testid="claim-form-error">
-              {save.error instanceof HttpError && save.error.status === 409
+              {save.error instanceof HttpError && save.error.status === 423
+                ? 'This claim is being edited by another user; cancel and try again once they have saved or cancelled.'
+                : save.error instanceof HttpError && save.error.status === 409
                 ? person.retiredFrom !== null && (fields.date.trim() || today) > person.retiredFrom
                   ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
                   : editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
@@ -158,8 +192,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               rates={rates.data}
               grade={gradeOn(person, c.date)}
               editing={editing === c.id}
-              onEdit={() => openEditor(c)}
+              onEdit={edit}
               onCancel={cancel}
+              onLockRefused={() => lockRefused(c.id)}
             />
           ))}
         </ul>
@@ -189,6 +224,7 @@ function ClaimRow({
   editing,
   onEdit,
   onCancel,
+  onLockRefused,
 }: {
   sheetId: string;
   user: string;
@@ -196,8 +232,9 @@ function ClaimRow({
   rates: RateView[] | undefined;
   grade: Grade;
   editing: boolean;
-  onEdit: () => void;
+  onEdit: (c: ClaimView) => void;
   onCancel: () => void;
+  onLockRefused: () => void;
 }) {
   const queryClient = useQueryClient();
   const periods = usePeriods(sheetId);
@@ -269,9 +306,29 @@ function ClaimRow({
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
-  const [editRefused, setEditRefused] = useState(false);
+  // A refusal the screen can tell at once (false: none) is shown as the row's error, as is one the server gives.
+  const [editRefused, setEditRefused] = useState<string | false>(false);
+  const roles = useRoles(sheetId);
+  const editingNow = useRef(editing);
+  editingNow.current = editing;
+  // The edit button locks a claim that can be edited for every other user until its editor is saved
+  // or cancelled (or the sheet's today changes); the server refuses one that cannot be edited (in a
+  // closed period, or locked by another user's editor) or a viewer's press, shown as the row's error.
+  const lock = useSingleFlightMutation({
+    mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/lock`, { user }),
+    onError: () => onLockRefused(),
+    // Cancelled while the lock was being taken: it is released again.
+    onSuccess: () => {
+      if (!editingNow.current) {
+        return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/unlock`, { user })
+          .then(() => undefined, () => undefined);
+      }
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   const act = (action: StatusAction) => {
     setEditRefused(false);
+    lock.reset();
     move.reset();
     defer.reset();
     proof.reset();
@@ -282,6 +339,7 @@ function ClaimRow({
   };
   const reassign = () => {
     setEditRefused(false);
+    lock.reset();
     status.reset();
     defer.reset();
     proof.reset();
@@ -292,6 +350,7 @@ function ClaimRow({
   };
   const deferClaim = () => {
     setEditRefused(false);
+    lock.reset();
     status.reset();
     move.reset();
     proof.reset();
@@ -302,6 +361,7 @@ function ClaimRow({
   };
   const addProof = () => {
     setEditRefused(false);
+    lock.reset();
     status.reset();
     move.reset();
     defer.reset();
@@ -312,6 +372,7 @@ function ClaimRow({
   };
   const splitClaim = () => {
     setEditRefused(false);
+    lock.reset();
     status.reset();
     move.reset();
     defer.reset();
@@ -323,6 +384,7 @@ function ClaimRow({
 
   const redateClaim = () => {
     setEditRefused(false);
+    lock.reset();
     status.reset();
     move.reset();
     defer.reset();
@@ -372,13 +434,21 @@ function ClaimRow({
             proof.reset();
             split.reset();
             redate.reset();
-    redate.reset();
-            if (c.status !== 'DRAFT') {
-              setEditRefused(true);
-              return;
-            }
-            setEditRefused(false);
-            onEdit();
+            lock.reset();
+            const me = user.trim();
+            const refusal = c.status !== 'DRAFT'
+              ? `A ${c.status} claim cannot be edited; void it and add a new one.`
+              : roles.data?.some((r) => r.name === me && r.role === 'viewer')
+                ? 'You may not edit claims on this sheet.'
+                : periodOf(periods.data, c.date)?.closed
+                  ? 'No claim dated inside a closed period can be edited.'
+                  : c.lockedBy !== null && c.lockedBy !== me
+                    ? `This claim is being edited by ${c.lockedBy}; try again once they have saved or cancelled.`
+                    : false;
+            setEditRefused(refusal);
+            if (refusal !== false) return;
+            onEdit(c);
+            lock.mutate();
           }}
         >
           Edit
@@ -543,9 +613,20 @@ function ClaimRow({
             : 'A claim cannot be dated after its person retired.'}
         </p>
       )}
-      {editRefused && (
+      {lock.isError && (
         <p role="alert" data-testid="claim-error">
-          A {c.status} claim cannot be edited; void it and add a new one.
+          {lock.error instanceof HttpError && lock.error.status === 423
+            ? 'This claim is being edited by another user; try again once they have saved or cancelled.'
+            : lock.error instanceof HttpError && lock.error.status === 403
+              ? 'You may not edit claims on this sheet.'
+              : lock.error instanceof HttpError && lock.error.status === 409 && periodOf(periods.data, c.date)?.closed
+                ? 'No claim dated inside a closed period can be edited.'
+                : `This ${c.status} claim cannot be edited.`}
+        </p>
+      )}
+      {editRefused !== false && (
+        <p role="alert" data-testid="claim-error">
+          {editRefused}
         </p>
       )}
       {status.isError && (

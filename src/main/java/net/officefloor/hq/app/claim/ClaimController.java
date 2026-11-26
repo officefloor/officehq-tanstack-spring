@@ -84,13 +84,14 @@ public class ClaimController {
      * {@code openedBy} is the user who opened it, or null if never opened; {@code stated} whether its
      * person's last statement bound it, to {@code statedDue} (null: n/a); {@code corrects} the number a correction corrects, else null;
      * {@code proofs} how many proofs it carries;
+     * {@code lockedBy} the user whose open editor locks it, else null;
      * {@code roundsBy} the date that decides how its live figures round (against the sheet's policy
      * date): its own date, or for a correction the date of the claim it corrects.
      */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
-            int proofs, String splitFrom) {
+            int proofs, String splitFrom, String lockedBy) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
@@ -98,7 +99,8 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList(),
-                    c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom());
+                    c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom(),
+                    c.getLockedBy());
         }
     }
 
@@ -164,6 +166,21 @@ public class ClaimController {
             @Valid @RequestBody ClaimRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.user()));
+    }
+
+    /** Open the claim's editor: locks it for every other user (refused if it cannot be edited or is locked). */
+    @PostMapping("/claims/{id}/lock")
+    public ClaimView lock(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.lock(sheetId, id, request.user()));
+    }
+
+    /** Cancel the claim's editor: releases the user's lock on it. */
+    @PostMapping("/claims/{id}/unlock")
+    public ClaimView unlock(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(sheetId, service.unlock(sheetId, id, request.user()));
     }
 
     /** Open a DRAFT claim. */
