@@ -106,7 +106,7 @@ export function useSheetTotals(sheetId: string): {
 }
 
 /**
- * A person's score: their settled figures (the dues of their SETTLED claims that count, in hundredths) divided by
+ * A person's score: their settled figures (the dues of their SETTLED claims that count and correct nothing, in hundredths) divided by
  * 100, minus 5 for every overdue claim of theirs that counts, rounded half to even to a whole number.
  */
 export function scoreOf(settled: bigint, overdueCount: number): bigint {

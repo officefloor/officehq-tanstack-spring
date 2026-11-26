@@ -50,7 +50,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const late = overdueOf(person, claims, rates, today, floor, charges);
   const aged = agedDueOf(person, claims, rates, today, floor, charges);
   const split = splitDueOf(person, claims, rates, today, floor, charges);
-  const score = scoreOf(split.settled, late.count);
+  const score = scoreOf(split.scored, late.count);
   const settings = useSettings(sheetId).data;
   const band = bandOf(score, settings?.scoreMid, settings?.scoreHigh);
 

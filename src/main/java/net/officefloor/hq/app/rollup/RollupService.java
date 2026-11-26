@@ -207,7 +207,7 @@ public class RollupService {
                 anyFigure = true;
                 BigDecimal withCharge = LateCharge.withCharge(c, figure, sheet, person.gradeOn(c.getDate()));
                 sum = sum.add(withCharge);
-                if (c.getStatus() == ClaimStatus.SETTLED) {
+                if (c.getStatus() == ClaimStatus.SETTLED && !c.isCorrection()) {
                     settled[0] = settled[0].add(withCharge);
                 }
                 if (LateCharge.isOverdue(c, sheet, person.gradeOn(c.getDate()), today)) {
@@ -220,7 +220,7 @@ public class RollupService {
 
 
     /**
-     * A person's score: their settled figures (the dues of their counting SETTLED claims) divided by 100,
+     * A person's score: their settled figures (the dues of their counting SETTLED claims that correct nothing) divided by 100,
      * minus 5 for every counting overdue claim, rounded half to even to a whole number.
      */
     static String scoreOf(BigDecimal settled, int overdueCount) {

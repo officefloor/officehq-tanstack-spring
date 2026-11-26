@@ -5,7 +5,7 @@ import { rateOn } from '../rates/useRates';
 import type { FloorOn, Late } from './figure';
 import { claimDue } from './figure';
 import type { Claim } from './useClaims';
-import { counts, fixedFigure, isOpen } from './useClaims';
+import { counts, fixedFigure, isCorrection, isOpen } from './useClaims';
 
 /**
  * A person's due-total in hundredths, as shown and added up: their figures' sum ({@link sumOfFigures})
@@ -63,8 +63,11 @@ export function agedDueOf(person: Person, claims: Claim[], rates: Rate[] | undef
   return aged;
 }
 
-/** A person's settled-total and open-total, in hundredths. Not capped, not trimmed. */
-export type SplitDue = { settled: bigint; open: bigint };
+/**
+ * A person's settled-total and open-total, in hundredths, and their scored figures (the settled figures less
+ * corrections, which the score counts). Not capped, not trimmed.
+ */
+export type SplitDue = { settled: bigint; open: bigint; scored: bigint };
 
 /**
  * Splits a person's untrimmed due-total before the cap: the due ({@link claimDue}) of their SETTLED claims that count
@@ -74,12 +77,14 @@ export type SplitDue = { settled: bigint; open: bigint };
  */
 export function splitDueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                            floor: FloorOn, charges: Late): SplitDue {
-  const split: SplitDue = { settled: 0n, open: 0n };
+  const split: SplitDue = { settled: 0n, open: 0n, scored: 0n };
   for (const c of claims) {
     if (c.personId !== person.id || !counts(c, person, today)) continue;
     const due = claimDue(c, person, rates, floor, charges) ?? 0n;
-    if (c.status === 'SETTLED') split.settled += due;
-    else split.open += due;
+    if (c.status === 'SETTLED') {
+      split.settled += due;
+      if (!isCorrection(c)) split.scored += due; // the score leaves out corrections
+    } else split.open += due;
   }
   return split;
 }
