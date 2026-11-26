@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
-import { counts, countsAsOf, type ClaimView } from '../claims/useClaims';
+import { counts, countsAsOf, statusAsOf, type ClaimView } from '../claims/useClaims';
 import { claimDue, sumSkippingNa, type Late, type RateView } from '../rates/useRates';
 
 /**
@@ -111,4 +111,32 @@ export function classicPeriodDueTotal(
 ): string {
   if ((p.closed || p.soft) && p.closedTotal !== null) return p.closedTotal;
   return sumSkippingNa((people ?? []).map((person) => personClassicPeriodDueTotal(p, person, claims, rates, floor, late)));
+}
+
+/**
+ * A person's carried figure for a period: the due (as shown now) of their claims that count (see countsAsOf) which
+ * belong to a period ending before this one starts (a claim belongs to the period of its due-by) and were still OPEN
+ * or PENDING at the end of this period's last day by their status log, added up, skipping those with none (n/a);
+ * 0.00 when nothing is carried.
+ */
+export function personPeriodCarried(
+  p: PeriodView,
+  periods: PeriodView[] | undefined,
+  person: PersonView,
+  claims: ClaimView[] | undefined,
+  rates: RateView[] | undefined,
+  floor: string | undefined,
+  late: Late | undefined,
+): string {
+  const holds = holdsOf([person]);
+  const dues: string[] = [];
+  for (const c of claims ?? []) {
+    if (c.personId !== person.id) continue;
+    const home = periodOf(periods, c.dueBy);
+    if (!home || home.to >= p.from) continue;
+    const status = statusAsOf(c, p.to);
+    if ((status !== 'OPEN' && status !== 'PENDING') || !countsAsOf(c, p.to, holds)) continue;
+    dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
+  }
+  return sumSkippingNa(dues);
 }

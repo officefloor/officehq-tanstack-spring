@@ -1,18 +1,23 @@
+import { Fragment } from 'react';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { usePeople, type PersonView } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { useLate, useRates } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
-import { personPeriodDueTotal, usePeriods } from './usePeriods';
+import { personPeriodCarried, personPeriodDueTotal, usePeriods } from './usePeriods';
 
-// Each person's due-total for every period on the sheet, one column per period: live while the
-// period is open, the figure fixed when it was closed otherwise (0.00 for a person added since).
+// Each person's due-total and carried figure for every period on the sheet, two columns per period.
+// The due-total is live while the period is open, the figure fixed when it was closed otherwise
+// (0.00 for a person added since); the carried figure is always live (see personPeriodCarried).
 function PeriodsHead({ sheetId }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId);
   return (
     <>
       {(periods.data ?? []).map((p) => (
-        <th key={p.id}>{p.name} due</th>
+        <Fragment key={p.id}>
+          <th>{p.name} due</th>
+          <th>{p.name} carried</th>
+        </Fragment>
       ))}
     </>
   );
@@ -28,9 +33,14 @@ function PersonPeriods({ sheetId, person }: { sheetId: string; user: string; per
   return (
     <>
       {(periods.data ?? []).map((p) => (
-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
-          {personPeriodDueTotal(p, person, people.data, claims.data, rates.data, floor, late)}
-        </td>
+        <Fragment key={p.id}>
+          <td data-testid={`person-period-${p.name}-due-total`}>
+            {personPeriodDueTotal(p, person, people.data, claims.data, rates.data, floor, late)}
+          </td>
+          <td data-testid={`person-period-${p.name}-carried`}>
+            {personPeriodCarried(p, periods.data, person, claims.data, rates.data, floor, late)}
+          </td>
+        </Fragment>
       ))}
     </>
   );
