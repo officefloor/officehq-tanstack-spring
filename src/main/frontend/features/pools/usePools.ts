@@ -12,6 +12,10 @@ export type PoolMemberView = {
   share: string;
   retired: boolean;
   cut: string | null;
+  /** The membership's dates (inclusive, ISO; null: open-ended). A member whose dates do not include the
+   *  sheet's today is left out: not in the total share, not in the balance, no cut (null). */
+  from: string | null;
+  to: string | null;
 };
 
 /** One of the sheet's pools: a trimmed name (once per sheet), its members in the order they were added, the

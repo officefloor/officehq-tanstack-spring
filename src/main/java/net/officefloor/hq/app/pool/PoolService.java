@@ -89,7 +89,10 @@ public class PoolService {
      */
     @Transactional
     public Pool addMember(String sheetId, String poolName, Long personId, String memberPool, BigDecimal share,
-            String user) {
+            java.time.LocalDate from, java.time.LocalDate to, String user) {
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A to-date is not before the from-date");
+        }
         if (share.scale() > 2 || share.signum() <= 0 || share.compareTo(HUNDRED) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "A share is more than 0.00 and at most 100.00, with at most two decimals");
@@ -111,18 +114,25 @@ public class PoolService {
                     && m.getPerson().getId().equals(person.getId()))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "That person is already in the pool");
             }
-            pool.getMembers().add(new PoolMember(pool, person, scaled));
+            pool.getMembers().add(new PoolMember(pool, person, scaled).during(from, to));
             name = person.getName();
         } else {
             Pool member = pools.findBySheetIdAndName(sheetId, memberPoolName)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such pool"));
             checkNesting(pools.findBySheetIdOrderByNameAsc(sheetId), pool, member);
-            pool.getMembers().add(new PoolMember(pool, member, scaled));
+            pool.getMembers().add(new PoolMember(pool, member, scaled).during(from, to));
             name = member.getName();
         }
         Pool saved = pools.saveAndFlush(pool);
-        events.publishEvent(new AuditEvent("POOL_MEMBER_ADDED", sheetId, user.strip(), "pool=" + pool.getName(),
-                "name=" + name, "share=" + scaled.toPlainString()));
+        List<String> fields = new java.util.ArrayList<>(
+                List.of("pool=" + pool.getName(), "name=" + name, "share=" + scaled.toPlainString()));
+        if (from != null) {
+            fields.add("from=" + from);
+        }
+        if (to != null) {
+            fields.add("to=" + to);
+        }
+        events.publishEvent(new AuditEvent("POOL_MEMBER_ADDED", sheetId, user.strip(), fields.toArray(String[]::new)));
         return saved;
     }
 
@@ -207,10 +217,13 @@ public class PoolService {
         }
     }
 
-    /** The shares counted toward the pool's total, a retired member's as none. */
-    public static BigDecimal totalShare(Pool pool) {
-        return pool.getMembers().stream().map(PoolMember::getCountedShare).reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2);
+    /**
+     * The shares counted toward the pool's total on {@code today}, a retired member's as none; a member whose
+     * dates do not include today is left out.
+     */
+    public static BigDecimal totalShare(Pool pool, java.time.LocalDate today) {
+        return pool.getMembers().stream().filter(m -> m.activeOn(today)).map(PoolMember::getCountedShare)
+                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
     }
 
     /**
@@ -220,11 +233,11 @@ public class PoolService {
      * counted share over the counted shares of the members with a cut added up, rounded half to even to two
      * decimals; the remainder (the pot less the cuts added up) goes to the member with a cut with the largest
      * counted share, the earliest added on a tie, so the cuts total exactly the pot. With no member left with
-     * a cut, every cut is 0.00.
+     * a cut, every cut is 0.00. A member whose dates do not include {@code today} is left out: no cut at all.
      */
     public static Map<Long, BigDecimal> cuts(Pool pool, BigDecimal pot, java.time.LocalDate today) {
         Map<Long, BigDecimal> out = new HashMap<>();
-        if (pot == null || !balanced(pool)) {
+        if (pot == null || !balanced(pool, today)) {
             return out;
         }
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
@@ -237,6 +250,9 @@ public class PoolService {
         BigDecimal total = zero;
         PoolMember largest = null;
         for (PoolMember m : pool.getMembers()) {
+            if (!m.activeOn(today)) {
+                continue; // left out entirely: no cut
+            }
             if (!hasCut(m, today)) {
                 out.put(m.getId(), zero);
                 continue;
@@ -256,14 +272,14 @@ public class PoolService {
 
     /** Whether the member gets a cut: a counted share, and not a person with a hold covering today. */
     private static boolean hasCut(PoolMember m, java.time.LocalDate today) {
-        if (m.getCountedShare().signum() <= 0) {
+        if (!m.activeOn(today) || m.getCountedShare().signum() <= 0) {
             return false;
         }
         return m.getPerson() == null || !m.getPerson().heldOn(today);
     }
 
-    /** Whether the counted shares total exactly 100.00. */
-    public static boolean balanced(Pool pool) {
-        return totalShare(pool).compareTo(HUNDRED) == 0;
+    /** Whether the counted shares of the members active on {@code today} total exactly 100.00. */
+    public static boolean balanced(Pool pool, java.time.LocalDate today) {
+        return totalShare(pool, today).compareTo(HUNDRED) == 0;
     }
 }

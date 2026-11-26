@@ -10,6 +10,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import net.officefloor.hq.app.person.Person;
 
 /**
@@ -38,6 +39,12 @@ public class PoolMember {
 
     @Column(name = "share", nullable = false, precision = 5, scale = 2)
     private BigDecimal share;
+
+    @Column(name = "from_date", updatable = false)
+    private LocalDate from;
+
+    @Column(name = "to_date", updatable = false)
+    private LocalDate to;
 
     protected PoolMember() {
     }
@@ -79,6 +86,31 @@ public class PoolMember {
     /** Whether the member is a retired person (a pool never is). */
     public boolean isRetired() {
         return person != null && person.isRetired();
+    }
+
+    /** Set the dates the membership runs over (inclusive; null: open-ended). */
+    public PoolMember during(LocalDate from, LocalDate to) {
+        this.from = from;
+        this.to = to;
+        return this;
+    }
+
+    /** The first day of the membership, or null when open-ended. */
+    public LocalDate getFrom() {
+        return from;
+    }
+
+    /** The last day of the membership, or null when open-ended. */
+    public LocalDate getTo() {
+        return to;
+    }
+
+    /** Whether the membership's dates include {@code day}: an inactive member is left out of its pool. */
+    public boolean activeOn(LocalDate day) {
+        if (day == null) {
+            return true;
+        }
+        return (from == null || !day.isBefore(from)) && (to == null || !day.isAfter(to));
     }
 
     public BigDecimal getShare() {

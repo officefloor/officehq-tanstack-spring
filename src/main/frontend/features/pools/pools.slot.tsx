@@ -11,8 +11,10 @@ const SHARE = /^\d{1,3}(\.\d{1,2})?$/;
 const validShare = (s: string) => SHARE.test(s) && Number(s) > 0 && Number(s) <= 100;
 
 // The chosen member: a person's id, or 'pool:<name>' for another pool.
-type MemberFields = { member: string; share: string };
-const EMPTY_MEMBER: MemberFields = { member: '', share: '' };
+// The membership may run over dates (inclusive; blank: open-ended); a to-date before the from-date is refused.
+type MemberFields = { member: string; share: string; from: string; to: string };
+const EMPTY_MEMBER: MemberFields = { member: '', share: '', from: '', to: '' };
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const POOL_PREFIX = 'pool:';
 
 // One pool's row: its members (each with their share and cut of the sheet's pot), total share and balanced yes/no, and an entry
@@ -40,12 +42,18 @@ function PoolRow({
       const share = f.share.trim();
       if (f.member === '') return Promise.reject(new Error('no member'));
       if (!validShare(share)) return Promise.reject(new Error('invalid share'));
+      const from = f.from.trim() === '' ? null : f.from.trim();
+      const to = f.to.trim() === '' ? null : f.to.trim();
+      if ((from !== null && !DATE.test(from)) || (to !== null && !DATE.test(to))) {
+        return Promise.reject(new Error('invalid date'));
+      }
+      if (from !== null && to !== null && to < from) return Promise.reject(new Error('to before from'));
       const url = `/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`;
       if (f.member.startsWith(POOL_PREFIX)) {
-        return postJson<PoolView>(url, { memberPool: f.member.slice(POOL_PREFIX.length), share, user });
+        return postJson<PoolView>(url, { memberPool: f.member.slice(POOL_PREFIX.length), share, from, to, user });
       }
       if (pool.members.some((m) => String(m.personId) === f.member)) return Promise.reject(new Error('already in pool'));
-      return postJson<PoolView>(url, { personId: Number(f.member), share, user });
+      return postJson<PoolView>(url, { personId: Number(f.member), share, from, to, user });
     },
     onSuccess: async () => {
       setFields(EMPTY_MEMBER);
@@ -73,6 +81,7 @@ function PoolRow({
               </span>
               {m.retired ? ' (retired)' : ''}: <span data-testid="pool-share">{m.share}</span>%{' '}
               cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
+              {m.from !== null || m.to !== null ? ` (${m.from ?? '…'} to ${m.to ?? '…'})` : ''}
             </li>
           ))}
         </ul>
@@ -109,6 +118,20 @@ function PoolRow({
             value={fields.share}
             onChange={(e) => change({ share: e.target.value })}
           />{' '}
+          <input
+            data-testid="pool-member-from"
+            type="date"
+            aria-label={`Member from-date in ${pool.name}`}
+            value={fields.from}
+            onChange={(e) => change({ from: e.target.value })}
+          />{' '}
+          <input
+            data-testid="pool-member-to"
+            type="date"
+            aria-label={`Member to-date in ${pool.name}`}
+            value={fields.to}
+            onChange={(e) => change({ to: e.target.value })}
+          />{' '}
           <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
             Add member
           </button>
@@ -116,7 +139,7 @@ function PoolRow({
             <span role="alert" data-testid="pool-error">
               {' '}A member is a person not already in the pool, or a pool that is not a member of one, does not
               contain this pool and keeps a chain of pools at most three deep; with a share above 0.00 and at most
-              100.00 (two decimals).
+              100.00 (two decimals), and a to-date not before its from-date.
             </span>
           )}
         </form>
