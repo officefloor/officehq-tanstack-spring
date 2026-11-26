@@ -1,0 +1,130 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index ca1bfcb0..08607a0c 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -146,17 +146,21 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+  * to-date's month, each named yyyy-mm (months already named or overlapping a period are left out;
+  * a blank date is the sheet's today; a to-date before the from-date is refused), and a fiscal
+  * year's twelve monthly periods (from the first of the sheet's fiscal start month in the year
+- * typed), made exactly the same way (a year that is not a whole number is refused). Shows how many
++ * typed), made exactly the same way (a year that is not a whole number is refused), and a calendar
++ * year's four quarters, named yyyy-Q1 to yyyy-Q4, each as the period form would add it (a quarter
++ * already named or overlapping a period is left out; a year that is not a whole number is refused). Shows how many
+  * the last press made (gone while the next press runs), or its error.
+  */
+ type GenerateRequest =
+   | { path: 'generate'; body: { from: string | null; to: string | null; user: string } }
+-  | { path: 'generate-fy'; body: { year: string; user: string } };
++  | { path: 'generate-fy'; body: { year: string; user: string } }
++  | { path: 'generate-quarters'; body: { year: string; user: string } };
+ 
+ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+   const [from, setFrom] = useState('');
+   const [to, setTo] = useState('');
+   const [year, setYear] = useState('');
++  const [qYear, setQYear] = useState('');
+   const queryClient = useQueryClient();
+   const [gen, submit] = useSubmitOnce({
+     mutationFn: (req: GenerateRequest) =>
+@@ -220,6 +224,29 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+           Generate year
+         </button>
+       </form>
++      <form
++        data-testid="period-generate-quarters-form"
++        onSubmit={(e) => {
++          e.preventDefault();
++          submit({ path: 'generate-quarters', body: { year: qYear.trim(), user } });
++        }}
++      >
++        Generate quarters of year:{' '}
++        <input
++          data-testid="period-generate-quarters-year"
++          aria-label="Calendar year"
++          placeholder="yyyy"
++          inputMode="numeric"
++          value={qYear}
++          onChange={(e) => {
++            setQYear(e.target.value);
++            gen.reset();
++          }}
++        />{' '}
++        <button type="submit" data-testid="period-generate-quarters" disabled={gen.isPending}>
++          Generate quarters
++        </button>
++      </form>
+       {gen.isSuccess && (
+         <p>
+           Made: <strong data-testid="period-generated">{gen.data.made}</strong>
+@@ -229,6 +256,8 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+         <p role="alert" data-testid="period-generate-error">
+           {gen.variables?.path === 'generate-fy'
+             ? 'The fiscal year could not be generated: the year must be a whole number, yyyy.'
++            : gen.variables?.path === 'generate-quarters'
++            ? 'The quarters could not be generated: the year must be a whole number, yyyy.'
+             : 'The periods could not be generated: the to-date must be on or after the from-date.'}
+         </p>
+       )}
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 3b34ea86..a31c28f2 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -115,6 +115,20 @@ public class PeriodController {
+         return new GenerateResult(service.generateFiscalYear(sheetId, form.user(), form.year()).size());
+     }
+ 
++    /** The calendar year to generate quarters for: a whole number (else 400). */
++    public record GenerateQuartersForm(@NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(9999) Integer year,
++                                       @NotBlank @Size(max = 100) String user) {}
++
++    /**
++     * Generates the year's four calendar quarters, named yyyy-Q1 to yyyy-Q4, leaving out any
++     * already named or overlapping a period.
++     */
++    @PostMapping("/generate-quarters")
++    public GenerateResult generateQuarters(@PathVariable String sheetId, @Valid @RequestBody GenerateQuartersForm form) {
++        roles.requireEditor(sheetId, form.user());
++        return new GenerateResult(service.generateQuarters(sheetId, form.user(), form.year()).size());
++    }
++
+     /** Closes a period, fixing its due-total; closing a closed one is refused (409). */
+     @PostMapping("/{id}/close")
+     public PeriodView close(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index b0048916..0b4d7990 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -316,6 +316,33 @@ public class PeriodService {
+         return generate(sheetId, user, first.atDay(1), first.plusMonths(11).atEndOfMonth());
+     }
+ 
++    /**
++     * Generates the four calendar quarters of the year, named yyyy-Q1 to yyyy-Q4, each as the period
++     * form would add it: a quarter whose name is already a period, or whose days overlap a period on
++     * the sheet, is left out.
++     *
++     * @return the periods made, earliest first
++     */
++    @Transactional
++    public List<Period> generateQuarters(String sheetId, String user, int year) {
++        sheets.lock(sheetId);
++        List<Period> made = new java.util.ArrayList<>();
++        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromAsc(sheetId));
++        for (int q = 1; q <= 4; q++) {
++            String name = String.format("%04d-Q%d", year, q);
++            YearMonth start = YearMonth.of(year, 3 * q - 2);
++            LocalDate first = start.atDay(1);
++            LocalDate last = start.plusMonths(2).atEndOfMonth();
++            boolean taken = existing.stream().anyMatch(p -> p.getName().strip().equalsIgnoreCase(name)
++                    || p.overlaps(first, last));
++            if (taken) continue;
++            Period period = save(sheetId, user, name, first, last, null);
++            existing.add(period);
++            made.add(period);
++        }
++        return made;
++    }
++
+     /** Stores a checked period and records it. */
+     private Period save(String sheetId, String user, String name, LocalDate from, LocalDate to, Integer cap) {
+         Period period = periods.saveAndFlush(new Period(sheetId, name, from, to, cap));
