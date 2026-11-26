@@ -5,7 +5,9 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.person.PersonService;
@@ -16,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Paste claims: lines of {@code name,amount,date,note} each add a DRAFT claim, in order, for the
+ * Paste claims: lines of {@code name,amount,date,note} each add a claim, opened (see {@link #paste}), in order, for the
  * person of that name on the sheet (ignoring case and surrounding spaces). The date may be blank (the sheet's
  * entry date, else its today); the note may hold commas, or be absent. Every line is checked first by the claim
  * form's rules and all are added in one transaction: if any line is refused, nothing is added and
@@ -46,13 +48,54 @@ public class PasteService {
         this.sheets = sheets;
     }
 
-    /** Adds a claim per line; returns how many were added. */
+    /**
+     * Each line, in order, adds a claim, or updates the one it matches, and opens it as the open button would;
+     * returns how many lines went through. A line matches a claim of its person, as the claims stood before the
+     * paste (not VOID or DELETED), with the same date and note: the newest matching DRAFT is edited to the line's
+     * amount and opened; a line whose matches include no DRAFT refuses the paste. Any refusal refuses it all.
+     */
     @Transactional
     public int paste(String sheetId, String text, String user) {
         sheets.get(sheetId);
         List<Line> lines = parse(sheetId, text);
+        // The claims as they stood before the paste, newest first: lines never match what the paste adds.
+        List<Claim> before = claims.list(sheetId).stream()
+                .filter(c -> c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED)
+                .toList();
+        record Match(Long id, ClaimStatus status) {
+        }
+        List<List<Match>> matches = new ArrayList<>();
         for (Line l : lines) {
-            claims.add(sheetId, l.person().getId(), l.amount(), l.date(), l.note(), null, l.ref(), user);
+            LocalDate day = l.date() != null ? l.date() : sheets.entryDefault(sheetId);
+            String note = l.note() == null ? "" : l.note().strip();
+            matches.add(before.stream()
+                    .filter(c -> c.getPersonId().equals(l.person().getId()) && day.equals(c.getDate())
+                            && note.equals(c.getNote() == null ? "" : c.getNote().strip()))
+                    .map(c -> new Match(c.getId(), c.getStatus())).toList());
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            if (!matches.get(i).isEmpty() && matches.get(i).stream().noneMatch(m -> m.status() == ClaimStatus.DRAFT)) {
+                throw refused("Line " + (i + 1) + " matches a claim that is no longer a DRAFT");
+            }
+        }
+        for (int i = 0; i < lines.size(); i++) {
+            Line l = lines.get(i);
+            Long id;
+            if (matches.get(i).isEmpty()) {
+                id = claims.add(sheetId, l.person().getId(), l.amount(), l.date(), l.note(), null, l.ref(), user).getId();
+            } else {
+                id = matches.get(i).stream().filter(m -> m.status() == ClaimStatus.DRAFT).findFirst().orElseThrow().id();
+                Claim draft = claims.list(sheetId).stream().filter(c -> c.getId().equals(id)).findFirst()
+                        .orElseThrow(() -> refused("No such claim"));
+                if (draft.getStatus() != ClaimStatus.DRAFT) {
+                    throw refused("Line " + (i + 1) + " matches a claim another line already opened");
+                }
+                if (draft.getAmount().compareTo(l.amount()) != 0) {
+                    claims.update(sheetId, id, l.amount(), draft.getDate(), draft.getNote(), draft.getCorrects(),
+                            draft.getRef(), draft.getTags(), user);
+                }
+            }
+            claims.changeStatus(sheetId, id, ClaimStatus.OPEN, user);
         }
         return lines.size();
     }
