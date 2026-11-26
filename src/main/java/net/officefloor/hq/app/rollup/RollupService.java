@@ -163,7 +163,7 @@ public class RollupService {
     /**
      * A person's due-total: the sum of their counting claims' figures (settled, else stated, else
      * live at the rate in force on the claim's date; none adds nothing), each
-     * with its late charge on top while OPEN or PENDING and overdue, then at least the floor in force on its date (not a settled figure or a correction); a PENDING claim is never held to its statement figure. None (n/a) when the grade in force today
+     * with its late charge on top while OPEN or PENDING and overdue, then at least the floor in force on its date (not a settled figure or a correction). None (n/a) when the grade in force today
      * has no rate today and no counting claim has a figure. Not yet held to the sheet's cap.
      */
     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,

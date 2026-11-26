@@ -19,11 +19,11 @@ export function isOpen(claim: Claim): boolean {
 }
 
 /**
- * Whether the claim's due is held to the figure its person's last statement bound it to: stated,
- * and not PENDING (a PENDING claim shows its live figure).
+ * Whether the claim's due is held to the figure its person's last statement bound it to: stated
+ * (a PENDING claim is bound like any other claim that counts).
  */
 export function isBound(claim: Claim): boolean {
-  return claim.stated && claim.status !== 'PENDING';
+  return claim.stated;
 }
 
 /**

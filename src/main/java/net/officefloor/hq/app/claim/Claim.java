@@ -259,10 +259,10 @@ public class Claim {
     public BigDecimal getStatedDue() { return statedDue; }
 
     /**
-     * Whether the claim's due is held to its statement figure now: stated, and not PENDING (a
-     * PENDING claim shows its live figure; rejected back to OPEN, the binding holds again).
+     * Whether the claim's due is held to its statement figure now: stated (a PENDING claim is bound
+     * like any other claim that counts).
      */
-    public boolean isBound() { return stated && status != ClaimStatus.PENDING; }
+    public boolean isBound() { return stated; }
 
     /**
      * Whether the claim counts toward its person's live totals: OPEN, PENDING or SETTLED, except an
@@ -281,7 +281,7 @@ public class Claim {
     public boolean countsAs(ClaimStatus as, Person person, LocalDate today) {
         if (as == null || !as.counts()) return false;
         if (as.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
-        boolean bound = stated && as != ClaimStatus.PENDING;
+        boolean bound = stated;
         // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
         // So does a retirement reached by today: the person's open claims, unless bound, leave the live totals.
         return !(as.isOpen() && status.isOpen() && !bound && (person.heldOn(date) || person.retiredOn(today)));

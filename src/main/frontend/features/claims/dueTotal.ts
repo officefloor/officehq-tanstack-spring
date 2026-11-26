@@ -26,7 +26,7 @@ export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefi
 
 /**
  * The sum of a person's figures in hundredths, before the cap: the sum of the already-rounded figures of the claims that
- * count, each with its late charge on top while OPEN or PENDING and overdue (a settled claim's frozen figure, else (unless PENDING) the figure its person's last statement bound it to, else its rate figure at the rate in force on its date, the floor applied last; a
+ * count, each with its late charge on top while OPEN or PENDING and overdue (a settled claim's frozen figure, else the figure its person's last statement bound it to, else its rate figure at the rate in force on its date, the floor applied last; a
  * claim with neither adds nothing). Undefined ("n/a") when the grade in force today has no rate
  * today and no counting claim has a figure.
  */
