@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { useCurrentSheet, useCurrentUser } from '../session/useSession';
 import { peopleQuery } from '../people/usePeople';
 import { claimsQuery } from '../claims/useClaims';
@@ -12,7 +13,7 @@ export function SheetLoader() {
   const [sheet, setSheet] = useCurrentSheet();
   const [id, setId] = useState('');
   const queryClient = useQueryClient();
-  const load = useMutation({
+  const load = useSingleFlightMutation({
     mutationFn: (sheetId: string) => postJson<{ id: string }>('/api/sheets/load', { id: sheetId, user }),
     onSuccess: async (res) => {
       // The sheet's people and claims are read before the sheet is shown as loaded, so the rows

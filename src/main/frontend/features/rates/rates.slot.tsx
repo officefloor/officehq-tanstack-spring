@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
@@ -21,7 +22,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   const [from, setFrom] = useState('');
   const queryClient = useQueryClient();
 
-  const save = useMutation({
+  const save = useSingleFlightMutation({
     mutationFn: ({ g, p, f }: { g: Grade; p: string; f: string }) => {
       if (!PCT.test(p) || (f !== '' && !DATE.test(f))) return Promise.reject(new Error('invalid rate'));
       // A blank from-date means the rate applies from the beginning of time.

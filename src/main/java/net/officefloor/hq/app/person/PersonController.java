@@ -6,7 +6,9 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,16 +22,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
 
-    /** A person's fields as the form sends them. The name is stored without surrounding spaces; a blank one is refused. */
+    /**
+     * A person's fields as the form sends them. The name is stored without surrounding spaces; a blank one is
+     * refused. On an edit, {@code version} is the version of the person the editor loaded: a save made after
+     * someone else saved the person is refused.
+     */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
-            @NotBlank @Size(max = 200) String user) {
+            @NotBlank @Size(max = 200) String user,
+            Long version) {
     }
 
-    public record PersonView(long id, String name, String grade) {
+    public record PersonView(long id, String name, String grade, long version) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
         }
     }
 
@@ -54,6 +61,13 @@ public class PersonController {
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
-        return PersonView.of(service.update(sheetId, id, request.name(), request.grade(), request.user()));
+        return PersonView.of(service.update(sheetId, id, request.name(), request.grade(), request.user(),
+                request.version()));
+    }
+
+    /** Someone else saved the person after the editor loaded it (also raised by a race at commit). */
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    @ResponseStatus(HttpStatus.PRECONDITION_FAILED)
+    public void stale() {
     }
 }

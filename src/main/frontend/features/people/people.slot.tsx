@@ -1,33 +1,45 @@
 import { useEffect, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
-import { GRADES, peopleKey, usePeople, type Grade, type PersonView } from './usePeople';
+import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
 
 type Fields = { name: string; grade: Grade };
 const EMPTY: Fields = { name: '', grade: 'A' };
 
 // The people on the sheet: a form that adds a person, or edits one whose editor is open (the
-// `editPerson` search param), and the list of everyone in the order they were added.
+// `editPerson` search param), and the list of everyone in the order they were added. The editor
+// remembers the version of the person it loaded; if someone else has saved the person since, the
+// save is refused and the editor is re-filled with the person as the store now holds them.
 function People({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const [editing, setEditing] = useSearchParam('editPerson', asNumber);
   const [fields, setFields] = useState<Fields>(EMPTY);
+  const [version, setVersion] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
   const base = `/api/sheets/${encodeURIComponent(sheetId)}/people`;
 
-  const save = useMutation({
-    mutationFn: ({ id, f }: { id: number | undefined; f: Fields }) =>
+  const save = useSingleFlightMutation({
+    mutationFn: ({ id, f, v }: { id: number | undefined; f: Fields; v: number | undefined }) =>
       id === undefined
         ? postJson<PersonView>(base, { ...f, user })
-        : putJson<PersonView>(`${base}/${id}`, { ...f, user }),
+        : putJson<PersonView>(`${base}/${id}`, { ...f, user, version: v }),
     onSuccess: async () => {
       setFields(EMPTY);
+      setVersion(undefined);
       setFilledFor(undefined);
       setEditing(undefined);
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+    onError: async (err, { id }) => {
+      if (!(err instanceof HttpError && err.status === 412) || id === undefined) return;
+      // Someone else saved this person: show the editor (and the list) as the store holds them now.
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      const now = (await queryClient.fetchQuery(peopleQuery(sheetId))).find((x) => x.id === id);
+      if (now) fill(now);
     },
   });
 
@@ -38,8 +50,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
     if (editing === undefined || editing === filledFor || !people.data) return;
     const p = people.data.find((x) => x.id === editing);
     if (p) {
-      setFields({ name: p.name, grade: p.grade });
-      setFilledFor(p.id);
+      fill(p);
     } else {
       setEditing(undefined);
     }
@@ -50,16 +61,22 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
     save.reset();
   };
 
+  const fill = (p: PersonView) => {
+    setFields({ name: p.name, grade: p.grade });
+    setVersion(p.version);
+    setFilledFor(p.id);
+  };
+
   const openEditor = (p: PersonView) => {
     save.reset();
-    setFields({ name: p.name, grade: p.grade });
-    setFilledFor(p.id);
+    fill(p);
     setEditing(p.id);
   };
 
   const cancel = () => {
     save.reset();
     setFields(EMPTY);
+    setVersion(undefined);
     setFilledFor(undefined);
     setEditing(undefined);
   };
@@ -73,7 +90,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           e.preventDefault();
           save.reset();
           // The name is sent as typed; the server trims it and refuses a blank or taken one.
-          save.mutate({ id: editing, f: fields });
+          save.mutate({ id: editing, f: fields, v: version });
         }}
       >
         <label>
@@ -108,9 +125,11 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         )}
         {save.isError && (
           <p role="alert" data-testid="person-form-error">
-            {save.error instanceof HttpError && save.error.status === 409
-              ? 'That name is already in use on this sheet.'
-              : 'A person needs a name and a grade of A, B or C.'}
+            {save.error instanceof HttpError && save.error.status === 412
+              ? 'Someone else saved this person after you opened it. The form now shows their changes.'
+              : save.error instanceof HttpError && save.error.status === 409
+                ? 'That name is already in use on this sheet.'
+                : 'A person needs a name and a grade of A, B or C.'}
           </p>
         )}
       </form>

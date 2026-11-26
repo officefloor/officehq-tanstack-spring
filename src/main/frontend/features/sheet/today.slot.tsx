@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useSheet, type SheetView } from './useSheet';
 
@@ -10,7 +11,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
   const sheet = useSheet(sheetId);
   const [date, setDate] = useState('');
   const queryClient = useQueryClient();
-  const save = useMutation({
+  const save = useSingleFlightMutation({
     mutationFn: (today: string) =>
       postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}/today`, { today, user }),
     onSuccess: async (res) => {

@@ -1,13 +1,13 @@
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { useCurrentUser } from './useSession';
 
 // Sign in by typing a name; there is no password.
 export function SignIn() {
   const [, setUser] = useCurrentUser();
   const [name, setName] = useState('');
-  const signIn = useMutation({
+  const signIn = useSingleFlightMutation({
     mutationFn: (n: string) => postJson<{ name: string }>('/api/session/signin', { name: n }),
     onSuccess: (res) => setUser(res.name),
   });

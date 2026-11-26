@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { postJson, putJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import type { Grade, PersonView } from '../people/usePeople';
 import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
@@ -30,7 +31,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const queryClient = useQueryClient();
   const sheet = `/api/sheets/${encodeURIComponent(sheetId)}`;
 
-  const save = useMutation({
+  const save = useSingleFlightMutation({
     mutationFn: ({ id, f }: { id: number | undefined; f: Fields }) => {
       // A blank date takes the sheet's today, decided by the server.
       const body = { amount: f.amount.trim(), date: f.date.trim() || null, note: f.note, user };
@@ -151,7 +152,7 @@ function ClaimRow({
   onCancel: () => void;
 }) {
   const queryClient = useQueryClient();
-  const status = useMutation({
+  const status = useSingleFlightMutation({
     mutationFn: (action: StatusAction) =>
       postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),

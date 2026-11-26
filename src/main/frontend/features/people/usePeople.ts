@@ -3,7 +3,8 @@ import { getJson } from '../../api/http';
 
 export type Grade = 'A' | 'B' | 'C';
 export const GRADES: Grade[] = ['A', 'B', 'C'];
-export type PersonView = { id: number; name: string; grade: Grade };
+// `version` is raised each time the person is saved; an editor sends back the one it loaded.
+export type PersonView = { id: number; name: string; grade: Grade; version: number };
 
 export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as const;
 

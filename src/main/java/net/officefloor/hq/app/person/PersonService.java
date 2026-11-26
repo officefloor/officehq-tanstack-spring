@@ -5,6 +5,7 @@ import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -39,14 +40,18 @@ public class PersonService {
     }
 
     @Transactional
-    public Person update(String sheetId, Long id, String name, String grade, String user) {
+    public Person update(String sheetId, Long id, String name, String grade, String user, Long version) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        if (version != null && version != person.getVersion()) {
+            throw new ObjectOptimisticLockingFailureException(Person.class, id);
+        }
         String trimmed = name.strip();
         requireUnique(sheetId, trimmed, person.getId());
         person.setName(trimmed);
         person.setGrade(grade);
-        Person saved = people.save(person);
+        // Flushed here so a save that raced another one is refused before it is audited.
+        Person saved = people.saveAndFlush(person);
         audit("PERSON_EDITED", sheetId, user, saved);
         return saved;
     }
