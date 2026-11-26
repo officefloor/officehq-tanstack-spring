@@ -1,0 +1,64 @@
+{
+  "checkpoint": 82,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp82_settled-and-open-totals",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person their settled-total (the due of their SETTLED claims that count, at\ntheir frozen figures, corrections included) and their open-total (the due of their OPEN and\nPENDING claims that count: a held, deferred or retired-and-excluded claim is left out as it is\nfrom the due-total). Show the sheet's settled-total and open-total too, each simply everyone's\nfigure added up (not trimmed). The two must add up to the person's untrimmed due-total before the\ncap.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person their settled-total (the due of their SETTLED claims that count, at\ntheir frozen figures, corrections included) and their open-total (the due of their OPEN and\nPENDING claims that count: a held, deferred or retired-and-excluded claim is left out as it is\nfrom the due-total). Show the sheet's settled-total and open-total too, each simply everyone's\nfigure added up (not trimmed). The two must add up to the person's untrimmed due-total before the\ncap.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ee30efe05808befe0e2e9948842c42474d313fb1",
+  "reset_sha": "",
+  "preagent_sha": "8884fa5ad5bfe70267784b4ed5ef275a26c1c199",
+  "prev_sha": "8884fa5ad5bfe70267784b4ed5ef275a26c1c199",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5279498000000001,
+    "input_tokens": 28,
+    "output_tokens": 4834,
+    "cache_read_tokens": 488789,
+    "cache_creation_tokens": 41675,
+    "num_turns": 15,
+    "duration_ms": 245792,
+    "duration_api_ms": 47959,
+    "model": "claude-opus-5-5",
+    "session_id": "ec3f9566-8840-4c29-a3db-a5c3447c03b3",
+    "stop_reason": "success",
+    "result_text": "Each person row now shows a settled-total and an open-total, and the sheet shows both totals as well. All 4 acceptance tests pass under `bin/e2e`.\n\nThe whole change is one new file, `src/main/frontend/features/claims/settledOpen.slot.tsx`. It adds:\n- **Per person:** `person-settled-total` and `person-open-total` cells, next to the due-total.\n- **Sheet:** `rollup-settled-total` and `rollup-open-total`, which add up everyone's figures without trimming the highest and lowest.\n\nHow the figures are worked out:\n- **Settled-total** adds up the dues of the person's SETTLED claims, using their frozen figures; corrections are included.\n- **Open-total** adds up the dues of their OPEN and PENDING claims that count. Held, deferred and retired-and-excluded claims are left out, the same way the due-total leaves them out.\n- Both use the same per-claim rules as the existing due-total, so together they make the person's due-total before the cap. A claim with no due (n/a) is skipped, so a person whose due-total is n/a shows 0.00 for both.\n\nNo server or stored-data changes were needed. The app already works these figures out on the screen from data the server sends. The test also expects no new audit records: the existing ROLLUP and TOTALS lines stay exactly as they were.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5279498000000001,
+        "num_turns": 15,
+        "duration_ms": 245792,
+        "duration_api_ms": 47959,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp82.agent.jsonl",
+  "agent_diff_file": "cp82.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
