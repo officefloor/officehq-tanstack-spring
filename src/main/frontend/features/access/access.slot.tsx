@@ -22,17 +22,19 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // Each grade's own terms (whole days; blank: the sheet's terms). A claim's due-by is fixed when it is
 // created: its date plus the terms of its person's grade on its date.
 // Its cap (two decimals; blank: none): a person's due-total is at most it, the rest shown as their excess.
+// Its proof threshold (two decimals; blank: none): a claim whose due is above the threshold in force on
+// its date cannot be settled or approved while it has no proofs.
 // The settings that carry a figure are dated: each is saved from a from-date (blank: the sheet's
 // today), keeping the values recorded from other dates; the panel shows the value in force on the
 // sheet's today. The policy date and the period-numbering-from date are not dated.
-type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap';
-const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap'];
+type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold';
+const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold'];
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null } & Record<FromKey, string>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null } & Record<FromKey, string>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, termsA: null, termsB: null, termsC: null, cap: null,
-  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '',
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null,
+  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '',
 };
 const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,6 +54,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (GRADES.some((g) => { const v = f[gradeTermsKey(g)]; return v !== null && v !== '' && !TERMS.test(v); })) return Promise.reject(new Error('invalid grade terms'));
       if (f.latePct !== null && !LIMIT.test(f.latePct)) return Promise.reject(new Error('invalid late percent'));
       if (f.cap !== null && f.cap !== '' && !LIMIT.test(f.cap)) return Promise.reject(new Error('invalid cap'));
+      if (f.proofThreshold !== null && f.proofThreshold !== '' && !LIMIT.test(f.proofThreshold)) return Promise.reject(new Error('invalid proof threshold'));
       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
       if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
       if (DATED.some((k) => f[fromKey(k)] !== '' && !DATE.test(f[fromKey(k)]))) return Promise.reject(new Error('invalid from-date'));
@@ -109,6 +112,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             termsB: fields.termsB?.trim() ?? null,
             termsC: fields.termsC?.trim() ?? null,
             cap: fields.cap?.trim() ?? null,
+            proofThreshold: fields.proofThreshold?.trim() ?? null,
             clerkLimitFrom: fields.clerkLimitFrom.trim(),
             floorFrom: fields.floorFrom.trim(),
             termsFrom: fields.termsFrom.trim(),
@@ -117,6 +121,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             termsBFrom: fields.termsBFrom.trim(),
             termsCFrom: fields.termsCFrom.trim(),
             capFrom: fields.capFrom.trim(),
+            proofThresholdFrom: fields.proofThresholdFrom.trim(),
           });
         }}
       >
@@ -141,6 +146,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           <strong data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</strong>
           {' · '}
           Cap: <strong data-testid="setting-cap-current">{settings.data?.cap ?? ''}</strong>
+          {' · '}
+          Proof threshold: <strong data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</strong>
         </p>
         <label>
           New clerk limit{' '}
@@ -235,13 +242,25 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           />
         </label>
         {fromInput('cap', 'setting-cap-from')}{' '}
+        <label>
+          New proof threshold{' '}
+          <input
+            data-testid="setting-proof-threshold"
+            inputMode="decimal"
+            placeholder="blank: none"
+            value={fields.proofThreshold ?? ''}
+            onFocus={touch('proofThreshold')}
+            onChange={change('proofThreshold')}
+          />
+        </label>
+        {fromInput('proofThreshold', 'setting-proof-threshold-from')}{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
           </p>
         )}
       </form>

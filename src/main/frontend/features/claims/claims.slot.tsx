@@ -240,12 +240,19 @@ function ClaimRow({
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A proof raises the claim's proofs count by one; refused (the row's error) for a SETTLED or VOID
+  // claim and for one in a closed period.
+  const proof = useSingleFlightMutation({
+    mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/proof`, { user }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
   const [editRefused, setEditRefused] = useState(false);
   const act = (action: StatusAction) => {
     setEditRefused(false);
     move.reset();
     defer.reset();
+    proof.reset();
     status.reset();
     status.mutate(action);
   };
@@ -253,6 +260,7 @@ function ClaimRow({
     setEditRefused(false);
     status.reset();
     defer.reset();
+    proof.reset();
     move.reset();
     move.mutate(moveTo);
   };
@@ -260,8 +268,17 @@ function ClaimRow({
     setEditRefused(false);
     status.reset();
     move.reset();
+    proof.reset();
     defer.reset();
     defer.mutate(deferTo.trim());
+  };
+  const addProof = () => {
+    setEditRefused(false);
+    status.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    proof.mutate();
   };
 
   return (
@@ -286,7 +303,8 @@ function ClaimRow({
       <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       <span data-testid="claim-overdue">{isOverdue(c, today) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
-      <span data-testid="claim-deferred-until">{c.deferred ? c.deferredUntil ?? '' : ''}</span>{' '}
+      <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
+      <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
           Cancel
@@ -299,6 +317,7 @@ function ClaimRow({
             status.reset();
             move.reset();
             defer.reset();
+            proof.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -369,6 +388,9 @@ function ClaimRow({
       />{' '}
       <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>
         Defer
+      </button>{' '}
+      <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={addProof}>
+        Add proof
       </button>
       <ol data-testid="claim-log">
         {(c.log ?? []).map((e, i) => (
@@ -403,6 +425,13 @@ function ClaimRow({
             : `A claim is deferred to a date after today (${today}).`}
         </p>
       )}
+      {proof.isError && (
+        <p role="alert" data-testid="claim-error">
+          {periodOf(periods.data, c.date)?.closed
+            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : `A ${c.status} claim cannot take a proof.`}
+        </p>
+      )}
       {editRefused && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be edited; void it and add a new one.
@@ -420,6 +449,8 @@ function ClaimRow({
             ? 'Only a steward can re-settle a claim.'
             : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
             ? 'The user who opened a claim cannot approve it.'
+            : status.error instanceof HttpError && status.error.status === 428
+            ? `A claim whose due is above the proof threshold cannot be ${DONE[status.variables ?? 'settle']} without a proof.`
             : status.error instanceof HttpError && status.error.status === 403
             ? `A clerk cannot settle a claim whose due is above the clerk limit${settings.data?.clerkLimit ? ` (${settings.data.clerkLimit})` : ''}.`
             : periodOf(periods.data, c.date)?.closed

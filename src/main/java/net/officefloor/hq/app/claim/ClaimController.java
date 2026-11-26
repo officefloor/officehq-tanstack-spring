@@ -69,12 +69,14 @@ public class ClaimController {
      * due fixed when the claim was settled, or null when its due is live;
      * {@code openedBy} is the user who opened it, or null if never opened; {@code stated} whether its
      * person's last statement bound it, to {@code statedDue} (null: n/a); {@code corrects} the number a correction corrects, else null;
+     * {@code proofs} how many proofs it carries;
      * {@code roundsBy} the date that decides how its live figures round (against the sheet's policy
      * date): its own date, or for a correction the date of the claim it corrects.
      */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred) {
+            LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
+            int proofs) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
@@ -82,7 +84,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList(),
-                    c.getDeferredUntil(), c.isDeferredOn(today));
+                    c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs());
         }
     }
 
@@ -210,6 +212,13 @@ public class ClaimController {
     public ClaimView defer(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody DeferRequest request) {
         return view(sheetId, service.defer(sheetId, id, request.until(), request.user()));
+    }
+
+    /** Raise a claim's proofs count by one (not on a SETTLED or VOID claim). */
+    @PostMapping("/claims/{id}/proof")
+    public ClaimView addProof(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(sheetId, service.addProof(sheetId, id, request.user()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim. */

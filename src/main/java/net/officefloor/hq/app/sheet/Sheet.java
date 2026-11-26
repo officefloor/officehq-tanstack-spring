@@ -101,6 +101,7 @@ public class Sheet {
     public static final String TERMS = "terms";
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
+    public static final String PROOF_THRESHOLD = "proof-threshold";
 
     /** The starting values, in force before a key's first from-date; a key not listed starts with none. */
     private static final java.util.Map<String, java.math.BigDecimal> STARTING = java.util.Map.of(
@@ -152,6 +153,20 @@ public class Sheet {
     /** The cap in force on the sheet's today; null: no cap. */
     public java.math.BigDecimal getCap() {
         return settingOn(CAP, today);
+    }
+
+    /** The proof threshold in force on the sheet's today; null: none. */
+    public java.math.BigDecimal getProofThreshold() {
+        return settingOn(PROOF_THRESHOLD, today);
+    }
+
+    /**
+     * Whether a claim of this date and due needs a proof before it is settled or approved: its due is
+     * above the proof threshold in force on its date (none in force, or a due of n/a, needs none).
+     */
+    public boolean needsProof(LocalDate date, java.math.BigDecimal due) {
+        java.math.BigDecimal threshold = settingOn(PROOF_THRESHOLD, date);
+        return threshold != null && due != null && due.compareTo(threshold) > 0;
     }
 
     /** The floor in force on the date. */

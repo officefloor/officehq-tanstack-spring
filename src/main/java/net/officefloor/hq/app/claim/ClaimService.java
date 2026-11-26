@@ -146,6 +146,8 @@ public class ClaimService {
                 // The due is fixed now, as the claim shows it: its figure (the bound one if a statement binds
                 // it, else the live due) with its late charge frozen in; with no figure there is nothing to fix.
                 BigDecimal due = rollup.due(sheetId, person, claim);
+                // Before the clerk limit is considered: a claim that needs a proof never goes to PENDING without one.
+                requireProof(sheetId, claim, due, "settled");
                 if (!access.maySettle(sheetId, user, due)) {
                     // A clerk settles only a claim whose due is within the sheet's clerk limit; above it the
                     // claim waits, PENDING, for a steward. Its statement no longer holds it meanwhile.
@@ -201,7 +203,9 @@ public class ClaimService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot approve it");
             }
             Person person = person(sheetId, claim);
-            return settle(sheetId, user, person, claim, rollup.due(sheetId, person, claim), "CLAIM_APPROVED");
+            BigDecimal due = rollup.due(sheetId, person, claim);
+            requireProof(sheetId, claim, due, "approved");
+            return settle(sheetId, user, person, claim, due, "CLAIM_APPROVED");
         });
     }
 
@@ -286,6 +290,39 @@ public class ClaimService {
             audit("CLAIM_DEFERRED", sheetId, user, person, saved, saved.getNumber(), "until=" + until);
             return saved;
         });
+    }
+
+    /**
+     * Raise a claim's proofs count by one. Refused for a SETTLED or VOID claim, and for a claim in a
+     * closed period (which would refuse an edit of it).
+     */
+    @Transactional
+    public Claim addProof(String sheetId, Long id, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDate());
+            if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot take a proof");
+            }
+            Person person = person(sheetId, claim);
+            claim.addProof();
+            Claim saved = claims.save(claim);
+            audit("CLAIM_PROOF_ADDED", sheetId, user, person, saved, saved.getNumber(), "proofs=" + saved.getProofs());
+            return saved;
+        });
+    }
+
+    /**
+     * Refuses settling or approving a claim with no proofs whose due is above the sheet's proof threshold
+     * in force on the claim's date.
+     */
+    private void requireProof(String sheetId, Claim claim, BigDecimal due, String verb) {
+        if (claim.getProofs() == 0 && sheets.get(sheetId).needsProof(claim.getDate(), due)) {
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
+                    "A claim whose due is above the proof threshold cannot be " + verb + " without a proof");
+        }
     }
 
     private static String figure(BigDecimal due) {

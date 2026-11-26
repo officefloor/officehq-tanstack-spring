@@ -59,6 +59,8 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsBFrom,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsCFrom,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String capFrom,
+            @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String proofThreshold,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String proofThresholdFrom,
             @NotBlank @Size(max = 200) String user) {
 
         /** The period-numbering-from date sent; null when blank (off). */
@@ -91,7 +93,7 @@ public class AccessController {
 
         /**
          * The dated settings sent, in the order they are saved: the clerk limit, the floor, the terms,
-         * each grade's own terms, the late percent, the cap. A setting left out (null) is not changed;
+         * each grade's own terms, the late percent, the cap, the proof threshold. A setting left out (null) is not changed;
          * its from-date left blank is the sheet's today.
          */
         List<AccessService.DatedSetting> dated() {
@@ -104,6 +106,7 @@ public class AccessController {
             days(out, Sheet.gradeTermsKey("C"), termsC, termsCFrom);
             money(out, Sheet.LATE_PCT, latePct, latePctFrom);
             money(out, Sheet.CAP, cap, capFrom);
+            money(out, Sheet.PROOF_THRESHOLD, proofThreshold, proofThresholdFrom);
             return out;
         }
 
@@ -123,9 +126,9 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap. */
+    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none. */
     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
-            String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap) {
+            String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold) {
         static SettingsView of(Sheet sheet) {
             java.time.LocalDate today = sheet.getToday();
             List<DatedView> history = sheet.getSettings().stream()
@@ -136,7 +139,7 @@ public class AccessController {
                     sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
                     sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
                     sheet.gradeTermsOn("A", today), sheet.gradeTermsOn("B", today), sheet.gradeTermsOn("C", today),
-                    money(sheet.getCap()));
+                    money(sheet.getCap()), money(sheet.getProofThreshold()));
         }
 
         private static String money(BigDecimal value) {

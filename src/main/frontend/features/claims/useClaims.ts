@@ -38,6 +38,9 @@ export type ClaimView = {
   /** Whether the claim is deferred now: OPEN, and the sheet's today has not yet reached `deferredUntil`.
    *  A deferred claim counts in no total, is not overdue and cannot be settled. */
   deferred: boolean;
+  /** How many proofs the claim carries; one with none cannot be settled or approved while its due is
+   *  above the proof threshold in force on its date. */
+  proofs: number;
 };
 
 export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };
