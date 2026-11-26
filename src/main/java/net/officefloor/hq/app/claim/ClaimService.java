@@ -38,11 +38,13 @@ public class ClaimService {
     private final HolidayService holidays;
     private final SheetTagRepository tags;
     private final VoidReasonService voidReasons;
+    private final ClaimCommentRepository comments;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access,
             ClaimLogRepository logs, PersonService watchers, HolidayService holidays, SheetTagRepository tags,
-            VoidReasonService voidReasons) {
+            VoidReasonService voidReasons, ClaimCommentRepository comments) {
+        this.comments = comments;
         this.voidReasons = voidReasons;
         this.tags = tags;
         this.holidays = holidays;
@@ -705,6 +707,37 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public List<ClaimLog> log(String sheetId, Long claimId) {
         return logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+    }
+
+    /** Every claim's comments on the sheet, oldest first, by claim id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, List<ClaimComment>> comments(String sheetId) {
+        return comments.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(java.util.stream.Collectors.groupingBy(ClaimComment::getClaimId));
+    }
+
+    /** One claim's comments, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimComment> comments(String sheetId, Long claimId) {
+        return comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+    }
+
+    /**
+     * Comment a claim (in any status): the text, without surrounding spaces, is kept with the user and
+     * the sheet's today. An empty comment is refused.
+     */
+    @Transactional
+    public Claim comment(String sheetId, Long id, String text, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        String clean = text == null ? "" : text.strip();
+        if (clean.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A comment cannot be empty");
+        }
+        Person person = person(sheetId, claim);
+        comments.save(new ClaimComment(sheetId, claim.getId(), user.strip(), sheets.today(sheetId), clean));
+        audit("COMMENT_ADDED", sheetId, user, person, claim, claim.getNumber(), "text=" + clean);
+        return claim;
     }
 
     private static void requirePending(Claim claim, String verb) {

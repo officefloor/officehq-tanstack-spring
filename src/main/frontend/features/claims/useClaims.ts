@@ -55,7 +55,16 @@ export type ClaimView = {
   tags?: string;
   /** The reason the claim was voided with, from the sheet's list; null when none was given. */
   voidReason?: string | null;
+  /** The claim's comments, oldest first: who wrote each, the sheet's today then (YYYY-MM-DD), and its text. */
+  comments?: ClaimComment[];
 };
+
+export type ClaimComment = { by: string; date: string; text: string };
+
+/** A comment line as the screen shows it: `<user> on <date>: <text>`. */
+export function commentLine(c: ClaimComment): string {
+  return `${c.by} on ${c.date}: ${c.text}`;
+}
 
 export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };
 

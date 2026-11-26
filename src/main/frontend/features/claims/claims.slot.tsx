@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { gradeOn, holdsOf, usePeople, type Grade, type PersonView } from '../people/usePeople';
-import { claimed, claimsKey, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
+import { claimed, claimsKey, commentLine, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
@@ -363,6 +363,17 @@ function ClaimRow({
     onSuccess: () => setInlineAmount(''),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A comment (in any status) is kept with its writer and the sheet's today; an empty one, or one the
+  // server refuses (a viewer, an archived sheet, the as-of view), is shown as the row's error.
+  const [commentText, setCommentText] = useState('');
+  const comment = useSingleFlightMutation({
+    mutationFn: (text: string) => {
+      if (text === '') return Promise.reject(new Error('empty comment'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/comments`, { text, user });
+    },
+    onSuccess: () => setCommentText(''),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
   // A refusal the screen can tell at once (false: none) is shown as the row's error, as is one the server gives.
   const [editRefused, setEditRefused] = useState<string | false>(false);
@@ -394,6 +405,7 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
+    comment.reset();
     status.reset();
     status.mutate(action);
   };
@@ -407,6 +419,7 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
+    comment.reset();
     move.reset();
     move.mutate(moveTo);
   };
@@ -420,6 +433,7 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
+    comment.reset();
     defer.reset();
     defer.mutate(deferTo.trim());
   };
@@ -432,6 +446,7 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
+    comment.reset();
     proof.reset();
     remind.reset();
     proof.mutate();
@@ -446,6 +461,7 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
+    comment.reset();
     remind.reset();
     remind.mutate();
   };
@@ -460,6 +476,7 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
+    comment.reset();
     split.mutate(splitAmount.trim());
   };
 
@@ -474,6 +491,7 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
+    comment.reset();
     redate.mutate(redateTo.trim());
   };
 
@@ -488,7 +506,23 @@ function ClaimRow({
     split.reset();
     redate.reset();
     inline.reset();
+    comment.reset();
     inline.mutate(inlineAmount.trim());
+  };
+
+  const addComment = () => {
+    setEditRefused(false);
+    lock.reset();
+    status.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    split.reset();
+    redate.reset();
+    inline.reset();
+    comment.reset();
+    comment.mutate(commentText.trim());
   };
 
   return (
@@ -537,6 +571,7 @@ function ClaimRow({
             split.reset();
             redate.reset();
             inline.reset();
+            comment.reset();
             lock.reset();
             const me = user.trim();
             const refusal = c.status !== 'DRAFT'
@@ -566,6 +601,7 @@ function ClaimRow({
         onChange={(e) => {
           setInlineAmount(e.target.value);
           inline.reset();
+          comment.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
@@ -668,6 +704,7 @@ function ClaimRow({
           split.reset();
     redate.reset();
     inline.reset();
+    comment.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
@@ -682,6 +719,7 @@ function ClaimRow({
           setRedateTo(e.target.value);
           redate.reset();
           inline.reset();
+          comment.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
@@ -694,6 +732,37 @@ function ClaimRow({
           </li>
         ))}
       </ol>
+      <ol data-testid="claim-comments">
+        {(c.comments ?? []).map((m, i) => (
+          <li key={i} data-testid="claim-comments-line">
+            {commentLine(m)}
+          </li>
+        ))}
+      </ol>
+      <input
+        data-testid="claim-comment-text"
+        aria-label="Comment"
+        placeholder="Comment"
+        value={commentText}
+        onChange={(e) => {
+          setCommentText(e.target.value);
+          comment.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-comment-add" disabled={comment.isPending} onClick={addComment}>
+        Comment
+      </button>
+      {comment.isError && (
+        <p role="alert" data-testid="claim-error">
+          {!(comment.error instanceof HttpError) || comment.error.status === 400
+            ? 'A comment cannot be empty.'
+            : comment.error.status === 403
+            ? 'You may not change anything on this sheet.'
+            : comment.error.status === 409
+            ? 'Nothing can be changed while the sheet is shown as of a date.'
+            : 'The comment could not be added.'}
+        </p>
+      )}
       {move.isError && (
         <p role="alert" data-testid="claim-error">
           {!(move.error instanceof HttpError)

@@ -103,8 +103,9 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
-            String tags, String voidReason) {
-        static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today) {
+            String tags, String voidReason, List<CommentView> comments) {
+        static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
+                List<ClaimComment> comments) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
@@ -113,7 +114,8 @@ public class ClaimController {
                     c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList(),
                     c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
-                    c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason());
+                    c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
+                    comments.stream().map(CommentView::of).toList());
         }
     }
 
@@ -123,6 +125,17 @@ public class ClaimController {
             return new LogEntryView(l.getStatus(), l.getByUser(), l.getDate(),
                     l.getDue() == null ? null : l.getDue().setScale(2).toPlainString());
         }
+    }
+
+    /** One comment on a claim: who wrote it, the sheet's today then, and its text. */
+    public record CommentView(String by, LocalDate date, String text) {
+        static CommentView of(ClaimComment c) {
+            return new CommentView(c.getByUser(), c.getDate(), c.getText());
+        }
+    }
+
+    /** Who comments a claim, and the comment. */
+    public record CommentRequest(@NotNull @Size(max = 2000) String text, @NotBlank @Size(max = 200) String user) {
     }
 
     /** The claims (by id) a bulk action applies to, and who asks for it. */
@@ -153,10 +166,11 @@ public class ClaimController {
     public List<ClaimView> list(@PathVariable String sheetId) {
         List<Claim> all = service.list(sheetId);
         java.util.Map<Long, List<ClaimLog>> logs = service.logs(sheetId);
+        java.util.Map<Long, List<ClaimComment>> comments = service.comments(sheetId);
         LocalDate today = service.today(sheetId);
         return all.stream()
                 .map(c -> ClaimView.of(c, ClaimService.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of()),
-                        today))
+                        today, comments.getOrDefault(c.getId(), List.of())))
                 .toList();
     }
 
@@ -167,7 +181,8 @@ public class ClaimController {
     }
 
     private ClaimView view(String sheetId, Claim c) {
-        return ClaimView.of(c, service.roundingDate(sheetId, c), service.log(sheetId, c.getId()), service.today(sheetId));
+        return ClaimView.of(c, service.roundingDate(sheetId, c), service.log(sheetId, c.getId()), service.today(sheetId),
+                service.comments(sheetId, c.getId()));
     }
 
     /** Add a claim to a person on the sheet. */
@@ -317,5 +332,14 @@ public class ClaimController {
             @Valid @RequestBody VoidRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user(), request.reason()));
+    }
+
+    /** Comment a claim; an empty comment is refused. */
+    @PostMapping("/claims/{id}/comments")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView comment(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody CommentRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.comment(sheetId, id, request.text(), request.user()));
     }
 }
