@@ -1,0 +1,310 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 4467946a..3da3488b 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -17,7 +17,8 @@ const PCT = /^\d{1,5}(\.\d{1,2})?$/;
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ 
+ // The sheet's rates: per grade the rate in force on the sheet's today, every rate the sheet holds
+-// (by grade, then from-date), and a form that sets one.
++// (by grade, then from-date) with its newest version and how many versions it has, and a form that
++// sets one (setting a grade and from-date again adds a version).
+ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+   const rates = useRates(sheetId);
+   const today = useSheetToday(sheetId);
+@@ -74,6 +75,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+             <th>From</th>
+             <th>To</th>
+             <th>Rate %</th>
++            <th>Versions</th>
+           </tr>
+         </thead>
+         <tbody>
+@@ -83,6 +85,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+               <td data-testid="rate-from">{r.from ?? ''}</td>
+               <td data-testid="rate-to">{r.to ?? ''}</td>
+               <td data-testid="rate-pct">{r.pct}</td>
++              <td data-testid="rate-version">{r.version ?? 1}</td>
+             </tr>
+           ))}
+         </tbody>
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index cf6c1208..d7490a3f 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -12,7 +12,7 @@ import { isOverdue, overdueFrom } from '../claims/overdue';
+  * when it has one. `level` is 0 (or missing) for the sheet's own rate, 1 for its parent sheet's, 2 for
+  * the parent's parent's, 3 for the next one up.
+  */
+-export type RateView = { grade: Grade; from: string | null; to: string | null; pct: string; level?: number };
++export type RateView = { grade: Grade; from: string | null; to: string | null; pct: string; level?: number; version?: number };
+ 
+ /** The sheet's own rates, leaving out those of its ancestors. */
+ export const ownRates = (rates: RateView[] | undefined): RateView[] => (rates ?? []).filter((r) => !r.level);
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index 96b9050d..ddfeb5b5 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -12,7 +12,9 @@ import java.time.LocalDate;
+ /**
+  * One of the sheet's rates for a grade: a percent with two decimals, in force from its from-date (or
+  * from the beginning of time when it has none) until the grade's next later-dated rate, or through
+- * its to-date when it has one, whichever comes first.
++ * its to-date when it has one, whichever comes first. A rate is kept as versions: setting it again for
++ * the same grade and from-date keeps the values it replaces as a {@link RateVersion}; the values held
++ * here are always the newest version, the one in force.
+  */
+ @Entity
+ @Table(name = "rate")
+@@ -37,6 +39,10 @@ public class Rate {
+     @Column(name = "to_date")
+     private LocalDate toDate;
+ 
++    /** How many versions the rate has, its newest (the values held here, the ones in force) included. */
++    @Column(name = "version", nullable = false)
++    private int version = 1;
++
+     protected Rate() {
+     }
+ 
+@@ -73,6 +79,23 @@ public class Rate {
+         this.toDate = toDate;
+     }
+ 
++    /** How many versions the rate has; 1 until it is set again for the same grade and from-date. */
++    public int getVersion() {
++        return version;
++    }
++
++    /**
++     * Make the given values the rate's newest version; the values it held become the older version
++     * returned (to be kept).
++     */
++    public RateVersion supersede(BigDecimal newPct, LocalDate newToDate) {
++        RateVersion older = new RateVersion(id, version, pct, toDate);
++        version++;
++        pct = newPct;
++        toDate = newToDate;
++        return older;
++    }
++
+     public BigDecimal getPct() {
+         return pct;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index d51d6f2b..760460f0 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -38,15 +38,17 @@ public class RateController {
+     /**
+      * A grade's rate as the screen shows it; the percent always carries two decimals, and from is
+      * null when the rate applies from the beginning of time; to is null when it has no to-date. Level 0
+-     * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up.
++     * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up. Version is
++     * how many versions the rate has (it shows its newest).
+      */
+-    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level) {
++    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level, int version) {
+         static RateView of(Rate r) {
+             return of(r, 0);
+         }
+ 
+         static RateView of(Rate r, int level) {
+-            return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString(), level);
++            return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString(), level,
++                    r.getVersion());
+         }
+     }
+ 
+@@ -67,7 +69,7 @@ public class RateController {
+         return service.listWithAncestors(sheetId).stream().map(l -> RateView.of(l.rate(), l.level())).toList();
+     }
+ 
+-    /** Set a grade's rate from a from-date, replacing the one it had from that date. */
++    /** Set a grade's rate from a from-date, as a new version of the one it had from that date. */
+     @PutMapping("/{grade:[ABC]}")
+     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
+             @Valid @RequestBody RateRequest request) {
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 00c4da9d..2285b0cd 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -18,16 +18,18 @@ import org.springframework.web.server.ResponseStatusException;
+ public class RateService {
+ 
+     private final RateRepository rates;
++    private final RateVersionRepository versions;
+     private final SheetService sheets;
+     private final ApplicationEventPublisher events;
+     private final RollupService rollup;
+     private final SheetParentRepository parents;
+ 
+-    public RateService(RateRepository rates, SheetService sheets, ApplicationEventPublisher events,
++    public RateService(RateRepository rates, RateVersionRepository versions, SheetService sheets, ApplicationEventPublisher events,
+             RollupService rollup, SheetParentRepository parents) {
+         this.parents = parents;
+         this.rollup = rollup;
+         this.rates = rates;
++        this.versions = versions;
+         this.sheets = sheets;
+         this.events = events;
+     }
+@@ -61,8 +63,9 @@ public class RateService {
+     }
+ 
+     /**
+-     * Set the grade's rate from the from-date (null: from the beginning of time), replacing any rate
+-     * it had with that same from-date, through an optional to-date (a to-date before the from-date is
++     * Set the grade's rate from the from-date (null: from the beginning of time). When the grade
++     * already has a rate with that same from-date, the values it held are kept as an older version and
++     * the new ones become its newest version (the one in force); through an optional to-date (a to-date before the from-date is
+      * refused). Setting the same rate again is still recorded.
+      */
+     @Transactional
+@@ -72,10 +75,14 @@ public class RateService {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The rate ends before it starts");
+         }
+         return rollup.tracking(sheetId, user, () -> {
+-            Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, pct));
+-            rate.setPct(pct);
+-            rate.setToDate(to);
+-            Rate saved = rates.save(rate);
++            Rate saved = rates.findExact(sheetId, grade, from).map(existing -> {
++                versions.save(existing.supersede(pct, to));
++                return rates.save(existing);
++            }).orElseGet(() -> {
++                Rate rate = new Rate(sheetId, grade, from, pct);
++                rate.setToDate(to);
++                return rates.save(rate);
++            });
+             List<String> fields = new ArrayList<>(List.of(
+                     "grade=" + saved.getGrade(), "rate=" + saved.getPct().setScale(2).toPlainString()));
+             if (from != null) {
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateVersion.java b/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
+new file mode 100644
+index 00000000..51b85b48
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
+@@ -0,0 +1,63 @@
++package net.officefloor.hq.app.rate;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++
++/** An older version of a {@link Rate}: the values it held before it was set again. Never in force. */
++@Entity
++@Table(name = "rate_version")
++public class RateVersion {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "rate_id", nullable = false)
++    private Long rateId;
++
++    /** The version number, 1 for the rate's first. */
++    @Column(name = "version", nullable = false)
++    private int version;
++
++    @Column(name = "pct", nullable = false, precision = 7, scale = 2)
++    private BigDecimal pct;
++
++    @Column(name = "to_date")
++    private LocalDate toDate;
++
++    protected RateVersion() {
++    }
++
++    RateVersion(Long rateId, int version, BigDecimal pct, LocalDate toDate) {
++        this.rateId = rateId;
++        this.version = version;
++        this.pct = pct;
++        this.toDate = toDate;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public Long getRateId() {
++        return rateId;
++    }
++
++    public int getVersion() {
++        return version;
++    }
++
++    public BigDecimal getPct() {
++        return pct;
++    }
++
++    public LocalDate getToDate() {
++        return toDate;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java b/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
+new file mode 100644
+index 00000000..680ed461
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
+@@ -0,0 +1,10 @@
++package net.officefloor.hq.app.rate;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface RateVersionRepository extends JpaRepository<RateVersion, Long> {
++
++    /** The rate's older versions, oldest first. */
++    List<RateVersion> findByRateIdOrderByVersionAsc(Long rateId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index 117e36e2..b08760e9 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -83,12 +83,18 @@ public class SheetCloneService {
+         }
+ 
+         // Sheet-wide lists.
+-        for (String t : List.of("SHEET_SETTING", "SHEET_PERMISSION", "SHEET_ROLE", "RATE", "HOLIDAY", "VOID_REASON",
++        for (String t : List.of("SHEET_SETTING", "SHEET_PERMISSION", "SHEET_ROLE", "HOLIDAY", "VOID_REASON",
+                 "SHEET_TAG", "CLAIM_TEMPLATE")) {
+             copy(t, "SELECT * FROM " + t + " WHERE sheet_id = ?" + (hasId(t) ? " ORDER BY id" : ""),
+                     r -> r.put("SHEET_ID", toId), sheetId);
+         }
+ 
++        // Rates, and each rate's older versions.
++        Map<Object, Object> rates = copy("RATE", "SELECT * FROM rate WHERE sheet_id = ? ORDER BY id",
++                r -> r.put("SHEET_ID", toId), sheetId);
++        copy("RATE_VERSION", "SELECT v.* FROM rate_version v JOIN rate r ON r.id = v.rate_id WHERE r.sheet_id = ?"
++                + " ORDER BY v.id", r -> r.put("RATE_ID", rates.get(r.get("RATE_ID"))), sheetId);
++
+         // People, in their list order, and what hangs off each.
+         Map<Object, Object> people = copy("PERSON", "SELECT * FROM person WHERE sheet_id = ? ORDER BY position, id",
+                 r -> r.put("SHEET_ID", toId), sheetId);
+diff --git a/src/main/resources/db/migration/V82__rate_version.sql b/src/main/resources/db/migration/V82__rate_version.sql
+new file mode 100644
+index 00000000..d865744b
+--- /dev/null
++++ b/src/main/resources/db/migration/V82__rate_version.sql
+@@ -0,0 +1,13 @@
++-- A rate is kept as versions. Setting a rate for a grade and from-date that already has one keeps the
++-- value it replaces as an older version (in rate_version) and makes the new value the rate's newest
++-- version, which is the one in force. rate.version counts the rate's versions, the newest included.
++ALTER TABLE rate ADD COLUMN version INT DEFAULT 1 NOT NULL;
++
++CREATE TABLE rate_version (
++    id       BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
++    rate_id  BIGINT NOT NULL REFERENCES rate (id) ON DELETE CASCADE,
++    version  INT NOT NULL,
++    pct      DECIMAL(7, 2) NOT NULL,
++    to_date  DATE,
++    CONSTRAINT rate_version_unique UNIQUE (rate_id, version)
++);
