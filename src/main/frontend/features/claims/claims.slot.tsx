@@ -11,6 +11,7 @@ import { useSheetToday } from '../sheet/useSheet';
 import { useRoles, useSettings } from '../access/useAccess';
 import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
+import { useVoidReasons } from '../voidReasons/useVoidReasons';
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
@@ -273,14 +274,23 @@ function ClaimRow({
   const late = useLate(sheetId);
   const selection = useClaimSelection(sheetId);
   const [reason, setReason] = useState('');
+  // While the sheet's list of void reasons is not empty, a void needs one chosen from it.
+  const voidReasons = useVoidReasons(sheetId).data ?? [];
+  const [voidReason, setVoidReason] = useState('');
   const status = useSingleFlightMutation({
     mutationFn: (action: StatusAction) => {
       if (action === 'reject' && reason.trim() === '') return Promise.reject(new Error('no reason'));
+      if (action === 'void' && voidReasons.length > 0 && voidReason === '') {
+        return Promise.reject(new Error('no void reason'));
+      }
       return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`,
-        action === 'reject' ? { user, reason: reason.trim() } : { user });
+        action === 'reject' ? { user, reason: reason.trim() }
+          : action === 'void' ? { user, reason: voidReason === '' ? null : voidReason }
+          : { user });
     },
     onSuccess: (_data, action) => {
       if (action === 'reject') setReason('');
+      if (action === 'void') setVoidReason('');
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
@@ -567,6 +577,26 @@ function ClaimRow({
       <button type="button" data-testid="claim-settle" disabled={status.isPending} onClick={() => act('settle')}>
         Settle
       </button>{' '}
+      {voidReasons.length > 0 && (
+        <>
+          <select
+            data-testid="claim-void-reason"
+            aria-label="Reason for voiding"
+            value={voidReason}
+            onChange={(e) => {
+              setVoidReason(e.target.value);
+              status.reset();
+            }}
+          >
+            <option value="">Void reason…</option>
+            {voidReasons.map((v) => (
+              <option key={v.id} value={v.reason}>
+                {v.reason}
+              </option>
+            ))}
+          </select>{' '}
+        </>
+      )}
       <button type="button" data-testid="claim-void" disabled={status.isPending} onClick={() => act('void')}>
         Void
       </button>{' '}
@@ -769,6 +799,8 @@ function ClaimRow({
         <p role="alert" data-testid="claim-error">
           {status.variables === 'reject' && c.status === 'PENDING' && !(status.error instanceof HttpError)
             ? 'A rejection needs a reason.'
+            : status.variables === 'void' && (!(status.error instanceof HttpError) || status.error.status === 400)
+            ? 'A void needs a reason chosen from the sheet\'s list.'
             : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING'
                 && status.error instanceof HttpError && status.error.status === 403
             ? `Only a steward can ${status.variables} a pending claim.`

@@ -11,6 +11,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.voidreason.VoidReasonService;
 import org.springframework.context.ApplicationEventPublisher;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.sheet.TodayChanged;
@@ -36,10 +37,13 @@ public class ClaimService {
     private final PersonService watchers;
     private final HolidayService holidays;
     private final SheetTagRepository tags;
+    private final VoidReasonService voidReasons;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access,
-            ClaimLogRepository logs, PersonService watchers, HolidayService holidays, SheetTagRepository tags) {
+            ClaimLogRepository logs, PersonService watchers, HolidayService holidays, SheetTagRepository tags,
+            VoidReasonService voidReasons) {
+        this.voidReasons = voidReasons;
         this.tags = tags;
         this.holidays = holidays;
         this.watchers = watchers;
@@ -235,13 +239,23 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user) {
+        return changeStatus(sheetId, id, next, user, null);
+    }
+
+    /**
+     * As above, with the reason a void is given (null: none). While the sheet's list of void reasons is
+     * not empty, a void needs one from it; a void without one, or with one not on the list, is refused.
+     * The claim keeps the reason, and CLAIM_VOIDED ends with it.
+     */
+    @Transactional
+    public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user, String voidReason) {
         // Locked first, so the figures before the change are read after any racing change commits.
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
             periods.requireOpen(sheetId, claim.getDueBy());
             if (next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED) {
-                return voidSettled(sheetId, claim, user);
+                return voidSettled(sheetId, claim, user, voidReason);
             }
             if (!claim.getStatus().canMoveTo(next)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -285,7 +299,11 @@ public class ClaimService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                         "A claim whose due is above the note threshold cannot be opened without a note");
             }
+            String reason = next == ClaimStatus.VOID ? voidReasons.requireValid(sheetId, voidReason) : null;
             claim.setStatus(next);
+            if (next == ClaimStatus.VOID) {
+                claim.setVoidReason(reason);
+            }
             String number = claim.getNumber();
             if (next == ClaimStatus.OPEN) {
                 if (sheets.get(sheetId).numbersByPeriod()) {
@@ -307,7 +325,7 @@ public class ClaimService {
                 case VOID -> "CLAIM_VOIDED";
                 default -> throw new IllegalStateException();
             };
-            audit(event, sheetId, user, person, saved, number, null);
+            audit(event, sheetId, user, person, saved, number, reason == null ? null : "reason=" + reason);
             return saved;
         });
     }
@@ -320,7 +338,7 @@ public class ClaimService {
      * sheet's today: its frozen figure leaves every total, and it keeps its number. Refused for anyone
      * who is not a steward and on a later day (the caller has already refused a claim in a closed period).
      */
-    private Claim voidSettled(String sheetId, Claim claim, String user) {
+    private Claim voidSettled(String sheetId, Claim claim, String user, String voidReason) {
         access.requireEditor(sheetId, user);
         access.requireSteward(sheetId, user, "Only a steward can void a settled claim");
         LocalDate today = sheets.today(sheetId);
@@ -333,12 +351,15 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A settled claim can be voided only within " + VOID_SETTLED_DAYS + " days of its settlement");
         }
+        String reason = voidReasons.requireValid(sheetId, voidReason);
         Person person = person(sheetId, claim);
         BigDecimal reversed = claim.getSettledDue();
         claim.setStatus(ClaimStatus.VOID);
+        claim.setVoidReason(reason);
         Claim saved = claims.save(claim);
         log(sheetId, user, person, saved);
-        audit("CLAIM_VOIDED", sheetId, user, person, saved, saved.getNumber(), "reversed=" + figure(reversed));
+        audit("CLAIM_VOIDED", sheetId, user, person, saved, saved.getNumber(),
+                "reversed=" + figure(reversed) + (reason == null ? "" : " reason=" + reason));
         return saved;
     }
 

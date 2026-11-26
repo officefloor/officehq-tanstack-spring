@@ -85,6 +85,10 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
 
+    /** Who voids a claim, and the reason from the sheet's list (null: none given). */
+    public record VoidRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason) {
+    }
+
     /**
      * A claim as the screen shows it; the amount always carries two decimals. {@code settledDue} is the
      * due fixed when the claim was settled, or null when its due is live;
@@ -99,7 +103,7 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
-            String tags) {
+            String tags, String voidReason) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
@@ -109,7 +113,7 @@ public class ClaimController {
                     c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList(),
                     c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
-                    c.getTags() == null ? "" : c.getTags().replace(",", ", "));
+                    c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason());
         }
     }
 
@@ -310,8 +314,8 @@ public class ClaimController {
     /** Void a DRAFT, OPEN or PENDING claim, or (a steward, within 7 days of its settlement) a SETTLED one. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable long id,
-            @Valid @RequestBody StatusRequest request) {
+            @Valid @RequestBody VoidRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user()));
+        return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user(), request.reason()));
     }
 }

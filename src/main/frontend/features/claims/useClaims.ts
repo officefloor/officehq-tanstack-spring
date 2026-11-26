@@ -53,6 +53,8 @@ export type ClaimView = {
   ref?: string | null;
   /** The claim's tags, sorted and comma and space separated (`a, b`); empty when none. */
   tags?: string;
+  /** The reason the claim was voided with, from the sheet's list; null when none was given. */
+  voidReason?: string | null;
 };
 
 export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };

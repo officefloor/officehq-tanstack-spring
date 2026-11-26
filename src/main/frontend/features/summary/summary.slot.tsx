@@ -6,6 +6,7 @@ import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { periodDueTotal, usePeriods } from '../periods/usePeriods';
 import { isActive } from '../people/active.slot';
+import { useVoidReasons } from '../voidReasons/useVoidReasons';
 
 /** Every claim status the summary counts, in the order it shows them. */
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
@@ -19,6 +20,7 @@ export function useStatusCounts(sheetId: string): { status: (typeof STATUSES)[nu
 // The sheet at a glance, worked out with the very functions the lists use so every figure agrees
 // with them. Per grade: the people on it today (retired people left out) and their due-totals
 // added up (skipping n/a), and how many of them are active. Per period: its due-total. Per status: how many claims have it.
+// Per void reason on the list: how many VOID claims were voided with it.
 function Summary({ sheetId }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
@@ -30,6 +32,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
   const late = useLate(sheetId);
   const allClaims = claims.data ?? [];
   const statusCounts = useStatusCounts(sheetId);
+  const voidReasons = useVoidReasons(sheetId).data ?? [];
 
   const current = (people.data ?? []).filter((p) => !p.retired);
   const grades = GRADES.map((g) => {
@@ -94,6 +97,24 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
             <tr key={s} data-testid={`summary-status-${s}`}>
               <td>{s}</td>
               <td data-testid={`summary-status-${s}-count`}>{count}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-void-reasons">
+        <thead>
+          <tr>
+            <th>Void reason</th>
+            <th>Voided claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {voidReasons.map((v) => (
+            <tr key={v.id} data-testid={`summary-void-${v.reason}`}>
+              <td>{v.reason}</td>
+              <td data-testid={`summary-void-${v.reason}-count`}>
+                {allClaims.filter((c) => c.status === 'VOID' && c.voidReason === v.reason).length}
+              </td>
             </tr>
           ))}
         </tbody>
