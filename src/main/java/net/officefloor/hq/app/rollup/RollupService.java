@@ -102,7 +102,10 @@ public class RollupService {
                 if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)) {
                     continue;
                 }
-                claimed = claimed.add(c.getAmount());
+                if (c.getCorrects() == null) {
+                    // A correction is left out of claimed; its due still counts.
+                    claimed = claimed.add(c.getAmount());
+                }
                 BigDecimal figure = due(sheetId, p, c);
                 if (figure != null) {
                     due = due.add(figure);

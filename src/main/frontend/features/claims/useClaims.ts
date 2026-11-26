@@ -146,9 +146,10 @@ export function useClaims(sheetId: string) {
 }
 
 /** The sum of the amounts of those of these claims that count (open and SETTLED), with two
- *  decimals; added in whole cents, so the sum is exact (a correction's negative amount included). */
+ *  decimals; added in whole cents, so the sum is exact. A correction (a claim that corrects another)
+ *  is left out. */
 export function claimed(claims: ClaimView[], holds?: Holds): string {
-  return format(claims.filter((c) => counts(c, holds)).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+  return format(claims.filter((c) => counts(c, holds) && c.corrects == null).reduce((sum, c) => sum + hundredths(c.amount), 0n));
 }
 
 export const tagsKey = (sheetId: string) => ['sheet', sheetId, 'tags'] as const;
