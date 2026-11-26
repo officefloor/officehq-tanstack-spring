@@ -6,11 +6,15 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetParentRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Reads a sheet's lines back from the audit file, as the file holds them. It is a view of the file,
@@ -27,11 +31,46 @@ public class AuditViewService {
     private final Audit audit;
     private final PersonRepository people;
     private final SheetParentRepository parents;
+    private final ClaimRepository claims;
 
-    public AuditViewService(Audit audit, PersonRepository people, SheetParentRepository parents) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetParentRepository parents,
+            ClaimRepository claims) {
         this.audit = audit;
         this.people = people;
         this.parents = parents;
+        this.claims = claims;
+    }
+
+    /**
+     * A claim's timeline: the sheet's audit lines about it, newest first, as the file holds them. For a
+     * numbered claim, the lines carrying {@code number=<its number>}; for a claim with no number, the
+     * lines (carrying no number) naming its person, amount and date together.
+     */
+    @Transactional(readOnly = true)
+    public List<String> claimTimeline(String sheetId, Long claimId) {
+        Claim claim = claims.findByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        String number = claim.getNumber();
+        String person = people.findByIdAndSheetId(claim.getPersonId(), sheetId).map(Person::getName).orElse(null);
+        String amount = claim.getAmount().setScale(2).toPlainString();
+        String date = String.valueOf(claim.getDate());
+        List<String> all = audit.lines();
+        List<String> out = new ArrayList<>();
+        for (int i = all.size() - 1; i >= 0; i--) {
+            String line = all.get(i);
+            if (!onSheet(line, sheetId)) {
+                continue;
+            }
+            String lineNumber = field(line, "number");
+            boolean about = number != null && !number.isBlank()
+                    ? number.equals(lineNumber)
+                    : lineNumber == null && person != null && person.equals(field(line, "person"))
+                            && amount.equals(field(line, "amount")) && date.equals(field(line, "date"));
+            if (about) {
+                out.add(line);
+            }
+        }
+        return out;
     }
 
     /**

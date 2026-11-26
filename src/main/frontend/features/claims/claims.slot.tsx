@@ -14,6 +14,7 @@ import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
 import { useVoidReasons } from '../voidReasons/useVoidReasons';
 import { useTemplates } from '../templates/useTemplates';
+import { ClaimTimeline } from './ClaimTimeline';
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
@@ -860,6 +861,7 @@ function ClaimRow({
       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
         Re-date
       </button>
+      {' '}<ClaimTimeline sheetId={sheetId} claimId={c.id} />
       <ol data-testid="claim-log">
         {(c.log ?? []).map((e, i) => (
           <li key={i} data-testid="claim-log-line">

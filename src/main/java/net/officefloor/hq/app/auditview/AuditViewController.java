@@ -22,4 +22,10 @@ public class AuditViewController {
     public List<String> lines(@PathVariable String sheetId, @RequestParam(defaultValue = "") String filter) {
         return service.lines(sheetId, filter);
     }
+
+    /** A claim's timeline: the audit lines about it, newest first, as the file holds them. */
+    @GetMapping("/claims/{claimId}")
+    public List<String> claimTimeline(@PathVariable String sheetId, @PathVariable Long claimId) {
+        return service.claimTimeline(sheetId, claimId);
+    }
 }
