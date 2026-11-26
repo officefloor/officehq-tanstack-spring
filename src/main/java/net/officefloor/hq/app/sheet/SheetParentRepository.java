@@ -14,6 +14,26 @@ public interface SheetParentRepository extends JpaRepository<SheetParent, String
         return findById(sheetId).map(SheetParent::getParentSheet).orElse(null);
     }
 
+    /** The links naming {@code parentSheet} as their parent: the sheet's children. */
+    List<SheetParent> findByParentSheet(String parentSheet);
+
+    /** The sheet's descendants (its children, their children, and so on), each once, nearest first. */
+    default List<String> descendants(String sheetId) {
+        List<String> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>(List.of(sheetId));
+        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(List.of(sheetId));
+        while (!queue.isEmpty()) {
+            for (SheetParent link : findByParentSheet(queue.poll())) {
+                String child = link.getChildSheet();
+                if (seen.add(child)) {
+                    out.add(child);
+                    queue.add(child);
+                }
+            }
+        }
+        return out;
+    }
+
     /** The sheet's ancestors, nearest first, at most {@code levels} of them (stopping at a repeat). */
     default List<String> ancestors(String sheetId, int levels) {
         List<String> out = new ArrayList<>();

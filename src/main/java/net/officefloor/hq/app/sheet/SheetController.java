@@ -39,10 +39,18 @@ public class SheetController {
 
     private final SheetService service;
     private final AccessService access;
+    private final SheetParentRepository parents;
 
-    public SheetController(SheetService service, AccessService access) {
+    public SheetController(SheetService service, AccessService access, SheetParentRepository parents) {
         this.service = service;
         this.access = access;
+        this.parents = parents;
+    }
+
+    /** The ids of the sheet's descendants: the sheets naming it as their parent, theirs, and so on. */
+    @GetMapping("/{id}/descendants")
+    public java.util.List<String> descendants(@PathVariable String id) {
+        return parents.descendants(id);
     }
 
     /** Load (and, on first use, start) a sheet. */
