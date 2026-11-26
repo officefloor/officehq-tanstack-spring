@@ -69,13 +69,21 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user) {
-        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         if (!claim.getStatus().canMoveTo(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + claim.getStatus() + " claim cannot become " + next);
         }
         claim.setStatus(next);
+        Long number = claim.getNumber();
+        if (next == ClaimStatus.OPEN) {
+            claim.setNumber(sheets.nextClaimNumber(sheetId));
+            number = claim.getNumber();
+        } else if (next == ClaimStatus.VOID) {
+            // The number is cleared, and never given to another claim; the audit line keeps it.
+            claim.setNumber(null);
+        }
         Claim saved = claims.save(claim);
         Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -85,16 +93,25 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        audit(event, sheetId, user, person, saved);
+        audit(event, sheetId, user, person, saved, number);
         return saved;
     }
 
     /** Records the change; it is written to the audit file only if the transaction commits. */
     private void audit(String event, String sheetId, String user, Person person, Claim c) {
-        events.publishEvent(new AuditEvent(event, sheetId, user.strip(),
+        audit(event, sheetId, user, person, c, c.getNumber());
+    }
+
+    /** As above, with the claim's number (if it has one) at the end of the line. */
+    private void audit(String event, String sheetId, String user, Person person, Claim c, Long number) {
+        List<String> fields = new java.util.ArrayList<>(List.of(
                 "person=" + person.getName(),
                 "amount=" + c.getAmount().setScale(2).toPlainString(),
                 "date=" + c.getDate()));
+        if (number != null) {
+            fields.add("number=" + number);
+        }
+        events.publishEvent(new AuditEvent(event, sheetId, user.strip(), fields.toArray(String[]::new)));
     }
 
     private static String clean(String note) {

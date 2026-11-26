@@ -11,6 +11,8 @@ export type ClaimView = {
   date: string;
   note: string;
   status: ClaimStatus;
+  /** The claim's number on the sheet, given when it is opened; null while a draft or once voided. */
+  number: number | null;
 };
 
 /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */

@@ -49,4 +49,16 @@ public class SheetService {
         sheet.setToday(today);
         return sheets.save(sheet);
     }
+
+    /**
+     * Give out the sheet's next claim number: 1 for the first, then 2, and so on. Runs in the caller's
+     * transaction, so a change that is refused and rolled back gives no number out.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long nextClaimNumber(String id) {
+        if (sheets.advanceClaimNumber(id) != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such sheet");
+        }
+        return sheets.lastClaimNumber(id);
+    }
 }
