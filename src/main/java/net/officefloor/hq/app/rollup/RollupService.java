@@ -170,12 +170,16 @@ public class RollupService {
             own.put(person.getId(), new Object[] {due, overdue[0], settled[0], overdueCount[0]});
         }
         Map<Long, BigDecimal> parts = new LinkedHashMap<>();
+        Map<Long, Person> byId = new LinkedHashMap<>();
+        for (Person p : everyone) byId.put(p.getId(), p);
         for (Map.Entry<Long, BigDecimal> e : dueOfClaim.entrySet()) {
+            Claim claim = claimOf(all, e.getKey());
+            if (claim == null) continue;
             for (ClaimShare s : sharesOf.getOrDefault(e.getKey(), List.of())) {
-                BigDecimal part = s.partOf(e.getValue());
+                BigDecimal part = partOf(sheetId, sheet, claim, s, byId.get(s.getPersonId()), e.getValue());
+                if (part == null) continue; // the holder's grade has no rate: a part of 0.00
                 parts.merge(s.getPersonId(), part, BigDecimal::add);
-                Long owner = ownerOf(all, e.getKey());
-                parts.merge(owner, part.negate(), BigDecimal::add);
+                parts.merge(claim.getPersonId(), part.negate(), BigDecimal::add);
             }
         }
         for (Person person : everyone) {
@@ -214,11 +218,29 @@ public class RollupService {
      * The sheet-level sum of the people's figures: when three or more people have a figure, the single
      * highest and the single lowest are left out; otherwise they are all added up.
      */
-    private static Long ownerOf(List<Claim> all, Long claimId) {
+    private static Claim claimOf(List<Claim> all, Long claimId) {
         for (Claim c : all) {
-            if (c.getId().equals(claimId)) return c.getPersonId();
+            if (c.getId().equals(claimId)) return c;
         }
         return null;
+    }
+
+    /**
+     * A holder's part of a shared claim: a SETTLED claim keeps its parts frozen (its settled due
+     * times the share divided by 100); otherwise the claim's amount times the share divided by 100,
+     * times the rate of the holder's own grade in force on the claim's date divided by 100, rounded
+     * like the claim. None (a part of 0.00) when the holder's grade has no rate then.
+     */
+    private BigDecimal partOf(String sheetId, Sheet sheet, Claim claim, ClaimShare share, Person holder,
+                              BigDecimal due) {
+        if (claim.getStatus() == ClaimStatus.SETTLED) {
+            return share.partOf(due);
+        }
+        if (holder == null) return null;
+        return rates.forClaim(sheetId, holder.gradeOn(claim.getDate()), claim.getDate(), claim.getAddedSeq())
+                .map(pct -> claim.getAmount().multiply(share.getShare()).movePointLeft(2).multiply(pct)
+                        .movePointLeft(2).setScale(2, Rounding.modeFor(sheet, Rounding.dateOf(claim, claims))))
+                .orElse(null);
     }
 
     static BigDecimal trimmedSum(List<BigDecimal> figures) {

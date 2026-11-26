@@ -1,24 +1,47 @@
 import type { Person } from '../people/usePeople';
 import { gradeOn } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
-import { dueOf, hundredths, rateOn } from '../rates/useRates';
+import { dueOf, hundredths, rateForClaim, rateOn } from '../rates/useRates';
 import type { FloorOn, Late } from './figure';
-import { claimDue } from './figure';
+import { claimDue, halfOf } from './figure';
 import type { Claim } from './useClaims';
 import { counts, fixedFigure, isCorrection, isOpen } from './useClaims';
 
 /**
- * A holder's part (hundredths) of a claim's due (hundredths): the due times their share (a percent,
- * two decimals) divided by 100, rounded half to even.
+ * A holder's part (hundredths) of a settled claim's frozen due (hundredths): the due times their share
+ * (a percent, two decimals) divided by 100, rounded half to even.
  */
 export function partOf(due: bigint, share: string): bigint {
   return dueOf(due, hundredths(share), 'even');
 }
 
 /**
+ * A holder's part (hundredths) of a shared claim: a SETTLED claim keeps its parts frozen ({@link partOf}
+ * its settled due); otherwise the claim's amount times the share divided by 100, times the rate of the
+ * holder's own grade in force on the claim's date divided by 100, rounded like the claim. Undefined
+ * (a part of 0.00) when the holder's grade has no rate then.
+ */
+export function holderPart(claim: Claim, share: string, holder: Person | undefined, rates: Rate[] | undefined,
+                           due: bigint, charges: Late): bigint | undefined {
+  if (claim.status === 'SETTLED') return partOf(due, share);
+  if (holder === undefined) return undefined;
+  const pct = rateForClaim(rates, gradeOn(holder, claim.date), claim.date, claim.addedSeq);
+  if (pct === undefined) return undefined;
+  // amount × share × rate, each in hundredths: 10^8 of the product is one hundredth.
+  const exact = hundredths(claim.amount) * hundredths(share) * hundredths(pct);
+  const neg = exact < 0n;
+  const abs = neg ? -exact : exact;
+  let rounded = abs / 100_000_000n;
+  const rest = abs % 100_000_000n;
+  const half = halfOf(claim.roundsOn, charges);
+  if (rest > 50_000_000n || (rest === 50_000_000n && (half === 'up' || rounded % 2n === 1n))) rounded += 1n;
+  return neg ? -rounded : rounded;
+}
+
+/**
  * What shared claims move in a person's figures: for each claim of theirs that counts and has a due,
- * minus its holders' parts; for each claim of someone else's that counts (for its own person) and
- * that they hold a share of, plus their part. Each with the claim it comes from.
+ * minus its holders' parts ({@link holderPart}); for each claim of someone else's that counts (for its
+ * own person) and that they hold a share of, plus their part. Each with the claim it comes from.
  */
 export function sharedParts(person: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined,
                             today: string | undefined, floor: FloorOn, charges: Late): { claim: Claim; part: bigint }[] {
@@ -33,8 +56,15 @@ export function sharedParts(person: Person, claims: Claim[], people: Person[], r
     if (owner === undefined || !counts(c, owner, today)) continue;
     const due = claimDue(c, owner, rates, floor, charges);
     if (due === undefined) continue;
-    if (mine) out.push({ claim: c, part: -shares.reduce((sum, s) => sum + partOf(due, s.share), 0n) });
-    else if (held !== undefined) out.push({ claim: c, part: partOf(due, held.share) });
+    const partFor = (s: { personId: number; share: string }) =>
+      holderPart(c, s.share, people.find((p) => p.id === s.personId), rates, due, charges);
+    if (mine) {
+      const given = shares.map(partFor).filter((p): p is bigint => p !== undefined);
+      if (given.length > 0) out.push({ claim: c, part: -given.reduce((sum, p) => sum + p, 0n) });
+    } else if (held !== undefined) {
+      const part = partFor(held);
+      if (part !== undefined) out.push({ claim: c, part });
+    }
   }
   return out;
 }
