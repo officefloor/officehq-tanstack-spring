@@ -60,6 +60,8 @@ public class SettingController {
     static final String SCORE_LOG = "score-log";
     /** The review SLA: a whole number of days (blank: none); not dated. */
     static final String REVIEW_SLA = "review-sla";
+    /** The pending SLA: a whole number of days (blank: none); not dated. */
+    static final String PENDING_SLA = "pending-sla";
     /** The entry date: a date (blank: off); not dated. */
     static final String ENTRY_DATE = "entry-date";
     /** The pot: an amount, two decimals (blank: none); not dated. */
@@ -147,6 +149,7 @@ public class SettingController {
             @Min(-1000000000) @Max(1000000000) Integer scoreHigh,
             @Size(max = 10) String scoreLog,
             @Min(0) @Max(1000000) Integer maxOpen,
+            @Min(0) @Max(36500) Integer pendingSla,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             Map<String, String> permissions,
@@ -156,11 +159,11 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, clerk-limit-<grade>, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, max-open, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold, review-sla, score-mid, score-high, score-log, proof-kinds and default-grade can be saved")
+        @AssertTrue(message = "only clerk-limit, clerk-limit-<grade>, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, max-open, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold, review-sla, pending-sla, score-mid, score-high, score-log, proof-kinds and default-grade can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
                     PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ESCALATE_AFTER, MAX_OPEN, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
-                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA, PROOF_KINDS, DEFAULT_GRADE, CLERK_LIMIT_A, CLERK_LIMIT_B, CLERK_LIMIT_C, SCORE_MID, SCORE_HIGH, SCORE_LOG));
+                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA, PENDING_SLA, PROOF_KINDS, DEFAULT_GRADE, CLERK_LIMIT_A, CLERK_LIMIT_B, CLERK_LIMIT_C, SCORE_MID, SCORE_HIGH, SCORE_LOG));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
         }
@@ -289,7 +292,7 @@ public class SettingController {
                                String pot, String parent, int fiscalStartMonth, String alertThreshold,
                                String reviewThreshold, Integer escalateAfter, Integer reviewSla,
                                String proofKinds, String defaultGrade, Integer scoreMid, Integer scoreHigh,
-                               boolean scoreLog, Integer maxOpen) {
+                               boolean scoreLog, Integer maxOpen, Integer pendingSla) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -318,7 +321,8 @@ public class SettingController {
                     sheet.getScoreMid(),
                     sheet.getScoreHigh(),
                     sheet.isScoreLog(),
-                    sheet.getMaxOpen());
+                    sheet.getMaxOpen(),
+                    sheet.getPendingSla());
         }
 
         private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
@@ -383,7 +387,8 @@ public class SettingController {
                 keys.contains(SCORE_MID), form.scoreMid(),
                 keys.contains(SCORE_HIGH), form.scoreHigh(),
                 keys.contains(SCORE_LOG), form.scoreLogValue(),
-                keys.contains(MAX_OPEN), form.maxOpen())));
+                keys.contains(MAX_OPEN), form.maxOpen(),
+                keys.contains(PENDING_SLA), form.pendingSla())));
     }
 
     /** The grades whose grace days the save names, each with its value (null: none). */

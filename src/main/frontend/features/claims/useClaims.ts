@@ -75,6 +75,7 @@ export type Claim = {
   reminded: string | null;
   /** The sheet's today on which it went to REVIEW (yyyy-mm-dd); null when it never did. */
   reviewDay?: string | null;
+  pendingDay?: string | null;
   /** The user a steward assigned its review to (none: never assigned). */
   reviewAssigned?: string | null;
   /** How many proofs the claim carries. */
@@ -210,6 +211,13 @@ export function claimedTotal(claims: Claim[], people: Map<number, Pick<Person, '
  * Whether a claim is review-late: REVIEW, with its review day plus the sheet's review SLA (days)
  * before the sheet's today. No SLA (null), no review day, or no today: not late.
  */
+export function isPendingLate(claim: Claim, sla: number | null | undefined, today: string | undefined): boolean {
+  if (claim.status !== 'PENDING' || sla == null || !claim.pendingDay || !today) return false;
+  const d = new Date(`${claim.pendingDay}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + sla);
+  return d.toISOString().slice(0, 10) < today;
+}
+
 export function isReviewLate(claim: Claim, sla: number | null | undefined, today: string | undefined): boolean {
   if (claim.status !== 'REVIEW' || sla == null || !claim.reviewDay || !today) return false;
   const d = new Date(`${claim.reviewDay}T00:00:00Z`);

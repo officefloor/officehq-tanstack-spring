@@ -132,6 +132,10 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The pending SLA in days; none when off. */
+    @Column(name = "pending_sla")
+    private Integer pendingSla;
+
     /** The proof kinds (comma separated; none: off; not dated): a claim above its proof threshold needs a proof of each. */
     @Column(name = "proof_kinds", length = 100)
     private String proofKinds;
@@ -271,6 +275,10 @@ public class Sheet {
     public Integer getReviewSla() { return reviewSla; }
 
     public void setReviewSla(Integer reviewSla) { this.reviewSla = reviewSla; }
+
+    public Integer getPendingSla() { return pendingSla; }
+
+    public void setPendingSla(Integer pendingSla) { this.pendingSla = pendingSla; }
 
     /** The proof kinds, comma separated; none: off. */
     public String getProofKinds() { return proofKinds; }

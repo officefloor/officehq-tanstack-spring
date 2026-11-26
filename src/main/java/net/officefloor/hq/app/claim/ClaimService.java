@@ -434,6 +434,9 @@ public class ClaimService {
             claim.setOpenedBy(by);
             claim.setReviewDay(sheets.today(sheetId));
         }
+        if (next == ClaimStatus.PENDING) {
+            claim.setPendingDay(sheets.today(sheetId));
+        }
         if (next == ClaimStatus.SETTLED) {
             // Settling fixes the due the claim shows now: the figure its person's last statement bound
             // it to, else its due at the person's grade rate in force on the claim's date; with

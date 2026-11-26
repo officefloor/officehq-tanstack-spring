@@ -147,6 +147,11 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=review-sla value="
                     + (change.reviewSlaValue() == null ? "" : change.reviewSlaValue()));
         }
+        if (change.pendingSla()) {
+            sheet.setPendingSla(change.pendingSlaValue());
+            audit.recordOnCommit(prefix + " key=pending-sla value="
+                    + (change.pendingSlaValue() == null ? "" : change.pendingSlaValue()));
+        }
         if (change.proofKinds()) {
             sheet.setProofKinds(change.proofKindsValue());
             audit.recordOnCommit(prefix + " key=proof-kinds value="
@@ -264,5 +269,6 @@ public class SettingService {
                                  boolean scoreMid, Integer scoreMidValue,
                                  boolean scoreHigh, Integer scoreHighValue,
                                  boolean scoreLog, boolean scoreLogValue,
-                                 boolean maxOpen, Integer maxOpenValue) {}
+                                 boolean maxOpen, Integer maxOpenValue,
+                                 boolean pendingSla, Integer pendingSlaValue) {}
 }

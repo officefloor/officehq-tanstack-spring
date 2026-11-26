@@ -88,7 +88,7 @@ public class ClaimController {
                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
                             List<String> comments, Integer settleBatch, List<String> lines, Long addedSeq,
                             LocalDate reviewDay, boolean waived, Map<String, Integer> proofKinds, boolean held,
-                            List<ShareView> shares, String reviewAssigned) {
+                            List<ShareView> shares, String reviewAssigned, LocalDate pendingDay) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return of(c, roundsOn, log, List.of());
         }
@@ -118,7 +118,7 @@ public class ClaimController {
                     c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewDay(), c.isWaived(),
                     Map.of(ProofKind.RECEIPT, c.getReceiptProofs(), ProofKind.PHOTO, c.getPhotoProofs()), c.isHeld(),
-                    shares, c.getReviewAssigned());
+                    shares, c.getReviewAssigned(), c.getPendingDay());
         }
     }
 

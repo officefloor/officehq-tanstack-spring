@@ -1,6 +1,6 @@
 import { useFigure } from '../locale/useLocale';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { counts, isReviewLate, useClaims, useTags } from '../claims/useClaims';
+import { counts, isPendingLate, isReviewLate, useClaims, useTags } from '../claims/useClaims';
 import { claimDue } from '../claims/figure';
 import { STATUSES, gradeDueTotals, statusCounts } from '../claims/useSheetTotals';
 import { gradeOn, useGrades, usePeople } from '../people/usePeople';
@@ -33,7 +33,9 @@ function Summary({ sheetId }: { sheetId: string }) {
 
   const byStatus = statusCounts(claims);
   const reviewSla = useSettings(sheetId).data?.reviewSla;
+  const pendingSla = useSettings(sheetId).data?.pendingSla;
   const reviewLateCount = claims.filter((c) => isReviewLate(c, reviewSla, today)).length;
+  const pendingLateCount = claims.filter((c) => isPendingLate(c, pendingSla, today)).length;
   const current = people.filter((p) => !p.retired);
   const sheetGrades = useGrades(sheetId);
   const gradeDues = gradeDueTotals(people, claims, rates, today, floor, late, sheetGrades);
@@ -145,6 +147,7 @@ function Summary({ sheetId }: { sheetId: string }) {
         </tbody>
       </table>
       <p>Review-late claims: <span data-testid="summary-review-late-count">{reviewLateCount}</span></p>
+      <p>Pending-late claims: <span data-testid="summary-pending-late-count">{pendingLateCount}</span></p>
       <table data-testid="summary-tags">
         <thead>
           <tr>

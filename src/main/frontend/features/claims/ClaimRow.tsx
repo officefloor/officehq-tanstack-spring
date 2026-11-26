@@ -6,7 +6,7 @@ import { dueOf, hundredths, showHundredths } from '../rates/useRates';
 import type { FloorOn, Late } from './figure';
 import { flooredDue, halfOf, lateCharge } from './figure';
 import type { Claim } from './useClaims';
-import { claimsKey, isBound, isReviewLate } from './useClaims';
+import { claimsKey, isBound, isPendingLate, isReviewLate } from './useClaims';
 import { useSettings } from '../settings/useSettings';
 import { setClaimSelected, useClaimSelection } from './useClaimSelection';
 import { usePeople } from '../people/usePeople';
@@ -156,6 +156,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   const delegations = useDelegations(sheetId).data ?? [];
   const sheet = useSheet(sheetId).data;
   const reviewSla = useSettings(sheetId).data?.reviewSla;
+  const pendingSla = useSettings(sheetId).data?.pendingSla;
   // Shown as deferred while its deferred-until date is after the sheet's today, whatever its status
   // since (only an open one counts as deferred in the figures).
   const shownDeferred = deferred || (claim.deferredUntil !== null && sheet?.today !== undefined
@@ -367,6 +368,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>#</span><span data-testid="claim-number">{claim.number ?? ''}</span>{' '}
       <span data-testid="claim-status">{claim.status}</span>{' '}
       <span>review late </span><span data-testid="claim-review-late">{isReviewLate(claim, reviewSla, sheet?.today) ? 'yes' : 'no'}</span>{' '}
+      <span>pending late </span><span data-testid="claim-pending-late">{isPendingLate(claim, pendingSla, sheet?.today) ? 'yes' : 'no'}</span>{' '}
       <span>review assigned </span><span data-testid="claim-review-assigned">{claim.reviewAssigned ?? ''}</span>{' '}
       <span>batch </span><span data-testid="claim-batch">{claim.settleBatch ?? ''}</span>{' '}
       <span>stated </span><span data-testid="claim-stated">{claim.stated ? 'yes' : 'no'}</span>{' '}
