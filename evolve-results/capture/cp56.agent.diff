@@ -1,0 +1,90 @@
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 4dd1c2e2..abfddbaa 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -129,18 +129,29 @@ function daysBetween(from: string, to: string): number {
+ }
+ 
+ /**
+- * An overdue claim's late charge on its figure: the late percent in force on its date of the figure for every full 30
+- * days it is overdue, rounded like the claim's due; undefined when there is none, as for a correction.
++ * An overdue claim's late charge on its figure: for each full 30 days it is overdue, the late percent in force on that
++ * boundary date (its due-by plus 30, 60, 90 ... days) of the figure, rounded like the claim's due, the charges added up;
++ * a boundary whose percent is 0.00 adds nothing. Undefined when there is none, as for a correction.
+  */
+ export function lateCharge(c: ClaimView, figure: string, late: Late | undefined): string | undefined {
+   if (figure === 'n/a' || late === undefined || isCorrection(c) || !isOverdue(c, late.today)) {
+     return undefined;
+   }
+-  const pct = latePctOn(late, c.date);
+-  if (hundredths(pct) === 0n) return undefined;
+-  const periods = Math.floor(daysBetween(dueBy(c), late.today) / 30);
+-  if (periods <= 0) return undefined;
+-  return due(figure, format(hundredths(pct) * BigInt(periods)), roundsHalfUp(c, late));
++  const from = dueBy(c);
++  const periods = Math.floor(daysBetween(from, late.today) / 30);
++  const charges: string[] = [];
++  for (let k = 1; k <= periods; k++) {
++    const pct = latePctOn(late, addDays(from, 30 * k));
++    if (hundredths(pct) === 0n) continue;
++    charges.push(due(figure, pct, roundsHalfUp(c, late)));
++  }
++  return charges.length === 0 ? undefined : sumSkippingNa(charges);
++}
++
++/** The date (YYYY-MM-DD) the given number of days after another. */
++function addDays(date: string, days: number): string {
++  const [y, m, d] = date.split('-').map(Number);
++  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+ }
+ 
+ /**
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index f97ae2f1..82d7ff91 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -234,8 +234,8 @@ public class RollupService {
+     }
+ 
+     /**
+-     * An overdue claim's late charge: the late percent in force on its date of the figure for every full 30 days
+-     * it is overdue (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
++     * An overdue claim's late charge: for each full 30 days it is overdue, the late percent in force on that
++     * boundary date (the due-by plus 30, 60, 90 ... days) of the figure, rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
+      * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
+      * statement: it follows the sheet's today. Runs in the caller's transaction.
+      */
+@@ -269,19 +269,24 @@ public class RollupService {
+             return null;
+         }
+         Sheet sheet = sheets.findById(sheetId).orElse(null);
+-        // The late percent in force on the claim's date.
+-        BigDecimal latePct = sheet == null ? null : sheet.latePctOn(c.getDate());
+-        if (latePct == null || latePct.signum() == 0) {
++        if (sheet == null) {
+             return null;
+         }
++        // For each full 30 days overdue, the late percent in force on that boundary date (the due-by
++        // plus 30, 60, 90 ... days) of the figure, rounded like the claim; a 0.00 percent adds nothing.
+         LocalDate dueBy = c.getDueBy();
+-        long days = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday());
+-        long periods = days / 30;
+-        if (periods <= 0) {
+-            return null;
++        long periods = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
++        RoundingMode mode = rounding(sheet, c);
++        BigDecimal total = null;
++        for (long k = 1; k <= periods; k++) {
++            BigDecimal latePct = sheet.latePctOn(dueBy.plusDays(30 * k));
++            if (latePct == null || latePct.signum() == 0) {
++                continue;
++            }
++            BigDecimal one = figure.multiply(latePct).movePointLeft(2).setScale(2, mode);
++            total = total == null ? one : total.add(one);
+         }
+-        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
+-                .setScale(2, rounding(sheet, c));
++        return total;
+     }
+ 
+     /**
