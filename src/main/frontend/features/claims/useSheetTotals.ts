@@ -104,3 +104,18 @@ export function useSheetTotals(sheetId: string): {
     overdueTotal: trimmedSum(overdueFigures),
   };
 }
+
+/**
+ * A person's score: their settled figures (the dues of their SETTLED claims that count, in hundredths) divided by
+ * 100, minus 5 for every overdue claim of theirs that counts, rounded half to even to a whole number.
+ */
+export function scoreOf(settled: bigint, overdueCount: number): bigint {
+  // The score in ten-thousandths: settled hundredths / 100 is the score in hundredths of a unit.
+  const n = settled - 50000n * BigInt(overdueCount);
+  const d = 10000n;
+  let q = n / d;
+  let r = n % d;
+  if (r < 0n) { q -= 1n; r += d; } // floor division
+  if (r * 2n > d || (r * 2n === d && q % 2n !== 0n)) q += 1n;
+  return q;
+}

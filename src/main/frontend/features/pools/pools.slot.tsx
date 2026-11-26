@@ -48,12 +48,14 @@ function PoolRow({ sheetId, user, pool, pools, past, history }: {
         `/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`,
         body,
       ),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+    onSuccess: () => {
+      // Clear the entry first, and do not hold the entry until every pool query (the per-period
+      // history too) has been re-read: the next member may be chosen as soon as this one shows.
       setChosen('');
       setShare('');
       setFrom('');
       setTo('');
+      void queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
   });
 

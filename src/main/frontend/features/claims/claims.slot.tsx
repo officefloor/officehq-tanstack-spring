@@ -11,7 +11,7 @@ import { useSheetToday } from '../sheet/useSheet';
 import { ClaimForm } from './ClaimForm';
 import { ClaimRow } from './ClaimRow';
 import { ExportClaims } from './ExportClaims';
-import { overdueOf, useSheetTotals } from './useSheetTotals';
+import { overdueOf, scoreOf, useSheetTotals } from './useSheetTotals';
 import { agedDueOf, dueTotalOf, excessOf, splitDueOf } from './dueTotal';
 import { useFloor, useLate } from '../settings/useSettings';
 import type { Claim } from './useClaims';
@@ -52,6 +52,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       <td data-testid="person-aged-61">{fig(showHundredths(aged.d61))}</td>
       <td data-testid="person-settled-total">{fig(showHundredths(split.settled))}</td>
       <td data-testid="person-open-total">{fig(showHundredths(split.open))}</td>
+      <td data-testid="person-score">{scoreOf(split.settled, late.count).toString()}</td>
       <td>
         <ul data-testid="claim-list">
           {claims.map((c) => (
@@ -133,6 +134,7 @@ export const contributions = [
         <th>Aged 61+</th>
         <th>Settled total</th>
         <th>Open total</th>
+        <th>Score</th>
         <th>Claims</th>
       </>
       );
