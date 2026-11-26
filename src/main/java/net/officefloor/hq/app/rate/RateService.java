@@ -18,16 +18,18 @@ import org.springframework.web.server.ResponseStatusException;
 public class RateService {
 
     private final RateRepository rates;
+    private final RateVersionRepository versions;
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
     private final SheetParentRepository parents;
 
-    public RateService(RateRepository rates, SheetService sheets, ApplicationEventPublisher events,
+    public RateService(RateRepository rates, RateVersionRepository versions, SheetService sheets, ApplicationEventPublisher events,
             RollupService rollup, SheetParentRepository parents) {
         this.parents = parents;
         this.rollup = rollup;
         this.rates = rates;
+        this.versions = versions;
         this.sheets = sheets;
         this.events = events;
     }
@@ -61,8 +63,9 @@ public class RateService {
     }
 
     /**
-     * Set the grade's rate from the from-date (null: from the beginning of time), replacing any rate
-     * it had with that same from-date, through an optional to-date (a to-date before the from-date is
+     * Set the grade's rate from the from-date (null: from the beginning of time). When the grade
+     * already has a rate with that same from-date, the values it held are kept as an older version and
+     * the new ones become its newest version (the one in force); through an optional to-date (a to-date before the from-date is
      * refused). Setting the same rate again is still recorded.
      */
     @Transactional
@@ -72,10 +75,14 @@ public class RateService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The rate ends before it starts");
         }
         return rollup.tracking(sheetId, user, () -> {
-            Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, pct));
-            rate.setPct(pct);
-            rate.setToDate(to);
-            Rate saved = rates.save(rate);
+            Rate saved = rates.findExact(sheetId, grade, from).map(existing -> {
+                versions.save(existing.supersede(pct, to));
+                return rates.save(existing);
+            }).orElseGet(() -> {
+                Rate rate = new Rate(sheetId, grade, from, pct);
+                rate.setToDate(to);
+                return rates.save(rate);
+            });
             List<String> fields = new ArrayList<>(List.of(
                     "grade=" + saved.getGrade(), "rate=" + saved.getPct().setScale(2).toPlainString()));
             if (from != null) {

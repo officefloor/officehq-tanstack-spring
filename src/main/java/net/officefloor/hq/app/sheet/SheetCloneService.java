@@ -83,11 +83,17 @@ public class SheetCloneService {
         }
 
         // Sheet-wide lists.
-        for (String t : List.of("SHEET_SETTING", "SHEET_PERMISSION", "SHEET_ROLE", "RATE", "HOLIDAY", "VOID_REASON",
+        for (String t : List.of("SHEET_SETTING", "SHEET_PERMISSION", "SHEET_ROLE", "HOLIDAY", "VOID_REASON",
                 "SHEET_TAG", "CLAIM_TEMPLATE")) {
             copy(t, "SELECT * FROM " + t + " WHERE sheet_id = ?" + (hasId(t) ? " ORDER BY id" : ""),
                     r -> r.put("SHEET_ID", toId), sheetId);
         }
+
+        // Rates, and each rate's older versions.
+        Map<Object, Object> rates = copy("RATE", "SELECT * FROM rate WHERE sheet_id = ? ORDER BY id",
+                r -> r.put("SHEET_ID", toId), sheetId);
+        copy("RATE_VERSION", "SELECT v.* FROM rate_version v JOIN rate r ON r.id = v.rate_id WHERE r.sheet_id = ?"
+                + " ORDER BY v.id", r -> r.put("RATE_ID", rates.get(r.get("RATE_ID"))), sheetId);
 
         // People, in their list order, and what hangs off each.
         Map<Object, Object> people = copy("PERSON", "SELECT * FROM person WHERE sheet_id = ? ORDER BY position, id",

@@ -17,7 +17,8 @@ const PCT = /^\d{1,5}(\.\d{1,2})?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The sheet's rates: per grade the rate in force on the sheet's today, every rate the sheet holds
-// (by grade, then from-date), and a form that sets one.
+// (by grade, then from-date) with its newest version and how many versions it has, and a form that
+// sets one (setting a grade and from-date again adds a version).
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   const rates = useRates(sheetId);
   const today = useSheetToday(sheetId);
@@ -74,6 +75,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             <th>From</th>
             <th>To</th>
             <th>Rate %</th>
+            <th>Versions</th>
           </tr>
         </thead>
         <tbody>
@@ -83,6 +85,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="rate-from">{r.from ?? ''}</td>
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
+              <td data-testid="rate-version">{r.version ?? 1}</td>
             </tr>
           ))}
         </tbody>

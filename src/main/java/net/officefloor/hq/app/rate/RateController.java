@@ -38,15 +38,17 @@ public class RateController {
     /**
      * A grade's rate as the screen shows it; the percent always carries two decimals, and from is
      * null when the rate applies from the beginning of time; to is null when it has no to-date. Level 0
-     * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up.
+     * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up. Version is
+     * how many versions the rate has (it shows its newest).
      */
-    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level) {
+    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level, int version) {
         static RateView of(Rate r) {
             return of(r, 0);
         }
 
         static RateView of(Rate r, int level) {
-            return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString(), level);
+            return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString(), level,
+                    r.getVersion());
         }
     }
 
@@ -67,7 +69,7 @@ public class RateController {
         return service.listWithAncestors(sheetId).stream().map(l -> RateView.of(l.rate(), l.level())).toList();
     }
 
-    /** Set a grade's rate from a from-date, replacing the one it had from that date. */
+    /** Set a grade's rate from a from-date, as a new version of the one it had from that date. */
     @PutMapping("/{grade:[ABC]}")
     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
             @Valid @RequestBody RateRequest request) {

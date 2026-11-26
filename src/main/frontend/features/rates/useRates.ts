@@ -12,7 +12,7 @@ import { isOverdue, overdueFrom } from '../claims/overdue';
  * when it has one. `level` is 0 (or missing) for the sheet's own rate, 1 for its parent sheet's, 2 for
  * the parent's parent's, 3 for the next one up.
  */
-export type RateView = { grade: Grade; from: string | null; to: string | null; pct: string; level?: number };
+export type RateView = { grade: Grade; from: string | null; to: string | null; pct: string; level?: number; version?: number };
 
 /** The sheet's own rates, leaving out those of its ancestors. */
 export const ownRates = (rates: RateView[] | undefined): RateView[] => (rates ?? []).filter((r) => !r.level);

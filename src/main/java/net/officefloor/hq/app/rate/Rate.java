@@ -12,7 +12,9 @@ import java.time.LocalDate;
 /**
  * One of the sheet's rates for a grade: a percent with two decimals, in force from its from-date (or
  * from the beginning of time when it has none) until the grade's next later-dated rate, or through
- * its to-date when it has one, whichever comes first.
+ * its to-date when it has one, whichever comes first. A rate is kept as versions: setting it again for
+ * the same grade and from-date keeps the values it replaces as a {@link RateVersion}; the values held
+ * here are always the newest version, the one in force.
  */
 @Entity
 @Table(name = "rate")
@@ -36,6 +38,10 @@ public class Rate {
 
     @Column(name = "to_date")
     private LocalDate toDate;
+
+    /** How many versions the rate has, its newest (the values held here, the ones in force) included. */
+    @Column(name = "version", nullable = false)
+    private int version = 1;
 
     protected Rate() {
     }
@@ -71,6 +77,23 @@ public class Rate {
 
     public void setToDate(LocalDate toDate) {
         this.toDate = toDate;
+    }
+
+    /** How many versions the rate has; 1 until it is set again for the same grade and from-date. */
+    public int getVersion() {
+        return version;
+    }
+
+    /**
+     * Make the given values the rate's newest version; the values it held become the older version
+     * returned (to be kept).
+     */
+    public RateVersion supersede(BigDecimal newPct, LocalDate newToDate) {
+        RateVersion older = new RateVersion(id, version, pct, toDate);
+        version++;
+        pct = newPct;
+        toDate = newToDate;
+        return older;
     }
 
     public BigDecimal getPct() {
