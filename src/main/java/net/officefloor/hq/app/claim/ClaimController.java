@@ -178,6 +178,15 @@ public class ClaimController {
             @NotNull Long personId, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** The claims (by id) a bulk re-date applies to, the new date, and who asks for it. */
+    public record BulkRedateRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, LocalDate date,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** How many claims a bulk re-date re-dated and how many it refused. */
+    public record BulkRedateView(int redated, int refused) {
+    }
+
     /** How many claims a bulk move moved and how many it refused. */
     public record BulkReassignView(int reassigned, int refused) {
     }
@@ -298,6 +307,13 @@ public class ClaimController {
     public BulkSettleView bulkSettle(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
         BulkClaimService.Result r = bulk.settle(sheetId, request.ids(), request.user());
         return new BulkSettleView(r.done(), r.refused());
+    }
+
+    /** Re-date each of the selected claims in list order, as a single re-date would; the rest are refused. */
+    @PostMapping("/claims/bulk-redate")
+    public BulkRedateView bulkRedate(@PathVariable String sheetId, @Valid @RequestBody BulkRedateRequest request) {
+        BulkClaimService.Result r = bulk.redate(sheetId, request.ids(), request.date(), request.user());
+        return new BulkRedateView(r.done(), r.refused());
     }
 
     /** Move each of the selected claims to the person in list order, as a single move would; the rest are refused. */

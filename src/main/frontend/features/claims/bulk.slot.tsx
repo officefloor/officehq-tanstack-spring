@@ -11,13 +11,16 @@ import { useClaimSelection } from './useClaimSelection';
 type BulkOpenResult = { opened: number; refused: number };
 type BulkSettleResult = { settled: number; refused: number };
 type BulkReassignResult = { reassigned: number; refused: number };
+type BulkRedateResult = { redated: number; refused: number };
 
 // Bulk actions on the claims ticked in the list. Open opens each ticked claim that can be opened,
 // numbered in list order (people in order, newest claim first within a person), leaves the rest as
 // they are, and shows how many were opened and how many refused. Settle settles each ticked claim in
 // list order by the rules of settling one (one sent to PENDING counts as settled), leaves the rest as
 // they are, and shows how many were settled and how many refused. Move moves each ticked claim to the
-// picked person in list order by the rules of moving one, leaves the rest, and shows both counts. The counts go while each runs.
+// picked person in list order by the rules of moving one, leaves the rest, and shows both counts.
+// Re-date re-dates each ticked claim to the entered date in list order by the rules of re-dating one,
+// leaves the rest, and shows how many were re-dated and how many refused. The counts go while each runs.
 function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const { selected, clear } = useClaimSelection(sheetId);
@@ -42,6 +45,14 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
       return postJson<BulkReassignResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-reassign`,
         { ids, personId: Number(moveTo), user });
     },
+    onSuccess: () => clear(),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
+  });
+  const [redateTo, setRedateTo] = useState('');
+  const redate = useSingleFlightMutation({
+    mutationFn: (ids: number[]) =>
+      postJson<BulkRedateResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-redate`,
+        { ids, date: redateTo.trim() === '' ? null : redateTo.trim(), user }),
     onSuccess: () => clear(),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
   });
@@ -100,6 +111,27 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
           }}
         >
           Move selected
+        </button>{' '}
+        <input
+          type="date"
+          data-testid="bulk-redate-date"
+          aria-label="Re-date selected claims to"
+          value={redateTo}
+          onChange={(e) => {
+            setRedateTo(e.target.value);
+            redate.reset();
+          }}
+        />{' '}
+        <button
+          type="button"
+          data-testid="bulk-redate"
+          disabled={redate.isPending}
+          onClick={() => {
+            redate.reset();
+            redate.mutate([...selected]);
+          }}
+        >
+          Re-date selected
         </button>
       </p>
       {open.isSuccess && (
@@ -118,6 +150,17 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
         <p>
           Moved <span data-testid="bulk-reassigned">{reassign.data.reassigned}</span>, refused{' '}
           <span data-testid="bulk-reassign-refused">{reassign.data.refused}</span>.
+        </p>
+      )}
+      {redate.isSuccess && (
+        <p>
+          Re-dated <span data-testid="bulk-redated">{redate.data.redated}</span>, refused{' '}
+          <span data-testid="bulk-redate-refused">{redate.data.refused}</span>.
+        </p>
+      )}
+      {redate.isError && (
+        <p role="alert" data-testid="bulk-redate-error">
+          The selected claims could not be re-dated.
         </p>
       )}
       {reassign.isError && (

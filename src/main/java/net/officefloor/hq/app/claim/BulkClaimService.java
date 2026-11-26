@@ -105,6 +105,15 @@ public class BulkClaimService {
         return each(sheetId, ids, user, c -> service.reassign(sheetId, c.getId(), toPersonId, user, true));
     }
 
+    /**
+     * Re-date each of the claims to the date, in list order, by exactly the rules of re-dating one claim
+     * (each in its own transaction, with its own CLAIM_REDATED and rollup lines); one that cannot be
+     * re-dated is left as it is and refused.
+     */
+    public Result redate(String sheetId, Collection<Long> ids, java.time.LocalDate date, String user) {
+        return each(sheetId, ids, user, c -> service.redate(sheetId, c.getId(), date, user));
+    }
+
     /** Move each claim to {@code next} in list order, each in its own transaction. */
     private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
         return each(sheetId, ids, user, c -> service.changeStatus(sheetId, c.getId(), next, user));
