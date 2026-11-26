@@ -1,0 +1,643 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 9ea452ca..80c81439 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -6,7 +6,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { GRADES } from '../people/usePeople';
+ import { rolesKey, settingsKey, useRoles, useSettings, type RoleView, type SettingsView } from './useAccess';
+ 
+-const ROLES = ['clerk', 'steward'];
++const ROLES = ['clerk', 'steward', 'viewer'];
+ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
+ 
+ // The sheet's settings: its clerk limit (two decimals; blank for no limit) — a clerk settles a claim
+@@ -41,7 +41,7 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
+   { key: 'permClose', action: 'close', standing: 'clerk,steward' },
+   { key: 'permReopen', action: 'reopen', standing: 'steward' },
+ ];
+-const PERM_ROLES = /^\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*$/;
++const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
+ type FromKey = `${Dated}From`;
+ const fromKey = (k: Dated) => `${k}From` as FromKey;
+ type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+@@ -377,7 +377,7 @@ function Roles({ sheetId, user }: { sheetId: string; user: string }) {
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="role-form-error">
+-            A role needs a user name and is either clerk or steward.
++            A role needs a user name and is clerk, steward or viewer; a viewer may set no role.
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index a94d2c77..7c2585e9 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+ /** A user name given a role on the sheet; any name without one is a clerk. */
+-export type RoleView = { name: string; role: 'clerk' | 'steward' };
++export type RoleView = { name: string; role: 'clerk' | 'steward' | 'viewer' };
+ 
+ /** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule. */
+ export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null };
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index cfc8fa6a..1e0d971b 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { usePersonRowAction } from './usePersonRowAction';
+ import { peopleKey, type PersonView } from './usePeople';
+ 
+ function HoldHead() {
+@@ -32,6 +33,8 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string;
+     },
+   });
+ 
++  const announce = usePersonRowAction(person.id, hold.reset);
++
+   return (
+     <td>
+       <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>
+@@ -67,6 +70,7 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string;
+         data-testid="person-hold-toggle"
+         disabled={hold.isPending}
+         onClick={() => {
++          announce();
+           hold.reset();
+           hold.mutate({ from: from.trim(), to: to.trim() });
+         }}
+diff --git a/src/main/frontend/features/people/retire.slot.tsx b/src/main/frontend/features/people/retire.slot.tsx
+index c67820bc..33ca5db6 100644
+--- a/src/main/frontend/features/people/retire.slot.tsx
++++ b/src/main/frontend/features/people/retire.slot.tsx
+@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { usePersonRowAction } from './usePersonRowAction';
+ import { peopleKey, type PersonView } from './usePeople';
+ 
+ function RetiredHead() {
+@@ -28,6 +29,8 @@ function PersonRetired({ sheetId, user, person }: { sheetId: string; user: strin
+     },
+   });
+ 
++  const announce = usePersonRowAction(person.id, retire.reset);
++
+   return (
+     <td>
+       <span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>{' '}
+@@ -47,6 +50,7 @@ function PersonRetired({ sheetId, user, person }: { sheetId: string; user: strin
+         data-testid="person-retire"
+         disabled={retire.isPending}
+         onClick={() => {
++          announce();
+           retire.reset();
+           retire.mutate(date.trim());
+         }}
+diff --git a/src/main/frontend/features/people/usePersonRowAction.ts b/src/main/frontend/features/people/usePersonRowAction.ts
+new file mode 100644
+index 00000000..9313dbc6
+--- /dev/null
++++ b/src/main/frontend/features/people/usePersonRowAction.ts
+@@ -0,0 +1,26 @@
++import { useCallback, useEffect, useRef } from 'react';
++
++// The actions on a person's row live in separate cells (statement, hold, retire, ...), each with its
++// own error. Taking the next action on the row removes the error an earlier one left: each cell
++// registers its reset here, and calls the returned `announce` as it starts an action, which resets
++// every other cell of the same person.
++const rows = new Map<number, Set<{ current: () => void }>>();
++
++export function usePersonRowAction(personId: number, reset: () => void): () => void {
++  const self = useRef(reset);
++  self.current = reset;
++  useEffect(() => {
++    let set = rows.get(personId);
++    if (!set) rows.set(personId, (set = new Set()));
++    set.add(self);
++    return () => {
++      set.delete(self);
++      if (set.size === 0) rows.delete(personId);
++    };
++  }, [personId]);
++  return useCallback(() => {
++    rows.get(personId)?.forEach((r) => {
++      if (r !== self) r.current();
++    });
++  }, [personId]);
++}
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index a89b2142..f020204f 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { usePersonRowAction } from '../people/usePersonRowAction';
+ import type { PersonView } from '../people/usePeople';
+ import { claimsKey } from '../claims/useClaims';
+ import { statementsKey, useStatements, type StatementView } from './useStatements';
+@@ -31,6 +32,8 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+       ]),
+   });
+ 
++  const announce = usePersonRowAction(person.id, take.reset);
++
+   return (
+     <td>
+       <span data-testid="person-statement-count">{mine.length}</span>{' '}
+@@ -41,6 +44,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+         data-testid="person-statement"
+         disabled={take.isPending}
+         onClick={() => {
++          announce();
+           take.reset();
+           take.mutate();
+         }}
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 653591a0..1e702c53 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -199,6 +199,7 @@ public class AccessController {
+ 
+     @PostMapping("/roles")
+     public RoleView setRole(@PathVariable String sheetId, @Valid @RequestBody RoleRequest request) {
++        service.requireEditor(sheetId, request.user());
+         return RoleView.of(service.setRole(sheetId, request.name(), request.role(), request.user()));
+     }
+ 
+@@ -209,6 +210,7 @@ public class AccessController {
+ 
+     @PostMapping("/settings")
+     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
++        service.requireEditor(sheetId, request.user());
+         return SettingsView.of(service.saveSettings(sheetId, request.dated(),
+                 request.policyDate() != null, request.policyDateValue(),
+                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(), request.permissions(), request.user()));
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 11ce93d7..5ab9ab0f 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -138,6 +138,20 @@ public class AccessService {
+         return allowed(sheets.get(sheetId), action).contains(roleOf(sheetId, user));
+     }
+ 
++    /** Whether the user is a viewer on the sheet, who may change nothing. */
++    @Transactional(readOnly = true)
++    public boolean isViewer(String sheetId, String user) {
++        return user != null && roleOf(sheetId, user) == Role.viewer;
++    }
++
++    /** Refuse (403) any change asked for by a viewer on the sheet. */
++    @Transactional(readOnly = true)
++    public void requireEditor(String sheetId, String user) {
++        if (isViewer(sheetId, user)) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A viewer may change nothing here");
++        }
++    }
++
+     /** Refuse (403), unless the user's role may take the action on the sheet. */
+     @Transactional(readOnly = true)
+     public void require(String sheetId, String user, String action) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/Role.java b/src/main/java/net/officefloor/hq/app/access/Role.java
+index f73dcdcb..573b30eb 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Role.java
++++ b/src/main/java/net/officefloor/hq/app/access/Role.java
+@@ -5,7 +5,9 @@ public enum Role {
+     /** Settles a claim outright only when its due is at or below the sheet's clerk limit; above it, the claim goes PENDING. */
+     clerk,
+     /** Settles any claim (other than one they opened), and approves or rejects a PENDING one. */
+-    steward;
++    steward,
++    /** Sees every screen and figure, and changes nothing: every change they ask for is refused. */
++    viewer;
+ 
+     /** The role named, or null when there is no such role. */
+     public static Role parse(String name) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+index d512f249..187e38e6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+@@ -5,6 +5,7 @@ import java.util.Comparator;
+ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
++import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import org.springframework.stereotype.Service;
+@@ -24,8 +25,10 @@ public class BulkClaimService {
+     private final ClaimService service;
+     private final ClaimRepository claims;
+     private final PersonRepository people;
++    private final AccessService access;
+ 
+-    public BulkClaimService(ClaimService service, ClaimRepository claims, PersonRepository people) {
++    public BulkClaimService(ClaimService service, ClaimRepository claims, PersonRepository people, AccessService access) {
++        this.access = access;
+         this.service = service;
+         this.claims = claims;
+         this.people = people;
+@@ -49,6 +52,10 @@ public class BulkClaimService {
+ 
+     /** Move each claim to {@code next} in list order, each in its own transaction. */
+     private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
++        if (access.isViewer(sheetId, user)) {
++            // A viewer changes nothing: every selected claim is refused, and the action itself goes through.
++            return new Result(0, (int) ids.stream().distinct().count());
++        }
+         Map<Long, Integer> personOrder = new HashMap<>();
+         List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
+         for (int i = 0; i < all.size(); i++) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index b4a856df..6217ccb5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.claim;
+ 
++import net.officefloor.hq.app.access.AccessService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -111,9 +112,11 @@ public class ClaimController {
+ 
+     private final ClaimService service;
+     private final BulkClaimService bulk;
++    private final AccessService access;
+ 
+-    public ClaimController(ClaimService service, BulkClaimService bulk) {
++    public ClaimController(ClaimService service, BulkClaimService bulk, AccessService access) {
+         this.service = service;
++        this.access = access;
+         this.bulk = bulk;
+     }
+ 
+@@ -138,6 +141,7 @@ public class ClaimController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
+             @Valid @RequestBody ClaimRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.user()));
+     }
+ 
+@@ -145,6 +149,7 @@ public class ClaimController {
+     @PutMapping("/claims/{id}")
+     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody ClaimRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.user()));
+     }
+ 
+@@ -152,6 +157,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/open")
+     public ClaimView open(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody StatusRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.OPEN, request.user()));
+     }
+ 
+@@ -176,6 +182,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/settle")
+     public ClaimView settle(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody StatusRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.SETTLED, request.user()));
+     }
+ 
+@@ -183,6 +190,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/approve")
+     public ClaimView approve(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody StatusRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.approve(sheetId, id, request.user()));
+     }
+ 
+@@ -190,6 +198,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/resettle")
+     public ClaimView resettle(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody StatusRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.resettle(sheetId, id, request.user()));
+     }
+ 
+@@ -197,6 +206,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/reject")
+     public ClaimView reject(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody RejectRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.reject(sheetId, id, request.reason(), request.user()));
+     }
+ 
+@@ -204,6 +214,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/reassign")
+     public ClaimView reassign(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody ReassignRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.reassign(sheetId, id, request.personId(), request.user()));
+     }
+ 
+@@ -211,6 +222,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/defer")
+     public ClaimView defer(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody DeferRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.defer(sheetId, id, request.until(), request.user()));
+     }
+ 
+@@ -218,6 +230,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/proof")
+     public ClaimView addProof(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody StatusRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.addProof(sheetId, id, request.user()));
+     }
+ 
+@@ -225,6 +238,7 @@ public class ClaimController {
+     @PostMapping("/claims/{id}/void")
+     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody StatusRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/paste/PasteController.java b/src/main/java/net/officefloor/hq/app/paste/PasteController.java
+index e8ea62fd..f28a158b 100644
+--- a/src/main/java/net/officefloor/hq/app/paste/PasteController.java
++++ b/src/main/java/net/officefloor/hq/app/paste/PasteController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.paste;
+ 
++import net.officefloor.hq.app.access.AccessService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -23,13 +24,16 @@ public class PasteController {
+     }
+ 
+     private final PasteService service;
++    private final AccessService access;
+ 
+-    public PasteController(PasteService service) {
++    public PasteController(PasteService service, AccessService access) {
+         this.service = service;
++        this.access = access;
+     }
+ 
+     @PostMapping
+     public PasteView paste(@PathVariable String sheetId, @Valid @RequestBody PasteRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return new PasteView(service.paste(sheetId, request.text(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index 38f5ac2c..defec942 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.period;
+ 
++import net.officefloor.hq.app.access.AccessService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -61,9 +62,11 @@ public class PeriodController {
+     }
+ 
+     private final PeriodService service;
++    private final AccessService access;
+ 
+-    public PeriodController(PeriodService service) {
++    public PeriodController(PeriodService service, AccessService access) {
+         this.service = service;
++        this.access = access;
+     }
+ 
+     /** The sheet's periods, by from-date. */
+@@ -77,6 +80,7 @@ public class PeriodController {
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(service.add(sheetId, request.name(), request.from(), request.to(), request.user()));
+     }
+ 
+@@ -84,6 +88,7 @@ public class PeriodController {
+     @PostMapping("/{name}/close")
+     public PeriodView close(@PathVariable String sheetId, @PathVariable String name,
+             @Valid @RequestBody CloseRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(service.close(sheetId, name, request.user()));
+     }
+ 
+@@ -91,6 +96,7 @@ public class PeriodController {
+     @PostMapping("/{name}/reopen")
+     public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name,
+             @Valid @RequestBody CloseRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(service.reopen(sheetId, name, request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index af789e68..6e3d5b22 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.person;
+ 
++import net.officefloor.hq.app.access.AccessService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -71,9 +72,11 @@ public class PersonController {
+     }
+ 
+     private final PersonService service;
++    private final AccessService access;
+ 
+-    public PersonController(PersonService service) {
++    public PersonController(PersonService service, AccessService access) {
+         this.service = service;
++        this.access = access;
+     }
+ 
+     /** The sheet's people, in the order they were added. */
+@@ -89,12 +92,14 @@ public class PersonController {
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.user()));
+     }
+ 
+     @PutMapping("/{id}")
+     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody PersonRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.user(),
+                 request.version()));
+     }
+@@ -102,18 +107,21 @@ public class PersonController {
+     @PostMapping("/{id}/retire")
+     public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody RetireRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.retire(sheetId, id, request.date(), request.user()));
+     }
+ 
+     @PostMapping("/{id}/hold")
+     public PersonView hold(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody HoldRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.hold(sheetId, id, request.from(), request.to(), request.user()));
+     }
+ 
+     @PostMapping("/{id}/patrons")
+     public PersonView addPatron(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody PatronRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.addPatron(sheetId, id, request.patronId(), request.user()));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
+index a69d1b73..9f6704a5 100644
+--- a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.quickadd;
+ 
++import net.officefloor.hq.app.access.AccessService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -38,14 +39,17 @@ public class QuickAddController {
+     }
+ 
+     private final QuickAddService service;
++    private final AccessService access;
+ 
+-    public QuickAddController(QuickAddService service) {
++    public QuickAddController(QuickAddService service, AccessService access) {
+         this.service = service;
++        this.access = access;
+     }
+ 
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public QuickAddView add(@PathVariable String sheetId, @Valid @RequestBody QuickAddRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return QuickAddView.of(service.quickAdd(sheetId, request.name(), request.amountValue(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 986ee95e..6a985548 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.rate;
+ 
++import net.officefloor.hq.app.access.AccessService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.NotNull;
+@@ -45,9 +46,11 @@ public class RateController {
+     }
+ 
+     private final RateService service;
++    private final AccessService access;
+ 
+-    public RateController(RateService service) {
++    public RateController(RateService service, AccessService access) {
+         this.service = service;
++        this.access = access;
+     }
+ 
+     /** The sheet's rates, by grade then from-date; a grade without one is left out. */
+@@ -60,6 +63,7 @@ public class RateController {
+     @PutMapping("/{grade:[ABC]}")
+     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
+             @Valid @RequestBody RateRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return RateView.of(service.set(sheetId, grade, request.from(), request.to(), request.pctValue(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index f7d04545..bcc9a46c 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import net.officefloor.hq.app.access.AccessService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Pattern;
+@@ -32,9 +33,11 @@ public class SheetController {
+     }
+ 
+     private final SheetService service;
++    private final AccessService access;
+ 
+-    public SheetController(SheetService service) {
++    public SheetController(SheetService service, AccessService access) {
+         this.service = service;
++        this.access = access;
+     }
+ 
+     /** Load (and, on first use, start) a sheet. */
+@@ -52,6 +55,7 @@ public class SheetController {
+     /** Change the sheet's today. */
+     @PostMapping("/{id}/today")
+     public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
++        access.requireEditor(id, request.user());
+         return SheetView.of(service.setToday(id, request.today(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 05d19857..da5f8465 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -1,5 +1,6 @@
+ package net.officefloor.hq.app.statement;
+ 
++import net.officefloor.hq.app.access.AccessService;
+ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Size;
+@@ -30,9 +31,11 @@ public class StatementController {
+     }
+ 
+     private final StatementService service;
++    private final AccessService access;
+ 
+-    public StatementController(StatementService service) {
++    public StatementController(StatementService service, AccessService access) {
+         this.service = service;
++        this.access = access;
+     }
+ 
+     /** The sheet's statements, oldest first. */
+@@ -46,6 +49,7 @@ public class StatementController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public StatementView take(@PathVariable String sheetId, @PathVariable long personId,
+             @Valid @RequestBody StatementRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return StatementView.of(service.take(sheetId, personId, request.user()));
+     }
+ }
+diff --git a/src/main/resources/db/migration/V38__role_viewer.sql b/src/main/resources/db/migration/V38__role_viewer.sql
+new file mode 100644
+index 00000000..6860be0e
+--- /dev/null
++++ b/src/main/resources/db/migration/V38__role_viewer.sql
+@@ -0,0 +1,3 @@
++-- A third role: a viewer sees everything and changes nothing.
++ALTER TABLE sheet_role DROP CONSTRAINT sheet_role_value;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_value CHECK (role IN ('clerk', 'steward', 'viewer'));
