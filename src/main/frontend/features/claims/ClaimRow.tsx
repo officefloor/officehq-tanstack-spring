@@ -33,7 +33,7 @@ export function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, 
   return showHundredths(flooredDue(claim, figure + lateCharge(claim, figure, late), floor));
 }
 
-type StatusAction = 'open' | 'review' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof' | 'remind' | 'waive' | 'delete' | 'restore';
+type StatusAction = 'open' | 'review' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof' | 'remind' | 'waive' | 'hold' | 'delete' | 'restore';
 
 /**
  * One claim in a person's list: its values, its status and the buttons that move it on. A change
@@ -51,7 +51,8 @@ type StatusAction = 'open' | 'review' | 'settle' | 'void' | 'approve' | 'reject'
  * has proof kinds, while it lacks a proof of any listed kind (422). Only a DRAFT claim outside a closed period
  * can be edited, and not by a viewer: pressing Edit on any other shows the claim's error instead of
  * opening its editor. A steward waives an OPEN or PENDING claim's late charge (403 for anyone
- * else, 409 for any other status or one already waived): it bears none from then on. Opening the editor locks the claim for other users (their Edit is refused,
+ * else, 409 for any other status or one already waived): it bears none from then on. The hold toggle holds an OPEN or PENDING claim, or releases a held one
+ * (409 for any other status); while held and not bound by a statement it counts in no live total. Opening the editor locks the claim for other users (their Edit is refused,
  * 423) until it is saved or cancelled, or the sheet's today changes.
  */
 export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy, overdue, deferred, editing, onEdit, onCancel }: {
@@ -319,6 +320,8 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       <span>late entry </span><span data-testid="claim-late-entry">{claim.lateEntry ? 'yes' : 'no'}</span>{' '}
       <span>waived </span><span data-testid="claim-waived">{claim.waived ? 'yes' : 'no'}</span>{' '}
       <button type="button" data-testid="claim-waive" disabled={change.isPending} onClick={act('waive')}>Waive late charge</button>{' '}
+      <span>held </span><span data-testid="claim-held">{claim.held ? 'yes' : 'no'}</span>{' '}
+      <button type="button" data-testid="claim-hold" disabled={change.isPending} onClick={act('hold')}>{claim.held ? 'Release' : 'Hold'}</button>{' '}
       <span>proofs </span><span data-testid="claim-proofs">{claim.proofs}</span>{' '}
       <span>(receipt </span><span data-testid="claim-proofs-receipt">{claim.proofKinds?.receipt ?? claim.proofs}</span>
       <span>, photo </span><span data-testid="claim-proofs-photo">{claim.proofKinds?.photo ?? 0}</span><span>)</span>{' '}

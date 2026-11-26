@@ -152,6 +152,10 @@ public class Claim {
     @Column(name = "waived", nullable = false)
     private boolean waived;
 
+    /** Whether the claim is held: while open and not bound by a statement it leaves every live total, as a held person's claims do. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -189,6 +193,7 @@ public class Claim {
         c.tags = tags;
         c.voidReason = voidReason;
         c.waived = waived;
+        c.held = held;
         return c;
     }
 
@@ -276,7 +281,7 @@ public class Claim {
 
     /**
      * Whether the claim counts toward its person's live totals: OPEN, PENDING or SETTLED, except an
-     * open claim not bound by a statement whose date falls within one of the person's holds, and
+     * open claim not bound by a statement that is itself held or whose date falls within one of the person's holds, and
      * an open claim deferred past {@code today}.
      */
     public boolean countsFor(Person person, LocalDate today) {
@@ -294,7 +299,7 @@ public class Claim {
         boolean bound = stated;
         // A hold covers only a claim that is open now (and was then): one since settled or voided is not held.
         // So does a retirement reached by today: the person's open claims, unless bound, leave the live totals.
-        return !(as.isOpen() && status.isOpen() && !bound && (person.heldOn(date) || person.retiredOn(today)));
+        return !(as.isOpen() && status.isOpen() && !bound && (held || person.heldOn(date) || person.retiredOn(today)));
     }
 
     /** The numbers the claim gave up when re-dated into another period. */
@@ -398,6 +403,10 @@ public class Claim {
     public boolean isWaived() { return waived; }
 
     public void setWaived(boolean waived) { this.waived = waived; }
+
+    public boolean isHeld() { return held; }
+
+    public void setHeld(boolean held) { this.held = held; }
 
     public String getLockedBy() { return lockedBy; }
 

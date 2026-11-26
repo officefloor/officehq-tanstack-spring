@@ -83,6 +83,8 @@ export type Claim = {
   splitFrom: string | null;
   /** Whether a steward waived its late charge: it bears none from then on. */
   waived?: boolean;
+  /** Whether the claim is held: while open and not bound by a statement it counts in no live total. */
+  held?: boolean;
   /** Whether it was added while its period was soft-closed. */
   lateEntry: boolean;
   /** The number of the settle batch (bulk settle) that settled it; null when settled one at a time or not settled. */
@@ -116,7 +118,7 @@ export function fixedFigure(claim: Claim): string | null {
 
 /**
  * Only OPEN, PENDING and SETTLED claims count toward claimed, due-total and every total; an open
- * claim not bound by a statement and dated within one of its person's holds does not, nor does one
+ * claim not bound by a statement that is held, or dated within one of its person's holds, does not, nor does one
  * deferred past the sheet's `today`; nor, from the day its person's retirement date is reached
  * (`today` on or after it), does any of their open claims not bound by a statement.
  */
@@ -124,7 +126,10 @@ export function counts(claim: Claim, person: Pick<Person, 'holds' | 'retiredFrom
   if (claim.status === 'SETTLED') return true;
   if (!isOpen(claim)) return false;
   if (deferredOn(claim, today)) return false;
-  return isBound(claim) || person === undefined || !(heldOn(person, claim.date) || retiredOn(person, today));
+  if (isBound(claim)) return true;
+  // A held claim leaves the live totals exactly as a held person's claims do.
+  if (claim.held) return false;
+  return person === undefined || !(heldOn(person, claim.date) || retiredOn(person, today));
 }
 
 /** A claim's due-by: fixed when it was created (later changes to the terms or its date leave it). */

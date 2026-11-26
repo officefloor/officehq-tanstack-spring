@@ -611,6 +611,29 @@ public class ClaimService {
     }
 
     /**
+     * Holds an OPEN or PENDING claim, or releases it when held (CLAIM_HELD / CLAIM_RELEASED). While
+     * held and not bound by a statement it leaves every live total, as a held person's claims do.
+     * Refused (409) for any other status.
+     */
+    @Transactional
+    public Claim toggleHold(String sheetId, String user, Long id) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new HoldClaimException("A " + claim.getStatus() + " claim cannot be held or released: only an OPEN or PENDING one can");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.setHeld(!claim.isHeld());
+        claims.flush();
+        audit.recordOnCommit(record(claim.isHeld() ? "CLAIM_HELD" : "CLAIM_RELEASED", sheetId, user, person, claim));
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
+    /**
      * A steward re-settles a SETTLED claim: its due is frozen again at the figure it would have
      * today as an open claim bound by no statement (today's rates, grades, floor and late charge).
      * Refused (403) to anyone but a steward, and (409) for any other status or a claim dated in a

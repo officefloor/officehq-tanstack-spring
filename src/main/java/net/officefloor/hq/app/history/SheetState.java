@@ -55,7 +55,7 @@ public record SheetState(LocalDate policyDate, List<SettingRec> settings, List<R
 
     public record ClaimRec(Long id, Long personId, BigDecimal amount, LocalDate date, ClaimStatus status,
                            String number, BigDecimal settledDue, boolean stated, BigDecimal statedDue,
-                           String corrects, LocalDate dueBy, LocalDate deferredUntil, Long addedSeq) {
+                           String corrects, LocalDate dueBy, LocalDate deferredUntil, Long addedSeq, boolean held) {
 
         /** The claim as it stood, as a plain object. */
         public Claim toClaim(String sheetId) {
@@ -68,6 +68,7 @@ public record SheetState(LocalDate policyDate, List<SettingRec> settings, List<R
             c.setDueBy(dueBy);
             c.setDeferredUntil(deferredUntil);
             c.setAddedSeq(addedSeq);
+            c.setHeld(held);
             return c;
         }
     }

@@ -81,7 +81,7 @@ public class ClaimController {
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
                             List<String> comments, Integer settleBatch, List<String> lines, Long addedSeq,
-                            LocalDate reviewDay, boolean waived, Map<String, Integer> proofKinds) {
+                            LocalDate reviewDay, boolean waived, Map<String, Integer> proofKinds, boolean held) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return of(c, roundsOn, log, List.of());
         }
@@ -104,7 +104,7 @@ public class ClaimController {
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
                     c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewDay(), c.isWaived(),
-                    Map.of(ProofKind.RECEIPT, c.getReceiptProofs(), ProofKind.PHOTO, c.getPhotoProofs()));
+                    Map.of(ProofKind.RECEIPT, c.getReceiptProofs(), ProofKind.PHOTO, c.getPhotoProofs()), c.isHeld());
         }
     }
 
@@ -315,6 +315,13 @@ public class ClaimController {
     public ClaimView waive(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.waive(sheetId, form.user(), id));
+    }
+
+    /** Holds an OPEN or PENDING claim, or releases it when held; refused for any other status (409). */
+    @PostMapping("/claims/{id}/hold")
+    public ClaimView hold(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody StatusForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.toggleHold(sheetId, form.user(), id));
     }
 
     /** A steward approves a PENDING claim (SETTLED); refused to a clerk or its opener (403), or when not PENDING (409). */
