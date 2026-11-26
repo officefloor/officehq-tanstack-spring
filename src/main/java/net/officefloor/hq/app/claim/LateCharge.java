@@ -8,7 +8,7 @@ import net.officefloor.hq.app.sheet.Sheet;
 /**
  * The late charge on an overdue claim (OPEN or PENDING, its due-by, fixed when it was created,
  * plus its grade's grace, before the sheet's today): for each full 30 days it is overdue, the late percent in force on that boundary date (the due-by
- * plus the grace, plus 30, 60, 90 ... days) of the claim's figure plus the charges of the boundaries before it (compounding), rounded to two decimals like a due (see {@link Rounding}), the
+ * plus the grace, plus 30, 60, 90 ... days) of the claim's floored figure plus the charges of the boundaries before it (compounding), rounded to two decimals like a due (see {@link Rounding}), the
  * charges added up; a boundary whose percent is 0.00 adds nothing. A statement binds it with the
  * claim's figure (the bound figure is the due shown then, charge included); settling freezes it into the settled figure. A correction
  * (a negative amount) never carries one, nor does a claim while it is deferred, nor one whose charge a steward waived.
@@ -66,8 +66,8 @@ public final class LateCharge {
     }
 
     /**
-     * The claim's due: the figure with its late charge on top, then raised to the floor in force on
-     * the claim's date (the floor is applied last). A settled figure is frozen as it is, and a
+     * The claim's due: the figure raised to the floor in force on the claim's date, with the late
+     * charge worked out on that floored figure on top (the floor is applied before the charge). A settled figure is frozen as it is, and a
      * correction has no floor (nor charge). None stays none.
      */
     public static BigDecimal withCharge(Claim claim, BigDecimal figure, Sheet sheet, String grade) {
@@ -79,19 +79,24 @@ public final class LateCharge {
             // late charge and floor included.
             return figure;
         }
-        return floored(claim, figure.add(of(claim, figure, sheet, grade)), sheet);
+        BigDecimal floored = floored(claim, figure, sheet);
+        return floored.add(of(claim, floored, sheet, grade));
     }
 
-    /** The due were the claim OPEN: the figure with the charge it would carry on top, then floored; none stays none. */
+    /** The due were the claim OPEN: the floored figure with the charge it would carry on it on top; none stays none. */
     public static BigDecimal withChargeAsOpen(Claim claim, BigDecimal figure, Sheet sheet, String grade) {
-        return figure == null ? null : floored(claim, figure.add(ofAsOpen(claim, figure, sheet, grade)), sheet);
+        if (figure == null) {
+            return null;
+        }
+        BigDecimal floored = floored(claim, figure, sheet);
+        return floored.add(ofAsOpen(claim, floored, sheet, grade));
     }
 
-    /** The greater of a due and the floor in force on the claim's date; a correction has no floor. */
-    private static BigDecimal floored(Claim claim, BigDecimal due, Sheet sheet) {
+    /** The greater of a figure and the floor in force on the claim's date; a correction has no floor. */
+    public static BigDecimal floored(Claim claim, BigDecimal figure, Sheet sheet) {
         if (sheet == null || claim.isCorrection()) {
-            return due;
+            return figure;
         }
-        return due.max(sheet.floorOn(claim.getDate()));
+        return figure.max(sheet.floorOn(claim.getDate()));
     }
 }

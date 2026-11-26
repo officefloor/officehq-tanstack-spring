@@ -17,8 +17,8 @@ import { useVoidReasons } from '../voidReasons/useVoidReasons';
 
 /**
  * The due a claim shows: its settled figure, else the figure its person's last statement bound it
- * to, else its rate figure at the rate in force on its date; with the late charge (on that figure) on
- * top while it is OPEN and overdue, then at least the floor in force on its date (applied last). A correction has neither floor nor late charge.
+ * to, else its rate figure at the rate in force on its date raised to at least the floor in force on its
+ * date; with the late charge (on that floored figure) on top while it is OPEN and overdue. A correction has neither floor nor late charge.
  */
 export function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
@@ -30,7 +30,8 @@ export function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, 
     if (pct === undefined) return 'n/a';
     figure = dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late));
   }
-  return showHundredths(flooredDue(claim, figure + lateCharge(claim, figure, late), floor));
+  const floored = flooredDue(claim, figure, floor);
+  return showHundredths(floored + lateCharge(claim, floored, late));
 }
 
 type StatusAction = 'open' | 'review' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'proof' | 'remind' | 'waive' | 'hold' | 'delete' | 'restore';

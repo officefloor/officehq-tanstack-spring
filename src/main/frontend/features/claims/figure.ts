@@ -10,7 +10,7 @@ import { deferredOn, dueBy, isBound, isCorrection, isOpen } from './useClaims';
  * The figure (in hundredths) a claim adds to a due-total: its settled figure, else the figure its
  * person's last statement bound it to, else its live due at its person's grade's rate in force on
  * its date (at the grade the person had on that date): the rate figure alone, not floored (the
- * floor is applied last, in {@link claimDue}). Undefined when it has none.
+ * floor is applied before the late charge, in {@link claimDue}). Undefined when it has none.
  */
 export function claimFigure(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn,
                             late: Late): bigint | undefined {
@@ -88,18 +88,19 @@ function addDays(date: string, days: number): string {
 }
 
 /**
- * The due (hundredths) a claim shows and totals: its figure with its late charge on top, then at
- * least the floor in force on its date (the floor is applied last). A settled figure stays frozen;
+ * The due (hundredths) a claim shows and totals: its figure raised to at least the floor in force
+ * on its date, with the late charge worked out on that floored figure on top (floor before charge). A settled figure stays frozen;
  * a correction has no floor (nor charge).
  */
 export function claimDue(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn, late: Late): bigint | undefined {
   const figure = claimFigure(claim, person, rates, floor, late);
   if (figure === undefined) return undefined;
   if (claim.settledDue !== null || isBound(claim)) return figure;
-  return flooredDue(claim, figure + lateCharge(claim, figure, late), floor);
+  const floored = flooredDue(claim, figure, floor);
+  return floored + lateCharge(claim, floored, late);
 }
 
-/** The greater of a claim's due (hundredths) and the floor in force on its date; a correction has no floor. */
+/** The greater of a claim's figure (hundredths) and the floor in force on its date; a correction has no floor. */
 export function flooredDue(claim: Claim, due: bigint, floor: FloorOn): bigint {
   if (isCorrection(claim)) return due;
   const f = floor(claim.date);

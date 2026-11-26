@@ -1129,7 +1129,7 @@ public class ClaimService {
     /**
      * The due a claim shows and totals now: its settled figure, else the figure its person's last
      * statement bound it to, else its rate figure at the person's grade rate in force on its date
-     * (not floored: the floor is applied last, in {@link #due}). None when it has none of these (no rate).
+     * (not floored: the floor is applied before the late charge, in {@link #due}). None when it has none of these (no rate).
      */
     public BigDecimal figure(Claim claim, Person person) {
         if (claim.getSettledDue() != null) {
@@ -1143,8 +1143,8 @@ public class ClaimService {
 
     /**
      * The claim's live figure, bound by nothing: its due at the person's grade rate in force on its
-     * date (as the rates and grades stand now), the rate figure alone: the floor is applied last, to
-     * the figure with its late charge (see {@link LateCharge#withCharge}). A forward-only rate saved
+     * date (as the rates and grades stand now), the rate figure alone: the floor is applied before the late charge, which is worked out on
+     * the floored figure (see {@link LateCharge#withCharge}). A forward-only rate saved
      * after the claim was added does not apply to it (see {@link RateRepository#forClaim}). None when
      * the grade has no rate.
      */
@@ -1202,9 +1202,10 @@ public class ClaimService {
     }
 
     /**
-     * The due a claim shows and totals now: its {@link #figure} with the late charge it carries
-     * today on top (only while OPEN or PENDING and overdue; a figure bound by a statement already includes it), then
-     * at least the floor in force on its date (not for a settled figure or a correction). None when it
+     * The due a claim shows and totals now: its {@link #figure} raised to at least the floor in force
+     * on its date (not for a correction), with the late charge it carries today, worked out on that
+     * floored figure, on top (only while OPEN or PENDING and overdue). A settled figure, or one bound by a
+     * statement (the due shown then), is frozen as it is. None when it
      * has no figure.
      */
     public BigDecimal due(Claim claim, Person person) {
