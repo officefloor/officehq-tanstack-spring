@@ -1,0 +1,657 @@
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index c14e91ee..d45ce1e5 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -8,6 +8,8 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'D
+ /** A claim as the store holds it; `amount` always carries two decimals. */
+ export type ClaimView = {
+   id: number;
++  /** The claim's stamp, taken when it was added: a forward-only rate applies to it only when stamped before it. */
++  addedSeq?: number;
+   personId: number;
+   amount: string;
+   date: string;
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index d7490a3f..d3bf5a2b 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -12,7 +12,18 @@ import { isOverdue, overdueFrom } from '../claims/overdue';
+  * when it has one. `level` is 0 (or missing) for the sheet's own rate, 1 for its parent sheet's, 2 for
+  * the parent's parent's, 3 for the next one up.
+  */
+-export type RateView = { grade: Grade; from: string | null; to: string | null; pct: string; level?: number; version?: number };
++/** forwardAfter: a forward-only rate's stamp (null or absent: it applies to every claim); it applies only
++ *  to claims whose addedSeq is greater. older: the rate's older versions, newest first. */
++export type RateView = {
++  grade: Grade;
++  from: string | null;
++  to: string | null;
++  pct: string;
++  level?: number;
++  version?: number;
++  forwardAfter?: number | null;
++  older?: { pct: string; to: string | null; forwardAfter: number | null }[];
++};
+ 
+ /** The sheet's own rates, leaving out those of its ancestors. */
+ export const ownRates = (rates: RateView[] | undefined): RateView[] => (rates ?? []).filter((r) => !r.level);
+@@ -53,6 +64,34 @@ function rateOnLevel(rates: RateView[], level: number, grade: Grade, date: strin
+   return best?.pct;
+ }
+ 
++/**
++ * The rate a claim is worked out at: as {@link rateOn}, but a forward-only rate (version) applies only to
++ * claims added after it was saved (addedSeq greater than its stamp); a claim added before it keeps the
++ * rate's newest older version that applies to it, else the grade's next earlier-dated rate.
++ */
++export function rateForClaim(rates: RateView[] | undefined, grade: Grade, date: string, addedSeq: number | undefined): string | undefined {
++  const levels = [...new Set((rates ?? []).map((r) => r.level ?? 0))].sort((a, b) => a - b);
++  for (const level of levels) {
++    const pct = claimRateOnLevel(rates ?? [], level, grade, date, addedSeq ?? 0);
++    if (pct !== undefined) return pct;
++  }
++  return undefined;
++}
++
++function claimRateOnLevel(rates: RateView[], level: number, grade: Grade, date: string, addedSeq: number): string | undefined {
++  const applies = (forwardAfter: number | null | undefined) => forwardAfter == null || addedSeq > forwardAfter;
++  const dated = rates
++    .filter((r) => (r.level ?? 0) === level && r.grade === grade && (r.from === null || r.from <= date))
++    .sort((a, b) => ((b.from ?? '') < (a.from ?? '') ? -1 : (b.from ?? '') > (a.from ?? '') ? 1 : 0));
++  for (const r of dated) {
++    const v = applies(r.forwardAfter) ? { pct: r.pct, to: r.to } : (r.older ?? []).find((o) => applies(o.forwardAfter));
++    if (v === undefined) continue;
++    if (v.to != null && v.to < date) return undefined;
++    return v.pct;
++  }
++  return undefined;
++}
++
+ /** A two-decimal string (negative for a correction) as a whole number of hundredths, exactly. */
+ export function hundredths(value: string): bigint {
+   const negative = value.trim().startsWith('-');
+@@ -200,7 +239,7 @@ export function claimDue(
+   late?: Late,
+ ): string {
+   if (c.settledDue !== null) return c.settledDue;
+-  const live = due(c.amount, rateOn(rates, grade, c.date), roundsHalfUp(c, late));
++  const live = due(c.amount, rateForClaim(rates, grade, c.date, c.addedSeq), roundsHalfUp(c, late));
+   const figure = isBound(c) ? (c.statedDue ?? 'n/a') : live;
+   const charge = lateCharge(c, figure, late, grade);
+   const charged = charge === undefined ? figure : sumSkippingNa([figure, charge]);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 60ec0c20..67f72d40 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -88,6 +88,10 @@ public class Claim {
+     @Column(name = "list_seq", nullable = false)
+     private long listSeq;
+ 
++    /** The claim's stamp from rate_claim_seq, taken when it was added: a forward-only rate applies to it only when stamped before it. */
++    @Column(name = "added_seq", nullable = false)
++    private long addedSeq;
++
+     /** The date an OPEN claim is deferred until; none when it was never deferred. */
+     @Column(name = "deferred_until")
+     private LocalDate deferredUntil;
+@@ -348,6 +352,14 @@ public class Claim {
+         this.lateEntry = lateEntry;
+     }
+ 
++    public long getAddedSeq() {
++        return addedSeq;
++    }
++
++    public void setAddedSeq(long addedSeq) {
++        this.addedSeq = addedSeq;
++    }
++
+     public String getSplitFrom() {
+         return splitFrom;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 3bb825ae..72569289 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -107,7 +107,7 @@ public class ClaimController {
+             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
+             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
+             String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch,
+-            List<LineView> lines) {
++            List<LineView> lines, long addedSeq) {
+         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
+                 List<ClaimComment> comments, List<ClaimLine> lines) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
+@@ -120,7 +120,7 @@ public class ClaimController {
+                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
+                     c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
+                     comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch(),
+-                    lines.stream().map(LineView::of).toList());
++                    lines.stream().map(LineView::of).toList(), c.getAddedSeq());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index 7002f30a..a19c4fac 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -21,6 +21,10 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+     @Query(value = "SELECT NEXT VALUE FOR claim_list_seq", nativeQuery = true)
+     long nextListSeq();
+ 
++    /** A new stamp for a claim being added, ordered with the stamps of forward-only rates. */
++    @Query(value = "SELECT NEXT VALUE FOR rate_claim_seq", nativeQuery = true)
++    long nextAddedSeq();
++
+     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
+ 
+     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index dac031b5..d99a83a3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -115,6 +115,7 @@ public class ClaimService {
+             claim.setDueBy(dueBy);
+             claim.setTerms(terms);
+             claim.setListSeq(claims.nextListSeq());
++            claim.setAddedSeq(claims.nextAddedSeq());
+             claim.setLateEntry(periods.containing(sheetId, dueBy).filter(p -> p.isSoftClosed()).isPresent());
+             Claim saved = claims.save(claim);
+             recordTags(sheetId, saved.getTags());
+@@ -653,6 +654,8 @@ public class ClaimService {
+             // The part belongs to the period its own due-by falls in: numbered in it, and a late entry while it is soft-closed.
+             part.setLateEntry(periods.containing(sheetId, part.getDueBy()).filter(p -> p.isSoftClosed()).isPresent());
+             part.setListSeq(claims.nextListSeq());
++            // A part split off keeps the rates of the claim it was split from.
++            part.setAddedSeq(original.getAddedSeq());
+             part.setStatus(ClaimStatus.OPEN);
+             assignNextNumber(sheetId, part);
+             part.setOpenedBy(user.strip());
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java b/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
+index 90c53d7b..fe313140 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
+@@ -27,11 +27,13 @@ public class SheetHistoryService {
+     private final JsonMapper json;
+     private final SheetTables tables;
+     private final SheetParentRepository parents;
++    private final net.officefloor.hq.app.rate.RateVersionRepository rateVersions;
+     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+ 
+     public SheetHistoryService(SheetSnapshotRepository snapshots, PersonRepository people, ClaimRepository claims,
+             RateRepository rates, JsonMapper json, SheetTables tables, javax.sql.DataSource dataSource,
+-            SheetParentRepository parents) {
++            SheetParentRepository parents, net.officefloor.hq.app.rate.RateVersionRepository rateVersions) {
++        this.rateVersions = rateVersions;
+         this.parents = parents;
+         this.tables = tables;
+         this.jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+@@ -53,7 +55,9 @@ public class SheetHistoryService {
+                 .map(rates::findBySheetIdOrderByGradeAscFromDateAsc).toList();
+         SheetState state = SheetState.of(sheet, rates.findBySheetIdOrderByGradeAscFromDateAsc(sheet.getId()),
+                 people.findBySheetIdOrderByPositionAscIdAsc(sheet.getId()), claims.findBySheetIdOrderByIdDesc(sheet.getId()),
+-                ancestorRates);
++                ancestorRates, r -> rateVersions.findByRateIdOrderByVersionDesc(r.getId()).stream()
++                        .map(v -> new SheetState.RateVersionState(v.getPct(), v.getToDate(), v.getForwardAfter()))
++                        .toList());
+         // Flush first, so every row kept for the sheet is read as it stands.
+         people.flush();
+         snapshots.save(new SheetSnapshot(sheet.getId(), sheet.getToday(), json.writeValueAsString(state),
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetState.java b/src/main/java/net/officefloor/hq/app/history/SheetState.java
+index 1955cef5..84b3a0a5 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetState.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetState.java
+@@ -30,7 +30,12 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
+     public record SettingState(String key, LocalDate from, BigDecimal value) {
+     }
+ 
+-    public record RateState(String grade, BigDecimal pct, LocalDate from, LocalDate to) {
++    /** A rate: its newest values, its forward-only stamp (null: applies to every claim) and its older versions, newest first (null in a state kept before rates were forward-only). */
++    public record RateState(String grade, BigDecimal pct, LocalDate from, LocalDate to, Long forwardAfter,
++            List<RateVersionState> older) {
++    }
++
++    public record RateVersionState(BigDecimal pct, LocalDate to, Long forwardAfter) {
+     }
+ 
+     public record GradeState(LocalDate from, String grade) {
+@@ -45,18 +50,18 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
+ 
+     public record ClaimState(long id, long personId, BigDecimal amount, LocalDate date, String note,
+             ClaimStatus status, String number, BigDecimal settledDue, boolean stated, BigDecimal statedDue,
+-            String corrects, LocalDate dueBy, LocalDate deferredUntil, Integer terms) {
++            String corrects, LocalDate dueBy, LocalDate deferredUntil, Integer terms, Long addedSeq) {
+     }
+ 
+     /** The state of the sheet as the entities given hold it. */
+     public static SheetState of(Sheet sheet, List<Rate> rates, List<Person> people, List<Claim> claims,
+-            List<List<Rate>> ancestorRates) {
++            List<List<Rate>> ancestorRates, java.util.function.Function<Rate, List<RateVersionState>> olderOf) {
+         List<SettingState> settings = new ArrayList<>();
+         for (SheetSetting s : sheet.getSettings()) {
+             settings.add(new SettingState(s.getKey(), s.getFromDate(), s.getValue()));
+         }
+-        List<RateState> rateStates = rateStates(rates);
+-        List<List<RateState>> ancestors = ancestorRates.stream().map(SheetState::rateStates).toList();
++        List<RateState> rateStates = rateStates(rates, olderOf);
++        List<List<RateState>> ancestors = ancestorRates.stream().map(r -> rateStates(r, olderOf)).toList();
+         List<PersonState> personStates = new ArrayList<>();
+         for (Person p : people) {
+             List<GradeState> grades = new ArrayList<>();
+@@ -77,15 +82,18 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
+         List<ClaimState> claimStates = claims.stream()
+                 .map(c -> new ClaimState(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(), c.getNote(),
+                         c.getStatus(), c.getNumber(), c.getSettledDue(), c.isStated(), c.getStatedDue(),
+-                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getTerms()))
++                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getTerms(), c.getAddedSeq()))
+                 .toList();
+         return new SheetState(sheet.getId(), sheet.getPolicyDate(), settings, rateStates, personStates, claimStates,
+                 ancestors);
+     }
+ 
+-    private static List<RateState> rateStates(List<Rate> rates) {
++    private static List<RateState> rateStates(List<Rate> rates,
++            java.util.function.Function<Rate, List<RateVersionState>> olderOf) {
+         return rates.stream()
+-                .map(r -> new RateState(r.getGrade(), r.getPct(), r.getFromDate(), r.getToDate())).toList();
++                .map(r -> new RateState(r.getGrade(), r.getPct(), r.getFromDate(), r.getToDate(), r.getForwardAfter(),
++                        olderOf.apply(r)))
++                .toList();
+     }
+ 
+     /**
+@@ -136,6 +144,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
+                 c.setDueBy(cs.dueBy());
+                 c.setTerms(cs.terms());
+                 c.setDeferredUntil(cs.deferredUntil());
++                c.setAddedSeq(cs.addedSeq() == null ? 0 : cs.addedSeq());
+                 claims.put(cs.id(), c);
+                 numbers.put(c, cs.number());
+             }
+@@ -171,6 +180,26 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
+             return own;
+         }
+ 
++        @Override
++        public Optional<Rate> rateForClaim(String grade, LocalDate date, long addedSeq) {
++            Optional<Rate> own = claimRate(rates, grade, date, addedSeq);
++            for (int i = 0; own.isEmpty() && i < ancestorRates.size(); i++) {
++                own = claimRate(ancestorRates.get(i), grade, date, addedSeq);
++            }
++            return own;
++        }
++
++        private Optional<Rate> claimRate(List<RateState> rates, String grade, LocalDate date, long addedSeq) {
++            return net.officefloor.hq.app.rate.RateChoice.choose(sheet.getId(), grade, date, addedSeq, rates.stream()
++                    .filter(r -> r.grade().equals(grade))
++                    .map(r -> new net.officefloor.hq.app.rate.RateChoice.Candidate(r.from(),
++                            new net.officefloor.hq.app.rate.RateChoice.Values(r.pct(), r.to(), r.forwardAfter()),
++                            () -> r.older() == null ? List.<net.officefloor.hq.app.rate.RateChoice.Values>of()
++                                    : r.older().stream().map(v -> new net.officefloor.hq.app.rate.RateChoice.Values(
++                                            v.pct(), v.to(), v.forwardAfter())).toList()))
++                    .toList());
++        }
++
+         private Optional<Rate> inForce(List<RateState> rates, String grade, LocalDate date) {
+             return rates.stream()
+                     .filter(r -> r.grade().equals(grade))
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index ddfeb5b5..3016decd 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -43,6 +43,13 @@ public class Rate {
+     @Column(name = "version", nullable = false)
+     private int version = 1;
+ 
++    /**
++     * For a forward-only rate (saved with a from-date on or after the sheet's today): the stamp it took
++     * when saved; it applies only to claims stamped after it. Null: it applies to every claim.
++     */
++    @Column(name = "forward_after")
++    private Long forwardAfter;
++
+     protected Rate() {
+     }
+ 
+@@ -88,14 +95,24 @@ public class Rate {
+      * Make the given values the rate's newest version; the values it held become the older version
+      * returned (to be kept).
+      */
+-    public RateVersion supersede(BigDecimal newPct, LocalDate newToDate) {
+-        RateVersion older = new RateVersion(id, version, pct, toDate);
++    public RateVersion supersede(BigDecimal newPct, LocalDate newToDate, Long newForwardAfter) {
++        RateVersion older = new RateVersion(id, version, pct, toDate, forwardAfter);
+         version++;
+         pct = newPct;
+         toDate = newToDate;
++        forwardAfter = newForwardAfter;
+         return older;
+     }
+ 
++    /** The stamp of a forward-only rate's newest version; null when it applies to every claim. */
++    public Long getForwardAfter() {
++        return forwardAfter;
++    }
++
++    public void setForwardAfter(Long forwardAfter) {
++        this.forwardAfter = forwardAfter;
++    }
++
+     public BigDecimal getPct() {
+         return pct;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateChoice.java b/src/main/java/net/officefloor/hq/app/rate/RateChoice.java
+new file mode 100644
+index 00000000..7073cb16
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateChoice.java
+@@ -0,0 +1,62 @@
++package net.officefloor.hq.app.rate;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Optional;
++import java.util.function.Supplier;
++
++/**
++ * The rate a claim is worked out at, minding forward-only rates: of a grade's rates whose from-date is on
++ * or before the claim's date, the latest-dated one with a version that applies to the claim (its newest
++ * such version), a forward-only version applying only to claims added after it was saved. Empty when
++ * none applies, or when that version's to-date is before the date.
++ */
++public final class RateChoice {
++
++    /** One version of a rate: its percent, to-date and forward-only stamp (null: applies to every claim). */
++    public record Values(BigDecimal pct, LocalDate to, Long forwardAfter) {
++
++        boolean appliesTo(long addedSeq) {
++            return forwardAfter == null || addedSeq > forwardAfter;
++        }
++    }
++
++    /** A rate of the grade: its from-date, its newest values and (looked up only when needed) its older ones, newest first. */
++    public record Candidate(LocalDate from, Values newest, Supplier<List<Values>> older) {
++    }
++
++    private RateChoice() {
++    }
++
++    public static Optional<Rate> choose(String sheetId, String grade, LocalDate date, long addedSeq,
++            List<Candidate> candidates) {
++        List<Candidate> dated = candidates.stream()
++                .filter(c -> c.from() == null || !c.from().isAfter(date))
++                .sorted(Comparator.comparing(Candidate::from, Comparator.nullsFirst(Comparator.<LocalDate>naturalOrder()))
++                        .reversed())
++                .toList();
++        for (Candidate c : dated) {
++            Optional<Values> applies = c.newest().appliesTo(addedSeq) ? Optional.of(c.newest())
++                    : c.older().get().stream().filter(v -> v.appliesTo(addedSeq)).findFirst();
++            if (applies.isPresent()) {
++                Values v = applies.get();
++                if (v.to() != null && v.to().isBefore(date)) {
++                    return Optional.empty();
++                }
++                Rate rate = new Rate(sheetId, grade, c.from(), v.pct());
++                rate.setToDate(v.to());
++                return Optional.of(rate);
++            }
++        }
++        return Optional.empty();
++    }
++
++    /** The live rate as a candidate, its older versions read from the store when needed. */
++    public static Candidate of(Rate r, RateVersionRepository versions) {
++        return new Candidate(r.getFromDate(), new Values(r.getPct(), r.getToDate(), r.getForwardAfter()),
++                () -> versions.findByRateIdOrderByVersionDesc(r.getId()).stream()
++                        .map(v -> new Values(v.getPct(), v.getToDate(), v.getForwardAfter())).toList());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 760460f0..c47ed3e8 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -39,23 +39,32 @@ public class RateController {
+      * A grade's rate as the screen shows it; the percent always carries two decimals, and from is
+      * null when the rate applies from the beginning of time; to is null when it has no to-date. Level 0
+      * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up. Version is
+-     * how many versions the rate has (it shows its newest).
++     * how many versions the rate has (it shows its newest). ForwardAfter is the stamp of a forward-only
++     * rate (null: it applies to every claim): it applies only to claims whose addedSeq is greater; older
++     * lists the rate's older versions, newest first, which a claim added before a forward-only version keeps.
+      */
+-    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level, int version) {
+-        static RateView of(Rate r) {
+-            return of(r, 0);
+-        }
++    public record RateView(String grade, LocalDate from, LocalDate to, String pct, int level, int version,
++            Long forwardAfter, List<OlderView> older) {
++    }
+ 
+-        static RateView of(Rate r, int level) {
+-            return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString(), level,
+-                    r.getVersion());
+-        }
++    /** An older version of a rate: its percent, to-date and forward-only stamp. */
++    public record OlderView(String pct, LocalDate to, Long forwardAfter) {
++    }
++
++    private RateView view(Rate r, int level) {
++        return new RateView(r.getGrade(), r.getFromDate(), r.getToDate(), r.getPct().setScale(2).toPlainString(), level,
++                r.getVersion(), r.getForwardAfter(),
++                versions.findByRateIdOrderByVersionDesc(r.getId()).stream()
++                        .map(v -> new OlderView(v.getPct().setScale(2).toPlainString(), v.getToDate(), v.getForwardAfter()))
++                        .toList());
+     }
+ 
+     private final RateService service;
+     private final AccessService access;
++    private final RateVersionRepository versions;
+ 
+-    public RateController(RateService service, AccessService access) {
++    public RateController(RateService service, AccessService access, RateVersionRepository versions) {
++        this.versions = versions;
+         this.service = service;
+         this.access = access;
+     }
+@@ -66,7 +75,7 @@ public class RateController {
+      */
+     @GetMapping
+     public List<RateView> list(@PathVariable String sheetId) {
+-        return service.listWithAncestors(sheetId).stream().map(l -> RateView.of(l.rate(), l.level())).toList();
++        return service.listWithAncestors(sheetId).stream().map(l -> view(l.rate(), l.level())).toList();
+     }
+ 
+     /** Set a grade's rate from a from-date, as a new version of the one it had from that date. */
+@@ -74,6 +83,6 @@ public class RateController {
+     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
+             @Valid @RequestBody RateRequest request) {
+         access.requireEditor(sheetId, request.user());
+-        return RateView.of(service.set(sheetId, grade, request.from(), request.to(), request.pctValue(), request.user()));
++        return view(service.set(sheetId, grade, request.from(), request.to(), request.pctValue(), request.user()), 0);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateRepository.java b/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
+index 8aefcd63..a1f54643 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateRepository.java
+@@ -5,6 +5,7 @@ import java.util.Comparator;
+ import java.util.List;
+ import java.util.Optional;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
+ 
+ public interface RateRepository extends JpaRepository<Rate, Long> {
+ 
+@@ -13,6 +14,10 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
+ 
+     List<Rate> findBySheetIdAndGrade(String sheetId, String grade);
+ 
++    /** A stamp for a forward-only rate being saved, ordered with the stamps claims take when added. */
++    @Query(value = "SELECT NEXT VALUE FOR rate_claim_seq", nativeQuery = true)
++    long nextForwardAfter();
++
+     Optional<Rate> findBySheetIdAndGradeAndFromDate(String sheetId, String grade, LocalDate fromDate);
+ 
+     Optional<Rate> findBySheetIdAndGradeAndFromDateIsNull(String sheetId, String grade);
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 2285b0cd..f61324ad 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -75,12 +75,17 @@ public class RateService {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The rate ends before it starts");
+         }
+         return rollup.tracking(sheetId, user, () -> {
++            // Forward-only: saved with a from-date on or after the sheet's today, it applies only to
++            // claims added after it; the claims already on the sheet keep the rates they had.
++            LocalDate today = sheets.today(sheetId);
++            Long forwardAfter = from != null && today != null && !from.isBefore(today) ? rates.nextForwardAfter() : null;
+             Rate saved = rates.findExact(sheetId, grade, from).map(existing -> {
+-                versions.save(existing.supersede(pct, to));
++                versions.save(existing.supersede(pct, to, forwardAfter));
+                 return rates.save(existing);
+             }).orElseGet(() -> {
+                 Rate rate = new Rate(sheetId, grade, from, pct);
+                 rate.setToDate(to);
++                rate.setForwardAfter(forwardAfter);
+                 return rates.save(rate);
+             });
+             List<String> fields = new ArrayList<>(List.of(
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateVersion.java b/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
+index 51b85b48..d52bd800 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
+@@ -31,10 +31,15 @@ public class RateVersion {
+     @Column(name = "to_date")
+     private LocalDate toDate;
+ 
++    /** The stamp the version was saved with when forward-only; null when it applied to every claim. */
++    @Column(name = "forward_after")
++    private Long forwardAfter;
++
+     protected RateVersion() {
+     }
+ 
+-    RateVersion(Long rateId, int version, BigDecimal pct, LocalDate toDate) {
++    RateVersion(Long rateId, int version, BigDecimal pct, LocalDate toDate, Long forwardAfter) {
++        this.forwardAfter = forwardAfter;
+         this.rateId = rateId;
+         this.version = version;
+         this.pct = pct;
+@@ -60,4 +65,8 @@ public class RateVersion {
+     public LocalDate getToDate() {
+         return toDate;
+     }
++
++    public Long getForwardAfter() {
++        return forwardAfter;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java b/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
+index 680ed461..1fdc9f16 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
+@@ -7,4 +7,7 @@ public interface RateVersionRepository extends JpaRepository<RateVersion, Long>
+ 
+     /** The rate's older versions, oldest first. */
+     List<RateVersion> findByRateIdOrderByVersionAsc(Long rateId);
++
++    /** The rate's older versions, newest first. */
++    List<RateVersion> findByRateIdOrderByVersionDesc(Long rateId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index cf4b9c44..a1b3f896 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -56,10 +56,13 @@ public class RollupService {
+     private final ClaimLogRepository logs;
+     private final SheetParentRepository parents;
+     private final SnapshotLineRepository snapshotLines;
++    private final net.officefloor.hq.app.rate.RateVersionRepository rateVersions;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+             SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs,
+-            SheetParentRepository parents, SnapshotLineRepository snapshotLines) {
++            SheetParentRepository parents, SnapshotLineRepository snapshotLines,
++            net.officefloor.hq.app.rate.RateVersionRepository rateVersions) {
++        this.rateVersions = rateVersions;
+         this.snapshotLines = snapshotLines;
+         this.parents = parents;
+         this.logs = logs;
+@@ -309,6 +312,12 @@ public class RollupService {
+         /** The grade's rate in force on the date. */
+         java.util.Optional<Rate> rateInForce(String grade, LocalDate date);
+ 
++        /**
++         * The grade's rate a claim dated on the date, stamped {@code addedSeq} when added, is worked out
++         * at: as {@link #rateInForce} but a forward-only rate applies only to claims added after it.
++         */
++        java.util.Optional<Rate> rateForClaim(String grade, LocalDate date, long addedSeq);
++
+         /** The date a claim rounds by: its own, or for a correction that of the claim it corrects. */
+         LocalDate roundingDate(Claim c);
+     }
+@@ -331,6 +340,27 @@ public class RollupService {
+         return java.util.Optional.empty();
+     }
+ 
++    /** As {@link #rateInForce(String, String, LocalDate)}, for a claim stamped {@code addedSeq}: see {@link Book#rateForClaim}. */
++    public java.util.Optional<Rate> rateForClaim(String sheetId, String grade, LocalDate date, long addedSeq) {
++        java.util.Optional<Rate> own = claimRate(sheetId, grade, date, addedSeq);
++        if (own.isPresent()) {
++            return own;
++        }
++        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
++            java.util.Optional<Rate> r = claimRate(ancestor, grade, date, addedSeq);
++            if (r.isPresent()) {
++                return r;
++            }
++        }
++        return java.util.Optional.empty();
++    }
++
++    private java.util.Optional<Rate> claimRate(String sheetId, String grade, LocalDate date, long addedSeq) {
++        return net.officefloor.hq.app.rate.RateChoice.choose(sheetId, grade, date, addedSeq,
++                rates.findBySheetIdAndGrade(sheetId, grade).stream()
++                        .map(r -> net.officefloor.hq.app.rate.RateChoice.of(r, rateVersions)).toList());
++    }
++
+     /** The book as the store holds it now. */
+     public Book live(String sheetId) {
+         return new Book() {
+@@ -344,6 +374,11 @@ public class RollupService {
+                 return RollupService.this.rateInForce(sheetId, grade, date);
+             }
+ 
++            @Override
++            public java.util.Optional<Rate> rateForClaim(String grade, LocalDate date, long addedSeq) {
++                return RollupService.this.rateForClaim(sheetId, grade, date, addedSeq);
++            }
++
+             @Override
+             public LocalDate roundingDate(Claim c) {
+                 return c.getCorrects() == null ? c.getDate()
+@@ -466,7 +501,7 @@ public class RollupService {
+     /** As above, from the book given. */
+     public BigDecimal rateFigure(Book book, Person person, Claim c) {
+         RoundingMode mode = rounding(book, book.sheet(), c);
+-        return book.rateInForce(person.gradeOn(c.getDate()), c.getDate())
++        return book.rateForClaim(person.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq())
+                 .map(Rate::getPct)
+                 .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, mode))
+                 .orElse(null);
+diff --git a/src/main/resources/db/migration/V83__forward_only_rates.sql b/src/main/resources/db/migration/V83__forward_only_rates.sql
+new file mode 100644
+index 00000000..b81eb857
+--- /dev/null
++++ b/src/main/resources/db/migration/V83__forward_only_rates.sql
+@@ -0,0 +1,8 @@
++-- Forward-only rates. Every claim takes a stamp from rate_claim_seq when it is added (a claim split
++-- off another keeps the original's stamp); a rate saved with a from-date on or after the sheet's today
++-- takes a stamp from the same sequence as forward_after, and applies only to claims stamped after it.
++-- A rate with no forward_after applies to every claim. An older version keeps the forward_after it had.
++CREATE SEQUENCE rate_claim_seq START WITH 1;
++ALTER TABLE claim ADD COLUMN added_seq BIGINT DEFAULT 0 NOT NULL;
++ALTER TABLE rate ADD COLUMN forward_after BIGINT;
++ALTER TABLE rate_version ADD COLUMN forward_after BIGINT;
