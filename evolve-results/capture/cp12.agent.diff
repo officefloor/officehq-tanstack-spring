@@ -1,0 +1,91 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index fd1ba366..c47505ce 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -4,9 +4,9 @@ import { putJson } from '../../api/http';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
+-import { claimed, useClaims } from '../claims/useClaims';
++import { counts, useClaims, type ClaimView } from '../claims/useClaims';
+ import { useSheetToday } from '../sheet/useSheet';
+-import { due, rateOn, ratesKey, sumSkippingNa, useRates, type RateView } from './useRates';
++import { claimDue, rateOn, ratesKey, sumSkippingNa, useRates, type RateView } from './useRates';
+ 
+ const PCT = /^\d{1,5}(\.\d{1,2})?$/;
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+@@ -142,11 +142,15 @@ function DueHead() {
+ }
+ 
+ /**
+- * A person's due-total: their claimed times their grade's rate in force on the sheet's today,
+- * divided by 100, rounded.
++ * A person's due-total: the sum of the figures of their claims that count (each already rounded:
++ * a settled claim's frozen due, or else its live due). 'n/a' when their grade has no rate in force
++ * on the sheet's today, unless a counting settled claim keeps a frozen figure.
+  */
+-function personDueTotal(person: PersonView, claimedTotal: string, rates: RateView[] | undefined, today: string): string {
+-  return due(claimedTotal, today ? rateOn(rates, person.grade, today) : undefined);
++function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string): string {
++  const counted = mine.filter(counts);
++  const rateToday = today ? rateOn(rates, person.grade, today) : undefined;
++  if (rateToday === undefined && !counted.some((c) => c.settledDue !== null)) return 'n/a';
++  return sumSkippingNa(counted.map((c) => claimDue(c, rates, person.grade)));
+ }
+ 
+ function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
+@@ -154,7 +158,7 @@ function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; pe
+   const rates = useRates(sheetId);
+   const today = useSheetToday(sheetId);
+   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+-  return <td data-testid="person-due-total">{personDueTotal(person, claimed(mine), rates.data, today)}</td>;
++  return <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today)}</td>;
+ }
+ 
+ // The sheet's due-total: everyone's due-total added up, skipping those with no rate.
+@@ -164,7 +168,7 @@ function DueTotal({ sheetId }: { sheetId: string; user: string }) {
+   const rates = useRates(sheetId);
+   const today = useSheetToday(sheetId);
+   const totals = (people.data ?? []).map((p) =>
+-    personDueTotal(p, claimed((claims.data ?? []).filter((c) => c.personId === p.id)), rates.data, today),
++    personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today),
+   );
+   return (
+     <section data-testid="due-rollup">
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 3502efc2..04cee5f3 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -44,13 +44,17 @@ function format(cents: bigint): string {
+ }
+ 
+ /**
+- * An amount times a percent rate, divided by 100, rounded half up to two decimals; 'n/a' when
++ * An amount times a percent rate, divided by 100, rounded half to even to two decimals; 'n/a' when
+  * there is no rate. Done in whole hundredths so the result is exact (amounts are never negative).
+  */
+ export function due(amount: string, pct: string | undefined): string {
+   if (pct === undefined) return 'n/a';
+   // amount cents x rate hundredths-of-a-percent = due in 1/10000 of a cent.
+-  return format((hundredths(amount) * hundredths(pct) + 5000n) / 10000n);
++  const exact = hundredths(amount) * hundredths(pct);
++  let cents = exact / 10000n;
++  const rest = exact % 10000n;
++  if (rest > 5000n || (rest === 5000n && cents % 2n === 1n)) cents += 1n;
++  return format(cents);
+ }
+ 
+ /** Two-decimal values added up exactly, skipping 'n/a'. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 994da790..d55eddf0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -89,7 +89,7 @@ public class ClaimService {
+             // such rate there is nothing to fix.
+             claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+                     .map(Rate::getPct)
+-                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
++                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                     .orElse(null));
+             settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
+         }
