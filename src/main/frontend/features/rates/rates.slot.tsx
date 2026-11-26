@@ -7,8 +7,11 @@ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { useSheetToday } from '../sheet/useSheet';
-import { personDueTotal, personExcess, rateOn, ratesKey, sumTrimmed, useLate, useRates, type RateView } from './useRates';
+import { claimDue, format, hundredths, lateOf, personDueTotal, personExcess, rateOn, ratesKey, sumTrimmed, useLate, useRates, type RateView } from './useRates';
 import { useSettings } from '../access/useAccess';
+import { useSheet } from '../sheet/useSheet';
+import { gradeOn } from '../people/usePeople';
+import { isOpen } from '../claims/useClaims';
 
 const PCT = /^\d{1,5}(\.\d{1,2})?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -154,7 +157,137 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           </p>
         )}
       </form>
+      <RatePreview sheetId={sheetId} user={user} />
     </section>
+  );
+}
+
+type PreviewResult = { count: number; diff: string };
+
+/**
+ * What a candidate rate for a grade would change, computed from freshly read sheet data: the OPEN and
+ * PENDING claims of people on the grade (the grade in force on the claim's date) whose due would differ
+ * if the rate applied to the grade on every date, and the sum of new due minus current due. A claim a
+ * statement binds keeps its figure; a settled claim is not counted. Nothing is saved.
+ */
+function RatePreview({ sheetId }: { sheetId: string; user: string }) {
+  const rates = useRates(sheetId);
+  const people = usePeople(sheetId);
+  const claims = useClaims(sheetId);
+  const settings = useSettings(sheetId);
+  const sheet = useSheet(sheetId);
+  const [grade, setGrade] = useState<Grade>('A');
+  const [pct, setPct] = useState('');
+  const [result, setResult] = useState<PreviewResult | null>(null);
+  const [error, setError] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const clear = () => {
+    setResult(null);
+    setError(false);
+  };
+
+  const preview = async () => {
+    clear();
+    const p = pct.trim();
+    if (!PCT.test(p)) {
+      setError(true);
+      return;
+    }
+    setBusy(true);
+    try {
+      const [r, ps, cs, st, sh] = await Promise.all([
+        rates.refetch(),
+        people.refetch(),
+        claims.refetch(),
+        settings.refetch(),
+        sheet.refetch(),
+      ]);
+      const today = sh.data?.today ?? '';
+      if (r.isError || ps.isError || cs.isError || st.isError || sh.isError || today === '') throw new Error('load failed');
+      const current = r.data ?? [];
+      const candidate: RateView[] = [
+        ...current.filter((x) => x.grade !== grade),
+        { grade, from: null, to: null, pct: format(hundredths(p)) },
+      ];
+      const late = lateOf(st.data, today);
+      const floor = st.data?.floor;
+      const byId = new Map((ps.data ?? []).map((x) => [x.id, x]));
+      let count = 0;
+      let diff = 0n;
+      for (const c of cs.data ?? []) {
+        if (!isOpen(c)) continue;
+        const person = byId.get(c.personId);
+        if (!person) continue;
+        const g = gradeOn(person, c.date);
+        if (g !== grade) continue;
+        const before = claimDue(c, current, g, floor, late);
+        const after = claimDue(c, candidate, g, floor, late);
+        if (before === after) continue;
+        count++;
+        diff += (after === 'n/a' ? 0n : hundredths(after)) - (before === 'n/a' ? 0n : hundredths(before));
+      }
+      setResult({ count, diff: format(diff) });
+    } catch {
+      setError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      data-testid="rate-preview-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void preview();
+      }}
+    >
+      <h3>Preview a rate</h3>
+      <label>
+        Grade{' '}
+        <select
+          data-testid="rate-preview-grade"
+          value={grade}
+          onChange={(e) => {
+            setGrade(e.target.value as Grade);
+            clear();
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+      </label>{' '}
+      <label>
+        Rate %{' '}
+        <input
+          data-testid="rate-preview-pct"
+          inputMode="decimal"
+          value={pct}
+          onChange={(e) => {
+            setPct(e.target.value);
+            clear();
+          }}
+        />
+      </label>{' '}
+      <button type="submit" data-testid="rate-preview" disabled={busy}>
+        Preview
+      </button>
+      {result && (
+        <p>
+          Would change <span data-testid="rate-preview-count">{result.count}</span> claim(s), by{' '}
+          <span data-testid="rate-preview-diff">{result.diff}</span>
+        </p>
+      )}
+      {error && (
+        <p role="alert" data-testid="rate-preview-error">
+          A rate is a percent of 0.00 or more, with at most two decimals.
+        </p>
+      )}
+    </form>
   );
 }
 
