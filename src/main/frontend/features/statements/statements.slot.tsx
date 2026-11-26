@@ -23,6 +23,9 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
   const statements = useStatements(sheetId);
   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
   const last = mine[mine.length - 1];
+  // One line per statement still standing, oldest first by its date (taken in turn on the same date), so
+  // statements a merge or a transfer brought over sit among the person's own.
+  const lines = [...mine].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   const queryClient = useQueryClient();
   const [asOf, setAsOf] = useState('');
 
@@ -65,6 +68,11 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
       {showCount && <span data-testid="person-statement-count">{mine.length}</span>}{' '}
       {showTotal && <span data-testid="person-stated-total">{last?.dueTotal ?? ''}</span>}{' '}
       {showDate && <span data-testid="person-statement-date">{last?.date ?? ''}</span>}{' '}
+      {lines.map((s) => (
+        <div key={s.id} data-testid="person-statement-line-line">
+          {s.date} {s.dueTotal}
+        </div>
+      ))}
       <input
         type="date"
         data-testid="person-statement-asof"
