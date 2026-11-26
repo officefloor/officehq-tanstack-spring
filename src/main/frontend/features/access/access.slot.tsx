@@ -10,10 +10,12 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 
 // The sheet's settings: its clerk limit (two decimals; blank for no limit) — a clerk settles a claim
 // only when its due is at or below it — and its floor (two decimals): a claim's live due is at least
-// the floor. Saving sends only the settings whose field was used (focused or typed in), so saving one
+// the floor; and its terms (whole days): a claim's due-by is its date plus the terms. Saving
+// sends only the settings whose field was used (focused or typed in), so saving one
 // leaves the other as it is.
-type SettingFields = { clerkLimit: string | null; floor: string | null };
-const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null };
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null };
+const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null, terms: null };
+const TERMS = /^\d{1,5}$/;
 
 function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId);
@@ -21,9 +23,10 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      if (f.clerkLimit === null && f.floor === null) return Promise.reject(new Error('nothing to save'));
+      if (f.clerkLimit === null && f.floor === null && f.terms === null) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
+      if (f.terms !== null && !TERMS.test(f.terms)) return Promise.reject(new Error('invalid terms'));
       return postJson<SettingsView>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { ...f, user });
     },
     onSuccess: async (res) => {
@@ -48,13 +51,19 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           save.reset();
-          save.mutate({ clerkLimit: fields.clerkLimit?.trim() ?? null, floor: fields.floor?.trim() ?? null });
+          save.mutate({
+            clerkLimit: fields.clerkLimit?.trim() ?? null,
+            floor: fields.floor?.trim() ?? null,
+            terms: fields.terms?.trim() ?? null,
+          });
         }}
       >
         <p>
           Clerk limit: <strong data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</strong>
           {' · '}
           Floor: <strong data-testid="setting-floor-current">{settings.data?.floor ?? ''}</strong>
+          {' · '}
+          Terms (days): <strong data-testid="setting-terms-current">{settings.data?.terms ?? ''}</strong>
         </p>
         <label>
           New clerk limit{' '}
@@ -77,13 +86,23 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={change('floor')}
           />
         </label>{' '}
+        <label>
+          New terms (days){' '}
+          <input
+            data-testid="setting-terms"
+            inputMode="numeric"
+            value={fields.terms ?? ''}
+            onFocus={touch('terms')}
+            onChange={change('terms')}
+          />
+        </label>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days.
           </p>
         )}
       </form>

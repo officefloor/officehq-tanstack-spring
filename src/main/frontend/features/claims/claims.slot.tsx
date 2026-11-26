@@ -9,6 +9,7 @@ import { claimDue, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
+import { DEFAULT_TERMS, dueBy, isOverdue } from './overdue';
 
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
@@ -165,6 +166,8 @@ function ClaimRow({
   const queryClient = useQueryClient();
   const periods = usePeriods(sheetId);
   const settings = useSettings(sheetId);
+  const today = useSheetToday(sheetId);
+  const terms = settings.data?.terms ?? DEFAULT_TERMS;
   const status = useSingleFlightMutation({
     mutationFn: (action: StatusAction) =>
       postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
@@ -189,6 +192,8 @@ function ClaimRow({
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+      <span data-testid="claim-due-by">{dueBy(c.date, terms)}</span>{' '}
+      <span data-testid="claim-overdue">{isOverdue(c, terms, today) ? 'yes' : 'no'}</span>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
           Cancel

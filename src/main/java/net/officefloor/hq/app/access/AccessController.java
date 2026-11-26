@@ -33,15 +33,20 @@ public class AccessController {
 
     /**
      * The sheet's settings as the form sends them; a setting left out (null) is not changed. A blank
-     * clerk limit means no limit; the floor is never blank.
+     * clerk limit means no limit; the floor is never blank; the terms are a whole number of days.
      */
     public record SettingsRequest(
             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
             @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String floor,
+            @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
             @NotBlank @Size(max = 200) String user) {
 
         BigDecimal clerkLimitValue() {
             return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.strip()).setScale(2);
+        }
+
+        Integer termsValue() {
+            return terms == null ? null : Integer.valueOf(terms.strip());
         }
 
         BigDecimal floorValue() {
@@ -49,12 +54,12 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals. */
-    public record SettingsView(String clerkLimit, String floor) {
+    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days. */
+    public record SettingsView(String clerkLimit, String floor, int terms) {
         static SettingsView of(Sheet sheet) {
             BigDecimal limit = sheet.getClerkLimit();
             return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString(),
-                    sheet.getFloor().setScale(2).toPlainString());
+                    sheet.getFloor().setScale(2).toPlainString(), sheet.getTerms());
         }
     }
 
@@ -82,6 +87,6 @@ public class AccessController {
     @PostMapping("/settings")
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
         return SettingsView.of(service.saveSettings(sheetId, request.clerkLimit() != null, request.clerkLimitValue(),
-                request.floorValue(), request.user()));
+                request.floorValue(), request.termsValue(), request.user()));
     }
 }

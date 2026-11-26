@@ -77,10 +77,11 @@ public class AccessService {
 
     /**
      * Save the settings the form sent: the clerk limit when {@code setLimit} (null clears it), then
-     * the floor when not null. The floor moves live dues, so its change is followed by the rollup lines.
+     * the floor when not null, then the terms when not null. The floor moves live dues, so its change is followed by the rollup lines.
      */
     @Transactional
-    public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, String user) {
+    public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, Integer terms,
+            String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         if (setLimit) {
@@ -96,6 +97,13 @@ public class AccessService {
                         "key=floor", "value=" + floor.toPlainString()));
                 return sheet;
             });
+        }
+        if (terms != null) {
+            // Terms move only due-by and overdue, which no rollup line carries.
+            sheet.setTerms(terms);
+            entityManager.flush();
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=terms", "value=" + terms));
         }
         return sheet;
     }
