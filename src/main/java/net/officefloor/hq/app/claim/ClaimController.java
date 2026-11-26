@@ -243,7 +243,7 @@ public class ClaimController {
         return new BulkOpenView(r.done(), r.refused());
     }
 
-    /** Settle each of the selected claims in list order, as a single settle would; the rest are refused. */
+    /** Settle all the selected claims in list order, as a single settle would, or (any one refused) none of them. */
     @PostMapping("/claims/bulk-settle")
     public BulkSettleView bulkSettle(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
         BulkClaimService.Result r = bulk.settle(sheetId, request.ids(), request.user());
