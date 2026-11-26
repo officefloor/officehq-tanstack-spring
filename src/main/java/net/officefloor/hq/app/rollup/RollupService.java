@@ -128,14 +128,25 @@ public class RollupService {
     }
 
     /**
-     * The due-total of the counting claims dated from..to (inclusive), as the period shows it: each
-     * claim's figure added up, skipping those with none (n/a).
+     * The due-total of the counting claims dated from..to (inclusive), as the period shows it: the
+     * sum of every person's due-total for it (see {@link #personDueTotals}).
      */
     @Transactional(readOnly = true)
     public BigDecimal dueTotal(String sheetId, LocalDate from, LocalDate to) {
+        return personDueTotals(sheetId, from, to).values().stream().reduce(zero(), BigDecimal::add).setScale(2);
+    }
+
+    /**
+     * Each person's due-total for from..to (inclusive), for every person on the sheet in the order
+     * they were added: the due of their counting claims dated in it added up, skipping those with
+     * none (n/a).
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> personDueTotals(String sheetId, LocalDate from, LocalDate to) {
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
-        BigDecimal total = zero();
+        Map<Long, BigDecimal> totals = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            BigDecimal total = zero();
             for (Claim c : all) {
                 if (!c.getPersonId().equals(p.getId()) || !counts(p, c)
                         || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
@@ -146,8 +157,9 @@ public class RollupService {
                     total = total.add(figure);
                 }
             }
+            totals.put(p.getId(), total.setScale(2));
         }
-        return total.setScale(2);
+        return totals;
     }
 
     /** Publish a ROLLUP line per person whose figures moved, then TOTALS if the sheet's totals moved. */

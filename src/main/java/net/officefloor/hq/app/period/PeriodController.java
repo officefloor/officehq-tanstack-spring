@@ -4,7 +4,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,12 +34,30 @@ public class PeriodController {
     public record CloseRequest(@NotBlank @Size(max = 200) String user) {
     }
 
-    /** A period; {@code closedTotal} is the due-total fixed when it was closed, null while open. */
-    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal) {
-        static PeriodView of(Period p) {
+    /**
+     * A period; {@code closedTotal} is the due-total fixed when it was closed, null while open, and
+     * {@code personTotals} each person's due-total for it fixed then (by person id; null while open —
+     * a person missing from it shows 0.00).
+     */
+    public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
+            Map<Long, String> personTotals) {
+        static PeriodView of(Period p, Map<Long, BigDecimal> fixed) {
+            Map<Long, String> totals = null;
+            if (p.isClosed()) {
+                totals = new LinkedHashMap<>();
+                if (fixed != null) {
+                    for (Map.Entry<Long, BigDecimal> e : fixed.entrySet()) {
+                        totals.put(e.getKey(), e.getValue().setScale(2).toPlainString());
+                    }
+                }
+            }
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), totals);
         }
+    }
+
+    private PeriodView view(Period p) {
+        return PeriodView.of(p, service.fixedPersonTotals(List.of(p)).get(p.getId()));
     }
 
     private final PeriodService service;
@@ -48,26 +69,28 @@ public class PeriodController {
     /** The sheet's periods, by from-date. */
     @GetMapping
     public List<PeriodView> list(@PathVariable String sheetId) {
-        return service.list(sheetId).stream().map(PeriodView::of).toList();
+        List<Period> all = service.list(sheetId);
+        Map<Long, Map<Long, BigDecimal>> fixed = service.fixedPersonTotals(all);
+        return all.stream().map(p -> PeriodView.of(p, fixed.get(p.getId()))).toList();
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request) {
-        return PeriodView.of(service.add(sheetId, request.name(), request.from(), request.to(), request.user()));
+        return view(service.add(sheetId, request.name(), request.from(), request.to(), request.user()));
     }
 
     /** Close a period, fixing its due-total. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable String name,
             @Valid @RequestBody CloseRequest request) {
-        return PeriodView.of(service.close(sheetId, name, request.user()));
+        return view(service.close(sheetId, name, request.user()));
     }
 
     /** Reopen a closed period (a steward only), making its due-total live again. */
     @PostMapping("/{name}/reopen")
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name,
             @Valid @RequestBody CloseRequest request) {
-        return PeriodView.of(service.reopen(sheetId, name, request.user()));
+        return view(service.reopen(sheetId, name, request.user()));
     }
 }

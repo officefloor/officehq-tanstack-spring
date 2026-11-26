@@ -6,7 +6,8 @@ import { claimDue, sumSkippingNa, type Late, type RateView } from '../rates/useR
 
 /**
  * A period as the store holds it: a name unique on the sheet, and inclusive from and to dates
- * (YYYY-MM-DD). A closed period carries the due-total fixed when it was closed.
+ * (YYYY-MM-DD). A closed period carries the due-total fixed when it was closed, and each person's
+ * due-total for it fixed then (by person id; a person missing from it shows 0.00), null while open.
  */
 export type PeriodView = {
   id: number;
@@ -15,6 +16,7 @@ export type PeriodView = {
   to: string;
   closed: boolean;
   closedTotal: string | null;
+  personTotals: Record<string, string> | null;
 };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
@@ -33,9 +35,30 @@ export function periodOf(periods: PeriodView[] | undefined, date: string): Perio
 }
 
 /**
- * A period's due-total: for a closed period the one fixed when it was closed, else the due of the
- * counting claims dated in it added up, skipping those with none (n/a).
+ * A person's due-total for a period: for a closed period the one fixed when it was closed (0.00 for a
+ * person added since), else the due of their counting claims dated in it added up, skipping those
+ * with none (n/a).
  */
+export function personPeriodDueTotal(
+  p: PeriodView,
+  person: PersonView,
+  people: PersonView[] | undefined,
+  claims: ClaimView[] | undefined,
+  rates: RateView[] | undefined,
+  floor: string | undefined,
+  late: Late | undefined,
+): string {
+  if (p.closed && p.personTotals) return p.personTotals[String(person.id)] ?? '0.00';
+  const holds = holdsOf([person]);
+  const dues: string[] = [];
+  for (const c of claims ?? []) {
+    if (c.personId !== person.id || !counts(c, holds) || c.date < p.from || c.date > p.to) continue;
+    dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
+  }
+  return sumSkippingNa(dues);
+}
+
+/** A period's due-total: the sum of every person's due-total for it (see personPeriodDueTotal). */
 export function periodDueTotal(
   p: PeriodView,
   people: PersonView[] | undefined,
@@ -44,14 +67,5 @@ export function periodDueTotal(
   floor: string | undefined,
   late: Late | undefined,
 ): string {
-  if (p.closed && p.closedTotal !== null) return p.closedTotal;
-  const holds = holdsOf(people);
-  const dues: string[] = [];
-  for (const person of people ?? []) {
-    for (const c of claims ?? []) {
-      if (c.personId !== person.id || !counts(c, holds) || c.date < p.from || c.date > p.to) continue;
-      dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
-    }
-  }
-  return sumSkippingNa(dues);
+  return sumSkippingNa((people ?? []).map((person) => personPeriodDueTotal(p, person, people, claims, rates, floor, late)));
 }

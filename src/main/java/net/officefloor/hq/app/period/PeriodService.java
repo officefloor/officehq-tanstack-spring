@@ -26,9 +26,12 @@ public class PeriodService {
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
     private final AccessService access;
+    private final PeriodPersonTotalRepository personTotals;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, EntityManager entityManager,
-            ApplicationEventPublisher events, RollupService rollup, AccessService access) {
+            ApplicationEventPublisher events, RollupService rollup, AccessService access,
+            PeriodPersonTotalRepository personTotals) {
+        this.personTotals = personTotals;
         this.access = access;
         this.rollup = rollup;
         this.periods = periods;
@@ -44,6 +47,20 @@ public class PeriodService {
     }
 
     /** The sheet's period the date falls in, if any. Runs in the caller's transaction. */
+    /** Each closed period's fixed per-person figures, by period id then person id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> fixedPersonTotals(List<Period> list) {
+        java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> byPeriod = new java.util.HashMap<>();
+        List<Long> ids = list.stream().filter(Period::isClosed).map(Period::getId).toList();
+        if (ids.isEmpty()) {
+            return byPeriod;
+        }
+        for (PeriodPersonTotal t : personTotals.findByPeriodIdIn(ids)) {
+            byPeriod.computeIfAbsent(t.getPeriodId(), k -> new java.util.LinkedHashMap<>()).put(t.getPersonId(), t.getTotal());
+        }
+        return byPeriod;
+    }
+
     @Transactional(readOnly = true)
     public java.util.Optional<Period> containing(String sheetId, LocalDate date) {
         return periods.findBySheetIdOrderByFromDateAsc(sheetId).stream().filter(p -> p.contains(date)).findFirst();
@@ -89,8 +106,14 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed");
         }
-        period.close(rollup.dueTotal(sheetId, period.getFromDate(), period.getToDate()));
+        // Fix every person's figure for the period too; the period's total is their sum.
+        java.util.Map<Long, java.math.BigDecimal> figures =
+                rollup.personDueTotals(sheetId, period.getFromDate(), period.getToDate());
+        period.close(figures.values().stream().reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).setScale(2));
         Period saved = periods.saveAndFlush(period);
+        figures.forEach((personId, total) ->
+                personTotals.save(new PeriodPersonTotal(saved.getId(), personId, total)));
+        personTotals.flush();
         events.publishEvent(new AuditEvent("PERIOD_CLOSED", sheetId, user.strip(),
                 "period=" + saved.getName(), "total=" + saved.getClosedTotal().toPlainString()));
         return saved;
@@ -113,6 +136,7 @@ public class PeriodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is not closed");
         }
         period.reopen();
+        personTotals.deleteByPeriodId(period.getId());
         Period saved = periods.saveAndFlush(period);
         events.publishEvent(new AuditEvent("PERIOD_REOPENED", sheetId, user.strip(), "period=" + saved.getName()));
         return saved;
