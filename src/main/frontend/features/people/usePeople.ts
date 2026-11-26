@@ -28,6 +28,8 @@ export type PersonView = {
   holds: HoldView[];
   /** The ids of the people this person has named as patrons, in the order they were named. */
   patronIds: number[];
+  /** The person's own terms in days, or null when they have none (their grade's, else the sheet's, apply). */
+  terms: number | null;
 };
 
 /** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */

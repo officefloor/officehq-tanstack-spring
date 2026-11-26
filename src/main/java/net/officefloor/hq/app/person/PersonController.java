@@ -2,6 +2,8 @@ package net.officefloor.hq.app.person;
 
 import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -36,6 +38,7 @@ public class PersonController {
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
+            @Min(0) @Max(36500) Integer terms,
             @NotBlank @Size(max = 200) String user,
             Long version) {
     }
@@ -62,13 +65,15 @@ public class PersonController {
 
     /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
-            boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, List<Long> patronIds) {
+            boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, List<Long> patronIds,
+            Integer terms) {
         static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
             List<GradeView> grades = p.grades().entrySet().stream()
                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
-                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds);
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
+                    p.getTerms());
         }
     }
 
@@ -98,14 +103,14 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.user()));
+        return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.terms(), request.user()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.user(),
+        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.terms(), request.user(),
                 request.version()));
     }
 

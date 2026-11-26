@@ -77,7 +77,7 @@ public class ClaimService {
             requireCorrects(sheetId, personId, amount, corrects);
             Claim claim = new Claim(sheetId, personId, amount, day, clean(note));
             claim.setCorrects(amount.signum() < 0 ? corrects : null);
-            claim.setDueBy(day.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(day), day)));
+            claim.setDueBy(day.plusDays(termsFor(sheetId, person, day)));
             claim.setListSeq(claims.nextListSeq());
             Claim saved = claims.save(claim);
             log(sheetId, user, person, saved);
@@ -335,8 +335,7 @@ public class ClaimService {
             Claim original = claims.save(claim);
 
             Claim part = new Claim(sheetId, claim.getPersonId(), amount, claim.getDate(), claim.getNote());
-            part.setDueBy(claim.getDate().plusDays(
-                    sheets.get(sheetId).termsFor(person.gradeOn(claim.getDate()), claim.getDate())));
+            part.setDueBy(claim.getDate().plusDays(termsFor(sheetId, person, claim.getDate())));
             part.setListSeq(claims.nextListSeq());
             part.setStatus(ClaimStatus.OPEN);
             if (sheets.get(sheetId).numbersByPeriod()) {
@@ -443,6 +442,12 @@ public class ClaimService {
      * Write the claim's new status to its log: who gave it, the sheet's today, and the claim's due as
      * computed now that it has that status.
      */
+    /** The terms a claim dated {@code day} is due by: the person's own, else their grade's, else the sheet's. */
+    private int termsFor(String sheetId, Person person, LocalDate day) {
+        return person.getTerms() != null ? person.getTerms()
+                : sheets.get(sheetId).termsFor(person.gradeOn(day), day);
+    }
+
     private void log(String sheetId, String user, Person person, Claim saved) {
         logs.save(new ClaimLog(sheetId, saved.getId(), saved.getStatus(), user.strip(), sheets.today(sheetId),
                 rollup.due(sheetId, person, saved)));

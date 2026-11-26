@@ -9,8 +9,13 @@ import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView 
 import { QuickAdd } from './QuickAdd';
 
 // `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
-type Fields = { name: string; grade: Grade; gradeFrom: string };
-const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '' };
+// `terms` is the person's own terms in days; blank for none.
+type Fields = { name: string; grade: Grade; gradeFrom: string; terms: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '' };
+
+// The body sent for the form: blanks become null; terms are sent as typed and the server refuses
+// anything but a whole number of days.
+const body = (f: Fields) => ({ ...f, gradeFrom: f.gradeFrom || null, terms: f.terms.trim() || null });
 
 // The people on the sheet: a form that adds a person, or edits one whose editor is open (the
 // `editPerson` search param), and the list of everyone in the order they were added. The editor
@@ -30,8 +35,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   const save = useSingleFlightMutation({
     mutationFn: ({ id, f, v }: { id: number | undefined; f: Fields; v: number | undefined }) =>
       id === undefined
-        ? postJson<PersonView>(base, { ...f, gradeFrom: f.gradeFrom || null, user })
-        : putJson<PersonView>(`${base}/${id}`, { ...f, gradeFrom: f.gradeFrom || null, user, version: v }),
+        ? postJson<PersonView>(base, { ...body(f), user })
+        : putJson<PersonView>(`${base}/${id}`, { ...body(f), user, version: v }),
     onSuccess: async () => {
       setFields(EMPTY);
       setVersion(undefined);
@@ -40,7 +45,16 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
     onError: async (err, { id }) => {
-      if (!(err instanceof HttpError && err.status === 412) || id === undefined) return;
+      if (id === undefined) return;
+      if (!(err instanceof HttpError && err.status === 412)) {
+        // A refused edit changes nothing: the editor is closed (the form goes back to adding a
+        // person) and the error stays shown until the form is changed or submitted again.
+        setFields(EMPTY);
+        setVersion(undefined);
+        setFilledFor(undefined);
+        setEditing(undefined);
+        return;
+      }
       // Someone else saved this person: show the editor (and the list) as the store holds them now.
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
       const now = (await queryClient.fetchQuery(peopleQuery(sheetId))).find((x) => x.id === id);
@@ -67,7 +81,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   };
 
   const fill = (p: PersonView) => {
-    setFields({ name: p.name, grade: p.grade, gradeFrom: '' });
+    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: p.terms == null ? '' : String(p.terms) });
     setVersion(p.version);
     setFilledFor(p.id);
   };
@@ -129,6 +143,17 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={(e) => change({ gradeFrom: e.target.value })}
           />
         </label>{' '}
+        <label>
+          Terms{' '}
+          <input
+            data-testid="person-form-terms"
+            inputMode="numeric"
+            size={5}
+            value={fields.terms}
+            onChange={(e) => change({ terms: e.target.value })}
+          />{' '}
+          days
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editing === undefined ? 'Add person' : 'Save person'}
         </button>
@@ -143,7 +168,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
               ? 'Someone else saved this person after you opened it. The form now shows their changes.'
               : save.error instanceof HttpError && save.error.status === 409
                 ? 'That name is already in use on this sheet.'
-                : 'A person needs a name and a grade of A, B or C.'}
+                : 'A person needs a name, a grade of A, B or C, and terms (if any) as a whole number of days.'}
           </p>
         )}
       </form>
@@ -162,6 +187,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           <tr>
             <th>Name</th>
             <th>Grade</th>
+            <th>Terms</th>
             <th />
             <PersonHead.Slot sheetId={sheetId} user={user} />
           </tr>
@@ -173,6 +199,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
                 {p.name}
               </td>
               <td data-testid="person-grade">{p.grade}</td>
+              <td data-testid="person-terms">{p.terms ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit

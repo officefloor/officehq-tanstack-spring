@@ -48,6 +48,10 @@ public class Person {
     @Column(name = "grade", nullable = false)
     private Map<LocalDate, String> gradesFrom = new TreeMap<>();
 
+    /** The person's own terms in days, or null when they have none (their grade's, else the sheet's, apply). */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** Raised on each save; a save against an older version is refused (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -73,6 +77,14 @@ public class Person {
         this.sheetId = sheetId;
         this.name = name;
         this.grade = grade;
+    }
+
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
     }
 
     public Long getId() {
