@@ -7,11 +7,13 @@ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
 import { QuickAdd } from './QuickAdd';
+import { tagsKey } from '../claims/useClaims';
 
 // `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
 // `terms` is the person's own terms in days; blank for none. `contact` is blank for none.
-type Fields = { name: string; grade: Grade; gradeFrom: string; terms: string; contact: string };
-const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
+// `tags` is comma separated; the server trims, lower-cases and drops repeats.
+type Fields = { name: string; grade: Grade; gradeFrom: string; terms: string; contact: string; tags: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
 
 // The body sent for the form: blanks become null; terms are sent as typed and the server refuses
 // anything but a whole number of days.
@@ -43,6 +45,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
       setFilledFor(undefined);
       setEditing(undefined);
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: tagsKey(sheetId) });
     },
     onError: async (err, { id }) => {
       if (id === undefined) return;
@@ -81,7 +84,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   };
 
   const fill = (p: PersonView) => {
-    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: p.terms == null ? '' : String(p.terms), contact: p.contact ?? '' });
+    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: p.terms == null ? '' : String(p.terms), contact: p.contact ?? '', tags: p.tags });
     setVersion(p.version);
     setFilledFor(p.id);
   };
@@ -162,6 +165,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={(e) => change({ contact: e.target.value })}
           />
         </label>{' '}
+        <label>
+          Tags{' '}
+          <input
+            data-testid="person-form-tags"
+            placeholder="comma separated"
+            value={fields.tags}
+            onChange={(e) => change({ tags: e.target.value })}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editing === undefined ? 'Add person' : 'Save person'}
         </button>
@@ -197,6 +209,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
+            <th>Tags</th>
             <th>From sheet</th>
             <th />
             <PersonHead.Slot sheetId={sheetId} user={user} />
@@ -211,6 +224,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{p.terms ?? ''}</td>
               <td data-testid="person-contact">{p.contact ?? ''}</td>
+              <td data-testid="person-tags">{p.tags}</td>
               <td data-testid="person-origin">{p.origin ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>

@@ -5,7 +5,12 @@ import { useSettings } from '../access/useAccess';
 import { counts, tagsOf, useClaims, useTags } from './useClaims';
 
 // For every tag ever used on the sheet: the due of the claims that count which carry it, added up
-// (skipping n/a). A claim with two tags counts in both.
+// (skipping n/a). A claim counts for a tag when it or its person carries it (once). A claim with two
+// tags counts in both.
+// A person's tags, as listed (comma and space separated; blank: none).
+const personTags = (p: { tags?: string | null }) =>
+  (p.tags ?? '').split(',').map((t) => t.trim()).filter((t) => t !== '');
+
 function TagTotals({ sheetId }: { sheetId: string; user: string }) {
   const tags = useTags(sheetId);
   const claims = useClaims(sheetId);
@@ -20,7 +25,7 @@ function TagTotals({ sheetId }: { sheetId: string; user: string }) {
     tag,
     total: sumSkippingNa(
       counted
-        .filter((c) => tagsOf(c).includes(tag))
+        .filter((c) => (tagsOf(c).includes(tag) || personTags(byId.get(c.personId)!).includes(tag)))
         .map((c) => claimDue(c, rates.data, gradeOn(byId.get(c.personId)!, c.date), floor, late)),
     ),
   }));

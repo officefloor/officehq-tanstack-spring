@@ -6,6 +6,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.SheetTag;
+import net.officefloor.hq.app.claim.SheetTagRepository;
 import net.officefloor.hq.app.sheet.SheetParentRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
@@ -26,10 +29,12 @@ public class PersonService {
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
     private final SheetParentRepository parents;
+    private final SheetTagRepository sheetTags;
 
     public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events,
             RollupService rollup, PersonPatronRepository patrons, PersonWatchRepository watches,
-            SheetParentRepository parents) {
+            SheetParentRepository parents, SheetTagRepository sheetTags) {
+        this.sheetTags = sheetTags;
         this.parents = parents;
         this.watches = watches;
         this.patrons = patrons;
@@ -53,6 +58,13 @@ public class PersonService {
     /** Add a person with their own terms in days (null: none) and contact (blank: none). */
     @Transactional
     public Person add(String sheetId, String name, String grade, Integer terms, String contact, String user) {
+        return add(sheetId, name, grade, terms, contact, null, user);
+    }
+
+    /** As above, carrying tags (a comma separated text; null or blank: none). */
+    @Transactional
+    public Person add(String sheetId, String name, String grade, Integer terms, String contact, String tagText,
+            String user) {
         return rollup.tracking(sheetId, user, () -> {
             sheets.get(sheetId);
             String trimmed = name.strip();
@@ -62,6 +74,8 @@ public class PersonService {
             Person person = new Person(sheetId, trimmed, grade);
             person.setTerms(terms);
             person.setContact(cleanContact);
+            person.setTags(ClaimService.cleanTags(tagText));
+            recordTags(sheetId, person.getTags());
             // A new person goes to the end of the list.
             person.setPosition(people.maxPosition(sheetId) + 1);
             Person saved = people.save(person);
@@ -74,6 +88,16 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, Integer terms,
             String contact, String user, Long version) {
+        return update(sheetId, id, name, grade, gradeFrom, terms, contact, null, true, user, version);
+    }
+
+    /**
+     * As above, setting the person's tags (a comma separated text; null or blank: none) unless
+     * {@code keepTags}.
+     */
+    @Transactional
+    public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, Integer terms,
+            String contact, String tagText, boolean keepTags, String user, Long version) {
         return rollup.tracking(sheetId, user, () -> {
             Person person = people.findByIdAndSheetId(id, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -99,6 +123,10 @@ public class PersonService {
             String contactChange = java.util.Objects.equals(cleanContact, person.getContact()) ? null
                     : "contact=" + (cleanContact != null ? cleanContact : "");
             person.setContact(cleanContact);
+            if (!keepTags) {
+                person.setTags(ClaimService.cleanTags(tagText));
+                recordTags(sheetId, person.getTags());
+            }
             // A blank from-date takes the sheet's today, but then a grade left as the row shows it is not recorded.
             LocalDate today = sheets.today(sheetId);
             if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
@@ -295,6 +323,18 @@ public class PersonService {
             }
         }
         events.publishEvent(new AuditEvent(event, sheetId, user.strip(), fields.toArray(String[]::new)));
+    }
+
+    /** Keeps each of the tags (as stored; null: none) among the tags ever used on the sheet. */
+    private void recordTags(String sheetId, String tagList) {
+        if (tagList == null) {
+            return;
+        }
+        for (String tag : tagList.split(",")) {
+            if (!sheetTags.existsBySheetIdAndName(sheetId, tag)) {
+                sheetTags.save(new SheetTag(sheetId, tag));
+            }
+        }
     }
 
     /** A contact as stored: trimmed and lower-cased; null when blank or missing. */

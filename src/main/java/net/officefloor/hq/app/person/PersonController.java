@@ -40,6 +40,7 @@ public class PersonController {
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
             @Size(max = 200) String contact,
+            @Size(max = 2000) String tags,
             @NotBlank @Size(max = 200) String user,
             Long version) {
     }
@@ -88,7 +89,7 @@ public class PersonController {
     /** {@code grade} is the one in force on the sheet's today; {@code origin} is the sheet a transferred person came from (else null); {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
-            Integer terms, String contact, List<String> aliases, boolean clashing, String origin,
+            Integer terms, String contact, String tags, List<String> aliases, boolean clashing, String origin,
             List<HoldView> pastRetirements) {
         static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean clashing) {
             List<GradeView> grades = p.grades().entrySet().stream()
@@ -96,7 +97,8 @@ public class PersonController {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
-                    p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
+                    p.getTerms(), p.getContact(),
+                    p.getTags() == null ? "" : p.getTags().replace(",", ", "), p.getAliases(), clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new HoldView(r.getFrom(), r.getTo())).toList());
         }
     }
@@ -174,15 +176,15 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.terms(), request.contact(), request.user()));
+        return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.terms(), request.contact(), request.tags(), request.user()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.user(),
-                request.version()));
+        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.tags(), request.tags() == null,
+                request.user(), request.version()));
     }
 
     @PostMapping("/{id}/retire")

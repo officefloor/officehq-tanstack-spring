@@ -228,6 +228,7 @@ public class PersonTransferService {
             renumbered.put(oldNumbers.get(cid), c.getNumber());
             claims.saveAndFlush(c);
         }
+        claimService.recordTags(target, person.getTags());
         for (Claim c : claims.findBySheetIdAndPersonId(target, pid)) {
             if (c.getCorrects() != null) {
                 c.setCorrects(renumbered.get(c.getCorrects()));
