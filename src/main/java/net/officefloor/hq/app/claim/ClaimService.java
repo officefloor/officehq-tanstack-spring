@@ -45,12 +45,14 @@ public class ClaimService {
     private final net.officefloor.hq.app.voidreason.VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
     private final ClaimLineRepository lines;
+    private final ClaimShareRepository shares;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
                         Audit audit, RollupService rollup, PeriodRepository periods, RoleService roles,
                         ClaimLogRepository log, WatchService watches, net.officefloor.hq.app.holiday.HolidayService holidays,
                         SheetTagRepository sheetTags, net.officefloor.hq.app.voidreason.VoidReasonService voidReasons,
-                        ClaimCommentRepository comments, ClaimLineRepository lines) {
+                        ClaimCommentRepository comments, ClaimLineRepository lines, ClaimShareRepository shares) {
+        this.shares = shares;
         this.comments = comments;
         this.lines = lines;
         this.voidReasons = voidReasons;
@@ -1048,6 +1050,74 @@ public class ClaimService {
                 + " label=" + line.getLabel() + " qty=" + line.getQty() + " unit=" + line.getUnit().toPlainString());
         rollup.recordChanges(sheetId, user, before);
         return claim;
+    }
+
+    /**
+     * Shares a claim with another person on the sheet, who holds {@code share} percent (two decimals)
+     * of its due. Refused (422) for the claim's own person, a person already holding a share of it, a
+     * share not above 0.00 or one taking the claim's shares above 100.00, and for a SETTLED, VOID or
+     * DELETED claim; (404) for a person not on the sheet. Written as CLAIM_SHARED naming the claim,
+     * ending with=<person> share=<share>, then the figures it moved.
+     */
+    @Transactional
+    public Claim share(String sheetId, String user, Long id, Long personId, BigDecimal share) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                || claim.getStatus() == ClaimStatus.DELETED) {
+            throw new ShareException("A " + claim.getStatus() + " claim cannot be shared");
+        }
+        Person holder = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
+        if (holder.getId().equals(claim.getPersonId())) {
+            throw new ShareException("A claim cannot be shared with its own person");
+        }
+        BigDecimal pct = money(share);
+        if (pct.signum() <= 0) {
+            throw new ShareException("A share must be more than 0.00");
+        }
+        List<ClaimShare> held = shares.findByClaimIdOrderByIdAsc(claim.getId());
+        BigDecimal total = pct;
+        for (ClaimShare s : held) {
+            if (s.getPersonId().equals(holder.getId())) {
+                throw new ShareException(holder.getName() + " already holds a share of claim " + id);
+            }
+            total = total.add(s.getShare());
+        }
+        if (total.compareTo(new BigDecimal("100.00")) > 0) {
+            throw new ShareException("A claim's shares cannot total more than 100.00");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        shares.saveAndFlush(new ClaimShare(sheetId, claim.getId(), holder.getId(), pct));
+        audit.recordOnCommit(record("CLAIM_SHARED", sheetId, user, person, claim)
+                + " with=" + holder.getName() + " share=" + pct.toPlainString());
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
+    /** A claim's shares, in the order shared. */
+    @Transactional(readOnly = true)
+    public List<ClaimShare> shares(Long claimId) {
+        return shares.findByClaimIdOrderByIdAsc(claimId);
+    }
+
+    /** The names of the people on the sheet, by id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, String> personNames(String sheetId) {
+        java.util.Map<Long, String> names = new java.util.HashMap<>();
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            names.put(p.getId(), p.getName());
+        }
+        return names;
+    }
+
+    /** Every share of the sheet's claims, in the order shared. */
+    @Transactional(readOnly = true)
+    public List<ClaimShare> sheetShares(String sheetId) {
+        return shares.findBySheetIdOrderByIdAsc(sheetId);
     }
 
     /** A claim's lines, in the order added. */

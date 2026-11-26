@@ -14,5 +14,5 @@ export function crewDueTotalOf(crew: Crew, people: Person[], claims: Claim[], ra
   const ids = new Set([crew.lead.id, ...crew.members.map((m) => m.id)]);
   return people
     .filter((p) => ids.has(p.id))
-    .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges) ?? 0n), 0n);
+    .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges, people) ?? 0n), 0n);
 }

@@ -37,7 +37,7 @@ export function gradeDueTotals(people: Person[], claims: Claim[], rates: Rate[] 
   const current = people.filter((p) => !p.retired);
   return Object.fromEntries(GRADES.map((grade) => [grade, current
     .filter((p) => gradeOn(p, today) === grade)
-    .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges) ?? 0n), 0n)])) as Record<Grade, bigint>;
+    .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges, people) ?? 0n), 0n)])) as Record<Grade, bigint>;
 }
 
 /**
@@ -84,11 +84,11 @@ export function useSheetTotals(sheetId: string): {
   const floor = useFloor(sheetId);
   const charges = useLate(sheetId, today);
   const dueFigures = people
-    .map((p) => dueTotalOf(p, all, rates, today, floor, charges))
+    .map((p) => dueTotalOf(p, all, rates, today, floor, charges, people))
     .filter((d): d is bigint => d !== undefined && d !== null);
   const dueTotal = trimmedSum(dueFigures);
   const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
-  const splits = people.map((p) => splitDueOf(p, all, rates, today, floor, charges));
+  const splits = people.map((p) => splitDueOf(p, all, rates, today, floor, charges, people));
   const aged = people.map((p) => agedDueOf(p, all, rates, today, floor, charges)).reduce<AgedDue>(
     (s, a) => ({ d0to30: s.d0to30 + a.d0to30, d31to60: s.d31to60 + a.d31to60, d61: s.d61 + a.d61 }),
     { d0to30: 0n, d31to60: 0n, d61: 0n });

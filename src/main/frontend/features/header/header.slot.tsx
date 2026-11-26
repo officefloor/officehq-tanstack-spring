@@ -48,7 +48,7 @@ function MyFigures({ sheetId, people }: { sheetId: string; people: Person[] }) {
     if (led.length > 0) {
       crewDue = showHundredths(led.reduce((sum, c) => sum + crewDueTotalOf(c, people, claims, rates, today, floor, charges), 0n));
     }
-    const d = dueTotalOf(me, claims, rates, today, floor, charges);
+    const d = dueTotalOf(me, claims, rates, today, floor, charges, people);
     due = d === undefined ? 'n/a' : showHundredths(d);
     overdueTotal = showHundredths(overdueOf(me, claims, rates, today, floor, charges).total);
   }

@@ -1,26 +1,58 @@
 import type { Person } from '../people/usePeople';
 import { gradeOn } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
-import { rateOn } from '../rates/useRates';
+import { dueOf, hundredths, rateOn } from '../rates/useRates';
 import type { FloorOn, Late } from './figure';
 import { claimDue } from './figure';
 import type { Claim } from './useClaims';
 import { counts, fixedFigure, isCorrection, isOpen } from './useClaims';
 
 /**
+ * A holder's part (hundredths) of a claim's due (hundredths): the due times their share (a percent,
+ * two decimals) divided by 100, rounded half to even.
+ */
+export function partOf(due: bigint, share: string): bigint {
+  return dueOf(due, hundredths(share), 'even');
+}
+
+/**
+ * What shared claims move in a person's figures: for each claim of theirs that counts and has a due,
+ * minus its holders' parts; for each claim of someone else's that counts (for its own person) and
+ * that they hold a share of, plus their part. Each with the claim it comes from.
+ */
+export function sharedParts(person: Person, claims: Claim[], people: Person[], rates: Rate[] | undefined,
+                            today: string | undefined, floor: FloorOn, charges: Late): { claim: Claim; part: bigint }[] {
+  const out: { claim: Claim; part: bigint }[] = [];
+  for (const c of claims) {
+    const shares = c.shares ?? [];
+    if (shares.length === 0) continue;
+    const mine = c.personId === person.id;
+    const held = shares.find((s) => s.personId === person.id);
+    if (!mine && held === undefined) continue;
+    const owner = mine ? person : people.find((p) => p.id === c.personId);
+    if (owner === undefined || !counts(c, owner, today)) continue;
+    const due = claimDue(c, owner, rates, floor, charges);
+    if (due === undefined) continue;
+    if (mine) out.push({ claim: c, part: -shares.reduce((sum, s) => sum + partOf(due, s.share), 0n) });
+    else if (held !== undefined) out.push({ claim: c, part: partOf(due, held.share) });
+  }
+  return out;
+}
+
+/**
  * A person's due-total in hundredths, as shown and added up: their figures' sum ({@link sumOfFigures})
  * held to the sheet's cap (`charges.cap`) when one is set. Undefined ("n/a") is not capped.
  */
 export function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                           floor: FloorOn, charges: Late): bigint | undefined {
-  const sum = sumOfFigures(person, claims, rates, today, floor, charges);
+                           floor: FloorOn, charges: Late, people: Person[]): bigint | undefined {
+  const sum = sumOfFigures(person, claims, rates, today, floor, charges, people);
   return sum === undefined || charges.cap === undefined || sum <= charges.cap ? sum : charges.cap;
 }
 
 /** How far a person's figures' sum is above the sheet's cap, in hundredths; 0 when not above it, no cap, or n/a. */
 export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                         floor: FloorOn, charges: Late): bigint {
-  const sum = sumOfFigures(person, claims, rates, today, floor, charges);
+                         floor: FloorOn, charges: Late, people: Person[]): bigint {
+  const sum = sumOfFigures(person, claims, rates, today, floor, charges, people);
   return sum === undefined || charges.cap === undefined || sum <= charges.cap ? 0n : sum - charges.cap;
 }
 
@@ -31,14 +63,15 @@ export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefi
  * today and no counting claim has a figure.
  */
 function sumOfFigures(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                      floor: FloorOn, charges: Late): bigint | undefined {
+                      floor: FloorOn, charges: Late, people: Person[]): bigint | undefined {
   const counting = claims.filter((c) => c.personId === person.id && counts(c, person, today));
   const dues = counting.map((c) => claimDue(c, person, rates, floor, charges));
+  const parts = sharedParts(person, claims, people, rates, today, floor, charges);
   if (rateOn(rates, gradeOn(person, today), today) === undefined && !counting.some((c) => fixedFigure(c) !== null)
-      && dues.every((d) => d === undefined)) {
+      && dues.every((d) => d === undefined) && parts.length === 0) {
     return undefined;
   }
-  return dues.reduce<bigint>((sum, d) => sum + (d ?? 0n), 0n);
+  return dues.reduce<bigint>((sum, d) => sum + (d ?? 0n), 0n) + parts.reduce((sum, p) => sum + p.part, 0n);
 }
 
 /** A person's age buckets (hundredths): the due of their OPEN and PENDING claims that count, by days from the claim's date to today. */
@@ -73,10 +106,10 @@ export type SplitDue = { settled: bigint; open: bigint; scored: bigint };
  * Splits a person's untrimmed due-total before the cap: the due ({@link claimDue}) of their SETTLED claims that count
  * (at their frozen figures, corrections included) and of their OPEN and PENDING claims that count (late charge
  * included; a deferred or retired-and-excluded claim is left out, as from the due-total). The two add up
- * to the sum of the person's figures.
+ * to the sum of the person's figures; a shared claim's parts ({@link sharedParts}) count in them as the claim's status.
  */
 export function splitDueOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                           floor: FloorOn, charges: Late): SplitDue {
+                           floor: FloorOn, charges: Late, people: Person[]): SplitDue {
   const split: SplitDue = { settled: 0n, open: 0n, scored: 0n };
   for (const c of claims) {
     if (c.personId !== person.id || !counts(c, person, today)) continue;
@@ -85,6 +118,11 @@ export function splitDueOf(person: Person, claims: Claim[], rates: Rate[] | unde
       split.settled += due;
       if (!isCorrection(c)) split.scored += due; // the score leaves out corrections
     } else split.open += due;
+  }
+  // A shared claim's parts move between its own person and its holders, settled or open as the claim is.
+  for (const { claim, part } of sharedParts(person, claims, people, rates, today, floor, charges)) {
+    if (claim.status === 'SETTLED') split.settled += part;
+    else split.open += part;
   }
   return split;
 }

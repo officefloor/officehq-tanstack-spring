@@ -33,7 +33,7 @@ export function ExportPeople({ sheetId }: { sheetId: string }) {
   const download = () => {
     const lines = [['name', 'grade', 'retired-from', 'due-total']];
     for (const p of people) {
-      const due = dueTotalOf(p, claims, rates, today, floor, charges);
+      const due = dueTotalOf(p, claims, rates, today, floor, charges, people);
       lines.push([p.name, gradeOn(p, today) ?? '', p.retiredFrom ?? '', due === undefined ? 'n/a' : showHundredths(due)]);
     }
     const text = lines.map((l) => l.map(csvValue).join(',') + '\n').join('');

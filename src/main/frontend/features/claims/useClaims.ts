@@ -91,7 +91,12 @@ export type Claim = {
   settleBatch: number | null;
   /** The user whose open editor locks the claim against everyone else's edits; null when unlocked. */
   lockedBy: string | null;
+  /** Who holds a share of it, in the order shared: each a person on the sheet and their share percent ("33.33"). */
+  shares?: ClaimShare[];
 };
+
+/** One holder of a share of a claim: they take `share` percent of its due, its own person the rest. */
+export type ClaimShare = { personId: number; name: string; share: string };
 
 /**
  * Whether the claim is deferred on `today`: open, with a deferred-until date after today. Until

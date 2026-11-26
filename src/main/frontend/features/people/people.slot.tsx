@@ -44,7 +44,7 @@ function useSortedPeople(sheetId: string, people: Person[], sortBy: SortKey, tod
     compare = (a, b) => GRADES.indexOf(gradeOn(a, today)) - GRADES.indexOf(gradeOn(b, today));
   } else {
     // Lowest due-total first; n/a last.
-    const due = new Map(people.map((p) => [p.id, dueTotalOf(p, claims, rates, today, floor, charges)]));
+    const due = new Map(people.map((p) => [p.id, dueTotalOf(p, claims, rates, today, floor, charges, people)]));
     compare = (a, b) => {
       const da = due.get(a.id), db = due.get(b.id);
       if (da === undefined || db === undefined) return (da === undefined ? 1 : 0) - (db === undefined ? 1 : 0);

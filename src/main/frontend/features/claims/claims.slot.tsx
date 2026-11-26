@@ -32,7 +32,9 @@ function bandOf(score: bigint, mid: number | null | undefined, high: number | nu
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const fig = useFigure();
   const shown = useColumnShown(sheetId, user);
-  const claims = (useClaims(sheetId).data ?? []).filter((c) => c.personId === person.id);
+  const all = useClaims(sheetId).data ?? [];
+  const claims = all.filter((c) => c.personId === person.id);
+  const people = usePeople(sheetId).data ?? [];
   // Which claim's editor is open lives in the URL (`editClaim`).
   const [editId, setEditId] = useSearchParam('editClaim', asString);
   const editing = claims.find((c) => String(c.id) === editId);
@@ -44,12 +46,13 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const today = useSheetToday(sheetId);
   const charges = useLate(sheetId, today);
   // Held to the sheet's cap; what is above it shows as the excess.
-  const dueTotal = dueTotalOf(person, claims, rates, today, floor, charges);
-  const excess = excessOf(person, claims, rates, today, floor, charges);
+  // A shared claim's parts (of anyone's claims) move between its own person and its holders.
+  const dueTotal = dueTotalOf(person, all, rates, today, floor, charges, people);
+  const excess = excessOf(person, all, rates, today, floor, charges, people);
   const claimed = claimedTotal(claims, peopleById([person]), today);
   const late = overdueOf(person, claims, rates, today, floor, charges);
   const aged = agedDueOf(person, claims, rates, today, floor, charges);
-  const split = splitDueOf(person, claims, rates, today, floor, charges);
+  const split = splitDueOf(person, all, rates, today, floor, charges, people);
   const score = scoreOf(split.scored, late.count);
   const settings = useSettings(sheetId).data;
   const band = bandOf(score, settings?.scoreMid, settings?.scoreHigh);

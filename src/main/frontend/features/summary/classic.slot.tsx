@@ -51,7 +51,7 @@ function ClassicSummary({ sheetId }: { sheetId: string }) {
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, today);
 
-  const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, late) ?? 0n), 0n);
+  const dueTotal = people.reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, late, people) ?? 0n), 0n);
 
   return (
     <section data-testid="classic-summary">

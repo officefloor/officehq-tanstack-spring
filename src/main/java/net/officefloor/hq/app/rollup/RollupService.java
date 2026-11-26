@@ -12,6 +12,8 @@ import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimShare;
+import net.officefloor.hq.app.claim.ClaimShareRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.claim.LateCharge;
 import net.officefloor.hq.app.claim.Rounding;
@@ -52,9 +54,11 @@ public class RollupService {
     private final RateRepository rates;
     private final SheetRepository sheets;
     private final Audit audit;
+    private final ClaimShareRepository shares;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-                         SheetRepository sheets, Audit audit) {
+                         SheetRepository sheets, Audit audit, ClaimShareRepository shares) {
+        this.shares = shares;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
@@ -125,13 +129,39 @@ public class RollupService {
         BigDecimal claimedTotal = money(BigDecimal.ZERO);
         List<BigDecimal> dues = new ArrayList<>();
         List<BigDecimal> overdues = new ArrayList<>();
-        for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+        // A shared claim's holders each take their part of its due (that of the claim's own person,
+        // counting for them): the claim's own person keeps the rest.
+        Map<Long, List<ClaimShare>> sharesOf = new LinkedHashMap<>();
+        for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
+            sharesOf.computeIfAbsent(s.getClaimId(), k -> new ArrayList<>()).add(s);
+        }
+        List<Person> everyone = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        Map<Long, BigDecimal> dueOfClaim = new LinkedHashMap<>();
+        Map<Long, Object[]> own = new LinkedHashMap<>();
+        for (Person person : everyone) {
             List<Claim> counting = new ArrayList<>();
             for (Claim c : all) {
                 if (Objects.equals(c.getPersonId(), person.getId()) && c.countsFor(person, today)) {
                     counting.add(c);
                 }
             }
+            BigDecimal[] overdue = {money(BigDecimal.ZERO)};
+            BigDecimal[] settled = {money(BigDecimal.ZERO)};
+            int[] overdueCount = {0};
+            BigDecimal due = dueTotalOf(sheetId, person, counting, today, sheet, overdue, settled, overdueCount,
+                    sharesOf.isEmpty() ? null : dueOfClaim);
+            own.put(person.getId(), new Object[] {due, overdue[0], settled[0], overdueCount[0]});
+        }
+        Map<Long, BigDecimal> parts = new LinkedHashMap<>();
+        for (Map.Entry<Long, BigDecimal> e : dueOfClaim.entrySet()) {
+            for (ClaimShare s : sharesOf.getOrDefault(e.getKey(), List.of())) {
+                BigDecimal part = s.partOf(e.getValue());
+                parts.merge(s.getPersonId(), part, BigDecimal::add);
+                Long owner = ownerOf(all, e.getKey());
+                parts.merge(owner, part.negate(), BigDecimal::add);
+            }
+        }
+        for (Person person : everyone) {
             BigDecimal claimed = money(BigDecimal.ZERO);
             for (Claim c : all) {
                 if (!Objects.equals(c.getPersonId(), person.getId()) || !c.countsInClaimed(person, today)) {
@@ -142,10 +172,13 @@ public class RollupService {
                 }
                 claimed = claimed.add(c.getAmount());
             }
-            BigDecimal[] overdue = {money(BigDecimal.ZERO)};
-            BigDecimal[] settled = {money(BigDecimal.ZERO)};
-            int[] overdueCount = {0};
-            BigDecimal due = dueTotalOf(sheetId, person, counting, today, sheet, overdue, settled, overdueCount);
+            Object[] mine = own.get(person.getId());
+            BigDecimal due = (BigDecimal) mine[0];
+            BigDecimal overdue = (BigDecimal) mine[1];
+            BigDecimal part = parts.get(person.getId());
+            if (part != null) {
+                due = (due == null ? money(BigDecimal.ZERO) : due).add(part);
+            }
             if (sheet != null) {
                 due = sheet.capped(due);
             }
@@ -153,9 +186,9 @@ public class RollupService {
             if (due != null) {
                 dues.add(due);
             }
-            overdues.add(overdue[0]);
+            overdues.add(overdue);
             figures.put(person.getId(), new Figures(person.getName(), show(claimed),
-                    due == null ? "n/a" : show(due), show(overdue[0]), scoreOf(settled[0], overdueCount[0])));
+                    due == null ? "n/a" : show(due), show(overdue), scoreOf((BigDecimal) mine[2], (Integer) mine[3])));
         }
         return new Snapshot(figures, show(claimedTotal), show(trimmedSum(dues)), show(trimmedSum(overdues)));
     }
@@ -164,6 +197,13 @@ public class RollupService {
      * The sheet-level sum of the people's figures: when three or more people have a figure, the single
      * highest and the single lowest are left out; otherwise they are all added up.
      */
+    private static Long ownerOf(List<Claim> all, Long claimId) {
+        for (Claim c : all) {
+            if (c.getId().equals(claimId)) return c.getPersonId();
+        }
+        return null;
+    }
+
     static BigDecimal trimmedSum(List<BigDecimal> figures) {
         BigDecimal sum = money(BigDecimal.ZERO);
         for (BigDecimal f : figures) {
@@ -182,7 +222,8 @@ public class RollupService {
      * has no rate today and no counting claim has a figure. Not yet held to the sheet's cap.
      */
     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
-                                  Sheet sheet, BigDecimal[] overdue, BigDecimal[] settled, int[] overdueCount) {
+                                  Sheet sheet, BigDecimal[] overdue, BigDecimal[] settled, int[] overdueCount,
+                                  Map<Long, BigDecimal> dueOfClaim) {
         boolean rateToday = today != null && rates.inForce(sheetId, person.gradeOn(today), today).isPresent();
         boolean anyFixed = counting.stream().anyMatch(c -> c.getSettledDue() != null
                 || (c.isBound() && c.getStatedDue() != null));
@@ -207,6 +248,9 @@ public class RollupService {
                 anyFigure = true;
                 BigDecimal withCharge = LateCharge.withCharge(c, figure, sheet, person.gradeOn(c.getDate()));
                 sum = sum.add(withCharge);
+                if (dueOfClaim != null) {
+                    dueOfClaim.put(c.getId(), withCharge);
+                }
                 if (c.getStatus() == ClaimStatus.SETTLED && !c.isCorrection()) {
                     settled[0] = settled[0].add(withCharge);
                 }

@@ -7,6 +7,8 @@ import java.util.Set;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimShare;
+import net.officefloor.hq.app.claim.ClaimShareRepository;
 import net.officefloor.hq.app.crew.Crew;
 import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.patron.Patron;
@@ -41,11 +43,13 @@ public class MergeService {
     private final RollupService rollup;
     private final Audit audit;
     private final PersonSnapshotRepository snapshots;
+    private final ClaimShareRepository shares;
 
     public MergeService(PersonRepository people, ClaimRepository claims, PatronRepository patrons,
                         PoolRepository pools, StatementService statements, WatchRepository watches,
                         RoleService roles, RollupService rollup, Audit audit, PersonSnapshotRepository snapshots,
-                        CrewRepository crews) {
+                        CrewRepository crews, ClaimShareRepository shares) {
+        this.shares = shares;
         this.snapshots = snapshots;
         this.people = people;
         this.claims = claims;
@@ -92,6 +96,24 @@ public class MergeService {
         for (Claim c : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, from.getId())) {
             c.moveTo(into.getId(), claims.nextListed());
         }
+
+        claims.flush();
+
+        // Shares: the merged person's go to the other; one the other would hold of their own claim, or
+        // hold twice, is dropped.
+        Set<List<Long>> holding = new HashSet<>();
+        List<ClaimShare> droppedShares = new ArrayList<>();
+        for (ClaimShare s : shares.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (from.getId().equals(s.getPersonId())) {
+                s.moveTo(into.getId());
+            }
+            Long owner = claims.findById(s.getClaimId()).map(Claim::getPersonId).orElse(null);
+            if (s.getPersonId().equals(owner) || !holding.add(List.of(s.getClaimId(), s.getPersonId()))) {
+                droppedShares.add(s);
+            }
+        }
+        shares.deleteAll(droppedShares);
+        shares.flush();
 
         // Names: the merged name and aliases become the other's aliases.
         into.addAlias(from.getName());

@@ -9,6 +9,7 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimCommentRepository;
 import net.officefloor.hq.app.claim.ClaimLine;
 import net.officefloor.hq.app.claim.ClaimLineRepository;
+import net.officefloor.hq.app.claim.ClaimShareRepository;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
@@ -53,12 +54,15 @@ public class TransferService {
     private final RollupService rollup;
     private final Audit audit;
     private final PersonSnapshotRepository snapshots;
+    private final ClaimShareRepository shares;
 
     public TransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository logs,
                            ClaimCommentRepository comments, ClaimLineRepository lines, SheetTagRepository sheetTags,
                            ClaimService claimService, PatronRepository patrons, PoolRepository pools,
                            StatementService statementService,
-                           WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup, Audit audit, PersonSnapshotRepository snapshots) {
+                           WatchRepository watches, RoleService roles, SheetService sheets, RollupService rollup, Audit audit, PersonSnapshotRepository snapshots,
+                           ClaimShareRepository shares) {
+        this.shares = shares;
         this.snapshots = snapshots;
         this.people = people;
         this.claims = claims;
@@ -222,6 +226,12 @@ public class TransferService {
             pool.getMembers().removeIf(m -> from.getId().equals(m.getPersonId()));
         }
         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+        // Shares do not go along: those of their claims, and those they hold, are dropped.
+        shares.deleteAll(shares.findByPersonIdOrderByIdAsc(from.getId()));
+        for (Claim c : theirs) {
+            shares.deleteAll(shares.findByClaimIdOrderByIdAsc(c.getId()));
+        }
+        shares.flush();
         for (Claim c : theirs) {
             comments.deleteAll(comments.findByClaimIdOrderByIdAsc(c.getId()));
             lines.deleteAll(lines.findByClaimIdOrderByIdAsc(c.getId()));

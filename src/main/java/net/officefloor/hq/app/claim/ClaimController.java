@@ -84,7 +84,8 @@ public class ClaimController {
                             LocalDate deferredUntil, int proofs, String splitFrom, String lockedBy,
                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
                             List<String> comments, Integer settleBatch, List<String> lines, Long addedSeq,
-                            LocalDate reviewDay, boolean waived, Map<String, Integer> proofKinds, boolean held) {
+                            LocalDate reviewDay, boolean waived, Map<String, Integer> proofKinds, boolean held,
+                            List<ShareView> shares) {
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
             return of(c, roundsOn, log, List.of());
         }
@@ -99,6 +100,12 @@ public class ClaimController {
          */
         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log, List<String> comments,
                                    List<String> lines) {
+            return of(c, roundsOn, log, comments, lines, List.of());
+        }
+
+        /** {@code shares}: who holds a share of it, in the order shared. */
+        public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log, List<String> comments,
+                                   List<String> lines, List<ShareView> shares) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().toPlainString(),
@@ -107,9 +114,17 @@ public class ClaimController {
                     c.getCorrects(), roundsOn, c.getDueBy(), log, c.getDeferredUntil(), c.getProofs(), c.getSplitFrom(), c.getLockedBy(),
                     c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines,
                     c.getAddedSeq(), c.getReviewDay(), c.isWaived(),
-                    Map.of(ProofKind.RECEIPT, c.getReceiptProofs(), ProofKind.PHOTO, c.getPhotoProofs()), c.isHeld());
+                    Map.of(ProofKind.RECEIPT, c.getReceiptProofs(), ProofKind.PHOTO, c.getPhotoProofs()), c.isHeld(),
+                    shares);
         }
     }
+
+    /** One holder of a share of a claim: the person, their name, and their share percent (two decimals). */
+    public record ShareView(Long personId, String name, String share) {}
+
+    /** Who shares a claim, the person on the sheet it is shared with, and their share percent (two decimals). */
+    public record ShareForm(@NotBlank @Size(max = 100) String user, @NotNull Long personId,
+                            @NotNull @Digits(integer = 3, fraction = 2) BigDecimal share) {}
 
     /** Who comments on a claim, and the comment (refused, 422, when empty). */
     public record CommentForm(@NotBlank @Size(max = 100) String user, @Size(max = 1000) String text) {}
@@ -245,18 +260,35 @@ public class ClaimController {
         for (ClaimLine l : service.sheetLines(sheetId)) {
             lines.computeIfAbsent(l.getClaimId(), k -> new ArrayList<>()).add(l.line());
         }
+        Map<Long, List<ShareView>> shares = shareViews(sheetId, service.sheetShares(sheetId));
         return all.stream().map(c -> ClaimView.of(c, c.isCorrection() && c.getCorrects() != null
                 ? dates.getOrDefault(c.getPersonId() + "#" + c.getCorrects(), c.getDate())
                 : c.getDate(), logs.getOrDefault(c.getId(), List.of()),
                 comments.getOrDefault(c.getId(), List.of()),
-                lines.getOrDefault(c.getId(), List.of()))).toList();
+                lines.getOrDefault(c.getId(), List.of()),
+                shares.getOrDefault(c.getId(), List.of()))).toList();
+    }
+
+    /** The shares by claim id, each in the order shared, named by their holder. */
+    private Map<Long, List<ShareView>> shareViews(String sheetId, List<ClaimShare> all) {
+        Map<Long, List<ShareView>> out = new HashMap<>();
+        if (all.isEmpty()) {
+            return out;
+        }
+        Map<Long, String> names = service.personNames(sheetId);
+        for (ClaimShare s : all) {
+            out.computeIfAbsent(s.getClaimId(), k -> new ArrayList<>()).add(new ShareView(s.getPersonId(),
+                    names.getOrDefault(s.getPersonId(), ""), s.getShare().toPlainString()));
+        }
+        return out;
     }
 
     private ClaimView view(Claim c) {
         return ClaimView.of(c, service.roundsOn(c),
                 service.log(c.getId()).stream().map(ClaimLogEntry::line).toList(),
                 service.comments(c.getId()).stream().map(ClaimComment::line).toList(),
-                service.lines(c.getId()).stream().map(ClaimLine::line).toList());
+                service.lines(c.getId()).stream().map(ClaimLine::line).toList(),
+                shareViews(c.getSheetId(), service.shares(c.getId())).getOrDefault(c.getId(), List.of()));
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -440,6 +472,17 @@ public class ClaimController {
         roles.requireEditor(sheetId, form.user());
         return view(service.addLine(sheetId, form.user(), id, form.label(), Integer.parseInt(form.qty().strip()),
                 form.unit()));
+    }
+
+    /**
+     * Shares a claim with another person on the sheet; refused (422) for its own person, a person
+     * already holding a share, a share not above 0.00 or taking its shares above 100.00, and a
+     * SETTLED, VOID or DELETED claim; (403) to a viewer.
+     */
+    @PostMapping("/claims/{id}/shares")
+    public ClaimView share(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody ShareForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.share(sheetId, form.user(), id, form.personId(), form.share()));
     }
 
     /** Comments on a claim; refused (422) when empty, (403) to a viewer, (409) on an archived sheet. */
