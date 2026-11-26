@@ -5,6 +5,7 @@ import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
 import { PersonForm } from './PersonForm';
 import { QuickAdd } from './QuickAdd';
 import { ExportPeople } from './ExportPeople';
+import { ExportTree } from './ExportTree';
 import { useSheetToday } from '../sheet/useSheet';
 import type { Person } from './usePeople';
 import { gradeOn, nameWithGrade, useGrades, usePeople } from './usePeople';
@@ -118,7 +119,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           <option value="due-total">due-total</option>
         </select>
       </label>{' '}
-      <ExportPeople sheetId={sheetId} />
+      <ExportPeople sheetId={sheetId} />{' '}
+      <ExportTree sheetId={sheetId} />
       {people.isError && <p role="alert" data-testid="people-error">The people could not be read.</p>}
       <table data-testid="people-list">
         <thead>

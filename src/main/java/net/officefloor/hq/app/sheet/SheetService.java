@@ -94,6 +94,15 @@ public class SheetService {
         return number;
     }
 
+    /**
+     * The other sheets of the sheet's whole tree (its root and all the root's descendants), the sheet
+     * itself left out, by sheet id.
+     */
+    @Transactional(readOnly = true)
+    public List<String> otherTreeSheets(String id) {
+        return treeOf(root(id)).stream().filter(s -> !s.equals(id)).distinct().sorted().toList();
+    }
+
     /** The root of the sheet's tree: its parent's parent ... up to the sheet with none. */
     private String root(String id) {
         Set<String> seen = new LinkedHashSet<>();

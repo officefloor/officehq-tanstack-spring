@@ -76,6 +76,12 @@ public class SheetController {
         return service.descendants(id);
     }
 
+    /** The other sheets of the sheet's whole tree, by sheet id; see {@link SheetService#otherTreeSheets}. */
+    @GetMapping("/{id}/tree")
+    public java.util.List<String> tree(@PathVariable String id) {
+        return service.otherTreeSheets(id);
+    }
+
     @PutMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
         roles.requireEditor(id, request.user());
