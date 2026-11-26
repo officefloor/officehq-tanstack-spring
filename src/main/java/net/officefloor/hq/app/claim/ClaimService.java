@@ -489,6 +489,30 @@ public class ClaimService {
     }
 
     /**
+     * Remind an OPEN or PENDING claim: REMIND is written and the claim's reminded date becomes the
+     * sheet's today. Refused for a claim in any other status, and for a second reminder on the same
+     * sheet-today.
+     */
+    @Transactional
+    public Claim remind(String sheetId, Long id, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A " + claim.getStatus() + " claim cannot be reminded");
+        }
+        LocalDate today = sheets.today(sheetId);
+        if (today.equals(claim.getRemindedOn())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim was already reminded today");
+        }
+        Person person = person(sheetId, claim);
+        claim.setRemindedOn(today);
+        Claim saved = claims.save(claim);
+        audit("REMIND", sheetId, user, person, saved);
+        return saved;
+    }
+
+    /**
      * Raise a claim's proofs count by one. Refused for a SETTLED or VOID claim, and for a claim in a
      * closed period (which would refuse an edit of it).
      */

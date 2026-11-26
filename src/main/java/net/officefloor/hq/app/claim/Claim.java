@@ -99,6 +99,10 @@ public class Claim {
     @Column(name = "locked_by")
     private String lockedBy;
 
+    /** The last sheet-today a reminder was written for the claim; none when never reminded. */
+    @Column(name = "reminded_on")
+    private LocalDate remindedOn;
+
     protected Claim() {
     }
 
@@ -302,5 +306,13 @@ public class Claim {
 
     public void setLockedBy(String lockedBy) {
         this.lockedBy = lockedBy;
+    }
+
+    public LocalDate getRemindedOn() {
+        return remindedOn;
+    }
+
+    public void setRemindedOn(LocalDate remindedOn) {
+        this.remindedOn = remindedOn;
     }
 }

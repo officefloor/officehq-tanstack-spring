@@ -41,6 +41,8 @@ export type ClaimView = {
   /** How many proofs the claim carries; one with none cannot be settled or approved while its due is
    *  above the proof threshold in force on its date. */
   proofs: number;
+  /** The last sheet-today a reminder was written for the claim; null when never reminded. */
+  remindedOn?: string | null;
   /** For a claim split off another: the number of the claim it was split from; else null. */
   splitFrom: string | null;
   /** Whether it was added while the period its due-by falls in (its period) was soft-closed. */

@@ -286,6 +286,12 @@ function ClaimRow({
     mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/proof`, { user }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // An OPEN or PENDING claim is reminded once per sheet-today; any other reminder is refused by the
+  // server and shown as the row's error, which goes when the next action on the row is taken.
+  const remind = useSingleFlightMutation({
+    mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/remind`, { user }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // An amount (more than 0.00, less than the claim's) is split off an OPEN claim into a new OPEN claim;
   // any other split is refused by the server and shown as the row's error.
   const [splitAmount, setSplitAmount] = useState('');
@@ -335,6 +341,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     status.reset();
@@ -346,6 +353,7 @@ function ClaimRow({
     status.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     move.reset();
@@ -357,6 +365,7 @@ function ClaimRow({
     status.reset();
     move.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     defer.reset();
@@ -371,7 +380,20 @@ function ClaimRow({
     split.reset();
     redate.reset();
     proof.reset();
+    remind.reset();
     proof.mutate();
+  };
+  const remindClaim = () => {
+    setEditRefused(false);
+    lock.reset();
+    status.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    split.reset();
+    redate.reset();
+    remind.reset();
+    remind.mutate();
   };
   const splitClaim = () => {
     setEditRefused(false);
@@ -380,6 +402,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     split.mutate(splitAmount.trim());
@@ -392,6 +415,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     redate.mutate(redateTo.trim());
@@ -421,6 +445,7 @@ function ClaimRow({
       <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+      <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
       {editing ? (
@@ -436,6 +461,7 @@ function ClaimRow({
             move.reset();
             defer.reset();
             proof.reset();
+    remind.reset();
             split.reset();
             redate.reset();
             lock.reset();
@@ -521,6 +547,9 @@ function ClaimRow({
       <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={addProof}>
         Add proof
       </button>{' '}
+      <button type="button" data-testid="claim-remind" disabled={remind.isPending} onClick={remindClaim}>
+        Remind
+      </button>{' '}
       <input
         data-testid="claim-split-amount"
         aria-label="Amount to split off"
@@ -587,6 +616,15 @@ function ClaimRow({
           {periodOf(periods.data, c.dueBy)?.closed
             ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : `A ${c.status} claim cannot take a proof.`}
+        </p>
+      )}
+      {remind.isError && (
+        <p role="alert" data-testid="claim-error">
+          {remind.error instanceof HttpError && remind.error.status === 403
+            ? 'Your role may not remind a claim on this sheet.'
+            : c.status !== 'OPEN' && c.status !== 'PENDING'
+            ? `Only an OPEN or PENDING claim can be reminded; this one is ${c.status}.`
+            : `The claim was already reminded today (${today}).`}
         </p>
       )}
       {split.isError && (
