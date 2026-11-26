@@ -62,13 +62,20 @@ public class ClaimService {
         });
     }
 
-    /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
+    /**
+     * Change a draft claim's amount, date and note; a missing date takes the sheet's today. Any other
+     * claim is refused: an open claim is changed by voiding it and adding a new one.
+     */
     @Transactional
     public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String user) {
         return rollup.tracking(sheetId, user, () -> {
             LocalDate today = sheets.today(sheetId);
             Claim claim = claims.findByIdAndSheetId(id, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+            if (claim.getStatus() != ClaimStatus.DRAFT) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot be edited");
+            }
             LocalDate day = date != null ? date : today;
             // Neither moved out of, nor into, a closed period.
             periods.requireOpen(sheetId, claim.getDate(), day);
@@ -120,10 +127,8 @@ public class ClaimService {
                 claim.setNumber(sheets.nextClaimNumber(sheetId));
                 claim.setOpenedBy(user.strip());
                 number = claim.getNumber();
-            } else if (next == ClaimStatus.VOID) {
-                // The number is cleared, and never given to another claim; the audit line keeps it.
-                claim.setNumber(null);
             }
+            // A voided claim keeps its number, which is never given to another claim.
             Claim saved = claims.save(claim);
             String event = switch (next) {
                 case OPEN -> "CLAIM_OPENED";

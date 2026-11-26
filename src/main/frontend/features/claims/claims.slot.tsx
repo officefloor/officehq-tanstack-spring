@@ -105,7 +105,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
           {save.isError && (
             <p role="alert" data-testid="claim-form-error">
               {save.error instanceof HttpError && save.error.status === 409
-                ? 'No claim dated inside a closed period can be added or edited.'
+                ? editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
+                  ? 'Only a draft claim can be edited; void it and add a new one.'
+                  : 'No claim dated inside a closed period can be added or edited.'
                 : 'A claim needs an amount of 0.00 or more, with at most two decimals.'}
             </p>
           )}
@@ -134,7 +136,8 @@ type StatusAction = 'open' | 'settle' | 'void';
 
 // One claim: its fields, its status, and the buttons that edit it or change its status. A status
 // change the claim's status does not allow is refused by the server and shown as the row's error,
-// which goes as soon as the next action on the row is taken.
+// which goes as soon as the next action on the row is taken. Only a draft can be edited: Edit on
+// any other claim shows the row's error instead of opening the editor.
 function ClaimRow({
   sheetId,
   user,
@@ -161,7 +164,10 @@ function ClaimRow({
       postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
+  const [editRefused, setEditRefused] = useState(false);
   const act = (action: StatusAction) => {
+    setEditRefused(false);
     status.reset();
     status.mutate(action);
   };
@@ -187,6 +193,11 @@ function ClaimRow({
           data-testid="claim-edit"
           onClick={() => {
             status.reset();
+            if (c.status !== 'DRAFT') {
+              setEditRefused(true);
+              return;
+            }
+            setEditRefused(false);
             onEdit();
           }}
         >
@@ -202,6 +213,11 @@ function ClaimRow({
       <button type="button" data-testid="claim-void" disabled={status.isPending} onClick={() => act('void')}>
         Void
       </button>
+      {editRefused && (
+        <p role="alert" data-testid="claim-error">
+          A {c.status} claim cannot be edited; void it and add a new one.
+        </p>
+      )}
       {status.isError && (
         <p role="alert" data-testid="claim-error">
           {periodOf(periods.data, c.date)?.closed
