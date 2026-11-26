@@ -5,6 +5,7 @@ import { personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRa
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { periodDueTotal, usePeriods } from '../periods/usePeriods';
+import { isActive } from '../people/active.slot';
 
 /** Every claim status the summary counts, in the order it shows them. */
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
@@ -17,7 +18,7 @@ export function useStatusCounts(sheetId: string): { status: (typeof STATUSES)[nu
 
 // The sheet at a glance, worked out with the very functions the lists use so every figure agrees
 // with them. Per grade: the people on it today (retired people left out) and their due-totals
-// added up (skipping n/a). Per period: its due-total. Per status: how many claims have it.
+// added up (skipping n/a), and how many of them are active. Per period: its due-total. Per status: how many claims have it.
 function Summary({ sheetId }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
@@ -36,7 +37,8 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
     const total = sumSkippingNa(
       onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap)),
     );
-    return { grade: g, count: onGrade.length, total };
+    const active = onGrade.filter((p) => isActive(p, allClaims.filter((c) => c.personId === p.id), today)).length;
+    return { grade: g, count: onGrade.length, total, active };
   });
 
   return (
@@ -48,6 +50,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
             <th>Grade</th>
             <th>People</th>
             <th>Due total</th>
+            <th>Active</th>
           </tr>
         </thead>
         <tbody>
@@ -56,6 +59,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
               <td>{g.grade}</td>
               <td data-testid={`summary-grade-${g.grade}-count`}>{g.count}</td>
               <td data-testid={`summary-grade-${g.grade}-due-total`}>{g.total}</td>
+              <td data-testid={`summary-grade-${g.grade}-active`}>{g.active}</td>
             </tr>
           ))}
         </tbody>
