@@ -1,0 +1,64 @@
+{
+  "checkpoint": 85,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp85_grace-per-grade",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Grace days can be set per grade (settings, SETTING_CHANGED key=grace-<grade> value=<days>, dated\nlike the floor; blank means none). A claim whose person's grade in force on the claim's date has a\ngrace in force on that date is overdue only when its due-by plus the grace days is before the\nsheet's today, and the late charge's 30-day boundaries are counted from the due-by plus the grace.\nThe due-by shown on the claim is unchanged.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nGrace days can be set per grade (settings, SETTING_CHANGED key=grace-<grade> value=<days>, dated\nlike the floor; blank means none). A claim whose person's grade in force on the claim's date has a\ngrace in force on that date is overdue only when its due-by plus the grace days is before the\nsheet's today, and the late charge's 30-day boundaries are counted from the due-by plus the grace.\nThe due-by shown on the claim is unchanged.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "5ff114bfff95b9ff65d5be86eea30a0d3898241b",
+  "reset_sha": "",
+  "preagent_sha": "fc0d3cdb87d4616083d2d8244ca71de83448a3f3",
+  "prev_sha": "fc0d3cdb87d4616083d2d8244ca71de83448a3f3",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2363887999999998,
+    "input_tokens": 42,
+    "output_tokens": 13924,
+    "cache_read_tokens": 1342144,
+    "cache_creation_tokens": 86164,
+    "num_turns": 23,
+    "duration_ms": 280200,
+    "duration_api_ms": 123591,
+    "model": "claude-opus-5-5",
+    "session_id": "7ff3e164-4cd4-4aec-a9a9-9c209ea064d0",
+    "stop_reason": "success",
+    "result_text": "Grace days can now be set per grade, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it works**\n- **Settings:** each grade has a new grace field and a from-date. It's dated like the floor: blank means none, and the value in force on a date is the one with the latest from-date on or before it. It's stored under the key `grace-A`, `grace-B` or `grace-C`, so saving it writes `SETTING_CHANGED key=grace-<grade> value=<days>`, with `from=<date>` when a from-date is given. The grace in force today shows in the panel.\n- **Overdue and late charge:** the app takes the person's grade on the claim's date and the grace in force for that grade on that date. A claim is overdue only when its due-by plus that grace is before the sheet's today, and the late charge's 30-day boundaries are counted from that same date. The due-by shown on the claim stays the same.\n\n**Where it changed**\n- **Server:** `Sheet.java`, `AccessController.java` and `RollupService.java`, so the audit's rollup and total lines follow the new rule. No database migration was needed because the existing dated-settings table holds the new keys.\n- **Front end:** `overdue.ts` (a new `overdueFrom`), `useRates.ts`, `claims.slot.tsx`, `overdue.slot.tsx`, the settings form in `access.slot.tsx`, and the `SettingsView` type in `useAccess.ts`.\n\n**Worth knowing**\n- **Ageing:** the 0\u201330 / 31\u201360 / 61+ buckets still count from the claim's date. The request didn't mention them, so I left them alone.\n- **Old sheet-wide setting:** `grace-days` is separate from this and still only controls when periods close automatically.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2363887999999998,
+        "num_turns": 23,
+        "duration_ms": 280200,
+        "duration_api_ms": 123591,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp85.agent.jsonl",
+  "agent_diff_file": "cp85.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
