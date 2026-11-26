@@ -24,9 +24,13 @@ public class SheetHistoryService {
     private final ClaimRepository claims;
     private final RateRepository rates;
     private final JsonMapper json;
+    private final SheetTables tables;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public SheetHistoryService(SheetSnapshotRepository snapshots, PersonRepository people, ClaimRepository claims,
-            RateRepository rates, JsonMapper json) {
+            RateRepository rates, JsonMapper json, SheetTables tables, javax.sql.DataSource dataSource) {
+        this.tables = tables;
+        this.jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
         this.snapshots = snapshots;
         this.people = people;
         this.claims = claims;
@@ -42,7 +46,10 @@ public class SheetHistoryService {
     public void endOfDay(Sheet sheet) {
         SheetState state = SheetState.of(sheet, rates.findBySheetIdOrderByGradeAscFromDateAsc(sheet.getId()),
                 people.findBySheetIdOrderByIdAsc(sheet.getId()), claims.findBySheetIdOrderByIdDesc(sheet.getId()));
-        snapshots.save(new SheetSnapshot(sheet.getId(), sheet.getToday(), json.writeValueAsString(state)));
+        // Flush first, so every row kept for the sheet is read as it stands.
+        people.flush();
+        snapshots.save(new SheetSnapshot(sheet.getId(), sheet.getToday(), json.writeValueAsString(state),
+                json.writeValueAsString(tables.read(sheet.getId()))));
     }
 
     /**
@@ -53,5 +60,32 @@ public class SheetHistoryService {
     public Optional<SheetState.View> asOf(String sheetId, LocalDate day) {
         return snapshots.findFirstBySheetIdAndLastDayLessThanEqualOrderByIdDesc(sheetId, day)
                 .map(s -> json.readValue(s.getState(), SheetState.class).view(day));
+    }
+
+    /**
+     * Put the whole sheet in the store, in the caller's transaction (which must be rolled back, never
+     * committed), as it stood at the end of the last day on or before the date, its today that date:
+     * every change made while the sheet's today was on or before the date, and none made later. While
+     * the sheet's today is on or before the date that is the sheet as it stands now. Nothing is done
+     * for a sheet that does not exist.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    @SuppressWarnings("unchecked")
+    public void showAsOf(String sheetId, LocalDate day) {
+        // Taking the sheet's row first keeps two such views of one sheet from interleaving.
+        if (jdbc.update("UPDATE sheet SET today = today WHERE id = ?", sheetId) == 0) {
+            return;
+        }
+        LocalDate today = jdbc.queryForObject("SELECT today FROM sheet WHERE id = ?", LocalDate.class, sheetId);
+        if (today.isAfter(day)) {
+            java.util.Map<String, java.util.List<java.util.Map<String, String>>> rows = snapshots
+                    .findFirstBySheetIdAndLastDayLessThanEqualOrderByIdDesc(sheetId, day)
+                    .map(SheetSnapshot::getTables)
+                    .map(t -> (java.util.Map<String, java.util.List<java.util.Map<String, String>>>) json.readValue(t,
+                            java.util.Map.class))
+                    .orElse(null);
+            tables.write(sheetId, rows);
+        }
+        jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", day, sheetId);
     }
 }

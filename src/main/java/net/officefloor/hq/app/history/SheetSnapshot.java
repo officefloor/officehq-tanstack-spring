@@ -32,13 +32,19 @@ public class SheetSnapshot {
     @Column(name = "state", nullable = false)
     private String state;
 
+    /** Every row kept for the sheet then, by table (see {@link SheetTables}), as JSON. */
+    @Lob
+    @Column(name = "tables")
+    private String tables;
+
     protected SheetSnapshot() {
     }
 
-    public SheetSnapshot(String sheetId, LocalDate lastDay, String state) {
+    public SheetSnapshot(String sheetId, LocalDate lastDay, String state, String tables) {
         this.sheetId = sheetId;
         this.lastDay = lastDay;
         this.state = state;
+        this.tables = tables;
     }
 
     public Long getId() {
@@ -55,5 +61,9 @@ public class SheetSnapshot {
 
     public String getState() {
         return state;
+    }
+
+    public String getTables() {
+        return tables;
     }
 }

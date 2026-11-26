@@ -28,9 +28,10 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         `/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`,
         { user, asOf: date || null },
       ),
-    onSuccess: () => setAsOf(''),
+    // The date typed is for this one take: it never carries into the next, taken or refused.
     onSettled: () =>
       Promise.all([
+        setAsOf(''),
         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
         queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
       ]),
