@@ -1,0 +1,150 @@
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+new file mode 100644
+index 00000000..eca6f3c8
+--- /dev/null
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -0,0 +1,30 @@
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { useSheetTotals, useStatusCounts } from '../claims/useSheetTotals';
++import { isStewardOn, useDelegations, useRoles } from '../roles/useRoles';
++import { useSheetToday } from '../sheet/useSheet';
++
++/**
++ * The steward's dashboard: how many claims on the sheet are PENDING, how many in REVIEW, and how many
++ * overdue claims count (the sheet's overdue count). Each is worked out by the same code as the figure
++ * it repeats. Blank to a user who is not a steward (given the role, or under a delegation covering the
++ * sheet's today). Under an as-of date every read is as of then, so the counts, and the role, are as
++ * they stood then.
++ */
++function Dashboard({ sheetId, user }: { sheetId: string; user: string }) {
++  const roles = useRoles(sheetId);
++  const delegations = useDelegations(sheetId);
++  const today = useSheetToday(sheetId);
++  const byStatus = useStatusCounts(sheetId);
++  const { overdueCount } = useSheetTotals(sheetId);
++  const steward = roles.isSuccess && delegations.isSuccess
++    && isStewardOn(roles.data, delegations.data, user, today);
++  return (
++    <p data-testid="dashboard">
++      Pending: <strong data-testid="dash-pending-count">{steward ? byStatus.PENDING : ''}</strong>{' '}
++      Review: <strong data-testid="dash-review-count">{steward ? byStatus.REVIEW : ''}</strong>{' '}
++      Overdue: <strong data-testid="dash-overdue-count">{steward ? overdueCount : ''}</strong>
++    </p>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: -8, Component: Dashboard });
+diff --git a/src/main/frontend/features/roles/useRoles.ts b/src/main/frontend/features/roles/useRoles.ts
+index 7c0f8212..53903a42 100644
+--- a/src/main/frontend/features/roles/useRoles.ts
++++ b/src/main/frontend/features/roles/useRoles.ts
+@@ -38,3 +38,13 @@ export function isViewerOn(roles: RoleEntry[], delegations: DelegationEntry[], u
+   if (!roles.some((r) => r.user === me && r.role === 'viewer')) return false;
+   return !(today !== undefined && delegations.some((d) => d.user === me && d.from <= today && today <= d.to));
+ }
++
++/**
++ * Whether `user` acts as a steward on the sheet on `today`: given the steward role, or under a
++ * delegation that covers today (as the server judges it).
++ */
++export function isStewardOn(roles: RoleEntry[], delegations: DelegationEntry[], user: string, today: string | undefined): boolean {
++  const me = user.trim();
++  if (roles.some((r) => r.user === me && r.role === 'steward')) return true;
++  return today !== undefined && delegations.some((d) => d.user === me && d.from <= today && today <= d.to);
++}
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index f985f437..073e17ed 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -16,8 +16,8 @@ import { statementsKey, useStatements } from './useStatements';
+  * the next action on the row is taken. A steward may cancel the person's last statement, freeing
+  * the claims it bound. A date beside the button takes the statement as of that date (on or before
+  * the sheet's today; blank: now): the claims are bound to their figures as they stood at its end.
+- * Each statement still standing is listed, oldest first, as its date and due-total; those a merge or
+- * a transfer brought over fall in among them by date.
++ * Each statement still standing is listed, oldest first by the day it was taken, as its date and
++ * due-total; those a merge or a transfer brought over fall in among them by date.
+  */
+ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
+   const shown = useColumnShown(sheetId, user);
+diff --git a/src/main/java/net/officefloor/hq/app/statement/Statement.java b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+index 9c01b764..2b2d8add 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/Statement.java
++++ b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+@@ -30,6 +30,10 @@ public class Statement {
+     @Column(name = "stated_on", nullable = false)
+     private LocalDate statedOn;
+ 
++    /** The sheet's today when it was taken (its stated date unless taken as of an earlier one). */
++    @Column(name = "taken_on")
++    private LocalDate takenOn;
++
+     @Column(name = "taken_by", nullable = false, length = 100)
+     private String takenBy;
+ 
+@@ -44,6 +48,16 @@ public class Statement {
+         this.dueTotal = dueTotal;
+         this.statedOn = statedOn;
+         this.takenBy = takenBy;
++        this.takenOn = statedOn;
++    }
++
++    /** A statement stated on {@code statedOn}, taken on {@code takenOn} (the sheet's today then). */
++    public Statement(String sheetId, Long personId, BigDecimal dueTotal, LocalDate statedOn, LocalDate takenOn,
++                     String takenBy) {
++        this(sheetId, personId, dueTotal, statedOn, takenBy);
++        if (takenOn != null) {
++            this.takenOn = takenOn;
++        }
+     }
+ 
+     public Long getId() { return id; }
+@@ -56,6 +70,9 @@ public class Statement {
+ 
+     public LocalDate getStatedOn() { return statedOn; }
+ 
++    /** The day it was taken: the sheet's today then (its stated date when not known). */
++    public LocalDate getTakenOn() { return takenOn != null ? takenOn : statedOn; }
++
+     public String getTakenBy() { return takenBy; }
+ 
+     /** Whether it came to its person with a merge or a transfer, taken for the person merged into them. */
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index 94f2d541..9fdc73d4 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -77,10 +77,11 @@ public class StatementService {
+         }
+         return byPerson.entrySet().stream().map(e -> {
+             Statement last = lastOf(e.getValue()).orElseThrow();
+-            // Oldest first by date; on the same date, in the order taken (those brought over by a merge
+-            // or a transfer fall in among the person's own by date).
++            // Oldest first by the day taken (a statement taken as of an earlier date falls in on the day it
++            // was taken); on the same day, in the order taken (those brought over by a merge or a
++            // transfer fall in among the person's own by date).
+             List<Line> lines = e.getValue().stream()
+-                    .sorted(java.util.Comparator.comparing(Statement::getStatedOn).thenComparing(Statement::getId))
++                    .sorted(java.util.Comparator.comparing(Statement::getTakenOn).thenComparing(Statement::getId))
+                     .map(s -> new Line(s.getStatedOn(), s.getDueTotal()))
+                     .toList();
+             return new Summary(e.getKey(), e.getValue().size(), last.getDueTotal(), last.getStatedOn(), lines);
+@@ -213,7 +214,7 @@ public class StatementService {
+         BigDecimal dueTotal = sheetThen.capped(noRate && !anyFixed ? null : total);
+         claims.flush();
+         Statement statement = statements.saveAndFlush(
+-                new Statement(sheetId, personId, dueTotal, asOf, user.strip()));
++                new Statement(sheetId, personId, dueTotal, asOf, today, user.strip()));
+         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user.strip()
+                 + " name=" + person.getName()
+                 + " due-total=" + (dueTotal == null ? "n/a" : dueTotal.toPlainString())
+diff --git a/src/main/resources/db/migration/V99__statement_taken_on.sql b/src/main/resources/db/migration/V99__statement_taken_on.sql
+new file mode 100644
+index 00000000..80ee2cc2
+--- /dev/null
++++ b/src/main/resources/db/migration/V99__statement_taken_on.sql
+@@ -0,0 +1,5 @@
++-- The sheet's today when a statement was taken. A statement taken as of an earlier date is stated on
++-- that date but taken on this one; the person's statements are listed oldest first by it. Those
++-- taken before this column existed were taken on the day they are stated on.
++ALTER TABLE statement ADD COLUMN taken_on DATE;
++UPDATE statement SET taken_on = stated_on;
