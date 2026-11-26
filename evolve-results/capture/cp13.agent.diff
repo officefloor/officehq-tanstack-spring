@@ -1,0 +1,209 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 9d440447..81950dbf 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -169,6 +169,7 @@ function ClaimRow({
+       <span data-testid="claim-note">{c.note}</span>{' '}
+       <span data-testid="claim-due">{claimDue(c, rates, grade)}</span>{' '}
+       <span data-testid="claim-status">{c.status}</span>{' '}
++      <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+       {editing ? (
+         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
+           Cancel
+@@ -196,7 +197,9 @@ function ClaimRow({
+       </button>
+       {status.isError && (
+         <p role="alert" data-testid="claim-error">
+-          A {c.status} claim cannot be {status.variables === 'void' ? 'voided' : status.variables === 'settle' ? 'settled' : 'opened'}.
++          {status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
++            ? 'The user who opened a claim cannot settle it.'
++            : <>A {c.status} claim cannot be {status.variables === 'void' ? 'voided' : status.variables === 'settle' ? 'settled' : 'opened'}.</>}
+         </p>
+       )}
+     </li>
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 9d74faa9..671fad8c 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -1,4 +1,4 @@
+-import { useQuery } from '@tanstack/react-query';
++import { queryOptions, useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+@@ -15,6 +15,8 @@ export type ClaimView = {
+   number: number | null;
+   /** The due fixed when the claim was settled; null while its due is live (unsettled, or settled with no rate). */
+   settledDue: string | null;
++  /** The user who opened the claim; null if it was never opened. */
++  openedBy: string | null;
+ };
+ 
+ /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
+@@ -25,11 +27,14 @@ export function counts(c: ClaimView): boolean {
+ export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
+ 
+ // Every claim on the sheet, newest first. Keyed under the sheet, so re-loading the sheet re-reads them.
+-export function useClaims(sheetId: string) {
+-  return useQuery({
++export const claimsQuery = (sheetId: string) =>
++  queryOptions({
+     queryKey: claimsKey(sheetId),
+     queryFn: () => getJson<ClaimView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/claims`),
+   });
++
++export function useClaims(sheetId: string) {
++  return useQuery(claimsQuery(sheetId));
+ }
+ 
+ /** Amounts are added in whole cents, so the sum is exact. */
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 254cb265..ecdf39b0 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -1,4 +1,4 @@
+-import { useQuery } from '@tanstack/react-query';
++import { queryOptions, useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+ export type Grade = 'A' | 'B' | 'C';
+@@ -9,9 +9,12 @@ export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as co
+ 
+ // The sheet's people, in the order they were added, as the store holds them. Keyed under the
+ // sheet, so re-loading the sheet re-reads them.
+-export function usePeople(sheetId: string) {
+-  return useQuery({
++export const peopleQuery = (sheetId: string) =>
++  queryOptions({
+     queryKey: peopleKey(sheetId),
+     queryFn: () => getJson<PersonView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/people`),
+   });
++
++export function usePeople(sheetId: string) {
++  return useQuery(peopleQuery(sheetId));
+ }
+diff --git a/src/main/frontend/features/sheet/SheetLoader.tsx b/src/main/frontend/features/sheet/SheetLoader.tsx
+index 6cc3e62e..5ac085b6 100644
+--- a/src/main/frontend/features/sheet/SheetLoader.tsx
++++ b/src/main/frontend/features/sheet/SheetLoader.tsx
+@@ -2,6 +2,8 @@ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/useSession';
++import { peopleQuery } from '../people/usePeople';
++import { claimsQuery } from '../claims/useClaims';
+ 
+ // Choose a sheet by typing its id and loading it. A sheet never loaded before starts empty.
+ // Loading (even the same id again) re-reads everything kept for the sheet from the store.
+@@ -13,6 +15,9 @@ export function SheetLoader() {
+   const load = useMutation({
+     mutationFn: (sheetId: string) => postJson<{ id: string }>('/api/sheets/load', { id: sheetId, user }),
+     onSuccess: async (res) => {
++      // The sheet's people and claims are read before the sheet is shown as loaded, so the rows
++      // (and every claim's status) are on screen as soon as its id is.
++      await Promise.all([queryClient.fetchQuery(peopleQuery(res.id)), queryClient.fetchQuery(claimsQuery(res.id))]);
+       setSheet(res.id);
+       await queryClient.invalidateQueries({ queryKey: ['sheet', res.id] });
+     },
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 6d2dadf7..dcd26131 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -47,6 +47,10 @@ public class Claim {
+     @Column(name = "settled_due", precision = 14, scale = 2)
+     private BigDecimal settledDue;
+ 
++    /** The user who opened the claim; none while it has never been opened. */
++    @Column(name = "opened_by")
++    private String openedBy;
++
+     protected Claim() {
+     }
+ 
+@@ -117,4 +121,12 @@ public class Claim {
+     public void setSettledDue(BigDecimal settledDue) {
+         this.settledDue = settledDue;
+     }
++
++    public String getOpenedBy() {
++        return openedBy;
++    }
++
++    public void setOpenedBy(String openedBy) {
++        this.openedBy = openedBy;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 61e30fec..1621cd04 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -43,14 +43,16 @@ public class ClaimController {
+ 
+     /**
+      * A claim as the screen shows it; the amount always carries two decimals. {@code settledDue} is the
+-     * due fixed when the claim was settled, or null when its due is live.
++     * due fixed when the claim was settled, or null when its due is live;
++     * {@code openedBy} is the user who opened it, or null if never opened.
+      */
+     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
+-            Long number, String settledDue) {
++            Long number, String settledDue, String openedBy) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
+                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
+-                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString());
++                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
++                    c.getOpenedBy());
+         }
+     }
+ 
+@@ -88,7 +90,7 @@ public class ClaimController {
+         return ClaimView.of(service.changeStatus(sheetId, id, ClaimStatus.OPEN, request.user()));
+     }
+ 
+-    /** Settle an OPEN claim. */
++    /** Settle an OPEN claim; refused for the user who opened it. */
+     @PostMapping("/claims/{id}/settle")
+     public ClaimView settle(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody StatusRequest request) {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index d55eddf0..9804fb9b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -70,7 +70,7 @@ public class ClaimService {
+ 
+     /**
+      * Move a claim to a new status: DRAFT to OPEN, OPEN to SETTLED, DRAFT or OPEN to VOID. Any other
+-     * move is refused and changes nothing.
++     * move is refused and changes nothing, as is settling by the user who opened the claim.
+      */
+     @Transactional
+     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user) {
+@@ -80,6 +80,10 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "A " + claim.getStatus() + " claim cannot become " + next);
+         }
++        if (next == ClaimStatus.SETTLED && user.strip().equals(claim.getOpenedBy())) {
++            // Four eyes: whoever opened a claim cannot also settle it.
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
++        }
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+         claim.setStatus(next);
+@@ -96,6 +100,7 @@ public class ClaimService {
+         Long number = claim.getNumber();
+         if (next == ClaimStatus.OPEN) {
+             claim.setNumber(sheets.nextClaimNumber(sheetId));
++            claim.setOpenedBy(user.strip());
+             number = claim.getNumber();
+         } else if (next == ClaimStatus.VOID) {
+             // The number is cleared, and never given to another claim; the audit line keeps it.
+diff --git a/src/main/resources/db/migration/V11__claim_opened_by.sql b/src/main/resources/db/migration/V11__claim_opened_by.sql
+new file mode 100644
+index 00000000..adf07418
+--- /dev/null
++++ b/src/main/resources/db/migration/V11__claim_opened_by.sql
+@@ -0,0 +1,3 @@
++-- Who opened the claim (moved it from DRAFT to OPEN); null while it has never been opened. The user
++-- who opened a claim may not settle it.
++ALTER TABLE claim ADD COLUMN opened_by VARCHAR(200);
