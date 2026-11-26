@@ -94,6 +94,40 @@ public class PeriodService {
     }
 
     /**
+     * Generate one period per calendar month from the from-date's month to the to-date's month, each
+     * running from the first to the last day of its month and named yyyy-mm, each written as
+     * PERIOD_ADDED. A month whose name is already a period on the sheet, or whose days overlap one, is
+     * left out. A missing from-date takes the sheet's today; a to-date before the from-date is refused.
+     * Returns how many were made.
+     */
+    @Transactional
+    public int generate(String sheetId, LocalDate from, LocalDate to, String user) {
+        Sheet sheet = sheets.get(sheetId);
+        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+        LocalDate start = from != null ? from : sheet.getToday();
+        if (start == null || to.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The to-date cannot be before the from-date");
+        }
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromDateAsc(sheetId));
+        int made = 0;
+        java.time.YearMonth last = java.time.YearMonth.from(to);
+        for (java.time.YearMonth m = java.time.YearMonth.from(start); !m.isAfter(last); m = m.plusMonths(1)) {
+            String name = m.toString();
+            LocalDate first = m.atDay(1);
+            LocalDate end = m.atEndOfMonth();
+            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(first, end))) {
+                continue;
+            }
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, end));
+            existing.add(saved);
+            made++;
+            events.publishEvent(new AuditEvent("PERIOD_ADDED", sheetId, user.strip(),
+                    "period=" + saved.getName(), "from=" + saved.getFromDate(), "to=" + saved.getToDate()));
+        }
+        return made;
+    }
+
+    /**
      * Close a period, fixing its due-total at this moment. Refused when the user's role may not close (the permission matrix), there is no such period on the
      * sheet, or it is already closed.
      */

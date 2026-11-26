@@ -84,6 +84,21 @@ public class PeriodController {
         return view(service.add(sheetId, request.name(), request.from(), request.to(), request.user()));
     }
 
+    /** A request to generate monthly periods; a missing from-date takes the sheet's today. */
+    public record GenerateRequest(LocalDate from, @NotNull LocalDate to, @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** How many periods a generate made. */
+    public record GenerateResult(int made) {
+    }
+
+    /** Generate one period per calendar month between the dates, leaving out taken or overlapping months. */
+    @PostMapping("/generate")
+    public GenerateResult generate(@PathVariable String sheetId, @Valid @RequestBody GenerateRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return new GenerateResult(service.generate(sheetId, request.from(), request.to(), request.user()));
+    }
+
     /** Close a period, fixing its due-total. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable String name,
