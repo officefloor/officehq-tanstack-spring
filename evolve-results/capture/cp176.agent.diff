@@ -1,0 +1,132 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index 529d5bb9..1220549b 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -24,8 +24,8 @@ export function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn,
+   if (claim.settledDue !== null) return claim.settledDue;
+   let figure: bigint;
+   if (isBound(claim)) {
+-    if (claim.statedDue === null) return 'n/a';
+-    figure = hundredths(claim.statedDue);
++    // The due shown when the statement was taken, late charge and floor included.
++    return claim.statedDue === null ? 'n/a' : claim.statedDue;
+   } else {
+     if (pct === undefined) return 'n/a';
+     figure = dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late));
+diff --git a/src/main/frontend/features/claims/figure.ts b/src/main/frontend/features/claims/figure.ts
+index 3f857eb8..413e5bbe 100644
+--- a/src/main/frontend/features/claims/figure.ts
++++ b/src/main/frontend/features/claims/figure.ts
+@@ -65,8 +65,8 @@ function daysBetween(from: string, to: string): number {
+ /**
+  * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN or PENDING and overdue,
+  * for each full 30 days past its due-by plus its grace days, the late percent in force on that boundary date (that date plus 30, 60, ...
+- * days) of the figure plus the charges of the boundaries before it (compounding), each rounded like a due, added up (a boundary at 0.00 adds nothing). Never
+- * bound by a statement: it follows the sheet's today. Zero otherwise, always on a correction or a waived claim, and while deferred.
++ * days) of the figure plus the charges of the boundaries before it (compounding), each rounded like a due, added up (a boundary at 0.00 adds nothing). A
++ * statement binds it with the figure (a bound figure is the due shown then, charge included). Zero otherwise, always on a correction or a waived claim, and while deferred.
+  */
+ export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
+   if (!isOpen(claim) || late.today === undefined || isCorrection(claim) || claim.waived || deferredOn(claim, late.today)) return 0n;
+@@ -95,7 +95,7 @@ function addDays(date: string, days: number): string {
+ export function claimDue(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn, late: Late): bigint | undefined {
+   const figure = claimFigure(claim, person, rates, floor, late);
+   if (figure === undefined) return undefined;
+-  if (claim.settledDue !== null) return figure;
++  if (claim.settledDue !== null || isBound(claim)) return figure;
+   return flooredDue(claim, figure + lateCharge(claim, figure, late), floor);
+ }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 4b4a4f88..69d6fc11 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1093,7 +1093,7 @@ public class ClaimService {
+ 
+     /**
+      * The due a claim shows and totals now: its {@link #figure} with the late charge it carries
+-     * today on top (only while OPEN or PENDING and overdue; a statement never binds the charge), then
++     * today on top (only while OPEN or PENDING and overdue; a figure bound by a statement already includes it), then
+      * at least the floor in force on its date (not for a settled figure or a correction). None when it
+      * has no figure.
+      */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/LateCharge.java b/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
+index 625b0e96..e572a047 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
++++ b/src/main/java/net/officefloor/hq/app/claim/LateCharge.java
+@@ -9,8 +9,8 @@ import net.officefloor.hq.app.sheet.Sheet;
+  * The late charge on an overdue claim (OPEN or PENDING, its due-by, fixed when it was created,
+  * plus its grade's grace, before the sheet's today): for each full 30 days it is overdue, the late percent in force on that boundary date (the due-by
+  * plus the grace, plus 30, 60, 90 ... days) of the claim's figure plus the charges of the boundaries before it (compounding), rounded to two decimals like a due (see {@link Rounding}), the
+- * charges added up; a boundary whose percent is 0.00 adds nothing. It is never bound by a statement (it
+- * keeps following the sheet's today); settling freezes it into the settled figure. A correction
++ * charges added up; a boundary whose percent is 0.00 adds nothing. A statement binds it with the
++ * claim's figure (the bound figure is the due shown then, charge included); settling freezes it into the settled figure. A correction
+  * (a negative amount) never carries one, nor does a claim while it is deferred, nor one whose charge a steward waived.
+  */
+ public final class LateCharge {
+@@ -74,7 +74,9 @@ public final class LateCharge {
+         if (figure == null) {
+             return null;
+         }
+-        if (claim.getSettledDue() != null) {
++        if (claim.getSettledDue() != null || claim.isBound()) {
++            // A settled figure is frozen; a bound one is the due shown when the statement was taken,
++            // late charge and floor included.
+             return figure;
+         }
+         return floored(claim, figure.add(of(claim, figure, sheet, grade)), sheet);
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index c2391123..94f2d541 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -28,7 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * Takes statements for the people on a sheet. A statement records the person's due-total at that
+- * moment and binds each of their claims that counts to the figure it shows then, until their next
++ * moment and binds each of their claims that counts to the due it shows then (late charge and floor
++ * included), until their next
+  * statement; their claims that do not count are left unbound (live again).
+  */
+ @Service
+@@ -131,17 +132,17 @@ public class StatementService {
+                 claim.unbind();
+                 continue;
+             }
+-            BigDecimal figure = claimService.figure(claim, person);
+             if (claim.getSettledDue() != null || (claim.isBound() && claim.getStatedDue() != null)) {
+                 anyFixed = true;
+             }
+-            // The statement binds the figure; the late charge keeps following the sheet's today, but
+-            // the total recorded is the due shown now, charge included.
+-            claim.bind(figure);
++            // The statement binds the due shown now, late charge and floor included (a figure an
++            // earlier statement bound stays as it is).
++            BigDecimal due = claimService.due(claim, person);
++            claim.bind(due);
+             counted++;
+-            if (figure != null) {
++            if (due != null) {
+                 anyFixed = true;
+-                total = total.add(claimService.due(claim, person));
++                total = total.add(due);
+             }
+         }
+         // As the screen shows it: n/a when the grade in force today has no rate today and no claim has a figure.
+@@ -200,11 +201,12 @@ public class StatementService {
+             if (was.getSettledDue() != null || (was.isBound() && was.getStatedDue() != null)) {
+                 anyFixed = true;
+             }
+-            claim.bind(figure);
++            BigDecimal due = LateCharge.withCharge(was, figure, sheetThen, then.gradeOn(was.getDate()));
++            claim.bind(due);
+             counted++;
+-            if (figure != null) {
++            if (due != null) {
+                 anyFixed = true;
+-                total = total.add(LateCharge.withCharge(was, figure, sheetThen, then.gradeOn(was.getDate())));
++                total = total.add(due);
+             }
+         }
+         boolean noRate = state.rateInForce(then.gradeOn(asOf), asOf).isEmpty();
