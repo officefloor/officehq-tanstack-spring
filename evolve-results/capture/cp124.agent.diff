@@ -1,0 +1,91 @@
+diff --git a/src/main/frontend/features/pools/usePools.ts b/src/main/frontend/features/pools/usePools.ts
+index d00e7fad..03543164 100644
+--- a/src/main/frontend/features/pools/usePools.ts
++++ b/src/main/frontend/features/pools/usePools.ts
+@@ -19,7 +19,7 @@ export type PoolMemberView = {
+ };
+ 
+ /** One of the sheet's pools: a trimmed name (once per sheet), its members in the order they were added, the
+- *  total share (a retired member's counting as 0.00) and whether that total is exactly 100.00. */
++ *  total share (a retired member's counting as given) and whether that total is exactly 100.00. */
+ export type PoolView = { id: number; name: string; members: PoolMemberView[]; totalShare: string; balanced: boolean };
+ 
+ export const poolsKey = (sheetId: string) => ['sheet', sheetId, 'pools'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index 00dce432..98c92275 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -57,7 +57,7 @@ public class PoolController {
+ 
+     /**
+      * A pool as the screen shows it: its members with their cuts of its pot (the sheet's pot, or its cut in the
+-     * pool it is a member of), total share (a retired member's as 0.00) and whether balanced.
++     * pool it is a member of), total share (a retired member's as given) and whether balanced.
+      */
+     public record PoolView(long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
+         static PoolView of(Pool p, Map<Long, BigDecimal> cuts, LocalDate today) {
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolMember.java b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+index 6ce5d3b1..7ed8c2d9 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+@@ -117,8 +117,11 @@ public class PoolMember {
+         return share;
+     }
+ 
+-    /** The share counted toward the pool's total: a retired person's (a retirement date set) counts as none. */
++    /**
++     * The share counted toward the pool's total: as given, a retired person's included (a retired member is left
++     * out of the cuts instead, their share spread over the others).
++     */
+     public BigDecimal getCountedShare() {
+-        return isRetired() ? BigDecimal.ZERO.setScale(2) : share;
++        return share;
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 0c87e7ca..685b5442 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -218,7 +218,7 @@ public class PoolService {
+     }
+ 
+     /**
+-     * The shares counted toward the pool's total on {@code today}, a retired member's as none; a member whose
++     * The shares counted toward the pool's total on {@code today}, a retired member's as given; a member whose
+      * dates do not include today is left out.
+      */
+     public static BigDecimal totalShare(Pool pool, java.time.LocalDate today) {
+@@ -228,8 +228,9 @@ public class PoolService {
+ 
+     /**
+      * Each member's cut of the pot, by member id; empty when the pool is not balanced or there is no pot.
+-     * A member with a cut is one with a counted share (a retired member's is none) who is not a person with a
+-     * hold covering {@code today}; every other member's cut is 0.00. A cut is the pot times the member's
++     * A member with a cut is one with a counted share who is neither retired nor a person with a hold covering
++     * {@code today}; every other member's cut is 0.00, so a retired or held member's share is spread over the
++     * others in proportion to their shares. A pool whose every active member is retired shows no cuts. A cut is the pot times the member's
+      * counted share over the counted shares of the members with a cut added up, rounded half to even to two
+      * decimals; the remainder (the pot less the cuts added up) goes to the member with a cut with the largest
+      * counted share, the earliest added on a tie, so the cuts total exactly the pot. With no member left with
+@@ -240,6 +241,9 @@ public class PoolService {
+         if (pot == null || !balanced(pool, today)) {
+             return out;
+         }
++        if (pool.getMembers().stream().filter(m -> m.activeOn(today)).allMatch(PoolMember::isRetired)) {
++            return out; // every member retired: no cuts
++        }
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+         BigDecimal base = BigDecimal.ZERO;
+         for (PoolMember m : pool.getMembers()) {
+@@ -270,9 +274,9 @@ public class PoolService {
+         return out;
+     }
+ 
+-    /** Whether the member gets a cut: a counted share, and not a person with a hold covering today. */
++    /** Whether the member gets a cut: a counted share, not retired, and not a person with a hold covering today. */
+     private static boolean hasCut(PoolMember m, java.time.LocalDate today) {
+-        if (!m.activeOn(today) || m.getCountedShare().signum() <= 0) {
++        if (!m.activeOn(today) || m.isRetired() || m.getCountedShare().signum() <= 0) {
+             return false;
+         }
+         return m.getPerson() == null || !m.getPerson().heldOn(today);
