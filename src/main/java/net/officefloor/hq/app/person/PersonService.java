@@ -126,8 +126,25 @@ public class PersonService {
     public Person grade(String sheetId, String user, Long id, Long version, String grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
-        return edit(sheetId, user, id, version, person.getName(), grade, null, person.getTerms(),
-                person.getContact());
+        return editKeepingTerms(sheetId, user, id, version, person.getName(), grade, null, person.getContact());
+    }
+
+    /**
+     * As {@link #edit}, keeping the person's terms exactly as they are held (dated ones included), so
+     * the save records no change of terms.
+     */
+    @Transactional
+    public Person editKeepingTerms(String sheetId, String user, Long id, Long version, String name, String grade,
+                                   LocalDate gradeFrom, String contact) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        java.util.TreeMap<LocalDate, Integer> dated = person.getTermsFrom();
+        if (dated.isEmpty()) {
+            return edit(sheetId, user, id, version, name, grade, gradeFrom, person.getTerms(), null, contact, null);
+        }
+        // Re-recording the latest dated terms as they are changes nothing.
+        java.util.Map.Entry<LocalDate, Integer> last = dated.lastEntry();
+        return edit(sheetId, user, id, version, name, grade, gradeFrom, last.getValue(), last.getKey(), contact, null);
     }
 
     /** As {@link #edit}, also setting the person's tags (already cleaned); null keeps those held. */

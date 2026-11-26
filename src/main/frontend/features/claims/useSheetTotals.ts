@@ -74,6 +74,8 @@ export function trimmedSum(figures: bigint[]): bigint {
  */
 export function useSheetTotals(sheetId: string): {
   dueTotal: bigint; overdueCount: number; overdueTotal: bigint; settledTotal: bigint; openTotal: bigint; aged: AgedDue;
+  /** The people's figures before trimming: the due-totals that are not n/a, and every person's overdue-total. */
+  dueFigures: bigint[]; overdueFigures: bigint[];
 } {
   const all = useClaims(sheetId).data ?? [];
   const people = usePeople(sheetId).data ?? [];
@@ -81,20 +83,24 @@ export function useSheetTotals(sheetId: string): {
   const today = useSheetToday(sheetId);
   const floor = useFloor(sheetId);
   const charges = useLate(sheetId, today);
-  const dueTotal = trimmedSum(people
+  const dueFigures = people
     .map((p) => dueTotalOf(p, all, rates, today, floor, charges))
-    .filter((d): d is bigint => d !== undefined && d !== null));
+    .filter((d): d is bigint => d !== undefined && d !== null);
+  const dueTotal = trimmedSum(dueFigures);
   const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
   const splits = people.map((p) => splitDueOf(p, all, rates, today, floor, charges));
   const aged = people.map((p) => agedDueOf(p, all, rates, today, floor, charges)).reduce<AgedDue>(
     (s, a) => ({ d0to30: s.d0to30 + a.d0to30, d31to60: s.d31to60 + a.d31to60, d61: s.d61 + a.d61 }),
     { d0to30: 0n, d31to60: 0n, d61: 0n });
+  const overdueFigures = late.map((o) => o.total);
   return {
     dueTotal,
+    dueFigures,
+    overdueFigures,
     aged,
     settledTotal: splits.reduce((s, d) => s + d.settled, 0n),
     openTotal: splits.reduce((s, d) => s + d.open, 0n),
     overdueCount: late.reduce((n, o) => n + o.count, 0),
-    overdueTotal: trimmedSum(late.map((o) => o.total)),
+    overdueTotal: trimmedSum(overdueFigures),
   };
 }
