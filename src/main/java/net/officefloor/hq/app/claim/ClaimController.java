@@ -98,6 +98,10 @@ public class ClaimController {
     public record BulkOpenView(int opened, int refused) {
     }
 
+    /** How many claims a bulk settle settled (or sent to PENDING) and how many it refused. */
+    public record BulkSettleView(int settled, int refused) {
+    }
+
     private final ClaimService service;
     private final BulkClaimService bulk;
 
@@ -147,6 +151,13 @@ public class ClaimController {
     public BulkOpenView bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
         BulkClaimService.Result r = bulk.open(sheetId, request.ids(), request.user());
         return new BulkOpenView(r.done(), r.refused());
+    }
+
+    /** Settle each of the selected claims in list order, as a single settle would; the rest are refused. */
+    @PostMapping("/claims/bulk-settle")
+    public BulkSettleView bulkSettle(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
+        BulkClaimService.Result r = bulk.settle(sheetId, request.ids(), request.user());
+        return new BulkSettleView(r.done(), r.refused());
     }
 
     /**

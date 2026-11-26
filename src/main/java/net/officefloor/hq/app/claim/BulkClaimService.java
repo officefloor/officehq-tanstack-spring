@@ -36,6 +36,19 @@ public class BulkClaimService {
      * first within a person), so they are numbered in that order; any other is left as it is.
      */
     public Result open(String sheetId, Collection<Long> ids, String user) {
+        return each(sheetId, ids, ClaimStatus.OPEN, user);
+    }
+
+    /**
+     * Settle each of the claims, in list order, by exactly the rules of settling one claim: one that
+     * goes to PENDING counts as settled; one that cannot be settled is left as it is and refused.
+     */
+    public Result settle(String sheetId, Collection<Long> ids, String user) {
+        return each(sheetId, ids, ClaimStatus.SETTLED, user);
+    }
+
+    /** Move each claim to {@code next} in list order, each in its own transaction. */
+    private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
         Map<Long, Integer> personOrder = new HashMap<>();
         List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
         for (int i = 0; i < all.size(); i++) {
@@ -49,15 +62,15 @@ public class BulkClaimService {
                 .sorted(Comparator.<Claim>comparingInt(c -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
                         .thenComparing(Claim::getListSeq, Comparator.reverseOrder()))
                 .toList();
-        int opened = 0;
+        int done = 0;
         for (Claim c : ordered) {
             try {
-                service.changeStatus(sheetId, c.getId(), ClaimStatus.OPEN, user);
-                opened++;
+                service.changeStatus(sheetId, c.getId(), next, user);
+                done++;
             } catch (ResponseStatusException e) {
                 refused++;
             }
         }
-        return new Result(opened, refused);
+        return new Result(done, refused);
     }
 }
