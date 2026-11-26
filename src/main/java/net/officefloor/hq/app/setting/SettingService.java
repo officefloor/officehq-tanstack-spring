@@ -123,6 +123,16 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=escalate-after value="
                     + (change.escalateAfterValue() == null ? "" : change.escalateAfterValue()));
         }
+        if (change.scoreMid()) {
+            sheet.setScoreMid(change.scoreMidValue());
+            audit.recordOnCommit(prefix + " key=score-mid value="
+                    + (change.scoreMidValue() == null ? "" : change.scoreMidValue()));
+        }
+        if (change.scoreHigh()) {
+            sheet.setScoreHigh(change.scoreHighValue());
+            audit.recordOnCommit(prefix + " key=score-high value="
+                    + (change.scoreHighValue() == null ? "" : change.scoreHighValue()));
+        }
         if (change.reviewSla()) {
             sheet.setReviewSla(change.reviewSlaValue());
             audit.recordOnCommit(prefix + " key=review-sla value="
@@ -238,5 +248,7 @@ public class SettingService {
                                  boolean reviewSla, Integer reviewSlaValue,
                                  boolean proofKinds, String proofKindsValue,
                                  boolean defaultGrade, String defaultGradeValue,
-                                 Map<String, BigDecimal> gradeClerkLimit) {}
+                                 Map<String, BigDecimal> gradeClerkLimit,
+                                 boolean scoreMid, Integer scoreMidValue,
+                                 boolean scoreHigh, Integer scoreHighValue) {}
 }

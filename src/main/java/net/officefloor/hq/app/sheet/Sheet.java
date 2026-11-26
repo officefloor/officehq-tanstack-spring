@@ -112,6 +112,14 @@ public class Sheet {
     @Column(name = "escalate_after")
     private Integer escalateAfter;
 
+    /** The mid score threshold (none: off): a person scoring at or above it is MID while both thresholds are set. Not dated. */
+    @Column(name = "score_mid")
+    private Integer scoreMid;
+
+    /** The high score threshold (none: off): a person scoring at or above it is HIGH while both thresholds are set. Not dated. */
+    @Column(name = "score_high")
+    private Integer scoreHigh;
+
     /** The review SLA in days (none: off): a REVIEW claim whose review day plus it is before today is review-late. Not dated. */
     @Column(name = "review_sla")
     private Integer reviewSla;
@@ -227,6 +235,14 @@ public class Sheet {
     public Integer getEscalateAfter() { return escalateAfter; }
 
     public void setEscalateAfter(Integer escalateAfter) { this.escalateAfter = escalateAfter; }
+
+    public Integer getScoreMid() { return scoreMid; }
+
+    public void setScoreMid(Integer scoreMid) { this.scoreMid = scoreMid; }
+
+    public Integer getScoreHigh() { return scoreHigh; }
+
+    public void setScoreHigh(Integer scoreHigh) { this.scoreHigh = scoreHigh; }
 
     public Integer getReviewSla() { return reviewSla; }
 

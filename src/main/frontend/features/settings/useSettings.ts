@@ -39,6 +39,10 @@ export type Settings = {
   escalateAfter: number | null;
   /** Review SLA in days: a REVIEW claim whose review day plus it is before today is review-late; null: none. */
   reviewSla?: number | null;
+  /** The mid score threshold, a whole number; null: none (no band). */
+  scoreMid?: number | null;
+  /** The high score threshold, a whole number; null: none (no band). */
+  scoreHigh?: number | null;
   /** The entry date (yyyy-mm-dd): while set, a new claim's default date in place of the sheet's today; null: off. */
   entryDate: string | null;
   /** The pot, a two-decimal string, shared out over each balanced pool as its members' cuts; null: none. */

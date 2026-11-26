@@ -13,9 +13,20 @@ import { ClaimRow } from './ClaimRow';
 import { ExportClaims } from './ExportClaims';
 import { overdueOf, scoreOf, useSheetTotals } from './useSheetTotals';
 import { agedDueOf, dueTotalOf, excessOf, splitDueOf } from './dueTotal';
-import { useFloor, useLate } from '../settings/useSettings';
+import { useFloor, useLate, useSettings } from '../settings/useSettings';
 import type { Claim } from './useClaims';
 import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from './useClaims';
+
+/**
+ * A person's band while both score thresholds are set: HIGH at or above the high one, MID at or above
+ * the mid one, else LOW; '' while either is blank.
+ */
+function bandOf(score: bigint, mid: number | null | undefined, high: number | null | undefined): string {
+  if (mid == null || high == null) return '';
+  if (score >= BigInt(high)) return 'HIGH';
+  if (score >= BigInt(mid)) return 'MID';
+  return 'LOW';
+}
 
 /** A person's claims, newest first, with the form that adds or edits them. */
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
@@ -39,6 +50,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const late = overdueOf(person, claims, rates, today, floor, charges);
   const aged = agedDueOf(person, claims, rates, today, floor, charges);
   const split = splitDueOf(person, claims, rates, today, floor, charges);
+  const score = scoreOf(split.settled, late.count);
+  const settings = useSettings(sheetId).data;
+  const band = bandOf(score, settings?.scoreMid, settings?.scoreHigh);
 
   return (
     <>
@@ -52,7 +66,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       <td data-testid="person-aged-61">{fig(showHundredths(aged.d61))}</td>
       <td data-testid="person-settled-total">{fig(showHundredths(split.settled))}</td>
       <td data-testid="person-open-total">{fig(showHundredths(split.open))}</td>
-      <td data-testid="person-score">{scoreOf(split.settled, late.count).toString()}</td>
+      <td data-testid="person-score">{score.toString()}</td>
+      <td data-testid="person-band">{band}</td>
       <td>
         <ul data-testid="claim-list">
           {claims.map((c) => (
@@ -135,6 +150,7 @@ export const contributions = [
         <th>Settled total</th>
         <th>Open total</th>
         <th>Score</th>
+        <th>Band</th>
         <th>Claims</th>
       </>
       );
