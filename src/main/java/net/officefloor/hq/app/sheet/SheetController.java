@@ -29,10 +29,12 @@ public class SheetController {
     public record UserRequest(@NotBlank @Size(max = 200) String user) {
     }
 
-    public record SheetView(String id, LocalDate today, boolean archived) {
-        static SheetView of(Sheet sheet) {
-            return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived());
-        }
+    /** The sheet as the screen shows it; {@code lastSettleBatch} the number of its last bulk settle batch, null when none. */
+    public record SheetView(String id, LocalDate today, boolean archived, Long lastSettleBatch) {
+    }
+
+    private SheetView view(Sheet sheet) {
+        return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(), service.lastSettleBatch(sheet.getId()));
     }
 
     private final SheetService service;
@@ -46,20 +48,20 @@ public class SheetController {
     /** Load (and, on first use, start) a sheet. */
     @PostMapping("/load")
     public SheetView load(@Valid @RequestBody LoadRequest request) {
-        return SheetView.of(service.load(request.id().trim(), request.user().trim()));
+        return view(service.load(request.id().trim(), request.user().trim()));
     }
 
     /** Read the sheet as the store holds it now. */
     @GetMapping("/{id}")
     public SheetView get(@PathVariable String id) {
-        return SheetView.of(service.get(id));
+        return view(service.get(id));
     }
 
     /** Change the sheet's today. */
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
         access.requireEditor(id, request.user());
-        return SheetView.of(service.setToday(id, request.today(), request.user()));
+        return view(service.setToday(id, request.today(), request.user()));
     }
 
     /** Archive the sheet: only a steward may, and only while it is not archived already. */
@@ -67,6 +69,6 @@ public class SheetController {
     public SheetView archive(@PathVariable String id, @Valid @RequestBody UserRequest request) {
         access.requireEditor(id, request.user());
         access.requireSteward(id, request.user(), "Only a steward can archive the sheet");
-        return SheetView.of(service.archive(id, request.user()));
+        return view(service.archive(id, request.user()));
     }
 }

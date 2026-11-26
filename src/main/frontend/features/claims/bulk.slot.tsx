@@ -4,6 +4,7 @@ import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople } from '../people/usePeople';
+import { useSheet } from '../sheet/useSheet';
 import { claimsKey } from './useClaims';
 import { useClaimSelection } from './useClaimSelection';
 
@@ -33,6 +34,7 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
   });
   const people = usePeople(sheetId);
+  const lastBatch = useSheet(sheetId).data?.lastSettleBatch ?? null;
   const [moveTo, setMoveTo] = useState('');
   const reassign = useSingleFlightMutation({
     mutationFn: (ids: number[]) => {
@@ -71,6 +73,7 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
         >
           Settle selected
         </button>{' '}
+        <span data-testid="bulk-settle-batch" title="Last settle batch">{lastBatch ?? ''}</span>{' '}
         <select
           data-testid="bulk-reassign-to"
           aria-label="Move selected claims to"

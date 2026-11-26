@@ -8,7 +8,7 @@ import { claimed, claimsKey, commentLine, logLine, tagsKey, useClaims, type Clai
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
-import { useRoles, useSettings } from '../access/useAccess';
+import { useDelegations, useRoles, useSettings } from '../access/useAccess';
 import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
 import { useVoidReasons } from '../voidReasons/useVoidReasons';
@@ -378,6 +378,7 @@ function ClaimRow({
   // A refusal the screen can tell at once (false: none) is shown as the row's error, as is one the server gives.
   const [editRefused, setEditRefused] = useState<string | false>(false);
   const roles = useRoles(sheetId);
+  const delegations = useDelegations(sheetId);
   const editingNow = useRef(editing);
   editingNow.current = editing;
   // The edit button locks a claim that can be edited for every other user until its editor is saved
@@ -545,6 +546,7 @@ function ClaimRow({
       <span data-testid="claim-due">{claimDue(c, rates, grade, settings.data?.floor, late)}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
+      <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       <span data-testid="claim-overdue">{isOverdue(c, today, grade, settings.data?.history) ? 'yes' : 'no'}</span>{' '}
@@ -577,6 +579,8 @@ function ClaimRow({
             const refusal = c.status !== 'DRAFT'
               ? `A ${c.status} claim cannot be edited; void it and add a new one.`
               : roles.data?.some((r) => r.name === me && r.role === 'viewer')
+                  // A delegation in force on the sheet's today makes the user act as a steward.
+                  && !delegations.data?.some((d) => d.name === me && d.from <= today && today <= d.to)
                 ? 'You may not edit claims on this sheet.'
                 : periodOf(periods.data, c.dueBy)?.closed
                   ? 'No claim due inside a closed period can be edited.'

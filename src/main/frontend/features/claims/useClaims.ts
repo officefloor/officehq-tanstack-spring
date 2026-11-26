@@ -51,6 +51,8 @@ export type ClaimView = {
   lockedBy: string | null;
   /** The user who last edited it (its form or its amount entry); null while never edited. */
   editedBy: string | null;
+  /** The number of the bulk settle batch that settled it (or sent it to PENDING); null when none. */
+  settleBatch: number | null;
   /** The claim's external reference, unique on the sheet without regard to case; null when none. */
   ref?: string | null;
   /** The claim's tags, sorted and comma and space separated (`a, b`); empty when none. */

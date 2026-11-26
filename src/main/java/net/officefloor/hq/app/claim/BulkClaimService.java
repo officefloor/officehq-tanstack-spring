@@ -48,7 +48,10 @@ public class BulkClaimService {
      * goes to PENDING counts as settled; one that cannot be settled is left as it is and refused.
      */
     public Result settle(String sheetId, Collection<Long> ids, String user) {
-        return each(sheetId, ids, ClaimStatus.SETTLED, user);
+        // The first claim settled numbers the batch; the rest of the claims settled by it share the number.
+        Long[] batch = { null };
+        return each(sheetId, ids, user, c -> batch[0] = service.settleInBatch(sheetId, c.getId(), user, batch[0])
+                .getSettleBatch());
     }
 
     /**

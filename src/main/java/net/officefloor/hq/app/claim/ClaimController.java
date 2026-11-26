@@ -97,6 +97,7 @@ public class ClaimController {
      * {@code proofs} how many proofs it carries;
      * {@code lockedBy} the user whose open editor locks it, else null;
      * {@code editedBy} the user who last edited it, else null;
+     * {@code settleBatch} the number of the bulk settle that settled it, else null;
      * {@code roundsBy} the date that decides how its live figures round (against the sheet's policy
      * date): its own date, or for a correction the date of the claim it corrects.
      */
@@ -104,7 +105,7 @@ public class ClaimController {
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
-            String tags, String voidReason, List<CommentView> comments, String editedBy) {
+            String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
                 List<ClaimComment> comments) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
@@ -116,7 +117,7 @@ public class ClaimController {
                     c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
                     c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
-                    comments.stream().map(CommentView::of).toList(), c.getEditedBy());
+                    comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch());
         }
     }
 

@@ -108,6 +108,18 @@ public class Claim {
     @Column(name = "locked_by")
     private String lockedBy;
 
+    /** The number of the bulk settle that settled the claim (or sent it to PENDING); null otherwise. */
+    @Column(name = "settle_batch")
+    private Long settleBatch;
+
+    public Long getSettleBatch() {
+        return settleBatch;
+    }
+
+    public void setSettleBatch(Long settleBatch) {
+        this.settleBatch = settleBatch;
+    }
+
     /** The last sheet-today a reminder was written for the claim; none when never reminded. */
     @Column(name = "reminded_on")
     private LocalDate remindedOn;

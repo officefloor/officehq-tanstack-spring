@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-export type SheetView = { id: string; today: string; archived: boolean };
+export type SheetView = { id: string; today: string; archived: boolean; lastSettleBatch: number | null };
 
 // The active sheet as the store holds it. Every feature that needs the sheet's today (a date
 // decision, a default date) reads it from here — never from the real clock.

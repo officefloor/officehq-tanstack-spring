@@ -287,6 +287,8 @@ public class ClaimService {
             }
             Person person = person(sheetId, claim);
             if (next == ClaimStatus.SETTLED) {
+                // Settled one at a time: no batch (a bulk settle sets its batch afterwards, see settleInBatch).
+                claim.setSettleBatch(null);
                 // The due is fixed now, as the claim shows it: its figure (the bound one if a statement binds
                 // it, else its rate figure) with its late charge and floor frozen in; with no figure there is nothing to fix.
                 BigDecimal due = rollup.due(sheetId, person, claim);
@@ -337,6 +339,18 @@ public class ClaimService {
             audit(event, sheetId, user, person, saved, number, reason == null ? null : "reason=" + reason);
             return saved;
         });
+    }
+
+    /**
+     * Settle a claim as part of a bulk settle, by exactly the rules of settling one (PENDING counts),
+     * and mark it with the batch: {@code batch}, or, when null (the first claim the bulk settle
+     * settles), the sheet's next batch number. In one transaction, so a refused settle gives no number out.
+     */
+    @Transactional
+    public Claim settleInBatch(String sheetId, Long id, String user, Long batch) {
+        Claim saved = changeStatus(sheetId, id, ClaimStatus.SETTLED, user);
+        saved.setSettleBatch(batch != null ? batch : sheets.nextSettleBatch(sheetId));
+        return claims.save(saved);
     }
 
     /** How many days after its settlement (the status log's last SETTLED date) a steward may still void a claim. */
@@ -416,6 +430,7 @@ public class ClaimService {
             access.requireSteward(sheetId, user);
             Person person = person(sheetId, claim);
             claim.setStatus(ClaimStatus.OPEN);
+            claim.setSettleBatch(null);
             Claim saved = claims.save(claim);
             log(sheetId, user, person, saved);
             audit("CLAIM_REJECTED", sheetId, user, person, saved, saved.getNumber(), "reason=" + reason.strip());

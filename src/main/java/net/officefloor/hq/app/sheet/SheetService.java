@@ -113,4 +113,23 @@ public class SheetService {
         }
         return sheets.lastClaimNumber(id);
     }
+
+    /**
+     * Give out the sheet's next settle batch number: 1 for the first bulk settle that settles a claim,
+     * then 2, and so on. Runs in the caller's transaction, so a refused settle gives no number out.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long nextSettleBatch(String id) {
+        if (sheets.advanceSettleBatch(id) != 1) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such sheet");
+        }
+        return sheets.lastSettleBatch(id);
+    }
+
+    /** The number of the sheet's last settle batch, or null when there has been none. */
+    @Transactional(readOnly = true)
+    public Long lastSettleBatch(String id) {
+        Long last = sheets.lastSettleBatch(id);
+        return last == null || last == 0 ? null : last;
+    }
 }
