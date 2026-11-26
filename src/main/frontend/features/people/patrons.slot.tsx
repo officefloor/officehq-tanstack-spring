@@ -5,9 +5,9 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { useSettings } from '../access/useAccess';
 import { useClaims } from '../claims/useClaims';
-import { personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRates';
+import { addDays, claimDue, sumSkippingNa, useLate, useRates } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
-import { peopleKey, usePeople, type PersonView } from './usePeople';
+import { gradeOn, peopleKey, usePeople, type PersonView } from './usePeople';
 
 function PatronsHead() {
   return (
@@ -19,7 +19,8 @@ function PatronsHead() {
 }
 
 // The person's patrons (names, sorted), a picker that names one more, and their backing: the
-// patrons' due-totals added up, skipping n/a (0.00 with no patrons). The server refuses the person
+// patrons' settled figures over their SETTLED claims dated within the 90 days up to and including
+// the sheet's today, added up (0.00 with none). The server refuses the person
 // themselves and a patron they already have.
 function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const people = usePeople(sheetId);
@@ -27,7 +28,6 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
   const rates = useRates(sheetId);
   const today = useSheetToday(sheetId);
   const floor = useSettings(sheetId).data?.floor;
-  const cap = useSettings(sheetId).data?.cap;
   const late = useLate(sheetId);
   const [patronId, setPatronId] = useState('');
   const queryClient = useQueryClient();
@@ -51,9 +51,14 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
     .map((id) => everyone.find((p) => p.id === id))
     .filter((p): p is PersonView => p !== undefined);
   const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  // Only the patrons' SETTLED claims dated within the 90 days up to and including the sheet's today
+  // count, each at its frozen figure.
+  const windowStart = today ? addDays(today, -89) : '';
   const backing = sumSkippingNa(
-    patrons.map((p) =>
-      personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap),
+    patrons.flatMap((p) =>
+      (claims.data ?? [])
+        .filter((c) => c.personId === p.id && c.status === 'SETTLED' && !!today && c.date >= windowStart && c.date <= today)
+        .map((c) => claimDue(c, rates.data, gradeOn(p, c.date), floor, late)),
     ),
   );
 
