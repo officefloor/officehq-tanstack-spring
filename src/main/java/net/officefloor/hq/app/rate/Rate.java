@@ -108,4 +108,12 @@ public class Rate {
         this.to = to;
         this.version++;
     }
+
+    /** Makes the older version {@code v} (the one just before this) the newest again, in force. */
+    public void restore(RateVersion v) {
+        this.pct = v.getPct();
+        this.to = v.getTo();
+        this.forwardAfter = v.getForwardAfter();
+        this.version = v.getVersion();
+    }
 }

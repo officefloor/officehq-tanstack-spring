@@ -5,6 +5,9 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.role.PermissionDeniedException;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -30,9 +33,11 @@ public class RateService {
     private final Audit audit;
     private final RollupService rollup;
     private final RateVersionRepository versions;
+    private final RoleService roles;
 
     public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup,
-                       RateVersionRepository versions) {
+                       RateVersionRepository versions, RoleService roles) {
+        this.roles = roles;
         this.rates = rates;
         this.versions = versions;
         this.sheets = sheets;
@@ -86,6 +91,46 @@ public class RateService {
                 + (to != null ? " to=" + to : ""));
         rollup.recordChanges(sheetId, user, before);
         return rate;
+    }
+
+    /**
+     * A steward withdraws the newest version of the grade's rate for the from-date (null: the one
+     * with none): the version before it, when there is one, is in force again; with none, the rate
+     * is gone. Refused (403) to anyone but a steward, (404) when there is no such rate.
+     */
+    @Transactional
+    public void withdraw(String sheetId, String user, String grade, LocalDate from) {
+        sheets.get(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        String name = user.strip();
+        if (roles.roleOf(sheetId, name) != Role.STEWARD) {
+            throw new PermissionDeniedException(name + " is not a steward: only a steward may withdraw a rate");
+        }
+        Rate rate = (from == null
+                        ? rates.findBySheetIdAndGradeAndFromIsNull(sheetId, grade)
+                        : rates.findBySheetIdAndGradeAndFrom(sheetId, grade, from))
+                .orElseThrow(NoSuchRateException::new);
+        List<RateVersion> older = rates.olderVersions(rate.getId());
+        if (older.isEmpty()) {
+            rates.delete(rate);
+        } else {
+            RateVersion previous = older.get(0);
+            rate.restore(previous);
+            versions.delete(previous);
+            rates.save(rate);
+        }
+        rates.flush();
+        audit.recordOnCommit("RATE_WITHDRAWN sheet=" + sheetId + " by=" + name
+                + " grade=" + grade + (from != null ? " from=" + from : ""));
+        rollup.recordChanges(sheetId, user, before);
+    }
+
+    /** No rate for the grade and from-date to withdraw (404). */
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public static class NoSuchRateException extends RuntimeException {
+        NoSuchRateException() {
+            super("No such rate");
+        }
     }
 
     /** A to-date before the from-date: refused (400), nothing written. */

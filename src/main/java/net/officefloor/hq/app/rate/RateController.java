@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -105,6 +106,19 @@ public class RateController {
         }
         Rate rate = service.set(sheetId, form.user(), grade, form.from(), form.to(), form.pct());
         return RateView.of(rate, 0, service.olderVersions(rate));
+    }
+
+    /** A rate withdrawal as the button submits it: the rate's from-date (none: the one with none). */
+    public record WithdrawForm(LocalDate from, @NotBlank @Size(max = 100) String user) {}
+
+    /** A steward withdraws the newest version of the grade's rate for the from-date. */
+    @PostMapping("/{grade}/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@PathVariable String sheetId,
+                         @PathVariable String grade,
+                         @Valid @RequestBody WithdrawForm form) {
+        roles.requireEditor(sheetId, form.user());
+        service.withdraw(sheetId, form.user(), grade, form.from());
     }
 
     /** A candidate rate's preview: how many claims would show a different due, and the sum of the differences. */

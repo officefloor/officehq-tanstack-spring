@@ -1,7 +1,7 @@
 import { useFigure } from '../locale/useLocale';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { getJson, putJson } from '../../api/http';
+import { getJson, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useGrades } from '../people/usePeople';
@@ -39,6 +39,24 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
     },
   });
 
+  // Withdrawing a rate's newest version (a steward only): a refusal shows the form's error element.
+  const [withdrawError, setWithdrawError] = useState(false);
+  const [withdrawing, setWithdrawing] = useState(false);
+  const withdraw = async (r: Rate) => {
+    save.reset();
+    setWithdrawError(false);
+    setWithdrawing(true);
+    try {
+      await postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/${r.grade}/withdraw`,
+        { from: r.from, user });
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    } catch {
+      setWithdrawError(true);
+    } finally {
+      setWithdrawing(false);
+    }
+  };
+
   return (
     <section data-testid="rates">
       <h2>Rates</h2>
@@ -49,6 +67,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           e.preventDefault();
           // A rate that is missing, below 0.00 or with more than two decimals, or a from-date that
           // or to-date is not a date, or a to-date before the from-date, is refused (400).
+          setWithdrawError(false);
           submit({ grade, pct: pct.trim(), from: from.trim() || null, to: to.trim() || null, user });
         }}
       >
@@ -58,6 +77,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setGrade(e.target.value as Grade);
             save.reset();
+            setWithdrawError(false);
           }}
         >
           {grades.map((g) => (
@@ -72,6 +92,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setPct(e.target.value);
             save.reset();
+            setWithdrawError(false);
           }}
         />{' '}
         <input
@@ -82,6 +103,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setFrom(e.target.value);
             save.reset();
+            setWithdrawError(false);
           }}
         />{' '}
         <input
@@ -92,12 +114,13 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setTo(e.target.value);
             save.reset();
+            setWithdrawError(false);
           }}
         />{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
-        {save.isError && (
+        {(save.isError || withdrawError) && (
           <p role="alert" data-testid="rate-form-error">
             A rate is a percent of 0.00 or more, with at most two decimals, and optional valid from- and to-dates, the to-date not before the from-date.
           </p>
@@ -148,6 +171,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             <th>To</th>
             <th>Rate %</th>
             <th>Versions</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -158,6 +182,12 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{fig(r.pct)}</td>
               <td data-testid="rate-version">{r.version}</td>
+              <td>
+                <button type="button" data-testid="rate-withdraw" disabled={withdrawing}
+                  onClick={() => void withdraw(r)}>
+                  Withdraw
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
