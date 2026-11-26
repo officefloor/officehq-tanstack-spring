@@ -103,17 +103,19 @@ public class PersonController {
     private final RoleService roles;
     private final BulkGradeService bulkGrade;
     private final BulkRetireService bulkRetire;
+    private final BulkHoldService bulkHold;
     private final MergeService merges;
     private final TransferService transfers;
 
     public PersonController(PersonService service, SheetService sheets, RoleService roles,
                             BulkGradeService bulkGrade, BulkRetireService bulkRetire, MergeService merges,
-                            TransferService transfers) {
+                            TransferService transfers, BulkHoldService bulkHold) {
         this.service = service;
         this.sheets = sheets;
         this.roles = roles;
         this.bulkGrade = bulkGrade;
         this.bulkRetire = bulkRetire;
+        this.bulkHold = bulkHold;
         this.merges = merges;
         this.transfers = transfers;
     }
@@ -200,6 +202,17 @@ public class PersonController {
     public BulkRetireService.Result retire(@PathVariable String sheetId, @Valid @RequestBody BulkRetireForm form) {
         // A viewer (or anyone on an archived sheet) changes nothing: none retired, as the other bulk actions.
         return bulkRetire.retire(sheetId, form.user(), form.ids(), form.date());
+    }
+
+    /** The selected people to hold together: from {@code from} (none: the sheet's today) to {@code to} (none: open-ended). */
+    public record BulkHoldForm(@NotNull List<Long> ids, LocalDate from, LocalDate to,
+                               @NotBlank @Size(max = 100) String user) {}
+
+    /** Holds the selected people, in list order, as the row's hold would: how many were held. */
+    @PostMapping("/hold")
+    public BulkHoldService.Result hold(@PathVariable String sheetId, @Valid @RequestBody BulkHoldForm form) {
+        // A viewer (or anyone on an archived sheet) changes nothing: none held, as the other bulk actions.
+        return bulkHold.hold(sheetId, form.user(), form.ids(), form.from(), form.to());
     }
 
     /** One of a person's holds: from {@code from} to {@code to} (none: open-ended). */
