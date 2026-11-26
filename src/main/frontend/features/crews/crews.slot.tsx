@@ -5,6 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople, type PersonView } from '../people/usePeople';
 import { crewsKey, useCrews, type CrewView } from './useCrews';
+import { poolsKey } from '../pools/usePools';
 
 // One crew's row: its lead, members and due-total, and an entry that adds a member. The crew's lead, or a
 // person already in the crew, is refused, shown on the crew.
@@ -26,6 +27,7 @@ function CrewRow({ sheetId, user, crew, people }: { sheetId: string; user: strin
     onSuccess: async () => {
       setMember('');
       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
   });
 
@@ -104,6 +106,7 @@ function Crews({ sheetId, user }: { sheetId: string; user: string }) {
     onSuccess: async () => {
       setFields(EMPTY);
       await queryClient.invalidateQueries({ queryKey: crewsKey(sheetId) });
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
     },
   });
 

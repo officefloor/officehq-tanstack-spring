@@ -5,13 +5,18 @@ import { csvValue } from '../people/export.slot';
 import { poolsKey, type PoolView } from './usePools';
 
 /**
- * The pools as CSV: a header, then one line per member — pools in the order they were added (by id), each
- * pool's members in the order they were added — with a pool member as pool:<name> and the cut as the pool
- * shows it (empty when none). Quoted and ended like the people export.
+ * The pools as CSV: a header, then one line per member — pools in the order they were added (by id), then
+ * the crews' pools (a negative id: minus the crew's) in the order the crews were added; each pool's members
+ * in the order they were added — with a pool member as pool:<name> and the cut as the pool shows it (empty when none). Quoted and ended like the people export.
  */
 export function poolsCsv(pools: PoolView[]): string {
   const lines = [['pool', 'member', 'share', 'cut']];
-  for (const p of [...pools].sort((a, b) => a.id - b.id)) {
+  const order = (id: number) => (id < 0 ? [1, -id] : [0, id]);
+  const byAdded = (a: PoolView, b: PoolView) => {
+    const [ka, kb] = [order(a.id), order(b.id)];
+    return ka[0] - kb[0] || ka[1] - kb[1];
+  };
+  for (const p of [...pools].sort(byAdded)) {
     for (const m of p.members) {
       lines.push([p.name, m.memberPool !== null ? `pool:${m.name}` : m.name, m.share, m.cut ?? '']);
     }

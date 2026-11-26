@@ -8,6 +8,7 @@ import java.util.Map;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -21,15 +22,17 @@ import org.springframework.web.server.ResponseStatusException;
 public class CrewService {
 
     private final CrewRepository crews;
+    private final PoolRepository pools;
     private final PersonRepository people;
     private final SheetService sheets;
     private final RollupService rollup;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
 
-    public CrewService(CrewRepository crews, PersonRepository people, SheetService sheets, RollupService rollup,
+    public CrewService(CrewRepository crews, PoolRepository pools, PersonRepository people, SheetService sheets, RollupService rollup,
             EntityManager entityManager, ApplicationEventPublisher events) {
         this.crews = crews;
+        this.pools = pools;
         this.people = people;
         this.sheets = sheets;
         this.rollup = rollup;
@@ -72,7 +75,7 @@ public class CrewService {
         return total.setScale(2).toPlainString();
     }
 
-    /** Add a crew (its name trimmed) led by a person of the sheet; a blank name, or one the sheet has, is refused. */
+    /** Add a crew (its name trimmed) led by a person of the sheet; a blank name, or one the sheet has for a crew or a pool, is refused. */
     @Transactional
     public Crew add(String sheetId, String name, Long leadId, String user) {
         String text = name == null ? "" : name.strip();
@@ -87,6 +90,9 @@ public class CrewService {
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         if (crews.existsBySheetIdAndName(sheetId, text)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet already has a crew by that name");
+        }
+        if (pools.existsBySheetIdAndName(sheetId, text)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet already has a pool by that name");
         }
         Person lead = people.findByIdAndSheetId(leadId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));

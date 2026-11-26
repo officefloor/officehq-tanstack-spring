@@ -39,6 +39,16 @@ public class Pool {
         this.name = name;
     }
 
+    /**
+     * A crew as a pool, never stored: its id (negative, so it never meets a stored pool's) and name given, its
+     * members added by the caller.
+     */
+    public static Pool ofCrew(long id, String sheetId, String name) {
+        Pool p = new Pool(sheetId, name);
+        p.id = id;
+        return p;
+    }
+
     public Long getId() {
         return id;
     }

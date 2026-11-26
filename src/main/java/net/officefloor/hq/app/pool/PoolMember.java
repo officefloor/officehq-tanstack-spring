@@ -61,6 +61,13 @@ public class PoolMember {
         this.share = share;
     }
 
+    /** A member of a crew's pool, never stored: its id (negative) given. */
+    public static PoolMember ofCrew(long id, Pool pool, Person person, BigDecimal share) {
+        PoolMember m = new PoolMember(pool, person, share);
+        m.id = id;
+        return m;
+    }
+
     public Long getId() {
         return id;
     }

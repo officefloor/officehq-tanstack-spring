@@ -8,6 +8,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -24,27 +26,58 @@ public class PoolService {
     private static final BigDecimal HUNDRED = new BigDecimal("100.00");
 
     private final PoolRepository pools;
+    private final CrewRepository crews;
     private final PersonRepository people;
     private final SheetService sheets;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
 
-    public PoolService(PoolRepository pools, PersonRepository people, SheetService sheets,
+    public PoolService(PoolRepository pools, CrewRepository crews, PersonRepository people, SheetService sheets,
             EntityManager entityManager, ApplicationEventPublisher events) {
         this.pools = pools;
+        this.crews = crews;
         this.people = people;
         this.sheets = sheets;
         this.entityManager = entityManager;
         this.events = events;
     }
 
-    /** The sheet's pools, by name, each with its members (and each member pool's members). */
+    /**
+     * The sheet's pools, by name, each with its members (and each member pool's members); every crew is among
+     * them as a pool of its own name (see {@link #crewPool}).
+     */
     @Transactional(readOnly = true)
     public List<Pool> list(String sheetId) {
         sheets.get(sheetId);
-        List<Pool> all = pools.findBySheetIdOrderByNameAsc(sheetId);
+        List<Pool> all = new java.util.ArrayList<>(pools.findBySheetIdOrderByNameAsc(sheetId));
         all.forEach(p -> p.getMembers().size());
+        crews.findBySheetIdOrderByNameAsc(sheetId).forEach(c -> all.add(crewPool(c)));
+        all.sort(java.util.Comparator.comparing(Pool::getName));
         return all;
+    }
+
+    /** How many members a crew's pool may have before member ids of two crews' pools could meet. */
+    private static final long CREW_MEMBER_SPAN = 1L << 20;
+
+    /**
+     * A crew as a pool (never stored): its name, the lead then the members in the order they were added, at
+     * equal shares of 100.00 split as patrons' shares are (each the even split rounded down to the hundredth,
+     * the remainder on the lead). Its id and its members' ids are negative, so they never meet a stored one's.
+     */
+    static Pool crewPool(Crew crew) {
+        Pool pool = Pool.ofCrew(-crew.getId(), crew.getSheetId(), crew.getName());
+        List<Person> persons = new java.util.ArrayList<>();
+        persons.add(crew.getLead());
+        crew.getMembers().forEach(m -> persons.add(m.getPerson()));
+        long count = persons.size();
+        long each = 10000 / count;
+        long base = -crew.getId() * CREW_MEMBER_SPAN;
+        for (int i = 0; i < persons.size(); i++) {
+            long hundredths = i == 0 ? 10000 - each * (count - 1) : each;
+            pool.getMembers().add(PoolMember.ofCrew(base - i, pool, persons.get(i),
+                    BigDecimal.valueOf(hundredths, 2)));
+        }
+        return pool;
     }
 
     /** The sheet's today: a person with a hold covering it gets no cut. */
@@ -59,7 +92,7 @@ public class PoolService {
         return sheets.get(sheetId).getPot();
     }
 
-    /** Add a pool (its name trimmed); a blank name, or one the sheet already has, is refused. */
+    /** Add a pool (its name trimmed); a blank name, or one the sheet already has for a pool or a crew, is refused. */
     @Transactional
     public Pool add(String sheetId, String name, String user) {
         String text = name == null ? "" : name.strip();
@@ -71,6 +104,9 @@ public class PoolService {
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         if (pools.existsBySheetIdAndName(sheetId, text)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet already has a pool by that name");
+        }
+        if (crews.existsBySheetIdAndName(sheetId, text)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet already has a crew by that name");
         }
         Pool saved = pools.saveAndFlush(new Pool(sheetId, text));
         events.publishEvent(new AuditEvent("POOL_ADDED", sheetId, user.strip(), "name=" + text));
