@@ -61,6 +61,10 @@ public class Sheet {
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
 
+    /** The sheet's alert threshold (not dated, two decimals): a due-total crossing above it writes an ALERT; null: off. */
+    @Column(name = "alert_threshold", precision = 14, scale = 2)
+    private java.math.BigDecimal alertThreshold;
+
     /** The sheet's fiscal year start month (not dated, 1 to 12); null: 1 (January). */
     @Column(name = "fiscal_start_month")
     private Integer fiscalStartMonth;
@@ -155,6 +159,14 @@ public class Sheet {
 
     public void setPot(java.math.BigDecimal pot) {
         this.pot = pot;
+    }
+
+    public java.math.BigDecimal getAlertThreshold() {
+        return alertThreshold;
+    }
+
+    public void setAlertThreshold(java.math.BigDecimal alertThreshold) {
+        this.alertThreshold = alertThreshold;
     }
 
     public LocalDate getPeriodNumberingFrom() {

@@ -214,7 +214,11 @@ public class RollupService {
                 "name=" + f.name(), "due-total=" + f.dueTotal())));
     }
 
-    /** Publish a ROLLUP line per person whose figures moved, then TOTALS if the sheet's totals moved. */
+    /**
+     * Publish a ROLLUP line per person whose figures moved, then TOTALS if the sheet's totals moved, then
+     * an ALERT line, in list order, per person whose due-total went from at or below the sheet's alert
+     * threshold (or none) to above it.
+     */
     private void audit(String sheetId, String user, Snapshot before, Snapshot after) {
         String by = user.strip();
         after.people().forEach((id, now) -> {
@@ -233,6 +237,21 @@ public class RollupService {
                     "claimed-total=" + after.claimedTotal(), "due-total=" + after.dueTotal(),
                     "overdue-total=" + after.overdueTotal()));
         }
+        BigDecimal threshold = sheets.findById(sheetId).map(Sheet::getAlertThreshold).orElse(null);
+        if (threshold != null) {
+            after.people().forEach((id, now) -> {
+                Figures then = before.people().get(id);
+                if (above(now.dueTotal(), threshold) && (then == null || !above(then.dueTotal(), threshold))) {
+                    events.publishEvent(new AuditEvent("ALERT", sheetId, by,
+                            "name=" + now.name(), "due-total=" + now.dueTotal()));
+                }
+            });
+        }
+    }
+
+    /** Whether a shown due-total (two decimals, or n/a) is above the threshold. */
+    private static boolean above(String dueTotal, BigDecimal threshold) {
+        return !"n/a".equals(dueTotal) && new BigDecimal(dueTotal).compareTo(threshold) > 0;
     }
 
     /**
