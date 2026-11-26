@@ -138,9 +138,14 @@ function floorOn(late: Late | undefined, date: string, floor: string | undefined
   return late === undefined ? floor : (settingOn(late.history, 'floor', date, '1.00') ?? undefined);
 }
 
-/** A claim rounds half up when the date it rounds by is before the sheet's policy date, else half to even. */
+/** A claim rounds by the sheet's rounding mode in force on the date it rounds by when one is; else half up when
+ *  that date is before the sheet's policy date, else half to even. */
 export function roundsHalfUp(c: ClaimView, late: Late | undefined): boolean {
-  return late !== undefined && (c.roundsBy ?? c.date) < late.policyDate;
+  if (late === undefined) return false;
+  const date = c.roundsBy ?? c.date;
+  const mode = settingOn(late.history, 'rounding', date, null);
+  if (mode === 'half-up' || mode === 'half-even') return mode === 'half-up';
+  return date < late.policyDate;
 }
 
 /** Whole days from one date (YYYY-MM-DD) to another. */

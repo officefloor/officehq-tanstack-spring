@@ -204,6 +204,43 @@ public class Sheet {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    public static final String ROUNDING = "rounding";
+
+    /**
+     * The rounding modes a sheet may set, by name; recorded as their code (1 half-up, 2 half-even) in
+     * the dated setting's value, so they are kept, snapshotted and cloned like every other dated setting.
+     */
+    private static final java.util.List<String> ROUNDING_NAMES = java.util.List.of("half-up", "half-even");
+
+    /** The code a rounding mode name is recorded as; null when blank (none); refused when not a mode. */
+    public static java.math.BigDecimal roundingCode(String name) {
+        if (name == null || name.isBlank()) {
+            return null;
+        }
+        int i = ROUNDING_NAMES.indexOf(name.strip());
+        if (i < 0) {
+            throw new IllegalArgumentException("Not a rounding mode: " + name);
+        }
+        return java.math.BigDecimal.valueOf(i + 1);
+    }
+
+    /** The rounding mode name a recorded code stands for; null for none. */
+    public static String roundingName(java.math.BigDecimal code) {
+        if (code == null) {
+            return null;
+        }
+        int i = code.intValue() - 1;
+        return i >= 0 && i < ROUNDING_NAMES.size() ? ROUNDING_NAMES.get(i) : null;
+    }
+
+    /** The rounding mode in force on the date; null when none is (claims round by the policy date). */
+    public java.math.RoundingMode roundingOn(LocalDate date) {
+        String name = roundingName(settingOn(ROUNDING, date));
+        if (name == null) {
+            return null;
+        }
+        return name.equals("half-up") ? java.math.RoundingMode.HALF_UP : java.math.RoundingMode.HALF_EVEN;
+    }
 
     /** The starting values, in force before a key's first from-date; a key not listed starts with none. */
     private static final java.util.Map<String, java.math.BigDecimal> STARTING = java.util.Map.of(

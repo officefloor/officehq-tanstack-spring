@@ -67,15 +67,16 @@ public class SheetService {
     /**
      * Change the sheet's today; what follows a new today (the periods past their grace days closing)
      * happens before the rollup lines of the change. The sheet as it stands is kept first as the end of
-     * the day it moves off (see {@link SheetHistoryService}).
+     * the day it moves off (before the SNAPSHOT lines of leaving it) (see {@link SheetHistoryService}).
      */
     @Transactional
     public Sheet setToday(String id, LocalDate today, String user) {
         Sheet sheet = get(id);
         return rollup.tracking(id, user, () -> {
             if (!today.equals(sheet.getToday())) {
-                rollup.auditSnapshot(id, user);
+                // The day is kept as it stood before the snapshot lines of leaving it are written.
                 history.endOfDay(sheet);
+                rollup.auditSnapshot(id, user);
             }
             sheet.setToday(today);
             Sheet saved = sheets.saveAndFlush(sheet);

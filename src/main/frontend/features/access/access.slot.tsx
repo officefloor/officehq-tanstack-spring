@@ -47,8 +47,11 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // from-date falls in, FY<yyyy> by the calendar year of that fiscal year's first day.
 // Its grace days (whole days; blank: off): when the sheet's today changes, each open period whose
 // to-date plus the grace days is before the new today closes, as a close by hand would.
-type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'noteThreshold' | 'graceA' | 'graceB' | 'graceC';
-const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC', 'noteThreshold', 'graceA', 'graceB', 'graceC'];
+type Dated = 'rounding' | 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'noteThreshold' | 'graceA' | 'graceB' | 'graceC';
+const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC', 'noteThreshold', 'graceA', 'graceB', 'graceC', 'rounding'];
+// Its rounding mode (half-up or half-even; blank: none; dated): a claim whose date has one in force rounds
+// every live figure by it; one with none rounds by the policy date.
+const ROUNDING = /^(half-up|half-even)$/;
 // Its permission matrix (not dated): for each of open, settle, void, reassign, close and reopen, the
 // roles that may take it, comma separated (e.g. clerk,steward); blank keeps the standing rule (open,
 // settle, void and close by clerk and steward; reassign and reopen by steward).
@@ -64,11 +67,11 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
 const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, graceA: null, graceB: null, graceC: null, parent: null,
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
-  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '',
+  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
 };
 const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -95,6 +98,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.proofThreshold !== null && f.proofThreshold !== '' && !LIMIT.test(f.proofThreshold)) return Promise.reject(new Error('invalid proof threshold'));
       if (GRADES.some((g) => { const v = f[gradeProofKey(g)]; return v !== null && v !== '' && !LIMIT.test(v); })) return Promise.reject(new Error('invalid grade proof threshold'));
       if (f.noteThreshold !== null && f.noteThreshold !== '' && !LIMIT.test(f.noteThreshold)) return Promise.reject(new Error('invalid note threshold'));
+      if (f.rounding !== null && f.rounding !== '' && !ROUNDING.test(f.rounding)) return Promise.reject(new Error('invalid rounding mode: half-up or half-even'));
       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
       if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
       if (f.entryDate !== null && f.entryDate !== '' && !DATE.test(f.entryDate)) return Promise.reject(new Error('invalid entry date'));
@@ -178,6 +182,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             graceA: fields.graceA?.trim() ?? null,
             graceB: fields.graceB?.trim() ?? null,
             graceC: fields.graceC?.trim() ?? null,
+            rounding: fields.rounding?.trim() ?? null,
             clerkLimitFrom: fields.clerkLimitFrom.trim(),
             floorFrom: fields.floorFrom.trim(),
             termsFrom: fields.termsFrom.trim(),
@@ -194,6 +199,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             graceAFrom: fields.graceAFrom.trim(),
             graceBFrom: fields.graceBFrom.trim(),
             graceCFrom: fields.graceCFrom.trim(),
+            roundingFrom: fields.roundingFrom.trim(),
             permOpen: fields.permOpen?.trim() ?? null,
             permSettle: fields.permSettle?.trim() ?? null,
             permVoid: fields.permVoid?.trim() ?? null,
@@ -253,6 +259,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           ))}
           {' · '}
           Note threshold: <strong data-testid="setting-note-threshold-current">{settings.data?.noteThreshold ?? ''}</strong>
+          {' · '}
+          Rounding: <strong data-testid="setting-rounding-current">{settings.data?.rounding ?? ''}</strong>
         </p>
         <p>
           Who may (blank: the standing rule):
@@ -476,6 +484,17 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           />
         </label>
         {fromInput('noteThreshold', 'setting-note-threshold-from')}{' '}
+        <label>
+          New rounding{' '}
+          <input
+            data-testid="setting-rounding"
+            placeholder="half-up or half-even; blank: none"
+            value={fields.rounding ?? ''}
+            onFocus={touch('rounding')}
+            onChange={change('rounding')}
+          />
+        </label>
+        {fromInput('rounding', 'setting-rounding-from')}{' '}
         {PERMS.map(({ key, action, standing }) => (
           <span key={key}>
             <label>

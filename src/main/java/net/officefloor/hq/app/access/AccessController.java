@@ -96,6 +96,8 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String graceAFrom,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String graceBFrom,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String graceCFrom,
+            @Pattern(regexp = "\\s*(half-up|half-even)?\\s*", message = "must be half-up or half-even") String rounding,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String roundingFrom,
             @Size(max = 100) String permOpen,
             @Size(max = 100) String permSettle,
             @Size(max = 100) String permVoid,
@@ -165,7 +167,7 @@ public class AccessController {
 
         /**
          * The dated settings sent, in the order they are saved: the clerk limit, the floor, the terms,
-         * each grade's own terms, the late percent, the cap, the proof threshold, each grade's own proof threshold, the note threshold, each grade's grace days. A setting left out (null) is not changed;
+         * each grade's own terms, the late percent, the cap, the proof threshold, each grade's own proof threshold, the note threshold, each grade's grace days, the rounding mode. A setting left out (null) is not changed;
          * its from-date left blank is the sheet's today.
          */
         List<AccessService.DatedSetting> dated() {
@@ -186,6 +188,10 @@ public class AccessController {
             days(out, Sheet.gradeGraceKey("A"), graceA, graceAFrom);
             days(out, Sheet.gradeGraceKey("B"), graceB, graceBFrom);
             days(out, Sheet.gradeGraceKey("C"), graceC, graceCFrom);
+            if (rounding != null) {
+                out.add(new AccessService.DatedSetting(Sheet.ROUNDING, Sheet.roundingCode(rounding),
+                        rounding.strip(), date(roundingFrom)));
+            }
             return out;
         }
 
@@ -225,13 +231,13 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated); {@code alertThreshold} has two decimals, or is null when off (not dated). */
+    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated); {@code alertThreshold} has two decimals, or is null when off (not dated); {@code rounding} is half-up or half-even, or null for none (claims round by the policy date). */
     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold,
             String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String pot, String noteThreshold, String entryDate,
             Integer graceA, Integer graceB, Integer graceC,
             String proofThresholdA, String proofThresholdB, String proofThresholdC, String parent, int fiscalStartMonth,
-            String alertThreshold) {
+            String alertThreshold, String rounding) {
         static SettingsView of(AccessService.SheetSettings settings) {
             Sheet sheet = settings.sheet();
             java.time.LocalDate today = sheet.getToday();
@@ -251,7 +257,7 @@ public class AccessController {
                     sheet.gradeGraceOn("A", today), sheet.gradeGraceOn("B", today), sheet.gradeGraceOn("C", today),
                     money(sheet.gradeProofThresholdOn("A", today)), money(sheet.gradeProofThresholdOn("B", today)),
                     money(sheet.gradeProofThresholdOn("C", today)), settings.parent(), sheet.getFiscalStartMonth(),
-                    money(sheet.getAlertThreshold()));
+                    money(sheet.getAlertThreshold()), Sheet.roundingName(sheet.settingOn(Sheet.ROUNDING, today)));
         }
 
         private static String money(BigDecimal value) {
@@ -259,11 +265,12 @@ public class AccessController {
         }
     }
 
-    /** One recorded value of a dated setting: its key, from-date and value (two decimals, whole days for terms; null: none). */
+    /** One recorded value of a dated setting: its key, from-date and value (two decimals, whole days for terms, the mode's name for rounding; null: none). */
     public record DatedView(String key, String from, String value) {
         static DatedView of(SheetSetting s) {
             BigDecimal v = s.getValue();
             String text = v == null ? null
+                    : s.getKey().equals(Sheet.ROUNDING) ? Sheet.roundingName(v)
                     : s.getKey().startsWith(Sheet.TERMS) || s.getKey().startsWith(Sheet.GRACE + "-") ? String.valueOf(v.intValue()) : v.setScale(2).toPlainString();
             return new DatedView(s.getKey(), s.getFromDate().toString(), text);
         }

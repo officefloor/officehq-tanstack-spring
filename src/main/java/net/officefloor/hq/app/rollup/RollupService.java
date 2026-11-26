@@ -473,15 +473,20 @@ public class RollupService {
     }
 
     /**
-     * How a claim's live figures round: half up when the claim is dated before the sheet's policy
-     * date (the sheet's today when none is set), else half to even. A correction rounds by the date
-     * of the claim it corrects, not its own.
+     * How a claim's live figures round: by the sheet's rounding mode in force on the claim's date when
+     * one is; else half up when the claim is dated before the sheet's policy date (the sheet's today
+     * when none is set), else half to even. A correction rounds by the date of the claim it corrects,
+     * not its own.
      */
     private RoundingMode rounding(Book book, Sheet sheet, Claim c) {
         if (sheet == null) {
             return RoundingMode.HALF_EVEN;
         }
         LocalDate date = book.roundingDate(c);
+        RoundingMode set = sheet.roundingOn(date);
+        if (set != null) {
+            return set;
+        }
         LocalDate policy = sheet.effectivePolicyDate();
         return policy != null && date.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
