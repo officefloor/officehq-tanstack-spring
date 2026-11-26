@@ -6,6 +6,7 @@ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import type { Grade, PersonView } from '../people/usePeople';
 import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useRates, type RateView } from '../rates/useRates';
+import { periodOf, usePeriods } from '../periods/usePeriods';
 
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
@@ -152,6 +153,7 @@ function ClaimRow({
   onCancel: () => void;
 }) {
   const queryClient = useQueryClient();
+  const periods = usePeriods(sheetId);
   const status = useSingleFlightMutation({
     mutationFn: (action: StatusAction) =>
       postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
@@ -168,6 +170,7 @@ function ClaimRow({
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
+      <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
       <span data-testid="claim-due">{claimDue(c, rates, grade)}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
