@@ -1,0 +1,95 @@
+diff --git a/src/main/frontend/features/periods/personPeriods.slot.tsx b/src/main/frontend/features/periods/personPeriods.slot.tsx
+index fd8cddd8..f2e7783d 100644
+--- a/src/main/frontend/features/periods/personPeriods.slot.tsx
++++ b/src/main/frontend/features/periods/personPeriods.slot.tsx
+@@ -1,18 +1,23 @@
++import { Fragment } from 'react';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { usePeople, type PersonView } from '../people/usePeople';
+ import { useClaims } from '../claims/useClaims';
+ import { useLate, useRates } from '../rates/useRates';
+ import { useSettings } from '../access/useAccess';
+-import { personPeriodDueTotal, usePeriods } from './usePeriods';
++import { personPeriodCarried, personPeriodDueTotal, usePeriods } from './usePeriods';
+ 
+-// Each person's due-total for every period on the sheet, one column per period: live while the
+-// period is open, the figure fixed when it was closed otherwise (0.00 for a person added since).
++// Each person's due-total and carried figure for every period on the sheet, two columns per period.
++// The due-total is live while the period is open, the figure fixed when it was closed otherwise
++// (0.00 for a person added since); the carried figure is always live (see personPeriodCarried).
+ function PeriodsHead({ sheetId }: { sheetId: string; user: string }) {
+   const periods = usePeriods(sheetId);
+   return (
+     <>
+       {(periods.data ?? []).map((p) => (
+-        <th key={p.id}>{p.name} due</th>
++        <Fragment key={p.id}>
++          <th>{p.name} due</th>
++          <th>{p.name} carried</th>
++        </Fragment>
+       ))}
+     </>
+   );
+@@ -28,9 +33,14 @@ function PersonPeriods({ sheetId, person }: { sheetId: string; user: string; per
+   return (
+     <>
+       {(periods.data ?? []).map((p) => (
+-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+-          {personPeriodDueTotal(p, person, people.data, claims.data, rates.data, floor, late)}
+-        </td>
++        <Fragment key={p.id}>
++          <td data-testid={`person-period-${p.name}-due-total`}>
++            {personPeriodDueTotal(p, person, people.data, claims.data, rates.data, floor, late)}
++          </td>
++          <td data-testid={`person-period-${p.name}-carried`}>
++            {personPeriodCarried(p, periods.data, person, claims.data, rates.data, floor, late)}
++          </td>
++        </Fragment>
+       ))}
+     </>
+   );
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 4fe29b85..0af0d981 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -1,7 +1,7 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
+-import { counts, countsAsOf, type ClaimView } from '../claims/useClaims';
++import { counts, countsAsOf, statusAsOf, type ClaimView } from '../claims/useClaims';
+ import { claimDue, sumSkippingNa, type Late, type RateView } from '../rates/useRates';
+ 
+ /**
+@@ -112,3 +112,31 @@ export function classicPeriodDueTotal(
+   if ((p.closed || p.soft) && p.closedTotal !== null) return p.closedTotal;
+   return sumSkippingNa((people ?? []).map((person) => personClassicPeriodDueTotal(p, person, claims, rates, floor, late)));
+ }
++
++/**
++ * A person's carried figure for a period: the due (as shown now) of their claims that count (see countsAsOf) which
++ * belong to a period ending before this one starts (a claim belongs to the period of its due-by) and were still OPEN
++ * or PENDING at the end of this period's last day by their status log, added up, skipping those with none (n/a);
++ * 0.00 when nothing is carried.
++ */
++export function personPeriodCarried(
++  p: PeriodView,
++  periods: PeriodView[] | undefined,
++  person: PersonView,
++  claims: ClaimView[] | undefined,
++  rates: RateView[] | undefined,
++  floor: string | undefined,
++  late: Late | undefined,
++): string {
++  const holds = holdsOf([person]);
++  const dues: string[] = [];
++  for (const c of claims ?? []) {
++    if (c.personId !== person.id) continue;
++    const home = periodOf(periods, c.dueBy);
++    if (!home || home.to >= p.from) continue;
++    const status = statusAsOf(c, p.to);
++    if ((status !== 'OPEN' && status !== 'PENDING') || !countsAsOf(c, p.to, holds)) continue;
++    dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
++  }
++  return sumSkippingNa(dues);
++}
