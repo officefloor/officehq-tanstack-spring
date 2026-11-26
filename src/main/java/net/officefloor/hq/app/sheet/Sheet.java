@@ -25,6 +25,10 @@ public class Sheet {
     @Column(name = "today", nullable = false)
     private LocalDate today;
 
+    /** A clerk settles a claim only when its due is at or below this; null: no limit. */
+    @Column(name = "clerk_limit", precision = 14, scale = 2)
+    private java.math.BigDecimal clerkLimit;
+
     protected Sheet() {
     }
 
@@ -53,5 +57,13 @@ public class Sheet {
 
     public void setToday(LocalDate today) {
         this.today = today;
+    }
+
+    public java.math.BigDecimal getClerkLimit() {
+        return clerkLimit;
+    }
+
+    public void setClerkLimit(java.math.BigDecimal clerkLimit) {
+        this.clerkLimit = clerkLimit;
     }
 }

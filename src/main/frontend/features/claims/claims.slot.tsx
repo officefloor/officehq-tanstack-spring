@@ -8,6 +8,7 @@ import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
+import { useSettings } from '../access/useAccess';
 
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
@@ -163,6 +164,7 @@ function ClaimRow({
 }) {
   const queryClient = useQueryClient();
   const periods = usePeriods(sheetId);
+  const settings = useSettings(sheetId);
   const status = useSingleFlightMutation({
     mutationFn: (action: StatusAction) =>
       postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
@@ -224,7 +226,9 @@ function ClaimRow({
       )}
       {status.isError && (
         <p role="alert" data-testid="claim-error">
-          {periodOf(periods.data, c.date)?.closed
+          {status.error instanceof HttpError && status.error.status === 403
+            ? `A clerk cannot settle a claim whose due is above the clerk limit${settings.data?.clerkLimit ? ` (${settings.data.clerkLimit})` : ''}.`
+            : periodOf(periods.data, c.date)?.closed
             ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
             ? 'The user who opened a claim cannot settle it.'

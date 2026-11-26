@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -28,9 +29,11 @@ public class ClaimService {
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
     private final PeriodService periods;
+    private final AccessService access;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            ApplicationEventPublisher events, RollupService rollup, PeriodService periods) {
+            ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access) {
+        this.access = access;
         this.periods = periods;
         this.rollup = rollup;
         this.claims = claims;
@@ -114,15 +117,21 @@ public class ClaimService {
             }
             Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-            claim.setStatus(next);
-            String settledDue = null;
+            BigDecimal due = null;
             if (next == ClaimStatus.SETTLED) {
                 // The due is fixed now, at the person's grade rate in force on the claim's date; with no
                 // such rate there is nothing to fix.
-                claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+                due = rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                         .map(Rate::getPct)
                         .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                        .orElse(null));
+                        .orElse(null);
+                // A clerk settles only a claim whose due is within the sheet's clerk limit.
+                access.requireMaySettle(sheetId, user, due);
+            }
+            claim.setStatus(next);
+            String settledDue = null;
+            if (next == ClaimStatus.SETTLED) {
+                claim.setSettledDue(due);
                 settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
             }
             Long number = claim.getNumber();
