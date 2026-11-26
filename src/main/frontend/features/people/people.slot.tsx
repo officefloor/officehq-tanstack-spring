@@ -9,13 +9,13 @@ import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView 
 import { QuickAdd } from './QuickAdd';
 
 // `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
-// `terms` is the person's own terms in days; blank for none.
-type Fields = { name: string; grade: Grade; gradeFrom: string; terms: string };
-const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '' };
+// `terms` is the person's own terms in days; blank for none. `contact` is blank for none.
+type Fields = { name: string; grade: Grade; gradeFrom: string; terms: string; contact: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
 
 // The body sent for the form: blanks become null; terms are sent as typed and the server refuses
 // anything but a whole number of days.
-const body = (f: Fields) => ({ ...f, gradeFrom: f.gradeFrom || null, terms: f.terms.trim() || null });
+const body = (f: Fields) => ({ ...f, gradeFrom: f.gradeFrom || null, terms: f.terms.trim() || null, contact: f.contact.trim() || null });
 
 // The people on the sheet: a form that adds a person, or edits one whose editor is open (the
 // `editPerson` search param), and the list of everyone in the order they were added. The editor
@@ -81,7 +81,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   };
 
   const fill = (p: PersonView) => {
-    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: p.terms == null ? '' : String(p.terms) });
+    setFields({ name: p.name, grade: p.grade, gradeFrom: '', terms: p.terms == null ? '' : String(p.terms), contact: p.contact ?? '' });
     setVersion(p.version);
     setFilledFor(p.id);
   };
@@ -154,6 +154,14 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           />{' '}
           days
         </label>{' '}
+        <label>
+          Contact{' '}
+          <input
+            data-testid="person-form-contact"
+            value={fields.contact}
+            onChange={(e) => change({ contact: e.target.value })}
+          />
+        </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editing === undefined ? 'Add person' : 'Save person'}
         </button>
@@ -167,7 +175,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             {save.error instanceof HttpError && save.error.status === 412
               ? 'Someone else saved this person after you opened it. The form now shows their changes.'
               : save.error instanceof HttpError && save.error.status === 409
-                ? 'That name is already in use on this sheet.'
+                ? 'That name or contact is already in use on this sheet.'
                 : 'A person needs a name, a grade of A, B or C, and terms (if any) as a whole number of days.'}
           </p>
         )}
@@ -188,6 +196,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Name</th>
             <th>Grade</th>
             <th>Terms</th>
+            <th>Contact</th>
             <th />
             <PersonHead.Slot sheetId={sheetId} user={user} />
           </tr>
@@ -200,6 +209,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
               </td>
               <td data-testid="person-grade">{p.grade}</td>
               <td data-testid="person-terms">{p.terms ?? ''}</td>
+              <td data-testid="person-contact">{p.contact ?? ''}</td>
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit

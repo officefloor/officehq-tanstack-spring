@@ -39,6 +39,7 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
+            @Size(max = 200) String contact,
             @NotBlank @Size(max = 200) String user,
             Long version) {
     }
@@ -66,14 +67,14 @@ public class PersonController {
     /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
-            Integer terms) {
+            Integer terms, String contact) {
         static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
             List<GradeView> grades = p.grades().entrySet().stream()
                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
-                    p.getTerms());
+                    p.getTerms(), p.getContact());
         }
     }
 
@@ -124,14 +125,14 @@ public class PersonController {
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.terms(), request.user()));
+        return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.terms(), request.contact(), request.user()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.terms(), request.user(),
+        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.terms(), request.contact(), request.user(),
                 request.version()));
     }
 

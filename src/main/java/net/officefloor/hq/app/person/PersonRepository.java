@@ -22,4 +22,7 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     /** The sheet's people whose name matches, without regard to case (names are stored trimmed). */
     List<Person> findBySheetIdAndNameIgnoreCase(String sheetId, String name);
+
+    /** The sheet's people with this contact (contacts are stored trimmed and lower-cased). */
+    List<Person> findBySheetIdAndContact(String sheetId, String contact);
 }

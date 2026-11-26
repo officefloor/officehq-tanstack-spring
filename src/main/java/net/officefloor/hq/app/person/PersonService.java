@@ -43,27 +43,31 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String name, String grade, String user) {
-        return add(sheetId, name, grade, null, user);
+        return add(sheetId, name, grade, null, null, user);
     }
 
-    /** Add a person with their own terms in days (null: none). */
+    /** Add a person with their own terms in days (null: none) and contact (blank: none). */
     @Transactional
-    public Person add(String sheetId, String name, String grade, Integer terms, String user) {
+    public Person add(String sheetId, String name, String grade, Integer terms, String contact, String user) {
         return rollup.tracking(sheetId, user, () -> {
             sheets.get(sheetId);
             String trimmed = name.strip();
             requireUnique(sheetId, trimmed, null);
+            String cleanContact = normalContact(contact);
+            requireUniqueContact(sheetId, cleanContact, null);
             Person person = new Person(sheetId, trimmed, grade);
             person.setTerms(terms);
+            person.setContact(cleanContact);
             Person saved = people.save(person);
-            audit("PERSON_ADDED", sheetId, user, saved, terms != null ? "terms=" + terms : null);
+            audit("PERSON_ADDED", sheetId, user, saved, terms != null ? "terms=" + terms : null,
+                    cleanContact != null ? "contact=" + cleanContact : null);
             return saved;
         });
     }
 
     @Transactional
     public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, Integer terms,
-            String user, Long version) {
+            String contact, String user, Long version) {
         return rollup.tracking(sheetId, user, () -> {
             Person person = people.findByIdAndSheetId(id, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -77,6 +81,12 @@ public class PersonService {
             String termsChange = java.util.Objects.equals(terms, person.getTerms()) ? null
                     : "terms=" + (terms != null ? terms : "");
             person.setTerms(terms);
+            // A contact changed from the stored one is recorded on the audit line (blank when cleared).
+            String cleanContact = normalContact(contact);
+            requireUniqueContact(sheetId, cleanContact, person.getId());
+            String contactChange = java.util.Objects.equals(cleanContact, person.getContact()) ? null
+                    : "contact=" + (cleanContact != null ? cleanContact : "");
+            person.setContact(cleanContact);
             // A blank from-date takes the sheet's today, but then a grade left as the row shows it is not recorded.
             LocalDate today = sheets.today(sheetId);
             if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
@@ -84,7 +94,7 @@ public class PersonService {
             }
             // Flushed here so a save that raced another one is refused before it is audited.
             Person saved = people.saveAndFlush(person);
-            audit("PERSON_EDITED", sheetId, user, saved, termsChange);
+            audit("PERSON_EDITED", sheetId, user, saved, termsChange, contactChange);
             return saved;
         });
     }
@@ -210,12 +220,34 @@ public class PersonService {
     }
 
     /** Records the change; it is written to the audit file only if the transaction commits. */
-    private void audit(String event, String sheetId, String user, Person p, String extra) {
+    private void audit(String event, String sheetId, String user, Person p, String... extras) {
         List<String> fields = new ArrayList<>(List.of("name=" + p.getName(), "grade=" + gradeToday(sheetId, p)));
-        if (extra != null) {
-            fields.add(extra);
+        for (String extra : extras) {
+            if (extra != null) {
+                fields.add(extra);
+            }
         }
         events.publishEvent(new AuditEvent(event, sheetId, user.strip(), fields.toArray(String[]::new)));
+    }
+
+    /** A contact as stored: trimmed and lower-cased; null when blank or missing. */
+    private static String normalContact(String contact) {
+        if (contact == null || contact.isBlank()) {
+            return null;
+        }
+        return contact.strip().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    /** Refuses a contact already given to another person on the sheet. */
+    private void requireUniqueContact(String sheetId, String contact, Long self) {
+        if (contact == null) {
+            return;
+        }
+        boolean taken = people.findBySheetIdAndContact(sheetId, contact).stream()
+                .anyMatch(p -> !p.getId().equals(self));
+        if (taken) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Contact already in use");
+        }
     }
 
     /** Refuses a name already used by another person on the sheet (ignoring case). */

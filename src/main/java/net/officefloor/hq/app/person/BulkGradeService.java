@@ -41,7 +41,7 @@ public class BulkGradeService {
         for (Person p : ordered) {
             try {
                 access.requireEditor(sheetId, user);
-                service.update(sheetId, p.getId(), p.getName(), grade, from, p.getTerms(), user, null);
+                service.update(sheetId, p.getId(), p.getName(), grade, from, p.getTerms(), p.getContact(), user, null);
                 changed++;
             } catch (ResponseStatusException | org.springframework.dao.OptimisticLockingFailureException e) {
                 refused++;

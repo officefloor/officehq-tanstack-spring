@@ -33,6 +33,8 @@ export type PersonView = {
   patronIds: number[];
   /** The person's own terms in days, or null when they have none (their grade's, else the sheet's, apply). */
   terms: number | null;
+  /** The person's contact, trimmed and lower-cased, or null when they have none. */
+  contact: string | null;
 };
 
 /** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */
