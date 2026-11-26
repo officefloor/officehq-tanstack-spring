@@ -88,7 +88,7 @@ public class Claim {
     private int proofs;
 
     /** For a claim split off another: the number of the claim it was split from; else none. */
-    /** Whether the claim was added while the period its date falls in was soft-closed. */
+    /** Whether the claim was added while the period its due-by falls in (its period) was soft-closed. */
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
 

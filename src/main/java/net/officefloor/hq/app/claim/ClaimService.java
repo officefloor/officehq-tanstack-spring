@@ -74,13 +74,15 @@ public class ClaimService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
             LocalDate day = date != null ? date : sheets.entryDefault(sheetId);
             requireNotRetired(person, day);
-            periods.requireOpen(sheetId, day);
+            // A claim belongs to the period its due-by falls in: the due-by it would be fixed with.
+            LocalDate dueBy = day.plusDays(termsFor(sheetId, person, day));
+            periods.requireOpen(sheetId, dueBy);
             requireCorrects(sheetId, personId, amount, corrects);
             Claim claim = new Claim(sheetId, personId, amount, day, clean(note));
             claim.setCorrects(amount.signum() < 0 ? corrects : null);
-            claim.setDueBy(day.plusDays(termsFor(sheetId, person, day)));
+            claim.setDueBy(dueBy);
             claim.setListSeq(claims.nextListSeq());
-            claim.setLateEntry(periods.containing(sheetId, day).filter(p -> p.isSoftClosed()).isPresent());
+            claim.setLateEntry(periods.containing(sheetId, dueBy).filter(p -> p.isSoftClosed()).isPresent());
             Claim saved = claims.save(claim);
             log(sheetId, user, person, saved);
             audit("CLAIM_ADDED", sheetId, user, person, saved);
@@ -108,8 +110,8 @@ public class ClaimService {
             }
             requireNotLockedByOther(claim, user);
             LocalDate day = date != null ? date : today;
-            // Neither moved out of, nor into, a closed period.
-            periods.requireOpen(sheetId, claim.getDate(), day);
+            // Its period follows its due-by, which an edit leaves as it was fixed.
+            periods.requireOpen(sheetId, claim.getDueBy());
             requireNotRetired(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")), day);
             requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
@@ -143,7 +145,7 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + claim.getStatus() + " claim cannot be edited");
         }
-        periods.requireOpen(sheetId, claim.getDate());
+        periods.requireOpen(sheetId, claim.getDueBy());
         requireNotLockedByOther(claim, user);
         claim.setLockedBy(user.strip());
         return claims.save(claim);
@@ -191,7 +193,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
-            periods.requireOpen(sheetId, claim.getDate());
+            periods.requireOpen(sheetId, claim.getDueBy());
             if (next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED) {
                 return voidSettled(sheetId, claim, user);
             }
@@ -243,7 +245,7 @@ public class ClaimService {
                 if (sheets.get(sheetId).numbersByPeriod()) {
                     // Numbered within its period (X: in none), counting from 1 in each; the sheet is
                     // locked (requireOpen above), so two claims opened at once take places one after the other.
-                    String series = periods.containing(sheetId, claim.getDate()).map(p -> p.getName()).orElse("X");
+                    String series = periods.containing(sheetId, claim.getDueBy()).map(p -> p.getName()).orElse("X");
                     claim.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
                 } else {
                     claim.setNumber(sheets.nextClaimNumber(sheetId));
@@ -304,7 +306,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
-            periods.requireOpen(sheetId, claim.getDate());
+            periods.requireOpen(sheetId, claim.getDueBy());
             requirePending(claim, "approved");
             access.requireSteward(sheetId, user);
             if (user.strip().equals(claim.getOpenedBy())) {
@@ -327,7 +329,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
-            periods.requireOpen(sheetId, claim.getDate());
+            periods.requireOpen(sheetId, claim.getDueBy());
             requirePending(claim, "rejected");
             if (reason == null || reason.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection needs a reason");
@@ -353,7 +355,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
-            periods.requireOpen(sheetId, claim.getDate());
+            periods.requireOpen(sheetId, claim.getDueBy());
             if (claim.getStatus() != ClaimStatus.SETTLED) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A " + claim.getStatus() + " claim cannot be re-settled");
@@ -384,7 +386,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
-            periods.requireOpen(sheetId, claim.getDate());
+            periods.requireOpen(sheetId, claim.getDueBy());
             if (claim.getStatus() != ClaimStatus.OPEN) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A " + claim.getStatus() + " claim cannot be deferred");
@@ -414,7 +416,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
-            periods.requireOpen(sheetId, claim.getDate());
+            periods.requireOpen(sheetId, claim.getDueBy());
             LocalDate today = sheets.today(sheetId);
             if (claim.getStatus() != ClaimStatus.OPEN || claim.isDeferredOn(today)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -433,10 +435,12 @@ public class ClaimService {
 
             Claim part = new Claim(sheetId, claim.getPersonId(), amount, claim.getDate(), claim.getNote());
             part.setDueBy(claim.getDate().plusDays(termsFor(sheetId, person, claim.getDate())));
+            // The part belongs to the period its own due-by falls in: numbered in it, and a late entry while it is soft-closed.
+            part.setLateEntry(periods.containing(sheetId, part.getDueBy()).filter(p -> p.isSoftClosed()).isPresent());
             part.setListSeq(claims.nextListSeq());
             part.setStatus(ClaimStatus.OPEN);
             if (sheets.get(sheetId).numbersByPeriod()) {
-                String series = periods.containing(sheetId, claim.getDate()).map(p -> p.getName()).orElse("X");
+                String series = periods.containing(sheetId, part.getDueBy()).map(p -> p.getName()).orElse("X");
                 part.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
             } else {
                 part.setNumber(sheets.nextClaimNumber(sheetId));
@@ -472,18 +476,11 @@ public class ClaimService {
                         "A " + claim.getStatus() + " claim cannot be re-dated");
             }
             LocalDate old = claim.getDate();
-            periods.requireOpen(sheetId, old, date);
+            // Its period follows its due-by, which a re-date leaves as it was fixed: its period and number stay.
+            periods.requireOpen(sheetId, claim.getDueBy());
             Person person = person(sheetId, claim);
             requireNotRetired(person, date);
-            String oldSeries = periods.containing(sheetId, old).map(p -> p.getName()).orElse("X");
-            String newSeries = periods.containing(sheetId, date).map(p -> p.getName()).orElse("X");
             claim.setDate(date);
-            if (sheets.get(sheetId).numbersByPeriod() && !oldSeries.equals(newSeries)) {
-                if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
-                    claims.retireNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq());
-                }
-                claim.setSeriesNumber(newSeries, claims.lastSeq(sheetId, newSeries) + 1);
-            }
             Claim saved = claims.save(claim);
             audit("CLAIM_REDATED", sheetId, user, person, saved, saved.getNumber(),
                     "old=" + old + " new=" + date);
@@ -500,7 +497,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
-            periods.requireOpen(sheetId, claim.getDate());
+            periods.requireOpen(sheetId, claim.getDueBy());
             if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A " + claim.getStatus() + " claim cannot take a proof");
@@ -540,7 +537,7 @@ public class ClaimService {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
-            periods.requireOpen(sheetId, claim.getDate());
+            periods.requireOpen(sheetId, claim.getDueBy());
             if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A " + claim.getStatus() + " claim cannot be reassigned");

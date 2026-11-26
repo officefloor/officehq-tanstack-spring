@@ -58,7 +58,7 @@ function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
       {paste.isError && (
         <p role="alert" data-testid="paste-error">
           Nothing was added: every line needs a name on the sheet, an amount of 0.00 or more with up to
-          two decimals, and a date (or blank) in an open period on which the person has not retired.
+          two decimals, and a date (or blank) whose due-by falls in no closed period, on which the person has not retired.
         </p>
       )}
     </section>

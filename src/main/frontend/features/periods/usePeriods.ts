@@ -38,7 +38,7 @@ export function periodOf(periods: PeriodView[] | undefined, date: string): Perio
 
 /**
  * A person's due-total for a period: for a closed (or soft-closed) period the one fixed when it was closed (0.00 for a
- * person added since), else the due (as shown now) of their claims dated in it that counted by the status
+ * person added since), else the due (as shown now) of their claims due in it (a claim belongs to the period of its due-by) that counted by the status
  * they had at the end of its last day (see countsAsOf), added up, skipping those with none (n/a).
  */
 export function personPeriodDueTotal(
@@ -54,7 +54,7 @@ export function personPeriodDueTotal(
   const holds = holdsOf([person]);
   const dues: string[] = [];
   for (const c of claims ?? []) {
-    if (c.personId !== person.id || !countsAsOf(c, p.to, holds) || c.date < p.from || c.date > p.to) continue;
+    if (c.personId !== person.id || !countsAsOf(c, p.to, holds) || c.dueBy < p.from || c.dueBy > p.to) continue;
     dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
   }
   return sumSkippingNa(dues);

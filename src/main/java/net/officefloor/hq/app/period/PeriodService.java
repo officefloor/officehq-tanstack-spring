@@ -245,7 +245,7 @@ public class PeriodService {
     }
 
     /**
-     * Refuse a claim change touching any of the dates when one falls inside a closed period. Runs in the
+     * Refuse a claim change when any of the dates (a claim's due-by, which decides its period) falls inside a closed period. Runs in the
      * caller's transaction, and locks the sheet so a period cannot close while the change is made.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -255,7 +255,7 @@ public class PeriodService {
             for (LocalDate d : dates) {
                 if (p.contains(d)) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT,
-                            "No claim dated inside the closed period " + p.getName() + " can change");
+                            "No claim due inside the closed period " + p.getName() + " can change");
                 }
             }
         }

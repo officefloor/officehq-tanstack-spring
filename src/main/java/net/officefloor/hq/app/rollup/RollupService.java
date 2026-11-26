@@ -145,7 +145,7 @@ public class RollupService {
     }
 
     /**
-     * The due-total of the counting claims dated from..to (inclusive), as the period shows it: the
+     * The due-total of the counting claims due from..to (inclusive), as the period shows it: the
      * sum of every person's due-total for it (see {@link #personDueTotals}).
      */
     @Transactional(readOnly = true)
@@ -155,7 +155,7 @@ public class RollupService {
 
     /**
      * Each person's due-total for from..to (inclusive), for every person on the sheet in the order
-     * they were added: the due (as shown now) of their claims dated in it that counted by the status
+     * they were added: the due (as shown now) of their claims whose due-by falls in it (a claim belongs to the period of its due-by) that counted by the status
      * they had at the end of {@code to} (see {@link #countsAsOf}) added up, skipping those with none (n/a).
      */
     @Transactional(readOnly = true)
@@ -173,7 +173,7 @@ public class RollupService {
             BigDecimal total = zero();
             for (Claim c : all) {
                 if (!c.getPersonId().equals(p.getId()) || !countsAsOf(p, c, statusAtEnd.get(c.getId()), today)
-                        || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+                        || c.getDueBy().isBefore(from) || c.getDueBy().isAfter(to)) {
                     continue;
                 }
                 BigDecimal figure = due(sheetId, p, c);

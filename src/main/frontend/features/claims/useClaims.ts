@@ -43,7 +43,7 @@ export type ClaimView = {
   proofs: number;
   /** For a claim split off another: the number of the claim it was split from; else null. */
   splitFrom: string | null;
-  /** Whether it was added while the period its date falls in was soft-closed. */
+  /** Whether it was added while the period its due-by falls in (its period) was soft-closed. */
   lateEntry: boolean;
   /** The user whose open editor locks the claim for everyone else; null while no editor holds it. */
   lockedBy: string | null;

@@ -176,10 +176,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
                   ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
                   : editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
                     ? 'Only a draft claim can be edited; void it and add a new one.'
-                    : periodOf(periods.data, fields.date.trim() || blankDate)?.closed
-                        || (editing !== undefined && periodOf(periods.data, mine.find((c) => c.id === editing)?.date ?? '')?.closed)
-                      ? 'No claim dated inside a closed period can be added or edited.'
-                      : correctionRefusal(fields) ?? 'No claim dated inside a closed period can be added or edited.'
+                    : editing !== undefined && periodOf(periods.data, mine.find((c) => c.id === editing)?.dueBy ?? '')?.closed
+                      ? 'No claim due inside a closed period can be edited.'
+                      : correctionRefusal(fields) ?? 'No claim due inside a closed period can be added or edited.'
                 : save.error instanceof Error && save.error.message === 'invalid number'
                   ? 'The claim corrected is named by its number: a whole number, or a period number such as P1-2.'
                   : 'A claim needs an amount with at most two decimals; a negative one is a correction.'}
@@ -412,7 +411,7 @@ function ClaimRow({
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
-      <span data-testid="claim-period">{periodOf(periods.data, c.date)?.name ?? ''}</span>{' '}
+      <span data-testid="claim-period">{periodOf(periods.data, c.dueBy)?.name ?? ''}</span>{' '}
       <span data-testid="claim-due">{claimDue(c, rates, grade, settings.data?.floor, late)}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
@@ -445,8 +444,8 @@ function ClaimRow({
               ? `A ${c.status} claim cannot be edited; void it and add a new one.`
               : roles.data?.some((r) => r.name === me && r.role === 'viewer')
                 ? 'You may not edit claims on this sheet.'
-                : periodOf(periods.data, c.date)?.closed
-                  ? 'No claim dated inside a closed period can be edited.'
+                : periodOf(periods.data, c.dueBy)?.closed
+                  ? 'No claim due inside a closed period can be edited.'
                   : c.lockedBy !== null && c.lockedBy !== me
                     ? `This claim is being edited by ${c.lockedBy}; try again once they have saved or cancelled.`
                     : false;
@@ -565,8 +564,8 @@ function ClaimRow({
             ? 'Your role may not move a claim to another person on this sheet.'
             : c.status === 'SETTLED' || c.status === 'VOID'
             ? `A ${c.status} claim cannot be moved.`
-            : periodOf(periods.data, c.date)?.closed
-            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : periodOf(periods.data, c.dueBy)?.closed
+            ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : c.amount.startsWith('-')
             ? 'A correction stays with the person whose claim it corrects.'
             : 'The claim cannot be moved to that person (retired before its date).'}
@@ -578,15 +577,15 @@ function ClaimRow({
             ? 'Pick the date to defer the claim until.'
             : c.status !== 'OPEN'
             ? `Only an OPEN claim can be deferred; this one is ${c.status}.`
-            : periodOf(periods.data, c.date)?.closed
-            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : periodOf(periods.data, c.dueBy)?.closed
+            ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : `A claim is deferred to a date after today (${today}).`}
         </p>
       )}
       {proof.isError && (
         <p role="alert" data-testid="claim-error">
-          {periodOf(periods.data, c.date)?.closed
-            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+          {periodOf(periods.data, c.dueBy)?.closed
+            ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : `A ${c.status} claim cannot take a proof.`}
         </p>
       )}
@@ -596,8 +595,8 @@ function ClaimRow({
             ? 'The amount to split off is a number with at most two decimals.'
             : split.error.status === 403
             ? 'Your role may not open a claim on this sheet, so it may not split one.'
-            : periodOf(periods.data, c.date)?.closed
-            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : periodOf(periods.data, c.dueBy)?.closed
+            ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : c.status !== 'OPEN' || c.deferred
             ? `Only an OPEN claim can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
             : `The amount split off must be more than 0.00 and less than ${c.amount}.`}
@@ -611,10 +610,8 @@ function ClaimRow({
             ? 'Only a steward can re-date a claim.'
             : c.status !== 'OPEN' && c.status !== 'PENDING'
             ? `Only an OPEN or PENDING claim can be re-dated; this one is ${c.status}.`
-            : periodOf(periods.data, c.date)?.closed
-            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
-            : periodOf(periods.data, redateTo.trim())?.closed
-            ? `A claim cannot be moved into the closed period ${periodOf(periods.data, redateTo.trim())?.name}.`
+            : periodOf(periods.data, c.dueBy)?.closed
+            ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : 'A claim cannot be dated after its person retired.'}
         </p>
       )}
@@ -624,8 +621,8 @@ function ClaimRow({
             ? 'This claim is being edited by another user; try again once they have saved or cancelled.'
             : lock.error instanceof HttpError && lock.error.status === 403
               ? 'You may not edit claims on this sheet.'
-              : lock.error instanceof HttpError && lock.error.status === 409 && periodOf(periods.data, c.date)?.closed
-                ? 'No claim dated inside a closed period can be edited.'
+              : lock.error instanceof HttpError && lock.error.status === 409 && periodOf(periods.data, c.dueBy)?.closed
+                ? 'No claim due inside a closed period can be edited.'
                 : `This ${c.status} claim cannot be edited.`}
         </p>
       )}
@@ -647,7 +644,7 @@ function ClaimRow({
             : status.variables === 'void' && c.status === 'SETTLED'
                 && status.error instanceof HttpError && status.error.status === 403
             ? 'Only a steward can void a settled claim.'
-            : status.variables === 'void' && c.status === 'SETTLED' && !periodOf(periods.data, c.date)?.closed
+            : status.variables === 'void' && c.status === 'SETTLED' && !periodOf(periods.data, c.dueBy)?.closed
             ? 'A settled claim can be voided only within 7 days of its settlement.'
             : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
             ? 'The user who opened a claim cannot approve it.'
@@ -657,8 +654,8 @@ function ClaimRow({
             ? `A claim whose due is above the proof threshold cannot be ${DONE[status.variables ?? 'settle']} without a proof.`
             : status.error instanceof HttpError && status.error.status === 403
             ? `Your role may not ${status.variables ?? 'change'} a claim on this sheet.`
-            : periodOf(periods.data, c.date)?.closed
-            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : periodOf(periods.data, c.dueBy)?.closed
+            ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
             ? 'The user who opened a claim cannot settle it.'
             : status.variables === 'settle' && c.deferred
