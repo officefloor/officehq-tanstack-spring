@@ -1,0 +1,253 @@
+diff --git a/src/main/frontend/features/people/aliases.slot.tsx b/src/main/frontend/features/people/aliases.slot.tsx
+index 5156ec35..1b3a418d 100644
+--- a/src/main/frontend/features/people/aliases.slot.tsx
++++ b/src/main/frontend/features/people/aliases.slot.tsx
+@@ -12,7 +12,8 @@ function AliasesHead() {
+ 
+ // The person's aliases (sorted as names are compared, ignoring case), an entry and a button that adds
+ // one. The quick-add bar and the paste box find the person by an alias as by the name. The server
+-// refuses a blank alias and one equal (ignoring case) to any name or alias on the sheet.
++// refuses a blank alias and one equal (ignoring case) to any name or alias on the sheet
++// or on any other sheet of its tree.
+ function PersonAliases({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+   const [alias, setAlias] = useState('');
+   const queryClient = useQueryClient();
+diff --git a/src/main/frontend/features/people/clashing.slot.tsx b/src/main/frontend/features/people/clashing.slot.tsx
+new file mode 100644
+index 00000000..af5948b6
+--- /dev/null
++++ b/src/main/frontend/features/people/clashing.slot.tsx
+@@ -0,0 +1,18 @@
++import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import type { PersonView } from './usePeople';
++
++function ClashingHead() {
++  return <th>Clashing</th>;
++}
++
++// Whether the person's name or an alias is also used as a name or alias on another sheet of the
++// sheet's tree (its ancestors and every sheet under its topmost one). A clashing person keeps their
++// name, but the person form refuses every edit of them until it renames them to one that does not clash.
++function PersonClashing({ person }: { sheetId: string; user: string; person: PersonView }) {
++  return <td data-testid="person-clashing">{person.clashing ? 'yes' : 'no'}</td>;
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 53, Component: ClashingHead }),
++  PersonCells.fill({ order: 53, Component: PersonClashing }),
++];
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 89ef9114..c47fbc39 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -37,6 +37,8 @@ export type PersonView = {
+   contact: string | null;
+   /** The person's aliases, sorted as names are compared (ignoring case). */
+   aliases: string[];
++  /** Whether the person's name or an alias is also a name or alias on another sheet of the sheet's tree. */
++  clashing: boolean;
+ };
+ 
+ /** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 95dc6927..8bece17f 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -79,14 +79,14 @@ public class PersonController {
+     /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
+     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
+             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
+-            Integer terms, String contact, List<String> aliases) {
+-        static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
++            Integer terms, String contact, List<String> aliases, boolean clashing) {
++        static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean clashing) {
+             List<GradeView> grades = p.grades().entrySet().stream()
+                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
+                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
+-                    p.getTerms(), p.getContact(), p.getAliases());
++                    p.getTerms(), p.getContact(), p.getAliases(), clashing);
+         }
+     }
+ 
+@@ -133,8 +133,10 @@ public class PersonController {
+     public List<PersonView> list(@PathVariable String sheetId) {
+         Map<Long, List<Long>> patrons = service.patrons(sheetId);
+         LocalDate today = service.today(sheetId);
++        java.util.Set<Long> clashing = service.clashing(sheetId);
+         return service.list(sheetId).stream()
+-                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of())))
++                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
++                        clashing.contains(p.getId())))
+                 .toList();
+     }
+ 
+@@ -214,7 +216,8 @@ public class PersonController {
+     }
+ 
+     private PersonView view(String sheetId, Person p) {
+-        return PersonView.of(p, service.today(sheetId), service.patrons(sheetId).getOrDefault(p.getId(), List.of()));
++        return PersonView.of(p, service.today(sheetId), service.patrons(sheetId).getOrDefault(p.getId(), List.of()),
++                service.clashing(sheetId).contains(p.getId()));
+     }
+ 
+     /** Someone else saved the person after the editor loaded it (also raised by a race at commit). */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index e7119dd8..92743551 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -6,6 +6,7 @@ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.AuditEvent;
++import net.officefloor.hq.app.sheet.SheetParentRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.http.HttpStatus;
+@@ -24,9 +25,12 @@ public class PersonService {
+     private final RollupService rollup;
+     private final PersonPatronRepository patrons;
+     private final PersonWatchRepository watches;
++    private final SheetParentRepository parents;
+ 
+     public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events,
+-            RollupService rollup, PersonPatronRepository patrons, PersonWatchRepository watches) {
++            RollupService rollup, PersonPatronRepository patrons, PersonWatchRepository watches,
++            SheetParentRepository parents) {
++        this.parents = parents;
+         this.watches = watches;
+         this.patrons = patrons;
+         this.rollup = rollup;
+@@ -76,6 +80,12 @@ public class PersonService {
+             }
+             String trimmed = name.strip();
+             requireUnique(sheetId, trimmed, person.getId());
++            // A person whose alias clashes across the sheet's tree may not be edited until it no longer does.
++            for (String alias : person.getAliases()) {
++                if (usedInTree(sheetId, alias, person.getId())) {
++                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Alias already in use in the sheet's tree");
++                }
++            }
+             person.setName(trimmed);
+             // Terms changed from what the person had are recorded on the audit line (blank when cleared).
+             String termsChange = java.util.Objects.equals(terms, person.getTerms()) ? null
+@@ -254,11 +264,74 @@ public class PersonService {
+     private void requireUnique(String sheetId, String name, Long self) {
+         boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream()
+                 .anyMatch(p -> !p.getId().equals(self));
+-        if (taken || !people.findBySheetIdAndAliasIgnoreCase(sheetId, name).isEmpty()) {
++        if (taken || !people.findBySheetIdAndAliasIgnoreCase(sheetId, name).isEmpty()
++                || usedInTree(sheetId, name, self)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "Name already in use");
+         }
+     }
+ 
++    /**
++     * The other sheets of the sheet's tree: its ancestors, and every descendant of its topmost ancestor
++     * (so its own descendants too), among the sheets that exist.
++     */
++    @Transactional(readOnly = true)
++    public List<String> treeSheets(String sheetId) {
++        List<String> ancestors = parents.ancestors(sheetId, Integer.MAX_VALUE);
++        String root = ancestors.isEmpty() ? sheetId : ancestors.get(ancestors.size() - 1);
++        java.util.LinkedHashSet<String> tree = new java.util.LinkedHashSet<>(ancestors);
++        tree.add(root);
++        tree.addAll(parents.descendants(root));
++        tree.addAll(parents.descendants(sheetId));
++        tree.remove(sheetId);
++        return List.copyOf(tree);
++    }
++
++    /**
++     * Whether another sheet of the sheet's tree has a person (other than {@code self}) whose name or alias
++     * is the given one, ignoring case.
++     */
++    @Transactional(readOnly = true)
++    public boolean usedInTree(String sheetId, String name, Long self) {
++        String n = name.strip();
++        for (String other : treeSheets(sheetId)) {
++            boolean used = java.util.stream.Stream.concat(
++                    people.findBySheetIdAndNameIgnoreCase(other, n).stream(),
++                    people.findBySheetIdAndAliasIgnoreCase(other, n).stream())
++                    .anyMatch(p -> !p.getId().equals(self));
++            if (used) {
++                return true;
++            }
++        }
++        return false;
++    }
++
++    /**
++     * The ids of the sheet's people whose name or an alias is also a name or alias on another sheet of
++     * the sheet's tree (ignoring case).
++     */
++    @Transactional(readOnly = true)
++    public java.util.Set<Long> clashing(String sheetId) {
++        java.util.Set<String> used = new java.util.HashSet<>();
++        for (String other : treeSheets(sheetId)) {
++            for (Person p : people.findBySheetIdOrderByIdAsc(other)) {
++                used.add(p.getName().toLowerCase(java.util.Locale.ROOT));
++                p.getAliases().forEach(a -> used.add(a.toLowerCase(java.util.Locale.ROOT)));
++            }
++        }
++        java.util.Set<Long> out = new java.util.HashSet<>();
++        if (used.isEmpty()) {
++            return out;
++        }
++        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
++            boolean clash = used.contains(p.getName().toLowerCase(java.util.Locale.ROOT))
++                    || p.getAliases().stream().anyMatch(a -> used.contains(a.toLowerCase(java.util.Locale.ROOT)));
++            if (clash) {
++                out.add(p.getId());
++            }
++        }
++        return out;
++    }
++
+     /**
+      * The person on the sheet whose name, else whose alias, is the given one (ignoring case and
+      * surrounding spaces).
+@@ -283,7 +356,8 @@ public class PersonService {
+             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "An alias cannot be blank");
+         }
+         if (!people.findBySheetIdAndNameIgnoreCase(sheetId, trimmed).isEmpty()
+-                || !people.findBySheetIdAndAliasIgnoreCase(sheetId, trimmed).isEmpty()) {
++                || !people.findBySheetIdAndAliasIgnoreCase(sheetId, trimmed).isEmpty()
++                || usedInTree(sheetId, trimmed, null)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "Name already in use");
+         }
+         person.addAlias(trimmed);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index cedb371a..403d791f 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -30,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
+ public class PersonTransferService {
+ 
+     private final PersonRepository people;
++    private final PersonService personService;
+     private final ClaimRepository claims;
+     private final ClaimLogRepository logs;
+     private final ClaimService claimService;
+@@ -41,8 +42,9 @@ public class PersonTransferService {
+ 
+     public PersonTransferService(PersonRepository people, ClaimRepository claims, ClaimLogRepository logs,
+             ClaimService claimService, SheetService sheets, AccessService access, RollupService rollup,
+-            EntityManager entityManager, ApplicationEventPublisher events) {
++            EntityManager entityManager, ApplicationEventPublisher events, PersonService personService) {
+         this.people = people;
++        this.personService = personService;
+         this.claims = claims;
+         this.logs = logs;
+         this.claimService = claimService;
+@@ -92,7 +94,8 @@ public class PersonTransferService {
+         names.addAll(person.getAliases());
+         for (String n : names) {
+             if (!people.findBySheetIdAndNameIgnoreCase(target, n).isEmpty()
+-                    || !people.findBySheetIdAndAliasIgnoreCase(target, n).isEmpty()) {
++                    || !people.findBySheetIdAndAliasIgnoreCase(target, n).isEmpty()
++                    || personService.usedInTree(target, n, person.getId())) {
+                 throw new ResponseStatusException(HttpStatus.CONFLICT, n + " is already on sheet " + target);
+             }
+         }
