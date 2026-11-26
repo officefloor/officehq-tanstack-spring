@@ -89,22 +89,22 @@ public class PersonService {
     }
 
     /**
-     * Put the person on hold or release them. Asking for the state they are already in (someone else
-     * changed it first) is refused. Followed by the rollup lines for the figures it moved.
+     * Put the person on hold from a date (a missing one takes the sheet's today) to an optional to-date;
+     * a to-date before the from-date is refused. Followed by the rollup lines for the figures it moved.
      */
     @Transactional
-    public Person hold(String sheetId, Long id, boolean held, String user) {
+    public Person hold(String sheetId, Long id, LocalDate from, LocalDate to, String user) {
         return rollup.tracking(sheetId, user, () -> {
             Person person = people.findByIdAndSheetId(id, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-            if (person.isHeld() == held) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        held ? "Person is already on hold" : "Person is not on hold");
+            LocalDate start = from != null ? from : sheets.today(sheetId);
+            if (to != null && to.isBefore(start)) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The hold ends before it starts");
             }
-            person.setHeld(held);
+            person.addHold(new Hold(start, to));
             Person saved = people.saveAndFlush(person);
-            events.publishEvent(new AuditEvent(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, user.strip(),
-                    "name=" + saved.getName()));
+            events.publishEvent(new AuditEvent("PERSON_HELD", sheetId, user.strip(),
+                    "name=" + saved.getName(), "from=" + start));
             return saved;
         });
     }

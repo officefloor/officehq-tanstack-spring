@@ -7,6 +7,12 @@ export const GRADES: Grade[] = ['A', 'B', 'C'];
 // `retired` is true as soon as a retirement date (`retiredFrom`) is set, whatever the date.
 // `grade` is the grade in force on the sheet's today; `grades` is every grade recorded, each in
 // force from its `from` (null: the beginning of time) until the next.
+/** A hold on a person: from `from` to `to` (both inclusive; `to` null: open-ended). */
+export type HoldView = { from: string; to: string | null };
+
+/** Each person's holds, by person id, for deciding which claims count. */
+export type Holds = ReadonlyMap<number, HoldView[]>;
+
 export type PersonView = {
   id: number;
   name: string;
@@ -15,8 +21,11 @@ export type PersonView = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
-  /** On hold: the person's open (OPEN or PENDING) claims count in no live total (their SETTLED ones still do). */
+  /** Whether the person has any hold (see `holds`). */
   held: boolean;
+  /** The person's holds, earliest first: their open (OPEN or PENDING) claims dated within one count in no
+   *  live total unless a statement binds them (their SETTLED ones always count). */
+  holds: HoldView[];
   /** The ids of the people this person has named as patrons, in the order they were named. */
   patronIds: number[];
 };
@@ -31,9 +40,14 @@ export function gradeOn(person: PersonView, date: string): Grade {
   return best?.grade ?? person.grade;
 }
 
-/** The ids of the people on hold, for deciding which claims count. */
-export function heldIds(people: PersonView[] | undefined): ReadonlySet<number> {
-  return new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
+/** The holds of these people, by person id, for deciding which claims count. */
+export function holdsOf(people: PersonView[] | undefined): Holds {
+  return new Map((people ?? []).map((p) => [p.id, p.holds ?? []]));
+}
+
+/** Whether one of the holds covers the date (an ISO date). */
+export function heldOn(holds: HoldView[] | undefined, date: string): boolean {
+  return (holds ?? []).some((h) => h.from <= date && (h.to === null || date <= h.to));
 }
 
 export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as const;

@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
-import { gradeOn, usePeople, type Grade, type PersonView } from '../people/usePeople';
+import { gradeOn, holdsOf, usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { claimed, claimsKey, logLine, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
@@ -88,7 +88,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-claimed">{claimed(mine, person.held ? new Set([person.id]) : undefined)}</td>
+      <td data-testid="person-claimed">{claimed(mine, holdsOf([person]))}</td>
       <td>
         <form
           data-testid="claim-form"

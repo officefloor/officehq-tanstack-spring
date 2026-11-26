@@ -1,6 +1,6 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
-import { gradeOn, usePeople, type PersonView } from '../people/usePeople';
+import { gradeOn, holdsOf, usePeople, type PersonView } from '../people/usePeople';
 import { counts, useClaims, type ClaimView } from './useClaims';
 import { claimDue, sumSkippingNa, useLate, useRates, type Late, type RateView } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
@@ -19,8 +19,8 @@ function overdueOf(
   floor: string | undefined,
   late: Late | undefined,
 ): { count: number; total: string } {
-  const held = person.held ? new Set([person.id]) : undefined;
-  const overdue = mine.filter((c) => counts(c, held) && isOverdue(c, today));
+  const holds = holdsOf([person]);
+  const overdue = mine.filter((c) => counts(c, holds) && isOverdue(c, today));
   return { count: overdue.length, total: sumSkippingNa(overdue.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late))) };
 }
 

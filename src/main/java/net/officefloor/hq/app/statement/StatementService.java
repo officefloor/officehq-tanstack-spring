@@ -93,9 +93,10 @@ public class StatementService {
         });
     }
 
-    /** SETTLED claims count; open (OPEN or PENDING) ones count unless their person is on hold (as in the rollup). */
+    /** SETTLED claims count; open (OPEN or PENDING) ones count unless dated within a hold of their person and not bound by a statement (as in the rollup). */
     private static boolean counts(Person person, Claim c) {
-        return c.getStatus() == ClaimStatus.SETTLED || (c.getStatus().isOpen() && !person.isHeld());
+        return c.getStatus() == ClaimStatus.SETTLED
+                || (c.getStatus().isOpen() && (c.isBound() || !person.heldOn(c.getDate())));
     }
 
     /** The figure a claim shows now: its settled due, else its bound figure, else its live due (null: n/a). */

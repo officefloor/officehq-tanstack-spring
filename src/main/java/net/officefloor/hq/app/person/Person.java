@@ -6,6 +6,7 @@ import jakarta.persistence.ElementCollection;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -13,6 +14,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -54,9 +57,14 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** Whether the person is on hold: their open (OPEN or PENDING) claims then count in no live total. */
-    @Column(name = "held", nullable = false)
-    private boolean held;
+    /**
+     * The person's holds, earliest first: their open (OPEN or PENDING) claims dated within one, unless
+     * bound by a statement, count in no live total.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderBy("from ASC, to ASC")
+    private List<Hold> holds = new ArrayList<>();
 
     protected Person() {
     }
@@ -134,11 +142,21 @@ public class Person {
         return retiredFrom != null && day.isAfter(retiredFrom);
     }
 
+    /** Whether the person has any hold. */
     public boolean isHeld() {
-        return held;
+        return !holds.isEmpty();
     }
 
-    public void setHeld(boolean held) {
-        this.held = held;
+    /** Whether a hold of the person's covers the day. */
+    public boolean heldOn(LocalDate day) {
+        return holds.stream().anyMatch(h -> h.covers(day));
+    }
+
+    public List<Hold> getHolds() {
+        return List.copyOf(holds);
+    }
+
+    public void addHold(Hold hold) {
+        holds.add(hold);
     }
 }

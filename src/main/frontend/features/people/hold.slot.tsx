@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
@@ -8,36 +9,73 @@ function HoldHead() {
   return <th>Hold</th>;
 }
 
-// Whether the person is on hold, and the button that holds or releases them. While held, their open (OPEN/PENDING)
-// claims count in no live total (their own, the sheet's, a period's); their SETTLED ones still do.
+// Whether the person has any hold, a line per hold, and the dates and button that add one. A blank
+// from-date takes the sheet's today, decided by the server; a blank to-date leaves the hold open-ended
+// (a hold ends on its to-date, there is no release). Only the person's open (OPEN/PENDING) claims dated
+// within a hold, and not bound by a statement, are left out of the live totals.
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const queryClient = useQueryClient();
 
   const hold = useSingleFlightMutation({
-    mutationFn: (held: boolean) =>
-      postJson<PersonView>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/hold`, { held, user }),
-    onSettled: async () => {
+    mutationFn: (dates: { from: string; to: string }) =>
+      postJson<PersonView>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/hold`, {
+        from: dates.from || null,
+        to: dates.to || null,
+        user,
+      }),
+    onSuccess: async () => {
+      setFrom('');
+      setTo('');
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
   });
 
   return (
     <td>
-      <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="person-hold">{person.held ? 'yes' : 'no'}</span>
+      <ul>
+        {(person.holds ?? []).map((h, i) => (
+          <li key={i} data-testid="person-hold-line">
+            {h.from} – {h.to ?? ''}
+          </li>
+        ))}
+      </ul>
+      <input
+        type="date"
+        data-testid="person-hold-from"
+        aria-label="Hold from"
+        value={from}
+        onChange={(e) => {
+          setFrom(e.target.value);
+          hold.reset();
+        }}
+      />{' '}
+      <input
+        type="date"
+        data-testid="person-hold-to"
+        aria-label="Hold to"
+        value={to}
+        onChange={(e) => {
+          setTo(e.target.value);
+          hold.reset();
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-hold-toggle"
         disabled={hold.isPending}
         onClick={() => {
           hold.reset();
-          hold.mutate(!person.held);
+          hold.mutate({ from: from.trim(), to: to.trim() });
         }}
       >
-        {person.held ? 'Release' : 'Hold'}
+        Hold
       </button>
       {hold.isError && (
         <p role="alert" data-testid="person-error">
-          {person.held ? 'The person could not be released.' : 'The person could not be put on hold.'}
+          The person could not be put on hold.
         </p>
       )}
     </td>

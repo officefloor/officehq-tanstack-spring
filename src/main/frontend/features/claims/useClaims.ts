@@ -1,6 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { format, hundredths } from '../rates/useRates';
+import { heldOn, type Holds } from '../people/usePeople';
 
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 
@@ -53,10 +54,11 @@ export function isBound(c: ClaimView): boolean {
 
 /**
  * Only open (OPEN or PENDING) and SETTLED claims count toward claimed, due-total and every total — and
- * an open claim only while its person is not on hold (`held`: the ids of the people on hold).
+ * an open claim only while bound by a statement or dated outside every hold of its person (`holds`: each
+ * person's holds, by id).
  */
-export function counts(c: ClaimView, held?: ReadonlySet<number>): boolean {
-  return c.status === 'SETTLED' || (isOpen(c) && !held?.has(c.personId));
+export function counts(c: ClaimView, holds?: Holds): boolean {
+  return c.status === 'SETTLED' || (isOpen(c) && (isBound(c) || !heldOn(holds?.get(c.personId), c.date)));
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
@@ -74,6 +76,6 @@ export function useClaims(sheetId: string) {
 
 /** The sum of the amounts of those of these claims that count (open and SETTLED), with two
  *  decimals; added in whole cents, so the sum is exact (a correction's negative amount included). */
-export function claimed(claims: ClaimView[], held?: ReadonlySet<number>): string {
-  return format(claims.filter((c) => counts(c, held)).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+export function claimed(claims: ClaimView[], holds?: Holds): string {
+  return format(claims.filter((c) => counts(c, holds)).reduce((sum, c) => sum + hundredths(c.amount), 0n));
 }

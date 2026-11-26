@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
-import { gradeOn, heldIds, type PersonView } from '../people/usePeople';
+import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
 import { counts, type ClaimView } from '../claims/useClaims';
 import { claimDue, sumSkippingNa, type Late, type RateView } from '../rates/useRates';
 
@@ -45,11 +45,11 @@ export function periodDueTotal(
   late: Late | undefined,
 ): string {
   if (p.closed && p.closedTotal !== null) return p.closedTotal;
-  const held = heldIds(people);
+  const holds = holdsOf(people);
   const dues: string[] = [];
   for (const person of people ?? []) {
     for (const c of claims ?? []) {
-      if (c.personId !== person.id || !counts(c, held) || c.date < p.from || c.date > p.to) continue;
+      if (c.personId !== person.id || !counts(c, holds) || c.date < p.from || c.date > p.to) continue;
       dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
     }
   }

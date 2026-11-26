@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
-import { gradeOn, type Grade, type PersonView } from '../people/usePeople';
+import { gradeOn, holdsOf, type Grade, type PersonView } from '../people/usePeople';
 import { counts, isBound, type ClaimView } from '../claims/useClaims';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
@@ -148,8 +148,8 @@ export function claimDue(
  * figure or has a figure and is dated up to today.
  */
 export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
-  const held = person.held ? new Set([person.id]) : undefined;
-  const counted = mine.filter((c) => counts(c, held));
+  const holds = holdsOf([person]);
+  const counted = mine.filter((c) => counts(c, holds));
   const rateToday = today ? rateOn(rates, gradeOn(person, today), today) : undefined;
   const dues = counted.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late));
   // A fixed figure, or a figure at a grade the person had up to today, keeps the total.

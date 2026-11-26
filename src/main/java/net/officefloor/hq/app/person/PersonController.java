@@ -42,8 +42,12 @@ public class PersonController {
     public record RetireRequest(LocalDate date, @NotBlank @Size(max = 200) String user) {
     }
 
-    /** Put the person on hold ({@code held} true) or release them (false). */
-    public record HoldRequest(@NotNull Boolean held, @NotBlank @Size(max = 200) String user) {
+    /** Put the person on hold from {@code from} (missing: the sheet's today) to {@code to} (missing: open-ended). */
+    public record HoldRequest(LocalDate from, LocalDate to, @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A hold on a person, both dates inclusive ({@code to} null: open-ended). */
+    public record HoldView(LocalDate from, LocalDate to) {
     }
 
     /** Name another person on the sheet (by id) as the person's patron. */
@@ -52,12 +56,13 @@ public class PersonController {
 
     /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
-            boolean retired, LocalDate retiredFrom, boolean held, List<Long> patronIds) {
+            boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds, List<Long> patronIds) {
         static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
             List<GradeView> grades = p.grades().entrySet().stream()
                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom(), p.isHeld(), patronIds);
+                    p.getRetiredFrom(), p.isHeld(),
+                    p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds);
         }
     }
 
@@ -103,7 +108,7 @@ public class PersonController {
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody HoldRequest request) {
-        return view(sheetId, service.hold(sheetId, id, request.held(), request.user()));
+        return view(sheetId, service.hold(sheetId, id, request.from(), request.to(), request.user()));
     }
 
     @PostMapping("/{id}/patrons")

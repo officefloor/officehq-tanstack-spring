@@ -1,5 +1,5 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { heldIds, usePeople } from '../people/usePeople';
+import { holdsOf, usePeople } from '../people/usePeople';
 import { claimed, useClaims } from './useClaims';
 
 // The sheet's claimed-total: everyone's claims added up.
@@ -9,7 +9,7 @@ function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
   return (
     <section data-testid="claims-rollup">
       <p>
-        Claimed total: <strong data-testid="rollup-claimed-total">{claimed(claims.data ?? [], heldIds(people.data))}</strong>
+        Claimed total: <strong data-testid="rollup-claimed-total">{claimed(claims.data ?? [], holdsOf(people.data))}</strong>
       </p>
     </section>
   );

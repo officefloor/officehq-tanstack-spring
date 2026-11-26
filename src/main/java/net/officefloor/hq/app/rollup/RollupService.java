@@ -145,9 +145,10 @@ public class RollupService {
         }
     }
 
-    /** SETTLED claims count; open (OPEN or PENDING) ones count unless their person is on hold. */
+    /** SETTLED claims count; open (OPEN or PENDING) ones count unless dated within a hold of their person and not bound by a statement. */
     private static boolean counts(Person p, Claim c) {
-        return c.getStatus() == ClaimStatus.SETTLED || (c.getStatus().isOpen() && !p.isHeld());
+        return c.getStatus() == ClaimStatus.SETTLED
+                || (c.getStatus().isOpen() && (c.isBound() || !p.heldOn(c.getDate())));
     }
 
     /**
