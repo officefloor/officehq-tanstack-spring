@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+import { SheetBody } from '../../slots/defs/sheetBody';
+
+type PasteResult = { added: number };
+
+// The paste box: lines of `name,amount,date,note` each add a DRAFT claim, in order, for the person
+// of that name on the sheet (matched ignoring case and surrounding spaces). The date may be blank
+// (the sheet's today); the note may hold commas, or be absent. The server checks every line by the
+// claim form's rules first: one refused line refuses the paste, and nothing is added. The count of
+// claims added shows once it is done, and goes while the next paste runs.
+function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
+  const [text, setText] = useState('');
+  const queryClient = useQueryClient();
+  const paste = useSingleFlightMutation({
+    mutationFn: (t: string) =>
+      postJson<PasteResult>(`/api/sheets/${encodeURIComponent(sheetId)}/paste-claims`, { text: t, user }),
+    onSuccess: () => setText(''),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
+  });
+
+  return (
+    <section data-testid="paste-box">
+      <h2>Paste claims</h2>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          paste.reset();
+          paste.mutate(text);
+        }}
+      >
+        <textarea
+          data-testid="paste-claims"
+          aria-label="Claims to paste"
+          placeholder="name,amount,date,note — one claim per line"
+          rows={4}
+          cols={50}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            paste.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="paste-submit" disabled={paste.isPending}>
+          Paste
+        </button>
+      </form>
+      {paste.isSuccess && (
+        <p>
+          Added <span data-testid="paste-added">{paste.data.added}</span>.
+        </p>
+      )}
+      {paste.isError && (
+        <p role="alert" data-testid="paste-error">
+          Nothing was added: every line needs a name on the sheet, an amount of 0.00 or more with up to
+          two decimals, and a date (or blank) in an open period on which the person has not retired.
+        </p>
+      )}
+    </section>
+  );
+}
+
+export const contribution = SheetBody.fill({ order: 13, Component: PasteClaims });
