@@ -47,7 +47,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>
  * Each crew is also a pool, listed after the pools (in the order the crews were added) under its
  * name: its lead and members (in the order added) are its members at equal shares, 100.00 split as
- * patrons' shares are (the remainder on the lead). Its pot is the sheet's pot. A pool's name is never
+ * patrons' shares are (the remainder on the first; a person no longer on the sheet is left out). Its pot is the sheet's pot. A pool's name is never
  * a crew's.
  */
 @Service
@@ -104,16 +104,21 @@ public class PoolService {
         }
         List<PoolLine> result = new ArrayList<>(all.stream().map(p -> done.get(p.getId())).toList());
         for (Crew crew : crews.findBySheetIdOrderByIdAsc(sheetId)) {
-            result.add(line(crew.getId(), crew.getName(), crewMembers(crew), true, byId, poolsById, pot, today));
+            result.add(line(crew.getId(), crew.getName(), crewMembers(crew, byId), true, byId, poolsById, pot, today));
         }
         return result;
     }
 
-    /** A crew's pool members: its lead, then its members, at equal shares, the remainder on the lead. */
-    private static List<PoolMember> crewMembers(Crew crew) {
+    /**
+     * A crew's pool members: its lead, then its members, at equal shares, the remainder on the first;
+     * a person no longer on the sheet (transferred away) is left out.
+     */
+    private static List<PoolMember> crewMembers(Crew crew, Map<Long, Person> byId) {
         List<Long> ids = new ArrayList<>();
         ids.add(crew.getLeadId());
         crew.getMembers().stream().map(CrewMember::getPersonId).forEach(ids::add);
+        ids.removeIf(id -> !byId.containsKey(id));
+        if (ids.isEmpty()) return List.of();
         long each = 10000L / ids.size();
         List<PoolMember> members = new ArrayList<>();
         for (int i = 0; i < ids.size(); i++) {

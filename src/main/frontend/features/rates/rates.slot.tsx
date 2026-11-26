@@ -14,7 +14,8 @@ import type { Rate } from './useRates';
  * The sheet's rates: each grade's rate in force on the sheet's today (n/a when none applies), every
  * rate with its from- and to-date and its version count (setting a rate again keeps the old value
  * as an older version; the newest is in force), and the form that sets one (a blank from-date: from the beginning
- * of time; a blank to-date: no end; a to-date before the from-date is refused).
+ * of time; a blank to-date: no end; a to-date before the from-date is refused), and a calendar of
+ * each grade's rate in force on the first day of each month of the sheet's today's year (n/a when none).
  */
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   const fig = useFigure();
@@ -118,6 +119,26 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           ))}
         </tbody>
       </table>
+      <table data-testid="rate-calendar">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            {calendarMonths(today).map((m) => (
+              <th key={m}>{m}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g}>
+              <td>{g}</td>
+              {calendarMonths(today).map((m) => (
+                <td key={m} data-testid={`rate-month-${g}-${m}`}>{fig(rateOn(rates.data, g, `${m}-01`) ?? 'n/a')}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <table data-testid="rate-list">
         <thead>
           <tr>
@@ -142,6 +163,13 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
       </table>
     </section>
   );
+}
+
+/** The months (yyyy-mm) of the calendar year of the sheet's today; none while today is not known. */
+function calendarMonths(today: string | undefined): string[] {
+  if (today === undefined) return [];
+  const year = today.slice(0, 4);
+  return Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, '0')}`);
 }
 
 /** What a candidate rate would change: how many claims show a different due, and the sum of the differences. */
