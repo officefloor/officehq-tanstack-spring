@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -53,6 +54,10 @@ public class PersonController {
 
     /** Name another person on the sheet (by id) as the person's patron. */
     public record PatronRequest(@NotNull Long patronId, @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** Start ({@code on}) or stop watching the person as the signed-in user. */
+    public record WatchRequest(boolean on, @NotBlank @Size(max = 200) String user) {
     }
 
     /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
@@ -123,6 +128,18 @@ public class PersonController {
             @Valid @RequestBody PatronRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.addPatron(sheetId, id, request.patronId(), request.user()));
+    }
+
+    @PostMapping("/{id}/watch")
+    public PersonView watch(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody WatchRequest request) {
+        return view(sheetId, service.watch(sheetId, id, request.on(), request.user()));
+    }
+
+    /** The ids of the people the user watches on the sheet. */
+    @GetMapping("/watched")
+    public List<Long> watched(@PathVariable String sheetId, @RequestParam String user) {
+        return service.watched(sheetId, user);
     }
 
     private PersonView view(String sheetId, Person p) {

@@ -8,6 +8,7 @@ import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rate.RateRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -29,10 +30,12 @@ public class ClaimService {
     private final PeriodService periods;
     private final AccessService access;
     private final ClaimLogRepository logs;
+    private final PersonService watchers;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access,
-            ClaimLogRepository logs) {
+            ClaimLogRepository logs, PersonService watchers) {
+        this.watchers = watchers;
         this.logs = logs;
         this.access = access;
         this.periods = periods;
@@ -269,6 +272,7 @@ public class ClaimService {
             log(sheetId, user, person, saved);
             audit("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber(),
                     "old=" + figure(old) + " new=" + figure(now));
+            watchers.notifyWatchers(sheetId, user, person, saved.getNumber());
             return saved;
         });
     }
@@ -431,6 +435,7 @@ public class ClaimService {
         log(sheetId, user, person, saved);
         String settledDue = due == null ? "n/a" : due.toPlainString();
         audit(event, sheetId, user, person, saved, saved.getNumber(), "due=" + settledDue);
+        watchers.notifyWatchers(sheetId, user, person, saved.getNumber());
         return saved;
     }
 

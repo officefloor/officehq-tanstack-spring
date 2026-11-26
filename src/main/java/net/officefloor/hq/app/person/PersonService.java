@@ -23,9 +23,11 @@ public class PersonService {
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
     private final PersonPatronRepository patrons;
+    private final PersonWatchRepository watches;
 
     public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events,
-            RollupService rollup, PersonPatronRepository patrons) {
+            RollupService rollup, PersonPatronRepository patrons, PersonWatchRepository watches) {
+        this.watches = watches;
         this.patrons = patrons;
         this.rollup = rollup;
         this.people = people;
@@ -139,6 +141,42 @@ public class PersonService {
         events.publishEvent(new AuditEvent("PATRON_ADDED", sheetId, user.strip(),
                 "name=" + person.getName(), "patron=" + patron.getName()));
         return person;
+    }
+
+    /** The ids of the people the user watches on the sheet. */
+    @Transactional(readOnly = true)
+    public List<Long> watched(String sheetId, String user) {
+        sheets.get(sheetId);
+        return watches.findBySheetIdAndUserName(sheetId, user.strip()).stream().map(PersonWatch::getPersonId).toList();
+    }
+
+    /**
+     * Start ({@code on}) or stop watching the person as the user. Asking for the state already held
+     * changes nothing and records nothing.
+     */
+    @Transactional
+    public Person watch(String sheetId, Long id, boolean on, String user) {
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String who = user.strip();
+        var existing = watches.findByPersonIdAndUserName(person.getId(), who);
+        if (on && existing.isEmpty()) {
+            watches.saveAndFlush(new PersonWatch(sheetId, person.getId(), who));
+            events.publishEvent(new AuditEvent("PERSON_WATCHED", sheetId, who, "name=" + person.getName()));
+        } else if (!on && existing.isPresent()) {
+            watches.delete(existing.get());
+            watches.flush();
+            events.publishEvent(new AuditEvent("PERSON_UNWATCHED", sheetId, who, "name=" + person.getName()));
+        }
+        return person;
+    }
+
+    /** One NOTIFY line per user watching the person, in the order they started watching. */
+    public void notifyWatchers(String sheetId, String user, Person person, String number) {
+        for (PersonWatch w : watches.findByPersonIdOrderByIdAsc(person.getId())) {
+            events.publishEvent(new AuditEvent("NOTIFY", sheetId, user.strip(), "user=" + w.getUserName(),
+                    "person=" + person.getName(), "number=" + number));
+        }
     }
 
     /** The sheet's today, which decides the grade the list shows. */
