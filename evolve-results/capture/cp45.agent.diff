@@ -1,0 +1,141 @@
+diff --git a/src/main/frontend/features/claims/bulk.slot.tsx b/src/main/frontend/features/claims/bulk.slot.tsx
+index b7cf4333..44309a28 100644
+--- a/src/main/frontend/features/claims/bulk.slot.tsx
++++ b/src/main/frontend/features/claims/bulk.slot.tsx
+@@ -6,10 +6,13 @@ import { claimsKey } from './useClaims';
+ import { useClaimSelection } from './useClaimSelection';
+ 
+ type BulkOpenResult = { opened: number; refused: number };
++type BulkSettleResult = { settled: number; refused: number };
+ 
+ // Bulk actions on the claims ticked in the list. Open opens each ticked claim that can be opened,
+ // numbered in list order (people in order, newest claim first within a person), leaves the rest as
+-// they are, and shows how many were opened and how many refused. The counts go while it runs.
++// they are, and shows how many were opened and how many refused. Settle settles each ticked claim in
++// list order by the rules of settling one (one sent to PENDING counts as settled), leaves the rest as
++// they are, and shows how many were settled and how many refused. The counts go while each runs.
+ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const { selected, clear } = useClaimSelection(sheetId);
+@@ -19,6 +22,12 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+     onSuccess: () => clear(),
+     onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
+   });
++  const settle = useSingleFlightMutation({
++    mutationFn: (ids: number[]) =>
++      postJson<BulkSettleResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-settle`, { ids, user }),
++    onSuccess: () => clear(),
++    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
++  });
+ 
+   return (
+     <section data-testid="bulk-claims">
+@@ -35,6 +44,17 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+           }}
+         >
+           Open selected
++        </button>{' '}
++        <button
++          type="button"
++          data-testid="bulk-settle"
++          disabled={settle.isPending}
++          onClick={() => {
++            settle.reset();
++            settle.mutate([...selected]);
++          }}
++        >
++          Settle selected
+         </button>
+       </p>
+       {open.isSuccess && (
+@@ -43,6 +63,17 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+           <span data-testid="bulk-refused">{open.data.refused}</span>.
+         </p>
+       )}
++      {settle.isSuccess && (
++        <p>
++          Settled <span data-testid="bulk-settled">{settle.data.settled}</span>, refused{' '}
++          <span data-testid="bulk-settle-refused">{settle.data.refused}</span>.
++        </p>
++      )}
++      {settle.isError && (
++        <p role="alert" data-testid="bulk-settle-error">
++          The selected claims could not be settled.
++        </p>
++      )}
+       {open.isError && (
+         <p role="alert" data-testid="bulk-open-error">
+           The selected claims could not be opened.
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+index ab143a53..d512f249 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+@@ -36,6 +36,19 @@ public class BulkClaimService {
+      * first within a person), so they are numbered in that order; any other is left as it is.
+      */
+     public Result open(String sheetId, Collection<Long> ids, String user) {
++        return each(sheetId, ids, ClaimStatus.OPEN, user);
++    }
++
++    /**
++     * Settle each of the claims, in list order, by exactly the rules of settling one claim: one that
++     * goes to PENDING counts as settled; one that cannot be settled is left as it is and refused.
++     */
++    public Result settle(String sheetId, Collection<Long> ids, String user) {
++        return each(sheetId, ids, ClaimStatus.SETTLED, user);
++    }
++
++    /** Move each claim to {@code next} in list order, each in its own transaction. */
++    private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
+         Map<Long, Integer> personOrder = new HashMap<>();
+         List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
+         for (int i = 0; i < all.size(); i++) {
+@@ -49,15 +62,15 @@ public class BulkClaimService {
+                 .sorted(Comparator.<Claim>comparingInt(c -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
+                         .thenComparing(Claim::getListSeq, Comparator.reverseOrder()))
+                 .toList();
+-        int opened = 0;
++        int done = 0;
+         for (Claim c : ordered) {
+             try {
+-                service.changeStatus(sheetId, c.getId(), ClaimStatus.OPEN, user);
+-                opened++;
++                service.changeStatus(sheetId, c.getId(), next, user);
++                done++;
+             } catch (ResponseStatusException e) {
+                 refused++;
+             }
+         }
+-        return new Result(opened, refused);
++        return new Result(done, refused);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index a13c21ce..0f681d84 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -98,6 +98,10 @@ public class ClaimController {
+     public record BulkOpenView(int opened, int refused) {
+     }
+ 
++    /** How many claims a bulk settle settled (or sent to PENDING) and how many it refused. */
++    public record BulkSettleView(int settled, int refused) {
++    }
++
+     private final ClaimService service;
+     private final BulkClaimService bulk;
+ 
+@@ -149,6 +153,13 @@ public class ClaimController {
+         return new BulkOpenView(r.done(), r.refused());
+     }
+ 
++    /** Settle each of the selected claims in list order, as a single settle would; the rest are refused. */
++    @PostMapping("/claims/bulk-settle")
++    public BulkSettleView bulkSettle(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
++        BulkClaimService.Result r = bulk.settle(sheetId, request.ids(), request.user());
++        return new BulkSettleView(r.done(), r.refused());
++    }
++
+     /**
+      * Settle an OPEN claim; refused for the user who opened it. A clerk's settle of a claim whose due is
+      * above the clerk limit sends it to PENDING instead.
