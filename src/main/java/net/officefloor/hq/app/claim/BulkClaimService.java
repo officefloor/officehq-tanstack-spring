@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -50,8 +51,22 @@ public class BulkClaimService {
         return each(sheetId, ids, ClaimStatus.SETTLED, user);
     }
 
+    /**
+     * Move each of the claims to the person, in list order, by exactly the rules of moving one claim
+     * (each in its own transaction, with its own CLAIM_REASSIGNED and rollup lines); one that cannot be
+     * moved is left as it is and refused.
+     */
+    public Result reassign(String sheetId, Collection<Long> ids, Long toPersonId, String user) {
+        return each(sheetId, ids, user, c -> service.reassign(sheetId, c.getId(), toPersonId, user, true));
+    }
+
     /** Move each claim to {@code next} in list order, each in its own transaction. */
     private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
+        return each(sheetId, ids, user, c -> service.changeStatus(sheetId, c.getId(), next, user));
+    }
+
+    /** Apply the action to each claim in list order; one it refuses (or that is not on the sheet) is counted refused. */
+    private Result each(String sheetId, Collection<Long> ids, String user, Consumer<Claim> action) {
         if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
             // A viewer, or anyone on an archived sheet, changes nothing: every selected claim is refused, and the action itself goes through.
             return new Result(0, (int) ids.stream().distinct().count());
@@ -72,7 +87,7 @@ public class BulkClaimService {
         int done = 0;
         for (Claim c : ordered) {
             try {
-                service.changeStatus(sheetId, c.getId(), next, user);
+                action.accept(c);
                 done++;
             } catch (ResponseStatusException e) {
                 refused++;

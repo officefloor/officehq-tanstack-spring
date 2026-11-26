@@ -1,18 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
+import { usePeople } from '../people/usePeople';
 import { claimsKey } from './useClaims';
 import { useClaimSelection } from './useClaimSelection';
 
 type BulkOpenResult = { opened: number; refused: number };
 type BulkSettleResult = { settled: number; refused: number };
+type BulkReassignResult = { reassigned: number; refused: number };
 
 // Bulk actions on the claims ticked in the list. Open opens each ticked claim that can be opened,
 // numbered in list order (people in order, newest claim first within a person), leaves the rest as
 // they are, and shows how many were opened and how many refused. Settle settles each ticked claim in
 // list order by the rules of settling one (one sent to PENDING counts as settled), leaves the rest as
-// they are, and shows how many were settled and how many refused. The counts go while each runs.
+// they are, and shows how many were settled and how many refused. Move moves each ticked claim to the
+// picked person in list order by the rules of moving one, leaves the rest, and shows both counts. The counts go while each runs.
 function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const { selected, clear } = useClaimSelection(sheetId);
@@ -25,6 +29,17 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
   const settle = useSingleFlightMutation({
     mutationFn: (ids: number[]) =>
       postJson<BulkSettleResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-settle`, { ids, user }),
+    onSuccess: () => clear(),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
+  });
+  const people = usePeople(sheetId);
+  const [moveTo, setMoveTo] = useState('');
+  const reassign = useSingleFlightMutation({
+    mutationFn: (ids: number[]) => {
+      if (moveTo === '') return Promise.reject(new Error('no person'));
+      return postJson<BulkReassignResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-reassign`,
+        { ids, personId: Number(moveTo), user });
+    },
     onSuccess: () => clear(),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
   });
@@ -55,6 +70,33 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
           }}
         >
           Settle selected
+        </button>{' '}
+        <select
+          data-testid="bulk-reassign-to"
+          aria-label="Move selected claims to"
+          value={moveTo}
+          onChange={(e) => {
+            setMoveTo(e.target.value);
+            reassign.reset();
+          }}
+        >
+          <option value="">Move to…</option>
+          {(people.data ?? []).map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.name}
+            </option>
+          ))}
+        </select>{' '}
+        <button
+          type="button"
+          data-testid="bulk-reassign"
+          disabled={reassign.isPending}
+          onClick={() => {
+            reassign.reset();
+            reassign.mutate([...selected]);
+          }}
+        >
+          Move selected
         </button>
       </p>
       {open.isSuccess && (
@@ -67,6 +109,17 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
         <p>
           Settled <span data-testid="bulk-settled">{settle.data.settled}</span>, refused{' '}
           <span data-testid="bulk-settle-refused">{settle.data.refused}</span>.
+        </p>
+      )}
+      {reassign.isSuccess && (
+        <p>
+          Moved <span data-testid="bulk-reassigned">{reassign.data.reassigned}</span>, refused{' '}
+          <span data-testid="bulk-reassign-refused">{reassign.data.refused}</span>.
+        </p>
+      )}
+      {reassign.isError && (
+        <p role="alert" data-testid="bulk-reassign-error">
+          The selected claims could not be moved.
         </p>
       )}
       {settle.isError && (

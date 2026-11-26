@@ -637,6 +637,15 @@ public class ClaimService {
      */
     @Transactional
     public Claim reassign(String sheetId, Long id, Long toPersonId, String user) {
+        return reassign(sheetId, id, toPersonId, user, false);
+    }
+
+    /**
+     * Reassign as {@link #reassign(String, Long, Long, String)}; a bulk move ({@code bulk}) also takes a
+     * claim already the person's, re-listing it as their newest, rather than refusing it.
+     */
+    @Transactional
+    public Claim reassign(String sheetId, Long id, Long toPersonId, String user, boolean bulk) {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
@@ -649,7 +658,7 @@ public class ClaimService {
             Person from = person(sheetId, claim);
             Person to = people.findByIdAndSheetId(toPersonId, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-            if (to.getId().equals(from.getId())) {
+            if (!bulk && to.getId().equals(from.getId())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already " + to.getName() + "'s");
             }
             requireNotRetired(to, claim.getDate());

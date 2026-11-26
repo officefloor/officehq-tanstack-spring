@@ -144,6 +144,15 @@ public class ClaimController {
             @NotBlank @Size(max = 200) String user) {
     }
 
+    /** The claims (by id) a bulk move applies to, the person they go to, and who asks for it. */
+    public record BulkReassignRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            @NotNull Long personId, @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** How many claims a bulk move moved and how many it refused. */
+    public record BulkReassignView(int reassigned, int refused) {
+    }
+
     /** How many claims a bulk open opened and how many it refused. */
     public record BulkOpenView(int opened, int refused) {
     }
@@ -238,6 +247,13 @@ public class ClaimController {
     public BulkSettleView bulkSettle(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
         BulkClaimService.Result r = bulk.settle(sheetId, request.ids(), request.user());
         return new BulkSettleView(r.done(), r.refused());
+    }
+
+    /** Move each of the selected claims to the person in list order, as a single move would; the rest are refused. */
+    @PostMapping("/claims/bulk-reassign")
+    public BulkReassignView bulkReassign(@PathVariable String sheetId, @Valid @RequestBody BulkReassignRequest request) {
+        BulkClaimService.Result r = bulk.reassign(sheetId, request.ids(), request.personId(), request.user());
+        return new BulkReassignView(r.done(), r.refused());
     }
 
     /**
