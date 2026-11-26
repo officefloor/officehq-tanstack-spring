@@ -1,0 +1,245 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index a91796cb..f364cb65 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -1,6 +1,7 @@
+ // The app's fetch surface. A non-2xx REJECTS, so useQuery/useMutation surface the failure instead
+ // of a silent `if (res.ok)` that leaves the UI showing stale data.
+ import { AS_OF_HEADER, currentAsOf } from './asOf';
++import { PREVIEW_HEADER, currentPreview } from './preview';
+ 
+ /** A non-2xx response, carrying its status so a form can tell why it was refused. */
+ export class HttpError extends Error {
+@@ -13,6 +14,9 @@ async function send<T>(path: string, init?: RequestInit, live = false, at?: stri
+   const asOf = at ?? (live ? '' : currentAsOf());
+   const headers = new Headers(init?.headers);
+   if (asOf) headers.set(AS_OF_HEADER, asOf);
++  // A preview date applies to every read from this screen (live ones too) unless it is read as of a date.
++  const preview = asOf ? '' : currentPreview();
++  if (preview && (init?.method ?? 'GET') === 'GET') headers.set(PREVIEW_HEADER, preview);
+   const res = await fetch(path, { ...init, headers });
+   if (!res.ok) {
+     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
+diff --git a/src/main/frontend/api/preview.ts b/src/main/frontend/api/preview.ts
+new file mode 100644
+index 00000000..3eedb078
+--- /dev/null
++++ b/src/main/frontend/api/preview.ts
+@@ -0,0 +1,12 @@
++// The preview date of this screen (yyyy-mm-dd), or '' when none is set. It lives in the URL
++// (`preview`, see features/preview); every read this screen sends carries it, so the server shows
++// the sheet's current records as if its today were that date. Changes are sent as usual and use
++// the sheet's real today.
++export const PREVIEW_PARAM = 'preview';
++export const PREVIEW_HEADER = 'X-Preview';
++
++export function currentPreview(): string {
++  const raw = new URLSearchParams(window.location.search).get(PREVIEW_PARAM) ?? '';
++  // The router may keep a search value JSON-quoted.
++  return raw.replace(/^"|"$/g, '').trim();
++}
+diff --git a/src/main/frontend/features/preview/preview.slot.tsx b/src/main/frontend/features/preview/preview.slot.tsx
+new file mode 100644
+index 00000000..f4ff8162
+--- /dev/null
++++ b/src/main/frontend/features/preview/preview.slot.tsx
+@@ -0,0 +1,54 @@
++import { useState } from 'react';
++import { useNavigate } from '@tanstack/react-router';
++import { useQueryClient } from '@tanstack/react-query';
++import { PREVIEW_PARAM } from '../../api/preview';
++import { asString, useSearchParam } from '../../url/useSearchParam';
++import { SheetBody } from '../../slots/defs/sheetBody';
++
++/**
++ * This screen's preview date: set, every figure on the sheet is shown as if the sheet's today were
++ * that date, over the sheet's current records. Changes still use the sheet's real today. It is this
++ * user's screen only: it lives in the URL, and the reads from this screen carry it.
++ */
++function Preview() {
++  const [preview] = useSearchParam(PREVIEW_PARAM, asString);
++  const [date, setDate] = useState('');
++  const navigate = useNavigate();
++  const queryClient = useQueryClient();
++
++  const apply = async (value: string) => {
++    await navigate({
++      to: '.',
++      search: (prev: Record<string, unknown>) => {
++        const next = { ...prev };
++        if (value) next[PREVIEW_PARAM] = value;
++        else delete next[PREVIEW_PARAM];
++        return next;
++      },
++      replace: true,
++    });
++    // Everything on screen is read again, as if today were the new date (or as it is).
++    await queryClient.resetQueries();
++  };
++
++  return (
++    <form
++      data-testid="preview-form"
++      onSubmit={(e) => {
++        e.preventDefault();
++        if (date.trim()) void apply(date.trim());
++      }}
++    >
++      Preview: <strong data-testid="sheet-preview">{preview}</strong>{' '}
++      <input type="date" data-testid="preview-date" value={date} onChange={(e) => setDate(e.target.value)} />{' '}
++      <button type="submit" data-testid="preview-set">
++        Preview as of
++      </button>{' '}
++      <button type="button" data-testid="preview-clear" onClick={() => void apply('')}>
++        Clear preview
++      </button>
++    </form>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 1.1, Component: Preview });
+diff --git a/src/main/java/net/officefloor/hq/app/asof/PreviewFilter.java b/src/main/java/net/officefloor/hq/app/asof/PreviewFilter.java
+new file mode 100644
+index 00000000..0de9caef
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/asof/PreviewFilter.java
+@@ -0,0 +1,79 @@
++package net.officefloor.hq.app.asof;
++
++import jakarta.servlet.FilterChain;
++import jakarta.servlet.ServletException;
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import java.io.IOException;
++import java.net.URLDecoder;
++import java.nio.charset.StandardCharsets;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.support.TransactionTemplate;
++import org.springframework.web.filter.OncePerRequestFilter;
++
++/**
++ * The preview date. A request from a screen with a preview date set carries it in {@value #HEADER}.
++ * A read of a sheet is then answered from a scratch database holding the sheet's rows as they stand
++ * now, with the preview date as the sheet's today: every figure reads as if today were that date,
++ * over the current records. Nothing a change of today does (snapshots, scores, auto-closing) runs on
++ * the store, and nothing is audited. A change is not affected: it goes to the store and uses the
++ * sheet's real today. An as-of date, when one is set too, takes precedence.
++ */
++@Component
++public class PreviewFilter extends OncePerRequestFilter {
++
++    public static final String HEADER = "X-Preview";
++    private static final String SHEETS = "/api/sheets/";
++
++    private final AsOfTables tables;
++    private final SheetRepository sheets;
++    private final TransactionTemplate readOnly;
++
++    public PreviewFilter(AsOfTables tables, SheetRepository sheets, PlatformTransactionManager transactions) {
++        this.tables = tables;
++        this.sheets = sheets;
++        this.readOnly = new TransactionTemplate(transactions);
++        this.readOnly.setReadOnly(true);
++    }
++
++    @Override
++    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
++            throws ServletException, IOException {
++        String header = request.getHeader(HEADER);
++        String asOf = request.getHeader(AsOfFilter.HEADER);
++        String path = request.getRequestURI().substring(request.getContextPath().length());
++        if (header == null || header.isBlank() || (asOf != null && !asOf.isBlank()) || AsOfContext.active()
++                || !"GET".equalsIgnoreCase(request.getMethod())
++                || !path.startsWith(SHEETS) || path.equals(SHEETS + "load")) {
++            chain.doFilter(request, response);
++            return;
++        }
++        LocalDate preview;
++        try {
++            preview = LocalDate.parse(header.strip());
++        } catch (DateTimeParseException e) {
++            chain.doFilter(request, response);   // no usable preview: read as it stands
++            return;
++        }
++        String rest = path.substring(SHEETS.length());
++        int slash = rest.indexOf('/');
++        String sheetId = URLDecoder.decode(slash < 0 ? rest : rest.substring(0, slash), StandardCharsets.UTF_8);
++        String rows = readOnly.execute(s -> sheets.existsById(sheetId) ? tables.dump(sheetId) : null);
++        if (rows == null) {
++            chain.doFilter(request, response);   // no such sheet: answered as usual
++            return;
++        }
++        try (Scratch scratch = tables.restore(rows, sheetId, preview)) {
++            AsOfContext.set(scratch.dataSource());
++            try {
++                chain.doFilter(request, response);
++            } finally {
++                AsOfContext.clear();
++            }
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index efc3e388..9d684175 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -8,6 +8,8 @@ import java.util.Map;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimShare;
++import net.officefloor.hq.app.claim.ClaimShareRepository;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimService;
+ import net.officefloor.hq.app.claim.LateCharge;
+@@ -51,10 +53,13 @@ public class StatementService {
+     private final RollupService rollup;
+     private final RoleService roles;
+     private final HistoryService history;
++    private final ClaimShareRepository shares;
+ 
+     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
+                             PersonRepository people, RateRepository rates, SheetService sheets, Audit audit,
+-                            RollupService rollup, RoleService roles, HistoryService history) {
++                            RollupService rollup, RoleService roles, HistoryService history,
++                            ClaimShareRepository shares) {
++        this.shares = shares;
+         this.history = history;
+         this.roles = roles;
+         this.statements = statements;
+@@ -117,6 +122,16 @@ public class StatementService {
+         statements.flush();
+     }
+ 
++    /** Whether the person holds a share of a claim, or has a claim of their own shared with someone. */
++    private boolean sharesTouch(String sheetId, Long personId) {
++        for (ClaimShare share : shares.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (personId.equals(share.getPersonId())) return true;
++            Long owner = claims.findById(share.getClaimId()).map(Claim::getPersonId).orElse(null);
++            if (personId.equals(owner)) return true;
++        }
++        return false;
++    }
++
+     @Transactional
+     public Statement take(String sheetId, String user, Long personId) {
+         // One change at a time on the sheet, so a claim's status cannot move while it is being bound.
+@@ -153,6 +168,14 @@ public class StatementService {
+         BigDecimal dueTotal = sheet.capped(noRate && !anyFixed ? null : total,
+                 rollup.cutTotals(sheetId, sheet).get(personId));
+         claims.flush();
++        if (sharesTouch(sheetId, personId)) {
++            // A share of a claim moves part of its due between people: the due-total is the one the
++            // screen shows, the person's parts of shared claims (given or held) included.
++            RollupService.Figures shown = rollup.snapshot(sheetId).people().get(personId);
++            if (shown != null) {
++                dueTotal = "n/a".equals(shown.dueTotal()) ? null : new BigDecimal(shown.dueTotal());
++            }
++        }
+         Statement statement = statements.saveAndFlush(
+                 new Statement(sheetId, personId, dueTotal, today, user.strip()));
+         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user.strip()
