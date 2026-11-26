@@ -71,6 +71,10 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
+    /** The claim's place in the list (newest first): given when added, and again when moved to another person. */
+    @Column(name = "list_seq", nullable = false)
+    private long listSeq;
+
     protected Claim() {
     }
 
@@ -92,6 +96,20 @@ public class Claim {
 
     public Long getPersonId() {
         return personId;
+    }
+
+    /** Move the claim to another person, taking the place in the list given. */
+    public void moveTo(Long personId, long listSeq) {
+        this.personId = personId;
+        this.listSeq = listSeq;
+    }
+
+    public long getListSeq() {
+        return listSeq;
+    }
+
+    public void setListSeq(long listSeq) {
+        this.listSeq = listSeq;
     }
 
     public BigDecimal getAmount() {

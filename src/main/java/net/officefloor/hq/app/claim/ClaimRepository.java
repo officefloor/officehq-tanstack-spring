@@ -10,8 +10,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
-    /** The sheet's claims, newest first. */
+    /** The sheet's claims, by id, newest first. */
     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
+
+    /** The sheet's claims as listed: newest first, a moved claim taking the place of a newly added one. */
+    List<Claim> findBySheetIdOrderByListSeqDesc(String sheetId);
+
+    /** The next place in the claim list, for a claim being added or moved. */
+    @Query(value = "SELECT NEXT VALUE FOR claim_list_seq", nativeQuery = true)
+    long nextListSeq();
 
     List<Claim> findBySheetIdAndPersonId(String sheetId, Long personId);
 

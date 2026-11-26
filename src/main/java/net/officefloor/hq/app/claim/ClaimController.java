@@ -52,6 +52,10 @@ public class ClaimController {
     public record RejectRequest(@NotBlank @Size(max = 500) String reason, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Who moves a claim, and the person (by id) it moves to. */
+    public record ReassignRequest(@NotNull Long personId, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Who asks for a claim's status change. */
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
@@ -156,6 +160,13 @@ public class ClaimController {
     public ClaimView reject(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody RejectRequest request) {
         return view(sheetId, service.reject(sheetId, id, request.reason(), request.user()));
+    }
+
+    /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
+    @PostMapping("/claims/{id}/reassign")
+    public ClaimView reassign(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody ReassignRequest request) {
+        return view(sheetId, service.reassign(sheetId, id, request.personId(), request.user()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim. */

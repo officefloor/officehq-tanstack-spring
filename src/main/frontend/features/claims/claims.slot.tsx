@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
-import { gradeOn, type Grade, type PersonView } from '../people/usePeople';
+import { gradeOn, usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
@@ -218,12 +218,32 @@ function ClaimRow({
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A steward moves a DRAFT, OPEN or PENDING claim to another person (picked by name); it is then
+  // listed first under them. Any other move is refused by the server and shown as the row's error.
+  const people = usePeople(sheetId);
+  const others = (people.data ?? []).filter((p) => p.id !== c.personId);
+  const [moveTo, setMoveTo] = useState('');
+  const move = useSingleFlightMutation({
+    mutationFn: (personId: string) => {
+      if (personId === '') return Promise.reject(new Error('no person'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/reassign`,
+        { personId: Number(personId), user });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
   const [editRefused, setEditRefused] = useState(false);
   const act = (action: StatusAction) => {
     setEditRefused(false);
+    move.reset();
     status.reset();
     status.mutate(action);
+  };
+  const reassign = () => {
+    setEditRefused(false);
+    status.reset();
+    move.reset();
+    move.mutate(moveTo);
   };
 
   return (
@@ -257,6 +277,7 @@ function ClaimRow({
           data-testid="claim-edit"
           onClick={() => {
             status.reset();
+            move.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -292,7 +313,41 @@ function ClaimRow({
       />{' '}
       <button type="button" data-testid="claim-reject" disabled={status.isPending} onClick={() => act('reject')}>
         Reject
+      </button>{' '}
+      <select
+        data-testid="claim-reassign-to"
+        aria-label="Move claim to"
+        value={moveTo}
+        onChange={(e) => {
+          setMoveTo(e.target.value);
+          move.reset();
+        }}
+      >
+        <option value="">Move to…</option>
+        {others.map((p) => (
+          <option key={p.id} value={String(p.id)}>
+            {p.name}
+          </option>
+        ))}
+      </select>{' '}
+      <button type="button" data-testid="claim-reassign" disabled={move.isPending} onClick={reassign}>
+        Move
       </button>
+      {move.isError && (
+        <p role="alert" data-testid="claim-error">
+          {!(move.error instanceof HttpError)
+            ? 'Pick the person to move the claim to.'
+            : move.error.status === 403
+            ? 'Only a steward can move a claim to another person.'
+            : c.status === 'SETTLED' || c.status === 'VOID'
+            ? `A ${c.status} claim cannot be moved.`
+            : periodOf(periods.data, c.date)?.closed
+            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : c.amount.startsWith('-')
+            ? 'A correction stays with the person whose claim it corrects.'
+            : 'The claim cannot be moved to that person (retired before its date).'}
+        </p>
+      )}
       {editRefused && (
         <p role="alert" data-testid="claim-error">
           A {c.status} claim cannot be edited; void it and add a new one.

@@ -47,7 +47,7 @@ public class BulkClaimService {
         int refused = (int) selected.stream().filter(c -> c == null).count();
         List<Claim> ordered = selected.stream().filter(c -> c != null)
                 .sorted(Comparator.<Claim>comparingInt(c -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
-                        .thenComparing(Claim::getId, Comparator.reverseOrder()))
+                        .thenComparing(Claim::getListSeq, Comparator.reverseOrder()))
                 .toList();
         int opened = 0;
         for (Claim c : ordered) {

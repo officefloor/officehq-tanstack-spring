@@ -152,6 +152,12 @@ public class AccessService {
         return roleOf(sheetId, user) == Role.steward;
     }
 
+    /** Whether the user is a steward on the sheet. */
+    @Transactional(readOnly = true)
+    public boolean isSteward(String sheetId, String user) {
+        return roleOf(sheetId, user) == Role.steward;
+    }
+
     /** Refuse, unless the user is a steward on the sheet (who approves or rejects a PENDING claim). */
     @Transactional(readOnly = true)
     public void requireSteward(String sheetId, String user) {
