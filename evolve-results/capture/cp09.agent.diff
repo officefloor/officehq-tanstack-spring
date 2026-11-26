@@ -1,0 +1,210 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index a03cf935..ed310361 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -161,6 +161,7 @@ function ClaimRow({
+ 
+   return (
+     <li data-testid={`claim-row-${c.id}`}>
++      <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+       <span data-testid="claim-amount">{c.amount}</span>{' '}
+       <span data-testid="claim-date">{c.date}</span>{' '}
+       <span data-testid="claim-note">{c.note}</span>{' '}
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 57bd24d8..d64c1c35 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -11,6 +11,8 @@ export type ClaimView = {
+   date: string;
+   note: string;
+   status: ClaimStatus;
++  /** The claim's number on the sheet, given when it is opened; null while a draft or once voided. */
++  number: number | null;
+ };
+ 
+ /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 1e62fc00..4be2a2c0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -39,6 +39,10 @@ public class Claim {
+     @Column(name = "status", nullable = false)
+     private ClaimStatus status = ClaimStatus.DRAFT;
+ 
++    /** The claim's number on its sheet, given when it is opened; none while a draft or once voided. */
++    @Column(name = "claim_number")
++    private Long number;
++
+     protected Claim() {
+     }
+ 
+@@ -93,4 +97,12 @@ public class Claim {
+     public void setStatus(ClaimStatus status) {
+         this.status = status;
+     }
++
++    public Long getNumber() {
++        return number;
++    }
++
++    public void setNumber(Long number) {
++        this.number = number;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 462dcf4b..981a1854 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -42,10 +42,11 @@ public class ClaimController {
+     }
+ 
+     /** A claim as the screen shows it; the amount always carries two decimals. */
+-    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status) {
++    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
++            Long number) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
+-                    c.getDate(), c.getNote(), c.getStatus());
++                    c.getDate(), c.getNote(), c.getStatus(), c.getNumber());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index 1894fd32..a0e0ea07 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -2,7 +2,11 @@ package net.officefloor.hq.app.claim;
+ 
+ import java.util.List;
+ import java.util.Optional;
++import jakarta.persistence.LockModeType;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Lock;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
+ 
+ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+ 
+@@ -10,4 +14,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
+ 
+     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
++
++    /** The claim, locked until the transaction ends, so two status changes to it run one after the other. */
++    @Lock(LockModeType.PESSIMISTIC_WRITE)
++    @Query("SELECT c FROM Claim c WHERE c.id = :id AND c.sheetId = :sheetId")
++    Optional<Claim> lockByIdAndSheetId(@Param("id") Long id, @Param("sheetId") String sheetId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 09612203..f701e2ad 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -69,13 +69,21 @@ public class ClaimService {
+      */
+     @Transactional
+     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user) {
+-        Claim claim = claims.findByIdAndSheetId(id, sheetId)
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+         if (!claim.getStatus().canMoveTo(next)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "A " + claim.getStatus() + " claim cannot become " + next);
+         }
+         claim.setStatus(next);
++        Long number = claim.getNumber();
++        if (next == ClaimStatus.OPEN) {
++            claim.setNumber(sheets.nextClaimNumber(sheetId));
++            number = claim.getNumber();
++        } else if (next == ClaimStatus.VOID) {
++            // The number is cleared, and never given to another claim; the audit line keeps it.
++            claim.setNumber(null);
++        }
+         Claim saved = claims.save(claim);
+         Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+@@ -85,16 +93,25 @@ public class ClaimService {
+             case VOID -> "CLAIM_VOIDED";
+             case DRAFT -> throw new IllegalStateException();
+         };
+-        audit(event, sheetId, user, person, saved);
++        audit(event, sheetId, user, person, saved, number);
+         return saved;
+     }
+ 
+     /** Records the change; it is written to the audit file only if the transaction commits. */
+     private void audit(String event, String sheetId, String user, Person person, Claim c) {
+-        events.publishEvent(new AuditEvent(event, sheetId, user.strip(),
++        audit(event, sheetId, user, person, c, c.getNumber());
++    }
++
++    /** As above, with the claim's number (if it has one) at the end of the line. */
++    private void audit(String event, String sheetId, String user, Person person, Claim c, Long number) {
++        List<String> fields = new java.util.ArrayList<>(List.of(
+                 "person=" + person.getName(),
+                 "amount=" + c.getAmount().setScale(2).toPlainString(),
+                 "date=" + c.getDate()));
++        if (number != null) {
++            fields.add("number=" + number);
++        }
++        events.publishEvent(new AuditEvent(event, sheetId, user.strip(), fields.toArray(String[]::new)));
+     }
+ 
+     private static String clean(String note) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+index f1851786..6adab154 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetRepository.java
+@@ -1,6 +1,20 @@
+ package net.officefloor.hq.app.sheet;
+ 
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Modifying;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
+ 
+ public interface SheetRepository extends JpaRepository<Sheet, String> {
++
++    /**
++     * Advance the sheet's last claim number by one. The update locks the sheet's row until the
++     * transaction ends, so claims opened at the same moment take their numbers one after the other.
++     */
++    @Modifying(flushAutomatically = true, clearAutomatically = false)
++    @Query(value = "UPDATE sheet SET last_claim_number = last_claim_number + 1 WHERE id = :id", nativeQuery = true)
++    int advanceClaimNumber(@Param("id") String id);
++
++    @Query(value = "SELECT last_claim_number FROM sheet WHERE id = :id", nativeQuery = true)
++    long lastClaimNumber(@Param("id") String id);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 2588e69a..91cde8a2 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -49,4 +49,16 @@ public class SheetService {
+         sheet.setToday(today);
+         return sheets.save(sheet);
+     }
++
++    /**
++     * Give out the sheet's next claim number: 1 for the first, then 2, and so on. Runs in the caller's
++     * transaction, so a change that is refused and rolled back gives no number out.
++     */
++    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
++    public long nextClaimNumber(String id) {
++        if (sheets.advanceClaimNumber(id) != 1) {
++            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such sheet");
++        }
++        return sheets.lastClaimNumber(id);
++    }
+ }
+diff --git a/src/main/resources/db/migration/V8__claim_number.sql b/src/main/resources/db/migration/V8__claim_number.sql
+new file mode 100644
+index 00000000..10306c2a
+--- /dev/null
++++ b/src/main/resources/db/migration/V8__claim_number.sql
+@@ -0,0 +1,6 @@
++-- Claim numbers: a claim gets the next number on its sheet when it is opened (1, 2, ...), with no
++-- gaps and never reused. The sheet holds the last number given out; a voided claim's number is
++-- cleared but not given out again. A draft has no number.
++ALTER TABLE sheet ADD COLUMN last_claim_number BIGINT DEFAULT 0 NOT NULL;
++ALTER TABLE claim ADD COLUMN claim_number BIGINT;
++CREATE UNIQUE INDEX claim_sheet_number ON claim (sheet_id, claim_number);
