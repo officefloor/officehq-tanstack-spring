@@ -14,6 +14,8 @@ export type Plan = {
   every: number | null;
   day: number | null;
   end: string;
+  /** The descendant sheet whose same-named person gets the plan's claims, or null for this person. */
+  sheet: string | null;
   generated: number;
   /** The first five plan dates after the sheet's today and on or before the end, comma and space separated. */
   nextDates: string;

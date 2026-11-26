@@ -36,6 +36,7 @@ public class PlanController {
             @Min(1) Integer every,
             @Min(1) @Max(31) Integer day,
             @NotNull LocalDate end,
+            @Size(max = 255) String sheet,
             @NotBlank @Size(max = 100) String user) {}
 
     /** A plan's new amount: 0.00 or more, two decimals at most. */
@@ -49,12 +50,12 @@ public class PlanController {
     public record UserForm(@NotBlank @Size(max = 100) String user) {}
 
     public record PlanView(Long id, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
-                           LocalDate end,
+                           LocalDate end, String sheet,
                            long generated, String nextDates, boolean paused, List<ChangeView> changes) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount(), plan.getStart(),
-                    plan.getEveryDays(), plan.getDayOfMonth(), plan.getEnd(), p.generated(),
+                    plan.getEveryDays(), plan.getDayOfMonth(), plan.getEnd(), plan.getTargetSheetId(), p.generated(),
                     p.nextDates().stream().map(LocalDate::toString).collect(java.util.stream.Collectors.joining(", ")),
                     p.paused(),
                     p.changes().stream().map(c -> new ChangeView(c.getChangedOn(), c.getAmount())).toList());
@@ -82,7 +83,7 @@ public class PlanController {
     public PlanView add(@PathVariable String sheetId, @PathVariable Long personId, @Valid @RequestBody PlanForm form) {
         roles.requireEditor(sheetId, form.user());
         return PlanView.of(service.add(sheetId, form.user(), personId, form.amount(), form.start(), form.every(),
-                form.day(), form.end()));
+                form.day(), form.end(), form.sheet()));
     }
 
     @PostMapping("/plans/{planId}/pause")

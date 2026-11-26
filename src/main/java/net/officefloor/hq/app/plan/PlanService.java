@@ -95,7 +95,7 @@ public class PlanService {
      */
     @Transactional
     public PlanWithCount add(String sheetId, String user, Long personId, BigDecimal amount, LocalDate start, Integer every,
-                    Integer day, LocalDate end) {
+                    Integer day, LocalDate end, String targetSheet) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
         if ((every == null) == (day == null)) {
@@ -110,14 +110,20 @@ public class PlanService {
         if (end.isBefore(start)) {
             throw new BadPlanException("A plan's end may not be before its start");
         }
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2, RoundingMode.UNNECESSARY),
-                start, every, day, end));
+        String target = targetSheet == null || targetSheet.isBlank() ? null : targetSheet.strip();
+        if (target != null && !sheets.descendants(sheetId).contains(target)) {
+            throw new BadPlanException("A plan's sheet must be one of the sheet's descendants");
+        }
+        Plan fresh = new Plan(sheetId, personId, amount.setScale(2, RoundingMode.UNNECESSARY), start, every, day, end);
+        fresh.setTargetSheetId(target);
+        Plan saved = plans.saveAndFlush(fresh);
         audit.recordOnCommit("PLAN_ADDED sheet=" + sheetId + " by=" + user.strip()
                 + " name=" + person.getName()
                 + " amount=" + saved.getAmount().toPlainString()
                 + " start=" + saved.getStart()
                 + (saved.getDayOfMonth() != null ? " day=" + saved.getDayOfMonth() : " every=" + saved.getEveryDays())
-                + " end=" + saved.getEnd());
+                + " end=" + saved.getEnd()
+                + (target != null ? " sheet=" + target : ""));
         return new PlanWithCount(saved, 0, nextDates(saved, sheets.today(sheetId), List.of()), false, List.of());
     }
 
@@ -192,7 +198,7 @@ public class PlanService {
             return false;
         }
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
-            if (people.findByIdAndSheetId(plan.getPersonId(), sheetId).isEmpty()) {
+            if (claimant(sheetId, plan) == null) {
                 continue;
             }
             for (LocalDate date : dueDates(plan, today)) {
@@ -212,11 +218,13 @@ public class PlanService {
         }
         int count = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
-            if (people.findByIdAndSheetId(plan.getPersonId(), sheetId).isEmpty()) {
-                continue;   // the person has left the sheet
+            Long claimant = claimant(sheetId, plan);
+            if (claimant == null) {
+                continue;   // the person has left the sheet, or the plan's sheet has no one of that name
             }
+            String on = plan.getTargetSheetId() != null ? plan.getTargetSheetId() : sheetId;
             for (LocalDate date : dueDates(plan, today)) {
-                if (makeOne(sheetId, user, plan, date)) {
+                if (makeOne(on, claimant, user, plan, date)) {
                     count++;
                 }
             }
@@ -224,14 +232,31 @@ public class PlanService {
         return count;
     }
 
+    /**
+     * The id of the person the plan's claims are made for: the plan's own person, or, for a plan naming
+     * another sheet, the person on that sheet with the same name; null when there is none.
+     */
+    private Long claimant(String sheetId, Plan plan) {
+        Person own = people.findByIdAndSheetId(plan.getPersonId(), sheetId).orElse(null);
+        if (own == null) {
+            return null;
+        }
+        if (plan.getTargetSheetId() == null) {
+            return own.getId();
+        }
+        return people.findBySheetIdAndNameIgnoreCase(plan.getTargetSheetId(), own.getName()).stream()
+                .filter(p -> p.getName().equals(own.getName()))
+                .map(Person::getId).findFirst().orElse(null);
+    }
+
     /** Adds the plan's claim for one date in its own transaction: false when it has one, or it is refused. */
-    private boolean makeOne(String sheetId, String user, Plan plan, LocalDate date) {
+    private boolean makeOne(String sheetId, Long personId, String user, Plan plan, LocalDate date) {
         try {
             Boolean done = eachClaim.execute(status -> {
                 if (made.existsByPlanIdAndDate(plan.getId(), date)) {
                     return false;
                 }
-                Claim claim = claims.add(sheetId, user, plan.getPersonId(), plan.getAmount(), date, "", null);
+                Claim claim = claims.add(sheetId, user, personId, plan.getAmount(), date, "", null);
                 made.saveAndFlush(new PlanClaim(plan.getId(), date, claim.getId()));
                 return true;
             });

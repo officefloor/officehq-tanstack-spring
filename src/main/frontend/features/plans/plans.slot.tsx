@@ -9,7 +9,7 @@ import type { Person } from '../people/usePeople';
 import { useRowAction } from '../people/useRowAction';
 import { plansKey, usePlans, type Plan } from './usePlans';
 
-type PlanBody = { amount: string; start: string; every: string | null; day: string | null; end: string; user: string };
+type PlanBody = { amount: string; start: string; every: string | null; day: string | null; end: string; sheet: string | null; user: string };
 
 /**
  * One plan: its terms, how many claims it has made, its next dates, whether it is paused, and the
@@ -54,7 +54,13 @@ function PlanItem({ sheetId, user, personId, plan: p }: { sheetId: string; user:
           every <span data-testid="plan-every">{p.every}</span> days
         </>
       )}{' '}
-      to <span data-testid="plan-end">{p.end}</span>; made{' '}
+      to <span data-testid="plan-end">{p.end}</span>
+      {p.sheet && (
+        <>
+          {' '}for sheet <span data-testid="plan-sheet">{p.sheet}</span>
+        </>
+      )}
+      ; made{' '}
       <span data-testid="plan-generated">{p.generated}</span>; next{' '}
       <span data-testid="plan-next-dates">{p.nextDates}</span>; paused{' '}
       <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
@@ -121,6 +127,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
   const [every, setEvery] = useState('');
   const [day, setDay] = useState('');
   const [end, setEnd] = useState('');
+  const [sheet, setSheet] = useState('');
   const queryClient = useQueryClient();
   const [add, submit] = useSubmitOnce({
     mutationFn: (body: PlanBody) =>
@@ -132,6 +139,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
       setEvery('');
       setDay('');
       setEnd('');
+      setSheet('');
     },
   });
   const taken = useRowAction(person.id, add.reset);
@@ -151,7 +159,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         onSubmit={(e) => {
           e.preventDefault();
           taken();
-          submit({ amount: amount.trim(), start: start.trim(), every: every.trim() || null, day: day.trim() || null, end: end.trim(), user });
+          submit({ amount: amount.trim(), start: start.trim(), every: every.trim() || null, day: day.trim() || null, end: end.trim(), sheet: sheet.trim() || null, user });
         }}
       >
         <input data-testid="plan-form-amount" aria-label="Plan amount" placeholder="amount" size={8} value={amount} onChange={field(setAmount)} />{' '}
@@ -159,6 +167,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         <input data-testid="plan-form-every" aria-label="Plan every N days" placeholder="every N days" size={4} value={every} onChange={field(setEvery)} />{' '}
         <input data-testid="plan-form-day" aria-label="Plan monthly on day" placeholder="or day of month" size={4} value={day} onChange={field(setDay)} />{' '}
         <input type="date" data-testid="plan-form-end" aria-label="Plan end" value={end} onChange={field(setEnd)} />{' '}
+        <input data-testid="plan-form-sheet" aria-label="Plan sheet (a descendant)" placeholder="for sheet (optional)" size={10} value={sheet} onChange={field(setSheet)} />{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan
         </button>
@@ -166,7 +175,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
           <span role="alert" data-testid="plan-error">
             {' '}The plan could not be added: it needs an amount of 0.00 or more with at most two decimals, a start,
             either every N days (a whole number, 1 or more) or a day of the month (1 to 31), and an end not
-            before the start.
+            before the start; a sheet it names must be one of this sheet's descendants.
           </span>
         )}
       </form>
