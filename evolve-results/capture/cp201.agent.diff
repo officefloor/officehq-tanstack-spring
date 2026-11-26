@@ -1,0 +1,185 @@
+diff --git a/src/main/frontend/features/claims/useSheetTotals.ts b/src/main/frontend/features/claims/useSheetTotals.ts
+index 9b3713ca..6802e35f 100644
+--- a/src/main/frontend/features/claims/useSheetTotals.ts
++++ b/src/main/frontend/features/claims/useSheetTotals.ts
+@@ -1,5 +1,6 @@
+ import type { Person } from '../people/usePeople';
+-import { usePeople } from '../people/usePeople';
++import type { Grade } from '../people/usePeople';
++import { GRADES, gradeOn, usePeople } from '../people/usePeople';
+ import type { Rate } from '../rates/useRates';
+ import { useRates } from '../rates/useRates';
+ import { useFloor, useLate } from '../settings/useSettings';
+@@ -27,6 +28,18 @@ export function useStatusCounts(sheetId: string): Record<Status, number> {
+   return statusCounts(useClaims(sheetId).data ?? []);
+ }
+ 
++/**
++ * Per grade, the due-totals of the people on it on the sheet's today (retired people left out) added up,
++ * in hundredths (an n/a due-total adds nothing): the sheet summary's per-grade due-total.
++ */
++export function gradeDueTotals(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
++                               floor: FloorOn, charges: Late): Record<Grade, bigint> {
++  const current = people.filter((p) => !p.retired);
++  return Object.fromEntries(GRADES.map((grade) => [grade, current
++    .filter((p) => gradeOn(p, today) === grade)
++    .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges) ?? 0n), 0n)])) as Record<Grade, bigint>;
++}
++
+ /**
+  * A person's overdue claims that count (OPEN or PENDING, not within a hold unless bound, with their due-by
+  * before the sheet's today): how many, and the sum of their dues (late charge included) in hundredths (a claim with no
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index a5336813..3e1f157f 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -1,16 +1,30 @@
+ import { useFigure } from '../locale/useLocale';
+ import { useCallback, useEffect, useState } from 'react';
+-import { useSheetTotals } from '../claims/useSheetTotals';
++import type { Status } from '../claims/useSheetTotals';
++import { STATUSES, gradeDueTotals, statusCounts, useSheetTotals } from '../claims/useSheetTotals';
+ import { useClaims } from '../claims/useClaims';
+-import { usePeople } from '../people/usePeople';
++import type { Grade } from '../people/usePeople';
++import { GRADES, usePeople } from '../people/usePeople';
+ import { showHundredths, useRates } from '../rates/useRates';
+-import { useSettings } from '../settings/useSettings';
+-import { useSheet } from '../sheet/useSheet';
++import { useFloor, useLate, useSettings } from '../settings/useSettings';
++import { useSheet, useSheetToday } from '../sheet/useSheet';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { useDescendants } from './useDescendants';
+ 
+-/** One sheet's own figures, as its header shows them (hundredths for the totals). */
+-type Figures = { people: number; dueTotal: bigint; overdueTotal: bigint };
++/**
++ * One sheet's own figures, as its header shows them (hundredths for the totals), with its summary's
++ * per-grade due-totals and per-status claim counts.
++ */
++type Figures = {
++  people: number; dueTotal: bigint; overdueTotal: bigint;
++  grades: Record<Grade, bigint>; statuses: Record<Status, number>;
++};
++
++/** Whether two sheets' figures are the same. */
++function same(a: Figures, b: Figures): boolean {
++  return a.people === b.people && a.dueTotal === b.dueTotal && a.overdueTotal === b.overdueTotal
++    && GRADES.every((g) => a.grades[g] === b.grades[g]) && STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
++}
+ 
+ /** One sheet's own figures: worked out by the same code as its header, once everything they need is read. */
+ function useOwnFigures(sheetId: string): Figures | undefined {
+@@ -21,19 +35,24 @@ function useOwnFigures(sheetId: string): Figures | undefined {
+   const sheet = useSheet(sheetId).data;
+   const ready = people.data !== undefined && claims !== undefined && rates !== undefined
+     && settings !== undefined && sheet !== undefined;
++  const today = useSheetToday(sheetId);
++  const floor = useFloor(sheetId);
++  const late = useLate(sheetId, today);
+   const { dueTotal, overdueTotal } = useSheetTotals(sheetId);
+-  return ready ? { people: people.data!.length, dueTotal, overdueTotal } : undefined;
++  if (!ready) return undefined;
++  return {
++    people: people.data!.length, dueTotal, overdueTotal,
++    grades: gradeDueTotals(people.data!, claims!, rates, today, floor, late),
++    statuses: statusCounts(claims!),
++  };
+ }
+ 
+ /** Reads a descendant sheet's own figures and reports them; shows nothing. */
+ function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id: string, f: Figures | undefined) => void }) {
+   const f = useOwnFigures(sheetId);
+-  const people = f?.people;
+-  const due = f?.dueTotal;
+-  const overdue = f?.overdueTotal;
+   useEffect(() => {
+-    report(sheetId, people === undefined ? undefined : { people, dueTotal: due!, overdueTotal: overdue! });
+-  }, [sheetId, people, due, overdue, report]);
++    report(sheetId, f);
++  }, [sheetId, f, report]);
+   useEffect(() => () => report(sheetId, undefined), [sheetId, report]);
+   return null;
+ }
+@@ -41,7 +60,9 @@ function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id:
+ /**
+  * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
+  * parent, their children, and so on): the number of people, and the due-total and overdue-total,
+- * each sheet's as its own header shows it, added up. A sheet with no children shows its own figures.
++ * each sheet's as its own header shows it, added up; and per grade, the due-totals of the people on it
++ * (retired people left out), and per status, the count of claims in it, each sheet's as its own summary
++ * shows it, added up. A sheet with no children shows its own figures.
+  */
+ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+   const fig = useFigure();
+@@ -51,8 +72,7 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+   const report = useCallback((id: string, f: Figures | undefined) => {
+     setReported((r) => {
+       const was = r[id];
+-      if (was === f || (was && f && was.people === f.people && was.dueTotal === f.dueTotal
+-        && was.overdueTotal === f.overdueTotal)) return r;
++      if (was === f || (was && f && same(was, f))) return r;
+       return { ...r, [id]: f };
+     });
+   }, []);
+@@ -62,7 +82,13 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+   const sum = complete
+     ? (all as Figures[]).reduce((s, f) => ({
+       people: s.people + f.people, dueTotal: s.dueTotal + f.dueTotal, overdueTotal: s.overdueTotal + f.overdueTotal,
+-    }), { people: 0, dueTotal: 0n, overdueTotal: 0n })
++      grades: Object.fromEntries(GRADES.map((g) => [g, s.grades[g] + f.grades[g]])) as Record<Grade, bigint>,
++      statuses: Object.fromEntries(STATUSES.map((st) => [st, s.statuses[st] + f.statuses[st]])) as Record<Status, number>,
++    }), {
++      people: 0, dueTotal: 0n, overdueTotal: 0n,
++      grades: Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<Grade, bigint>,
++      statuses: Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<Status, number>,
++    })
+     : undefined;
+ 
+   return (
+@@ -73,6 +99,18 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+       <strong data-testid="consolidated-due-total">{fig(sum ? showHundredths(sum.dueTotal) : '')}</strong>{' '}
+       Consolidated overdue total:{' '}
+       <strong data-testid="consolidated-overdue-total">{fig(sum ? showHundredths(sum.overdueTotal) : '')}</strong>
++      {GRADES.map((g) => (
++        <span key={g}>
++          {' '}Consolidated grade {g} due total:{' '}
++          <strong data-testid={`consolidated-grade-${g}-due-total`}>{fig(sum ? showHundredths(sum.grades[g]) : '')}</strong>
++        </span>
++      ))}
++      {STATUSES.map((st) => (
++        <span key={st}>
++          {' '}Consolidated {st}:{' '}
++          <strong data-testid={`consolidated-status-${st}-count`}>{sum ? sum.statuses[st] : ''}</strong>
++        </span>
++      ))}
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index b6779a55..9240e692 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,9 +1,8 @@
+ import { useFigure } from '../locale/useLocale';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { dueTotalOf } from '../claims/dueTotal';
+ import { counts, isReviewLate, useClaims, useTags } from '../claims/useClaims';
+ import { claimDue } from '../claims/figure';
+-import { STATUSES, statusCounts } from '../claims/useSheetTotals';
++import { STATUSES, gradeDueTotals, statusCounts } from '../claims/useSheetTotals';
+ import { GRADES, gradeOn, usePeople } from '../people/usePeople';
+ import { periodDueHundredths, usePeriods } from '../periods/usePeriods';
+ import { showHundredths, useRates } from '../rates/useRates';
+@@ -36,9 +35,10 @@ function Summary({ sheetId }: { sheetId: string }) {
+   const reviewSla = useSettings(sheetId).data?.reviewSla;
+   const reviewLateCount = claims.filter((c) => isReviewLate(c, reviewSla, today)).length;
+   const current = people.filter((p) => !p.retired);
++  const gradeDues = gradeDueTotals(people, claims, rates, today, floor, late);
+   const grades = GRADES.map((grade) => {
+     const on = current.filter((p) => gradeOn(p, today) === grade);
+-    const due = on.reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, late) ?? 0n), 0n);
++    const due = gradeDues[grade];
+     const activeCount = on.filter((p) => isActive(p, claims, today)).length;
+     return { grade, count: on.length, due, active: activeCount };
+   });
