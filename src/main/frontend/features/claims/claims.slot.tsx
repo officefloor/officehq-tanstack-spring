@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson, putJson } from '../../api/http';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
-import type { PersonView } from '../people/usePeople';
+import type { Grade, PersonView } from '../people/usePeople';
 import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
-import { claimDue, rateFor, useRates } from '../rates/useRates';
+import { claimDue, useRates, type RateView } from '../rates/useRates';
 
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
@@ -25,7 +25,6 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const all = useClaims(sheetId);
   const mine = (all.data ?? []).filter((c) => c.personId === person.id);
   const rates = useRates(sheetId);
-  const pct = rateFor(rates.data, person.grade);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [editing, setEditing] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
@@ -114,7 +113,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               sheetId={sheetId}
               user={user}
               claim={c}
-              pct={pct}
+              rates={rates.data}
+              grade={person.grade}
               editing={editing === c.id}
               onEdit={() => openEditor(c)}
               onCancel={cancel}
@@ -135,7 +135,8 @@ function ClaimRow({
   sheetId,
   user,
   claim: c,
-  pct,
+  rates,
+  grade,
   editing,
   onEdit,
   onCancel,
@@ -143,7 +144,8 @@ function ClaimRow({
   sheetId: string;
   user: string;
   claim: ClaimView;
-  pct: string | undefined;
+  rates: RateView[] | undefined;
+  grade: Grade;
   editing: boolean;
   onEdit: () => void;
   onCancel: () => void;
@@ -165,7 +167,7 @@ function ClaimRow({
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
-      <span data-testid="claim-due">{claimDue(c, pct)}</span>{' '}
+      <span data-testid="claim-due">{claimDue(c, rates, grade)}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>

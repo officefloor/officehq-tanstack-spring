@@ -3,8 +3,11 @@ import { getJson } from '../../api/http';
 import type { Grade } from '../people/usePeople';
 import type { ClaimView } from '../claims/useClaims';
 
-/** A grade's rate as the store holds it: a percent that always carries two decimals. */
-export type RateView = { grade: Grade; pct: string };
+/**
+ * A grade's rate as the store holds it: a percent that always carries two decimals, in force from
+ * its from-date (YYYY-MM-DD), or from the beginning of time when from is null.
+ */
+export type RateView = { grade: Grade; from: string | null; pct: string };
 
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
 
@@ -17,9 +20,17 @@ export function useRates(sheetId: string) {
   });
 }
 
-/** The rate for the grade, or undefined when it has none. */
-export function rateFor(rates: RateView[] | undefined, grade: Grade): string | undefined {
-  return rates?.find((r) => r.grade === grade)?.pct;
+/**
+ * The grade's rate in force on the date: the one whose from-date is the latest on or before it (a
+ * rate with no from-date applies from the beginning of time); undefined when none applies.
+ */
+export function rateOn(rates: RateView[] | undefined, grade: Grade, date: string): string | undefined {
+  let best: RateView | undefined;
+  for (const r of rates ?? []) {
+    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+  }
+  return best?.pct;
 }
 
 /** A two-decimal string as a whole number of hundredths, exactly. */
@@ -47,7 +58,7 @@ export function sumSkippingNa(values: string[]): string {
   return format(values.filter((v) => v !== 'n/a').reduce((s, v) => s + hundredths(v), 0n));
 }
 
-/** A claim's due: the one fixed when it was settled, or else its live due at the rate. */
-export function claimDue(c: ClaimView, pct: string | undefined): string {
-  return c.settledDue ?? due(c.amount, pct);
+/** A claim's due: the one fixed when it was settled, or else its live due at the grade's rate on its date. */
+export function claimDue(c: ClaimView, rates: RateView[] | undefined, grade: Grade): string {
+  return c.settledDue ?? due(c.amount, rateOn(rates, grade, c.date));
 }
