@@ -88,7 +88,7 @@ public class RollupService {
                 if (figure != null) {
                     due = due.add(figure);
                 }
-                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)
+                if (c.getSettledDue() != null || (c.isBound() && c.getStatedDue() != null)
                         || (figure != null && today != null && !c.getDate().isAfter(today))) {
                     // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
                     anyFixed = true;
@@ -145,14 +145,14 @@ public class RollupService {
         }
     }
 
-    /** SETTLED claims count; OPEN ones count unless their person is on hold. */
+    /** SETTLED claims count; open (OPEN or PENDING) ones count unless their person is on hold. */
     private static boolean counts(Person p, Claim c) {
-        return c.getStatus() == ClaimStatus.SETTLED || (c.getStatus() == ClaimStatus.OPEN && !p.isHeld());
+        return c.getStatus() == ClaimStatus.SETTLED || (c.getStatus().isOpen() && !p.isHeld());
     }
 
     /**
      * The due a claim shows: its settled due (which froze any late charge in), else its figure — the
-     * bound figure if a statement binds it, else its live due — plus its late charge (null: n/a).
+     * bound figure if a statement binds it (never while PENDING), else its live due — plus its late charge (null: n/a).
      * Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
@@ -160,7 +160,7 @@ public class RollupService {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        BigDecimal figure = c.isStated() ? c.getStatedDue() : liveDue(sheetId, person, c);
+        BigDecimal figure = c.isBound() ? c.getStatedDue() : liveDue(sheetId, person, c);
         BigDecimal charge = lateCharge(sheetId, c, figure);
         return figure == null || charge == null ? figure : figure.add(charge);
     }
@@ -173,7 +173,7 @@ public class RollupService {
      */
     @Transactional(readOnly = true)
     public BigDecimal lateCharge(String sheetId, Claim c, BigDecimal figure) {
-        if (figure == null || c.getStatus() != ClaimStatus.OPEN || c.getSettledDue() != null || c.isCorrection()) {
+        if (figure == null || !c.getStatus().isOpen() || c.getSettledDue() != null || c.isCorrection()) {
             return null;
         }
         Sheet sheet = sheets.findById(sheetId).orElse(null);

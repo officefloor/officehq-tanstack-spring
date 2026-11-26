@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { gradeOn, type Grade, type PersonView } from '../people/usePeople';
-import { counts, type ClaimView } from '../claims/useClaims';
+import { counts, isBound, type ClaimView } from '../claims/useClaims';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { DEFAULT_TERMS, dueBy, isOverdue } from '../claims/overdue';
@@ -123,7 +123,7 @@ export function lateCharge(c: ClaimView, figure: string, late: Late | undefined)
 
 /**
  * A claim's due: the one fixed when it was settled (any late charge frozen in), or else its figure —
- * the one its person's last statement bound it to, or else its live due at the rate in force on its
+ * the one its person's last statement bound it to (never while PENDING), or else its live due at the rate in force on its
  * date for the grade its person had on that date, but at least the sheet's floor — plus its late charge, which no statement binds.
  * A correction (a negative amount) has neither floor nor late charge.
  */
@@ -136,7 +136,7 @@ export function claimDue(
 ): string {
   if (c.settledDue !== null) return c.settledDue;
   const live = due(c.amount, rateOn(rates, grade, c.date), roundsHalfUp(c, late));
-  const figure = c.stated ? (c.statedDue ?? 'n/a') : isCorrection(c) ? live : atLeast(live, floor);
+  const figure = isBound(c) ? (c.statedDue ?? 'n/a') : isCorrection(c) ? live : atLeast(live, floor);
   const charge = lateCharge(c, figure, late);
   return charge === undefined ? figure : sumSkippingNa([figure, charge]);
 }
@@ -153,7 +153,7 @@ export function personDueTotal(person: PersonView, mine: ClaimView[], rates: Rat
   const rateToday = today ? rateOn(rates, gradeOn(person, today), today) : undefined;
   const dues = counted.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late));
   // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
-  const kept = counted.some((c, i) => c.settledDue !== null || (c.stated && c.statedDue !== null)
+  const kept = counted.some((c, i) => c.settledDue !== null || (isBound(c) && c.statedDue !== null)
     || (dues[i] !== 'n/a' && !!today && c.date <= today));
   if (rateToday === undefined && !kept) return 'n/a';
   return sumSkippingNa(dues);

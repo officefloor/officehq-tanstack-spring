@@ -181,6 +181,14 @@ public class Claim {
         return statedDue;
     }
 
+    /**
+     * Whether its statement's figure holds the claim now: it is stated and not PENDING (a PENDING claim
+     * shows its live figure, and is bound again if it is rejected back to OPEN).
+     */
+    public boolean isBound() {
+        return stated && status != ClaimStatus.PENDING;
+    }
+
     /** Bind the claim to a figure (null: n/a), or unbind it when {@code stated} is false. */
     public void bind(boolean stated, BigDecimal statedDue) {
         this.stated = stated;

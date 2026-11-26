@@ -8,7 +8,7 @@ import { useSettings } from '../access/useAccess';
 import { DEFAULT_TERMS, isOverdue } from './overdue';
 
 /**
- * A person's overdue claims that count (OPEN, person not on hold): how many, and their dues added
+ * A person's overdue claims that count (open: OPEN or PENDING, person not on hold): how many, and their dues added
  * up (each as the claim shows it, late charge included), skipping those with no due (n/a).
  */
 function overdueOf(

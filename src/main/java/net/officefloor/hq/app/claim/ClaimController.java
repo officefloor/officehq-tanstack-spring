@@ -48,6 +48,10 @@ public class ClaimController {
         }
     }
 
+    /** Who rejects a PENDING claim, and why. */
+    public record RejectRequest(@NotBlank @Size(max = 500) String reason, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Who asks for a claim's status change. */
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
@@ -130,14 +134,31 @@ public class ClaimController {
         return new BulkOpenView(r.done(), r.refused());
     }
 
-    /** Settle an OPEN claim; refused for the user who opened it. */
+    /**
+     * Settle an OPEN claim; refused for the user who opened it. A clerk's settle of a claim whose due is
+     * above the clerk limit sends it to PENDING instead.
+     */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.SETTLED, request.user()));
     }
 
-    /** Void a DRAFT or OPEN claim. */
+    /** A steward approves a PENDING claim (not one they opened): it becomes SETTLED. */
+    @PostMapping("/claims/{id}/approve")
+    public ClaimView approve(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(sheetId, service.approve(sheetId, id, request.user()));
+    }
+
+    /** A steward rejects a PENDING claim, with a reason: it goes back to OPEN. */
+    @PostMapping("/claims/{id}/reject")
+    public ClaimView reject(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody RejectRequest request) {
+        return view(sheetId, service.reject(sheetId, id, request.reason(), request.user()));
+    }
+
+    /** Void a DRAFT, OPEN or PENDING claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {

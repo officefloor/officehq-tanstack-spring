@@ -2,7 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { format, hundredths } from '../rates/useRates';
 
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
 
 /** A claim as the store holds it; `amount` always carries two decimals. */
 export type ClaimView = {
@@ -29,12 +29,22 @@ export type ClaimView = {
   roundsBy: string;
 };
 
+/** Whether a claim is open: OPEN, or PENDING a steward's approval (handled like an OPEN one). */
+export function isOpen(c: ClaimView): boolean {
+  return c.status === 'OPEN' || c.status === 'PENDING';
+}
+
+/** Whether its statement's figure holds the claim now: stated, and not PENDING (which shows its live figure). */
+export function isBound(c: ClaimView): boolean {
+  return c.stated && c.status !== 'PENDING';
+}
+
 /**
- * Only OPEN and SETTLED claims count toward claimed, due-total and every total — and an OPEN claim
- * only while its person is not on hold (`held`: the ids of the people on hold).
+ * Only open (OPEN or PENDING) and SETTLED claims count toward claimed, due-total and every total — and
+ * an open claim only while its person is not on hold (`held`: the ids of the people on hold).
  */
 export function counts(c: ClaimView, held?: ReadonlySet<number>): boolean {
-  return c.status === 'SETTLED' || (c.status === 'OPEN' && !held?.has(c.personId));
+  return c.status === 'SETTLED' || (isOpen(c) && !held?.has(c.personId));
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
@@ -50,7 +60,7 @@ export function useClaims(sheetId: string) {
   return useQuery(claimsQuery(sheetId));
 }
 
-/** The sum of the amounts of those of these claims that count (OPEN and SETTLED), with two
+/** The sum of the amounts of those of these claims that count (open and SETTLED), with two
  *  decimals; added in whole cents, so the sum is exact (a correction's negative amount included). */
 export function claimed(claims: ClaimView[], held?: ReadonlySet<number>): string {
   return format(claims.filter((c) => counts(c, held)).reduce((sum, c) => sum + hundredths(c.amount), 0n));

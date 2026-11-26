@@ -8,7 +8,7 @@ function HoldHead() {
   return <th>Hold</th>;
 }
 
-// Whether the person is on hold, and the button that holds or releases them. While held, their OPEN
+// Whether the person is on hold, and the button that holds or releases them. While held, their open (OPEN/PENDING)
 // claims count in no live total (their own, the sheet's, a period's); their SETTLED ones still do.
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const queryClient = useQueryClient();

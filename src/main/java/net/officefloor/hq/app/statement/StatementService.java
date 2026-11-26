@@ -74,7 +74,7 @@ public class StatementService {
                 if (shown != null) {
                     total = total.add(shown);
                 }
-                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)
+                if (c.getSettledDue() != null || (c.isBound() && c.getStatedDue() != null)
                         || (shown != null && !c.getDate().isAfter(today))) {
                     // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
                     anyFixed = true;
@@ -93,9 +93,9 @@ public class StatementService {
         });
     }
 
-    /** SETTLED claims count; OPEN ones count unless their person is on hold (as in the rollup). */
+    /** SETTLED claims count; open (OPEN or PENDING) ones count unless their person is on hold (as in the rollup). */
     private static boolean counts(Person person, Claim c) {
-        return c.getStatus() == ClaimStatus.SETTLED || (c.getStatus() == ClaimStatus.OPEN && !person.isHeld());
+        return c.getStatus() == ClaimStatus.SETTLED || (c.getStatus().isOpen() && !person.isHeld());
     }
 
     /** The figure a claim shows now: its settled due, else its bound figure, else its live due (null: n/a). */
@@ -103,7 +103,7 @@ public class StatementService {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        if (c.isStated()) {
+        if (c.isBound()) {
             return c.getStatedDue();
         }
         return rollup.liveDue(sheetId, person, c);

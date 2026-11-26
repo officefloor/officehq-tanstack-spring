@@ -111,8 +111,10 @@ public class ClaimService {
     }
 
     /**
-     * Move a claim to a new status: DRAFT to OPEN, OPEN to SETTLED, DRAFT or OPEN to VOID. Any other
-     * move is refused and changes nothing, as is settling by the user who opened the claim.
+     * Move a claim to a new status: DRAFT to OPEN, OPEN to SETTLED, DRAFT, OPEN or PENDING to VOID. Any
+     * other move is refused and changes nothing, as is settling by the user who opened the claim. A
+     * clerk's settle of a claim whose due is above the clerk limit sends it to PENDING instead, for a
+     * steward to approve or reject.
      */
     @Transactional
     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user) {
@@ -129,22 +131,22 @@ public class ClaimService {
                 // Four eyes: whoever opened a claim cannot also settle it.
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
             }
-            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-            BigDecimal due = null;
+            Person person = person(sheetId, claim);
             if (next == ClaimStatus.SETTLED) {
                 // The due is fixed now, as the claim shows it: its figure (the bound one if a statement binds
                 // it, else the live due) with its late charge frozen in; with no figure there is nothing to fix.
-                due = rollup.due(sheetId, person, claim);
-                // A clerk settles only a claim whose due is within the sheet's clerk limit.
-                access.requireMaySettle(sheetId, user, due);
+                BigDecimal due = rollup.due(sheetId, person, claim);
+                if (!access.maySettle(sheetId, user, due)) {
+                    // A clerk settles only a claim whose due is within the sheet's clerk limit; above it the
+                    // claim waits, PENDING, for a steward. Its statement no longer holds it meanwhile.
+                    claim.setStatus(ClaimStatus.PENDING);
+                    Claim saved = claims.save(claim);
+                    audit("CLAIM_PENDING", sheetId, user, person, saved);
+                    return saved;
+                }
+                return settle(sheetId, user, person, claim, due, "CLAIM_SETTLED");
             }
             claim.setStatus(next);
-            String settledDue = null;
-            if (next == ClaimStatus.SETTLED) {
-                claim.setSettledDue(due);
-                settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
-            }
             String number = claim.getNumber();
             if (next == ClaimStatus.OPEN) {
                 if (sheets.get(sheetId).numbersByPeriod()) {
@@ -162,13 +164,79 @@ public class ClaimService {
             Claim saved = claims.save(claim);
             String event = switch (next) {
                 case OPEN -> "CLAIM_OPENED";
-                case SETTLED -> "CLAIM_SETTLED";
                 case VOID -> "CLAIM_VOIDED";
-                case DRAFT -> throw new IllegalStateException();
+                default -> throw new IllegalStateException();
             };
-            audit(event, sheetId, user, person, saved, number, settledDue);
+            audit(event, sheetId, user, person, saved, number, null);
             return saved;
         });
+    }
+
+    /**
+     * A steward approves a PENDING claim: it becomes SETTLED, its due fixed now as it shows it (its live
+     * figure with any late charge). Refused for any other claim, for a user who is not a steward, and
+     * for the user who opened the claim.
+     */
+    @Transactional
+    public Claim approve(String sheetId, Long id, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDate());
+            requirePending(claim, "approved");
+            access.requireSteward(sheetId, user);
+            if (user.strip().equals(claim.getOpenedBy())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot approve it");
+            }
+            Person person = person(sheetId, claim);
+            return settle(sheetId, user, person, claim, rollup.due(sheetId, person, claim), "CLAIM_APPROVED");
+        });
+    }
+
+    /**
+     * A steward rejects a PENDING claim, with a reason: it goes back to OPEN, bound again by its person's
+     * last statement if that statement included it. Refused for any other claim, a blank reason, and a
+     * user who is not a steward.
+     */
+    @Transactional
+    public Claim reject(String sheetId, Long id, String reason, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDate());
+            requirePending(claim, "rejected");
+            if (reason == null || reason.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection needs a reason");
+            }
+            access.requireSteward(sheetId, user);
+            Person person = person(sheetId, claim);
+            claim.setStatus(ClaimStatus.OPEN);
+            Claim saved = claims.save(claim);
+            audit("CLAIM_REJECTED", sheetId, user, person, saved, saved.getNumber(), "reason=" + reason.strip());
+            return saved;
+        });
+    }
+
+    /** Settle the claim with this due fixed in, and audit it as {@code event} with the due at the end. */
+    private Claim settle(String sheetId, String user, Person person, Claim claim, BigDecimal due, String event) {
+        claim.setStatus(ClaimStatus.SETTLED);
+        claim.setSettledDue(due);
+        Claim saved = claims.save(claim);
+        String settledDue = due == null ? "n/a" : due.toPlainString();
+        audit(event, sheetId, user, person, saved, saved.getNumber(), "due=" + settledDue);
+        return saved;
+    }
+
+    private static void requirePending(Claim claim, String verb) {
+        if (claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A " + claim.getStatus() + " claim cannot be " + verb);
+        }
+    }
+
+    private Person person(String sheetId, Claim claim) {
+        return people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
     }
 
     /**
@@ -199,9 +267,9 @@ public class ClaimService {
         audit(event, sheetId, user, person, c, c.getNumber(), null);
     }
 
-    /** As above, with the claim's number (if it has one), then its settled due (if given), at the end of the line. */
+    /** As above, with the claim's number (if it has one), then the field given (if any), at the end of the line. */
     private void audit(String event, String sheetId, String user, Person person, Claim c, String number,
-            String due) {
+            String last) {
         List<String> fields = new java.util.ArrayList<>(List.of(
                 "person=" + person.getName(),
                 "amount=" + c.getAmount().setScale(2).toPlainString(),
@@ -209,8 +277,8 @@ public class ClaimService {
         if (number != null) {
             fields.add("number=" + number);
         }
-        if (due != null) {
-            fields.add("due=" + due);
+        if (last != null) {
+            fields.add(last);
         }
         events.publishEvent(new AuditEvent(event, sheetId, user.strip(), fields.toArray(String[]::new)));
     }

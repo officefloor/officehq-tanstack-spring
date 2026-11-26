@@ -139,18 +139,24 @@ public class AccessService {
     }
 
     /**
-     * Refuse a settle by a clerk of a claim whose due is above the sheet's clerk limit. A due of n/a
-     * (null) is within any limit; a steward settles anything. Runs in the caller's transaction.
+     * Whether the user may settle outright a claim of this due: a due of n/a (null) is within any
+     * limit, and a steward settles anything; a clerk's settle of a claim above the sheet's clerk
+     * limit instead sends it for a steward's approval. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
-    public void requireMaySettle(String sheetId, String user, BigDecimal due) {
+    public boolean maySettle(String sheetId, String user, BigDecimal due) {
         BigDecimal limit = clerkLimit(sheetId);
         if (due == null || limit == null || due.compareTo(limit) <= 0) {
-            return;
+            return true;
         }
+        return roleOf(sheetId, user) == Role.steward;
+    }
+
+    /** Refuse, unless the user is a steward on the sheet (who approves or rejects a PENDING claim). */
+    @Transactional(readOnly = true)
+    public void requireSteward(String sheetId, String user) {
         if (roleOf(sheetId, user) != Role.steward) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "A clerk cannot settle a claim whose due is above the clerk limit " + limit.toPlainString());
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can approve or reject a claim");
         }
     }
 }

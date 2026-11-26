@@ -2,9 +2,9 @@ package net.officefloor.hq.app.access;
 
 /** A user's role on a sheet. Any name not given one is a clerk. */
 public enum Role {
-    /** Settles a claim only when its due is at or below the sheet's clerk limit. */
+    /** Settles a claim outright only when its due is at or below the sheet's clerk limit; above it, the claim goes PENDING. */
     clerk,
-    /** Settles any claim (other than one they opened). */
+    /** Settles any claim (other than one they opened), and approves or rejects a PENDING one. */
     steward;
 
     /** The role named, or null when there is no such role. */

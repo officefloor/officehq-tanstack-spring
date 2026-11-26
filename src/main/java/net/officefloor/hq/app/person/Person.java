@@ -54,7 +54,7 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** Whether the person is on hold: their OPEN claims then count in no live total. */
+    /** Whether the person is on hold: their open (OPEN or PENDING) claims then count in no live total. */
     @Column(name = "held", nullable = false)
     private boolean held;
 

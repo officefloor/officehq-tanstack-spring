@@ -168,9 +168,15 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   );
 }
 
-type StatusAction = 'open' | 'settle' | 'void';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
 
-// One claim: its fields, its status, and the buttons that edit it or change its status. A status
+const DONE: Record<StatusAction, string> = {
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected',
+};
+
+// One claim: its fields, its status, and the buttons that edit it or change its status. A clerk's
+// settle of a claim above the clerk limit leaves it PENDING, for a steward (not its opener) to approve
+// or to reject with a reason (the reject-reason field, cleared once the rejection goes through). A status
 // change the claim's status does not allow is refused by the server and shown as the row's error,
 // which goes as soon as the next action on the row is taken. Only a draft can be edited: Edit on
 // any other claim shows the row's error instead of opening the editor.
@@ -200,9 +206,16 @@ function ClaimRow({
   const terms = settings.data?.terms ?? DEFAULT_TERMS;
   const late = useLate(sheetId);
   const selection = useClaimSelection(sheetId);
+  const [reason, setReason] = useState('');
   const status = useSingleFlightMutation({
-    mutationFn: (action: StatusAction) =>
-      postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
+    mutationFn: (action: StatusAction) => {
+      if (action === 'reject' && reason.trim() === '') return Promise.reject(new Error('no reason'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`,
+        action === 'reject' ? { user, reason: reason.trim() } : { user });
+    },
+    onSuccess: (_data, action) => {
+      if (action === 'reject') setReason('');
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
@@ -263,6 +276,22 @@ function ClaimRow({
       </button>{' '}
       <button type="button" data-testid="claim-void" disabled={status.isPending} onClick={() => act('void')}>
         Void
+      </button>{' '}
+      <button type="button" data-testid="claim-approve" disabled={status.isPending} onClick={() => act('approve')}>
+        Approve
+      </button>{' '}
+      <input
+        data-testid="claim-reject-reason"
+        aria-label="Reason for rejecting"
+        placeholder="Reject reason"
+        value={reason}
+        onChange={(e) => {
+          setReason(e.target.value);
+          status.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-reject" disabled={status.isPending} onClick={() => act('reject')}>
+        Reject
       </button>
       {editRefused && (
         <p role="alert" data-testid="claim-error">
@@ -271,13 +300,20 @@ function ClaimRow({
       )}
       {status.isError && (
         <p role="alert" data-testid="claim-error">
-          {status.error instanceof HttpError && status.error.status === 403
+          {status.variables === 'reject' && c.status === 'PENDING' && !(status.error instanceof HttpError)
+            ? 'A rejection needs a reason.'
+            : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING'
+                && status.error instanceof HttpError && status.error.status === 403
+            ? `Only a steward can ${status.variables} a pending claim.`
+            : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
+            ? 'The user who opened a claim cannot approve it.'
+            : status.error instanceof HttpError && status.error.status === 403
             ? `A clerk cannot settle a claim whose due is above the clerk limit${settings.data?.clerkLimit ? ` (${settings.data.clerkLimit})` : ''}.`
             : periodOf(periods.data, c.date)?.closed
             ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
             ? 'The user who opened a claim cannot settle it.'
-            : <>A {c.status} claim cannot be {status.variables === 'void' ? 'voided' : status.variables === 'settle' ? 'settled' : 'opened'}.</>}
+            : <>A {c.status} claim cannot be {DONE[status.variables ?? 'open']}.</>}
         </p>
       )}
     </li>
