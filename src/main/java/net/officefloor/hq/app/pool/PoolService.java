@@ -218,7 +218,7 @@ public class PoolService {
     }
 
     /**
-     * The shares counted toward the pool's total on {@code today}, a retired member's as none; a member whose
+     * The shares counted toward the pool's total on {@code today}, a retired member's as given; a member whose
      * dates do not include today is left out.
      */
     public static BigDecimal totalShare(Pool pool, java.time.LocalDate today) {
@@ -228,8 +228,9 @@ public class PoolService {
 
     /**
      * Each member's cut of the pot, by member id; empty when the pool is not balanced or there is no pot.
-     * A member with a cut is one with a counted share (a retired member's is none) who is not a person with a
-     * hold covering {@code today}; every other member's cut is 0.00. A cut is the pot times the member's
+     * A member with a cut is one with a counted share who is neither retired nor a person with a hold covering
+     * {@code today}; every other member's cut is 0.00, so a retired or held member's share is spread over the
+     * others in proportion to their shares. A pool whose every active member is retired shows no cuts. A cut is the pot times the member's
      * counted share over the counted shares of the members with a cut added up, rounded half to even to two
      * decimals; the remainder (the pot less the cuts added up) goes to the member with a cut with the largest
      * counted share, the earliest added on a tie, so the cuts total exactly the pot. With no member left with
@@ -239,6 +240,9 @@ public class PoolService {
         Map<Long, BigDecimal> out = new HashMap<>();
         if (pot == null || !balanced(pool, today)) {
             return out;
+        }
+        if (pool.getMembers().stream().filter(m -> m.activeOn(today)).allMatch(PoolMember::isRetired)) {
+            return out; // every member retired: no cuts
         }
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         BigDecimal base = BigDecimal.ZERO;
@@ -270,9 +274,9 @@ public class PoolService {
         return out;
     }
 
-    /** Whether the member gets a cut: a counted share, and not a person with a hold covering today. */
+    /** Whether the member gets a cut: a counted share, not retired, and not a person with a hold covering today. */
     private static boolean hasCut(PoolMember m, java.time.LocalDate today) {
-        if (!m.activeOn(today) || m.getCountedShare().signum() <= 0) {
+        if (!m.activeOn(today) || m.isRetired() || m.getCountedShare().signum() <= 0) {
             return false;
         }
         return m.getPerson() == null || !m.getPerson().heldOn(today);

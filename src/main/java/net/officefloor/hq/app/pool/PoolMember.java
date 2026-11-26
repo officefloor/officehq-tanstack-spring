@@ -117,8 +117,11 @@ public class PoolMember {
         return share;
     }
 
-    /** The share counted toward the pool's total: a retired person's (a retirement date set) counts as none. */
+    /**
+     * The share counted toward the pool's total: as given, a retired person's included (a retired member is left
+     * out of the cuts instead, their share spread over the others).
+     */
     public BigDecimal getCountedShare() {
-        return isRetired() ? BigDecimal.ZERO.setScale(2) : share;
+        return share;
     }
 }

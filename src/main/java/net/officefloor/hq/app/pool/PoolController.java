@@ -57,7 +57,7 @@ public class PoolController {
 
     /**
      * A pool as the screen shows it: its members with their cuts of its pot (the sheet's pot, or its cut in the
-     * pool it is a member of), total share (a retired member's as 0.00) and whether balanced.
+     * pool it is a member of), total share (a retired member's as given) and whether balanced.
      */
     public record PoolView(long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
         static PoolView of(Pool p, Map<Long, BigDecimal> cuts, LocalDate today) {

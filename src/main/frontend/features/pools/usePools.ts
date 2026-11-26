@@ -19,7 +19,7 @@ export type PoolMemberView = {
 };
 
 /** One of the sheet's pools: a trimmed name (once per sheet), its members in the order they were added, the
- *  total share (a retired member's counting as 0.00) and whether that total is exactly 100.00. */
+ *  total share (a retired member's counting as given) and whether that total is exactly 100.00. */
 export type PoolView = { id: number; name: string; members: PoolMemberView[]; totalShare: string; balanced: boolean };
 
 export const poolsKey = (sheetId: string) => ['sheet', sheetId, 'pools'] as const;
