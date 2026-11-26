@@ -9,8 +9,8 @@ export class HttpError extends Error {
   }
 }
 
-async function send<T>(path: string, init?: RequestInit, live = false): Promise<T> {
-  const asOf = live ? '' : currentAsOf();
+async function send<T>(path: string, init?: RequestInit, live = false, at?: string): Promise<T> {
+  const asOf = at ?? (live ? '' : currentAsOf());
   const headers = new Headers(init?.headers);
   if (asOf) headers.set(AS_OF_HEADER, asOf);
   const res = await fetch(path, { ...init, headers });
@@ -20,9 +20,12 @@ async function send<T>(path: string, init?: RequestInit, live = false): Promise<
   return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
 }
 
-/** Reads `path`; a `live` read ignores the screen's as-of date (see api/liveReads). */
-export function getJson<T>(path: string, options?: { live?: boolean }): Promise<T> {
-  return send<T>(path, undefined, options?.live ?? false);
+/**
+ * Reads `path`; a `live` read ignores the screen's as-of date (see api/liveReads), and one given
+ * `asOf` (yyyy-mm-dd) reads the sheet as it stood at the end of that day instead of the screen's.
+ */
+export function getJson<T>(path: string, options?: { live?: boolean; asOf?: string }): Promise<T> {
+  return send<T>(path, undefined, options?.live ?? false, options?.asOf);
 }
 
 export function postJson<T>(path: string, body: unknown): Promise<T> {

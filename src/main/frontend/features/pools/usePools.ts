@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
 /**
@@ -36,4 +36,35 @@ export function usePools(sheetId: string) {
     queryKey: poolsKey(sheetId),
     queryFn: () => getJson<Pool[]>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`),
   });
+}
+
+/**
+ * The sheet's pools as they stood at the end of each of the days (yyyy-mm-dd): the pools, their
+ * members, the pot and the holds as they were then, with that day as the sheet's today (read
+ * through the server's as-of view). By day; a day not read yet is missing.
+ */
+export function usePoolsAt(sheetId: string, days: string[]): Record<string, Pool[]> {
+  const results = useQueries({
+    queries: days.map((day) => ({
+      queryKey: [...poolsKey(sheetId), 'at', day] as const,
+      queryFn: () => getJson<Pool[]>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`, { asOf: day }),
+    })),
+  });
+  const out: Record<string, Pool[]> = {};
+  days.forEach((day, i) => {
+    const data = results[i]?.data;
+    if (data) out[day] = data;
+  });
+  return out;
+}
+
+/**
+ * A member's cut in the pool as it stood (see {@link usePoolsAt}): '' when the pool or the member
+ * was not there then, or had no cut.
+ */
+export function cutThen(pools: Pool[] | undefined, pool: Pool, member: PoolMember): string {
+  const then = pools?.find((p) => p.crew === pool.crew && p.id === pool.id);
+  const was = then?.members.find((m) =>
+    member.poolName === null ? m.poolName === null && m.personId === member.personId : m.poolName === member.poolName);
+  return was?.cut ?? '';
 }

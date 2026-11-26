@@ -1,12 +1,15 @@
 import { useFigure } from '../locale/useLocale';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople } from '../people/usePeople';
+import { usePeriods } from '../periods/usePeriods';
+import type { Period } from '../periods/usePeriods';
+import { useSheetToday } from '../sheet/useSheet';
 import type { Pool } from './usePools';
-import { poolsKey, usePools } from './usePools';
+import { cutThen, poolsKey, usePools, usePoolsAt } from './usePools';
 import { ExportPools } from './ExportPools';
 
 /**
@@ -19,9 +22,12 @@ import { ExportPools } from './ExportPools';
  * dates; a member out of them on the sheet's today is left out of the pool entirely),
  * or a user who may not edit is refused with the pool's error,
  * which goes as soon as the entry is changed or submitted again. A crew's pool has no entry: its
- * members are the crew's.
+ * members are the crew's. Each member also shows, for every period whose to-date is on or before the
+ * sheet's today, their cut as it stood at the end of that period (empty when there was none).
  */
-function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string; pool: Pool; pools: Pool[] }) {
+function PoolRow({ sheetId, user, pool, pools, past, history }: {
+  sheetId: string; user: string; pool: Pool; pools: Pool[]; past: Period[]; history: Record<string, Pool[]>;
+}) {
   const fig = useFigure();
   const people = usePeople(sheetId).data ?? [];
   const queryClient = useQueryClient();
@@ -68,6 +74,14 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
               <span data-testid="pool-member-name">{m.poolName === null ? m.name : `pool:${m.poolName}`}</span>{' '}
               <span data-testid="pool-share">{fig(m.share)}</span>{' '}
               <span data-testid="pool-cut">{fig(m.cut ?? '')}</span>
+              {past.map((period) => (
+                <Fragment key={period.id}>
+                  {' '}
+                  <span data-testid={`pool-cut-${period.name}`} title={`Cut at the end of ${period.name}`}>
+                    {fig(cutThen(history[period.to], pool, m))}
+                  </span>
+                </Fragment>
+              ))}
               {(m.from !== null || m.to !== null) && (
                 <span data-testid="pool-member-dates">
                   {' '}
@@ -173,6 +187,9 @@ function PoolRow({ sheetId, user, pool, pools }: { sheetId: string; user: string
  */
 function Pools({ sheetId, user }: { sheetId: string; user: string }) {
   const list = usePools(sheetId);
+  const today = useSheetToday(sheetId);
+  const past = (usePeriods(sheetId).data ?? []).filter((p) => today !== undefined && p.to <= today);
+  const history = usePoolsAt(sheetId, [...new Set(past.map((p) => p.to))]);
   const [name, setName] = useState('');
   const queryClient = useQueryClient();
   const [save, submit] = useSubmitOnce({
@@ -191,7 +208,7 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
       <table>
         <tbody>
           {(list.data ?? []).map((p) => (
-            <PoolRow key={`${p.crew ? 'crew' : 'pool'}-${p.id}`} sheetId={sheetId} user={user} pool={p} pools={list.data ?? []} />
+            <PoolRow key={`${p.crew ? 'crew' : 'pool'}-${p.id}`} sheetId={sheetId} user={user} pool={p} pools={list.data ?? []} past={past} history={history} />
           ))}
         </tbody>
       </table>
