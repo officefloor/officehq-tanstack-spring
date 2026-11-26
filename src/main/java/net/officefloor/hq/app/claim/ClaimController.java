@@ -44,15 +44,17 @@ public class ClaimController {
     /**
      * A claim as the screen shows it; the amount always carries two decimals. {@code settledDue} is the
      * due fixed when the claim was settled, or null when its due is live;
-     * {@code openedBy} is the user who opened it, or null if never opened.
+     * {@code openedBy} is the user who opened it, or null if never opened; {@code stated} whether its
+     * person's last statement bound it, to {@code statedDue} (null: n/a).
      */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number, String settledDue, String openedBy) {
+            Long number, String settledDue, String openedBy, boolean stated, String statedDue) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
-                    c.getOpenedBy());
+                    c.getOpenedBy(), c.isStated(),
+                    c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString());
         }
     }
 

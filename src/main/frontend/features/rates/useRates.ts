@@ -62,7 +62,12 @@ export function sumSkippingNa(values: string[]): string {
   return format(values.filter((v) => v !== 'n/a').reduce((s, v) => s + hundredths(v), 0n));
 }
 
-/** A claim's due: the one fixed when it was settled, or else its live due at the grade's rate on its date. */
+/**
+ * A claim's due: the one fixed when it was settled, or else the figure its person's last statement
+ * bound it to, or else its live due at the grade's rate on its date.
+ */
 export function claimDue(c: ClaimView, rates: RateView[] | undefined, grade: Grade): string {
-  return c.settledDue ?? due(c.amount, rateOn(rates, grade, c.date));
+  if (c.settledDue !== null) return c.settledDue;
+  if (c.stated) return c.statedDue ?? 'n/a';
+  return due(c.amount, rateOn(rates, grade, c.date));
 }

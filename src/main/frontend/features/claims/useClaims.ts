@@ -17,6 +17,9 @@ export type ClaimView = {
   settledDue: string | null;
   /** The user who opened the claim; null if it was never opened. */
   openedBy: string | null;
+  /** Whether the person's last statement bound the claim, to `statedDue` (null: n/a). */
+  stated: boolean;
+  statedDue: string | null;
 };
 
 /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */

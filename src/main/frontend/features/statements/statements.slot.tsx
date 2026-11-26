@@ -1,0 +1,62 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import type { PersonView } from '../people/usePeople';
+import { claimsKey } from '../claims/useClaims';
+import { statementsKey, useStatements, type StatementView } from './useStatements';
+
+function StatementsHead() {
+  return <th>Statements</th>;
+}
+
+// A person's statements: how many were taken, the last one's due-total and date, and the button
+// that takes one (binding their counting claims to the figures they show now).
+function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const statements = useStatements(sheetId);
+  const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
+  const last = mine[mine.length - 1];
+  const queryClient = useQueryClient();
+
+  const take = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<StatementView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`,
+        { user },
+      ),
+    onSettled: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
+        queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+      ]),
+  });
+
+  return (
+    <td>
+      <span data-testid="person-statement-count">{mine.length}</span>{' '}
+      <span data-testid="person-stated-total">{last?.dueTotal ?? ''}</span>{' '}
+      <span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}
+      <button
+        type="button"
+        data-testid="person-statement"
+        disabled={take.isPending}
+        onClick={() => {
+          take.reset();
+          take.mutate();
+        }}
+      >
+        Statement
+      </button>
+      {take.isError && (
+        <p role="alert" data-testid="person-error">
+          The statement could not be taken.
+        </p>
+      )}
+    </td>
+  );
+}
+
+export const contributions = [
+  PersonHead.fill({ order: 30, Component: StatementsHead }),
+  PersonCells.fill({ order: 30, Component: PersonStatements }),
+];
