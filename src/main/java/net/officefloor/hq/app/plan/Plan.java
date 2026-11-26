@@ -96,6 +96,31 @@ public class Plan {
         return out;
     }
 
+    /**
+     * Up to {@code limit} of the plan's dates after {@code after} and on or before its end that no pause
+     * skips, earliest first.
+     */
+    public List<LocalDate> nextDatesAfter(LocalDate after, int limit, List<PlanPause> pauses) {
+        List<LocalDate> out = new ArrayList<>();
+        int want = limit;
+        while (true) {
+            List<LocalDate> some = nextDatesAfter(after, want);
+            out.clear();
+            for (LocalDate d : some) {
+                if (pauses.stream().noneMatch(p -> p.skips(d))) {
+                    out.add(d);
+                    if (out.size() == limit) {
+                        return out;
+                    }
+                }
+            }
+            if (some.size() < want) {
+                return out;   // no more dates up to the end
+            }
+            want *= 2;
+        }
+    }
+
     /** Up to {@code limit} of the plan's dates after {@code after} and on or before its end, earliest first. */
     public List<LocalDate> nextDatesAfter(LocalDate after, int limit) {
         List<LocalDate> out = new ArrayList<>();

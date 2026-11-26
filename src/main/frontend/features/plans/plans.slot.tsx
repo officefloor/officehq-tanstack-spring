@@ -7,9 +7,61 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import type { Person } from '../people/usePeople';
 import { useRowAction } from '../people/useRowAction';
-import { plansKey, usePlans } from './usePlans';
+import { plansKey, usePlans, type Plan } from './usePlans';
 
 type PlanBody = { amount: string; start: string; every: string | null; day: string | null; end: string; user: string };
+
+/**
+ * One plan: its terms, how many claims it has made, its next dates, whether it is paused, and the
+ * pause / resume buttons (a plan paused on a day skips its dates from that day until the day it is
+ * resumed). Pausing a paused plan, or resuming a running one, is refused with the plan's error,
+ * which goes as soon as the next action on the person's row is taken.
+ */
+function PlanItem({ sheetId, user, personId, plan: p }: { sheetId: string; user: string; personId: number; plan: Plan }) {
+  const fig = useFigure();
+  const queryClient = useQueryClient();
+  const [act, submit] = useSubmitOnce({
+    mutationFn: ({ to, ...body }: { to: 'pause' | 'resume'; user: string }) =>
+      postJson(`/api/sheets/${encodeURIComponent(sheetId)}/plans/${p.id}/${to}`, body),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+    },
+  });
+  const taken = useRowAction(personId, act.reset);
+  const press = (to: 'pause' | 'resume') => () => {
+    taken();
+    submit({ to, user });
+  };
+  return (
+    <li data-testid={`plan-row-${p.id}`}>
+      <span data-testid="plan-amount-shown">{fig(Number(p.amount).toFixed(2))}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
+      {p.day != null ? (
+        <>
+          monthly on day <span data-testid="plan-day">{p.day}</span>
+        </>
+      ) : (
+        <>
+          every <span data-testid="plan-every">{p.every}</span> days
+        </>
+      )}{' '}
+      to <span data-testid="plan-end">{p.end}</span>; made{' '}
+      <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+      <span data-testid="plan-next-dates">{p.nextDates}</span>; paused{' '}
+      <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
+      <button type="button" data-testid="plan-pause" disabled={act.isPending} onClick={press('pause')}>
+        Pause
+      </button>{' '}
+      <button type="button" data-testid="plan-resume" disabled={act.isPending} onClick={press('resume')}>
+        Resume
+      </button>
+      {act.isError && (
+        <span role="alert" data-testid="plan-error">
+          {' '}The plan could not be {act.variables?.to === 'resume' ? 'resumed: it is not paused' : 'paused: it is already paused'}.
+        </span>
+      )}
+    </li>
+  );
+}
 
 /**
  * A person's plans (amount, start, every N days or monthly on a day of the month, end, and how many
@@ -48,21 +100,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
     <td>
       <ul>
         {plans.map((p) => (
-          <li key={p.id} data-testid={`plan-row-${p.id}`}>
-            <span data-testid="plan-amount-shown">{fig(Number(p.amount).toFixed(2))}</span> from <span data-testid="plan-start">{p.start}</span>{' '}
-            {p.day != null ? (
-              <>
-                monthly on day <span data-testid="plan-day">{p.day}</span>
-              </>
-            ) : (
-              <>
-                every <span data-testid="plan-every">{p.every}</span> days
-              </>
-            )}{' '}
-            to <span data-testid="plan-end">{p.end}</span>; made{' '}
-            <span data-testid="plan-generated">{p.generated}</span>; next{' '}
-            <span data-testid="plan-next-dates">{p.nextDates}</span>
-          </li>
+          <PlanItem key={p.id} sheetId={sheetId} user={user} personId={person.id} plan={p} />
         ))}
       </ul>
       <form

@@ -42,12 +42,13 @@ public class PlanController {
 
     public record PlanView(Long id, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
                            LocalDate end,
-                           long generated, String nextDates) {
+                           long generated, String nextDates, boolean paused) {
         static PlanView of(PlanService.PlanWithCount p) {
             Plan plan = p.plan();
             return new PlanView(plan.getId(), plan.getPersonId(), plan.getAmount(), plan.getStart(),
                     plan.getEveryDays(), plan.getDayOfMonth(), plan.getEnd(), p.generated(),
-                    p.nextDates().stream().map(LocalDate::toString).collect(java.util.stream.Collectors.joining(", ")));
+                    p.nextDates().stream().map(LocalDate::toString).collect(java.util.stream.Collectors.joining(", ")),
+                    p.paused());
         }
     }
 
@@ -75,10 +76,26 @@ public class PlanController {
                 form.day(), form.end()));
     }
 
+    @PostMapping("/plans/{planId}/pause")
+    public PlanView pause(@PathVariable String sheetId, @PathVariable Long planId, @Valid @RequestBody UserForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return PlanView.of(service.pause(sheetId, form.user(), planId, true));
+    }
+
+    @PostMapping("/plans/{planId}/resume")
+    public PlanView resume(@PathVariable String sheetId, @PathVariable Long planId, @Valid @RequestBody UserForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return PlanView.of(service.pause(sheetId, form.user(), planId, false));
+    }
+
     @PostMapping("/plans/generate")
     public GenerateResult generate(@PathVariable String sheetId, @Valid @RequestBody UserForm form) {
         // Nothing due to make: there is nothing to refuse, so anyone is told none were made.
         if (!service.hasPending(sheetId)) {
+            return new GenerateResult(0);
+        }
+        // A viewer may add no claim: every date is refused for them, so they are told none were made.
+        if (roles.isViewer(sheetId, form.user())) {
             return new GenerateResult(0);
         }
         roles.requireEditor(sheetId, form.user());

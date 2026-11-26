@@ -17,6 +17,8 @@ export type Plan = {
   generated: number;
   /** The first five plan dates after the sheet's today and on or before the end, comma and space separated. */
   nextDates: string;
+  /** Whether the plan is paused now (its dates from the day it was paused are skipped until resumed). */
+  paused: boolean;
 };
 
 export const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'] as const;

@@ -7,4 +7,6 @@ public interface PlanRepository extends JpaRepository<Plan, Long> {
 
     /** The sheet's plans, in the order they were added. */
     List<Plan> findBySheetIdOrderByIdAsc(String sheetId);
+
+    java.util.Optional<Plan> findByIdAndSheetId(Long id, String sheetId);
 }
