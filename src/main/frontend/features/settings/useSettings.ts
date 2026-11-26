@@ -76,7 +76,7 @@ export function fiscalYearOf(date: string, startMonth: number): string {
 }
 
 /** The actions the permission matrix covers, in the order they are shown. */
-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
 export type PermAction = (typeof PERM_ACTIONS)[number];
 
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;

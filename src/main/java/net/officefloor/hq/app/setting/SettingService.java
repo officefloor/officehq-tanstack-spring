@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
  * cannot be opened with an empty note) and its rounding mode (none: the policy date decides; half-up
  * or half-even: a claim with it in force on its date rounds its live figures that way).
  * It also keeps the permission matrix (not dated): for each of open, settle, void, reassign, close
- * and reopen, the roles that may take it (none: the standing rule, see {@link Sheet#STANDING_PERMISSIONS}).
+ * reopen and today, the roles that may take it (none: the standing rule, see {@link Sheet#STANDING_PERMISSIONS}).
  */
 @Service
 public class SettingService {

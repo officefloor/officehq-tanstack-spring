@@ -85,6 +85,7 @@ public class SheetController {
     @PutMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
         roles.requireEditor(id, request.user());
+        roles.requireAllowed(id, request.user(), "today");
         return SheetView.of(todayService.setToday(id, request.user().trim(), request.today()));
     }
 

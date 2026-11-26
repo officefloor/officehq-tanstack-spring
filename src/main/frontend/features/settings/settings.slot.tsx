@@ -25,7 +25,7 @@ const isDated = (key: Key): key is DatedKey =>
 /** Who may take each action while its permission entry is blank. */
 const STANDING: Record<PermAction, string> = {
   open: 'clerk,steward', settle: 'clerk,steward', void: 'clerk,steward', close: 'clerk,steward',
-  reassign: 'steward', reopen: 'steward',
+  reassign: 'steward', reopen: 'steward', today: 'clerk,steward',
 };
 
 /** The grades that may have terms of their own. */
@@ -119,7 +119,7 @@ type SaveBody = {
  *   The sheet itself, a sheet never loaded, or one that has this sheet as an ancestor is refused.
  * - the fiscal year start month (1 to 12; blank: 1; not dated): a fiscal year runs twelve months
  *   from the first of it, and is named FY<yyyy> by the calendar year its first day falls in.
- * - the permission matrix: for each of open, settle, void, reassign, close and reopen, the roles
+ * - the permission matrix: for each of open, settle, void, reassign, close, reopen and today, the roles
  *   that may take it, comma separated (clerk, steward). Blank keeps the standing rule: open, settle,
  *   void and close by clerk and steward; reassign and reopen by steward. Not dated. An action a role
  *   is not allowed is refused with its usual error.

@@ -163,9 +163,12 @@ public class Sheet {
     private Map<String, String> permissions = new HashMap<>();
 
     /** The actions the permission matrix covers, in the order they are shown. */
-    public static final List<String> PERMISSION_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
+    public static final List<String> PERMISSION_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
 
-    /** The standing rule for each action, while the matrix has no entry for it. */
+    /**
+     * The standing rule for each action, while the matrix has no entry for it. An action with none
+     * (today) is open to anyone but a viewer, whom every change refuses anyway.
+     */
     public static final Map<String, String> STANDING_PERMISSIONS = Map.of(
             "open", "clerk,steward", "settle", "clerk,steward", "void", "clerk,steward",
             "close", "clerk,steward", "reassign", "steward", "reopen", "steward");
