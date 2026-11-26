@@ -1,0 +1,210 @@
+diff --git a/src/main/frontend/features/claims/useSheetTotals.ts b/src/main/frontend/features/claims/useSheetTotals.ts
+index 6802e35f..85e60f36 100644
+--- a/src/main/frontend/features/claims/useSheetTotals.ts
++++ b/src/main/frontend/features/claims/useSheetTotals.ts
+@@ -74,6 +74,8 @@ export function trimmedSum(figures: bigint[]): bigint {
+  */
+ export function useSheetTotals(sheetId: string): {
+   dueTotal: bigint; overdueCount: number; overdueTotal: bigint; settledTotal: bigint; openTotal: bigint; aged: AgedDue;
++  /** The people's figures before trimming: the due-totals that are not n/a, and every person's overdue-total. */
++  dueFigures: bigint[]; overdueFigures: bigint[];
+ } {
+   const all = useClaims(sheetId).data ?? [];
+   const people = usePeople(sheetId).data ?? [];
+@@ -81,20 +83,24 @@ export function useSheetTotals(sheetId: string): {
+   const today = useSheetToday(sheetId);
+   const floor = useFloor(sheetId);
+   const charges = useLate(sheetId, today);
+-  const dueTotal = trimmedSum(people
++  const dueFigures = people
+     .map((p) => dueTotalOf(p, all, rates, today, floor, charges))
+-    .filter((d): d is bigint => d !== undefined && d !== null));
++    .filter((d): d is bigint => d !== undefined && d !== null);
++  const dueTotal = trimmedSum(dueFigures);
+   const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
+   const splits = people.map((p) => splitDueOf(p, all, rates, today, floor, charges));
+   const aged = people.map((p) => agedDueOf(p, all, rates, today, floor, charges)).reduce<AgedDue>(
+     (s, a) => ({ d0to30: s.d0to30 + a.d0to30, d31to60: s.d31to60 + a.d31to60, d61: s.d61 + a.d61 }),
+     { d0to30: 0n, d31to60: 0n, d61: 0n });
++  const overdueFigures = late.map((o) => o.total);
+   return {
+     dueTotal,
++    dueFigures,
++    overdueFigures,
+     aged,
+     settledTotal: splits.reduce((s, d) => s + d.settled, 0n),
+     openTotal: splits.reduce((s, d) => s + d.open, 0n),
+     overdueCount: late.reduce((n, o) => n + o.count, 0),
+-    overdueTotal: trimmedSum(late.map((o) => o.total)),
++    overdueTotal: trimmedSum(overdueFigures),
+   };
+ }
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 3e1f157f..75fbf561 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -1,7 +1,7 @@
+ import { useFigure } from '../locale/useLocale';
+ import { useCallback, useEffect, useState } from 'react';
+ import type { Status } from '../claims/useSheetTotals';
+-import { STATUSES, gradeDueTotals, statusCounts, useSheetTotals } from '../claims/useSheetTotals';
++import { STATUSES, gradeDueTotals, statusCounts, trimmedSum, useSheetTotals } from '../claims/useSheetTotals';
+ import { useClaims } from '../claims/useClaims';
+ import type { Grade } from '../people/usePeople';
+ import { GRADES, usePeople } from '../people/usePeople';
+@@ -12,20 +12,45 @@ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { useDescendants } from './useDescendants';
+ 
+ /**
+- * One sheet's own figures, as its header shows them (hundredths for the totals), with its summary's
++ * One sheet's own figures: each person's names (their name and aliases, as names are compared), the
++ * people's due-totals (n/a left out) and overdue-totals untrimmed, in hundredths, with its summary's
+  * per-grade due-totals and per-status claim counts.
+  */
+ type Figures = {
+-  people: number; dueTotal: bigint; overdueTotal: bigint;
++  names: string[][]; dueFigures: bigint[]; overdueFigures: bigint[];
+   grades: Record<Grade, bigint>; statuses: Record<Status, number>;
+ };
+ 
++/** A name as names are compared: trimmed, ignoring case. */
++const nameKey = (name: string) => name.trim().toLowerCase();
++
++const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i) => x === b[i]);
++
+ /** Whether two sheets' figures are the same. */
+ function same(a: Figures, b: Figures): boolean {
+-  return a.people === b.people && a.dueTotal === b.dueTotal && a.overdueTotal === b.overdueTotal
++  return sameList(a.dueFigures, b.dueFigures) && sameList(a.overdueFigures, b.overdueFigures)
++    && a.names.length === b.names.length && a.names.every((n, i) => sameList(n, b.names[i]))
+     && GRADES.every((g) => a.grades[g] === b.grades[g]) && STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
+ }
+ 
++/**
++ * How many people there are across the tree, each counted once: people whose names or aliases match
++ * (as names are compared) are one person, and so are people linked through others.
++ */
++function distinctPeople(names: string[][]): number {
++  const parent = names.map((_, i) => i);
++  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
++  const owner = new Map<string, number>();
++  names.forEach((keys, i) => {
++    for (const k of keys) {
++      const o = owner.get(k);
++      if (o === undefined) owner.set(k, i);
++      else parent[find(i)] = find(o);
++    }
++  });
++  return names.filter((_, i) => find(i) === i).length;
++}
++
+ /** One sheet's own figures: worked out by the same code as its header, once everything they need is read. */
+ function useOwnFigures(sheetId: string): Figures | undefined {
+   const people = usePeople(sheetId);
+@@ -38,10 +63,11 @@ function useOwnFigures(sheetId: string): Figures | undefined {
+   const today = useSheetToday(sheetId);
+   const floor = useFloor(sheetId);
+   const late = useLate(sheetId, today);
+-  const { dueTotal, overdueTotal } = useSheetTotals(sheetId);
++  const { dueFigures, overdueFigures } = useSheetTotals(sheetId);
+   if (!ready) return undefined;
+   return {
+-    people: people.data!.length, dueTotal, overdueTotal,
++    names: people.data!.map((p) => [...new Set([p.name, ...(p.aliases ?? [])].map(nameKey))]),
++    dueFigures, overdueFigures,
+     grades: gradeDueTotals(people.data!, claims!, rates, today, floor, late),
+     statuses: statusCounts(claims!),
+   };
+@@ -59,8 +85,9 @@ function DescendantFigures({ sheetId, report }: { sheetId: string; report: (id:
+ 
+ /**
+  * The consolidated figures over the sheet and all its descendants (the sheets naming it as their
+- * parent, their children, and so on): the number of people, and the due-total and overdue-total,
+- * each sheet's as its own header shows it, added up; and per grade, the due-totals of the people on it
++ * parent, their children, and so on): the number of people, each counted once across the tree (people
++ * whose names or aliases match, as names are compared, are one person); the due-total and overdue-total,
++ * the trim rule applied once over all people of the tree (see {@link trimmedSum}); and per grade, the due-totals of the people on it
+  * (retired people left out), and per status, the count of claims in it, each sheet's as its own summary
+  * shows it, added up. A sheet with no children shows its own figures.
+  */
+@@ -81,24 +108,30 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
+   const complete = all.length > 0 && all.every((f) => f !== undefined);
+   const sum = complete
+     ? (all as Figures[]).reduce((s, f) => ({
+-      people: s.people + f.people, dueTotal: s.dueTotal + f.dueTotal, overdueTotal: s.overdueTotal + f.overdueTotal,
++      names: [...s.names, ...f.names],
++      dueFigures: [...s.dueFigures, ...f.dueFigures], overdueFigures: [...s.overdueFigures, ...f.overdueFigures],
+       grades: Object.fromEntries(GRADES.map((g) => [g, s.grades[g] + f.grades[g]])) as Record<Grade, bigint>,
+       statuses: Object.fromEntries(STATUSES.map((st) => [st, s.statuses[st] + f.statuses[st]])) as Record<Status, number>,
+     }), {
+-      people: 0, dueTotal: 0n, overdueTotal: 0n,
++      names: [], dueFigures: [], overdueFigures: [],
+       grades: Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<Grade, bigint>,
+       statuses: Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<Status, number>,
+     })
+     : undefined;
++  const totals = sum && {
++    people: distinctPeople(sum.names),
++    dueTotal: trimmedSum(sum.dueFigures),
++    overdueTotal: trimmedSum(sum.overdueFigures),
++  };
+ 
+   return (
+     <section data-testid="consolidated">
+       {(descendants ?? []).map((id) => <DescendantFigures key={id} sheetId={id} report={report} />)}
+-      Consolidated people: <strong data-testid="consolidated-people-count">{sum ? sum.people : ''}</strong>{' '}
++      Consolidated people: <strong data-testid="consolidated-people-count">{totals ? totals.people : ''}</strong>{' '}
+       Consolidated due total:{' '}
+-      <strong data-testid="consolidated-due-total">{fig(sum ? showHundredths(sum.dueTotal) : '')}</strong>{' '}
++      <strong data-testid="consolidated-due-total">{fig(totals ? showHundredths(totals.dueTotal) : '')}</strong>{' '}
+       Consolidated overdue total:{' '}
+-      <strong data-testid="consolidated-overdue-total">{fig(sum ? showHundredths(sum.overdueTotal) : '')}</strong>
++      <strong data-testid="consolidated-overdue-total">{fig(totals ? showHundredths(totals.overdueTotal) : '')}</strong>
+       {GRADES.map((g) => (
+         <span key={g}>
+           {' '}Consolidated grade {g} due total:{' '}
+diff --git a/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java b/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java
+index 5258bd23..110b66cf 100644
+--- a/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java
+@@ -40,7 +40,7 @@ public class BulkGradeService {
+                 .toList();
+         int changed = 0;
+         for (Person p : ordered) {
+-            service.edit(sheetId, user, p.getId(), null, p.getName(), grade, from, p.getTerms(), p.getContact());
++            service.editKeepingTerms(sheetId, user, p.getId(), null, p.getName(), grade, from, p.getContact());
+             changed++;
+         }
+         return new Result(changed);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index a898d910..d80630b3 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -126,8 +126,25 @@ public class PersonService {
+     public Person grade(String sheetId, String user, Long id, Long version, String grade) {
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+-        return edit(sheetId, user, id, version, person.getName(), grade, null, person.getTerms(),
+-                person.getContact());
++        return editKeepingTerms(sheetId, user, id, version, person.getName(), grade, null, person.getContact());
++    }
++
++    /**
++     * As {@link #edit}, keeping the person's terms exactly as they are held (dated ones included), so
++     * the save records no change of terms.
++     */
++    @Transactional
++    public Person editKeepingTerms(String sheetId, String user, Long id, Long version, String name, String grade,
++                                   LocalDate gradeFrom, String contact) {
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
++        java.util.TreeMap<LocalDate, Integer> dated = person.getTermsFrom();
++        if (dated.isEmpty()) {
++            return edit(sheetId, user, id, version, name, grade, gradeFrom, person.getTerms(), null, contact, null);
++        }
++        // Re-recording the latest dated terms as they are changes nothing.
++        java.util.Map.Entry<LocalDate, Integer> last = dated.lastEntry();
++        return edit(sheetId, user, id, version, name, grade, gradeFrom, last.getValue(), last.getKey(), contact, null);
+     }
+ 
+     /** As {@link #edit}, also setting the person's tags (already cleaned); null keeps those held. */
