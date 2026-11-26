@@ -72,6 +72,10 @@ public class PersonController {
     public record TransferRequest(@Size(max = 200) String toSheet, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Who asks, for an action that takes nothing else. */
+    public record UserRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     /** Move the person one place {@code up} or {@code down} the list. */
     public record MoveRequest(@NotNull @Pattern(regexp = "up|down") String direction,
             @NotBlank @Size(max = 200) String user) {
@@ -84,14 +88,16 @@ public class PersonController {
     /** {@code grade} is the one in force on the sheet's today; {@code origin} is the sheet a transferred person came from (else null); {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
-            Integer terms, String contact, List<String> aliases, boolean clashing, String origin) {
+            Integer terms, String contact, List<String> aliases, boolean clashing, String origin,
+            List<HoldView> pastRetirements) {
         static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean clashing) {
             List<GradeView> grades = p.grades().entrySet().stream()
                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
-                    p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet());
+                    p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
+                    p.getPastRetirements().stream().map(r -> new HoldView(r.getFrom(), r.getTo())).toList());
         }
     }
 
@@ -184,6 +190,14 @@ public class PersonController {
             @Valid @RequestBody RetireRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.retire(sheetId, id, request.date(), request.user()));
+    }
+
+    /** Unretire a retired person on the sheet's today; anyone not retired is refused. */
+    @PostMapping("/{id}/unretire")
+    public PersonView unretire(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody UserRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.unretire(sheetId, id, request.user()));
     }
 
     @PostMapping("/{id}/hold")

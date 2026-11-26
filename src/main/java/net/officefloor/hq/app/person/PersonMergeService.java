@@ -125,6 +125,7 @@ public class PersonMergeService {
             entityManager.flush();
             entityManager.detach(from);
             native_("DELETE FROM person_hold WHERE person_id = :from", fromId, toId);
+            native_("DELETE FROM person_retirement WHERE person_id = :from", fromId, toId);
             native_("DELETE FROM person_grade WHERE person_id = :from", fromId, toId);
             native_("DELETE FROM person_alias WHERE person_id = :from", fromId, toId);
             native_("DELETE FROM person WHERE id = :from", fromId, toId);

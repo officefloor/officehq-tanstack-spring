@@ -39,6 +39,9 @@ export type PersonView = {
   origin: string | null;
   /** The person's aliases, sorted as names are compared (ignoring case). */
   aliases: string[];
+  /** The person's past retirements (ended by unretiring them), earliest first: from `from` to the day
+   *  they were unretired (`to`). A claim dated after the from and before the to of one is refused. */
+  pastRetirements: { from: string; to: string }[];
   /** Whether the person's name or an alias is also a name or alias on another sheet of the sheet's tree. */
   clashing: boolean;
 };
@@ -51,6 +54,15 @@ export function gradeOn(person: PersonView, date: string): Grade {
     if (!best || (g.from !== null && (best.from === null || g.from > best.from))) best = g;
   }
   return best?.grade ?? person.grade;
+}
+
+/** The retirement a claim dated `date` (an ISO date) falls after, as text (`from`, or `from to to` for a
+ *  past one), or null when it falls after none: after the current retirement date, or after the from and
+ *  before the to of a past retirement. */
+export function retiredAround(person: PersonView, date: string): string | null {
+  if (person.retiredFrom !== null && date > person.retiredFrom) return person.retiredFrom;
+  const past = (person.pastRetirements ?? []).find((r) => date > r.from && date < r.to);
+  return past ? `${past.from} to ${past.to}` : null;
 }
 
 /** A hold covering every date: a person whose retirement date is reached is left out like one. */

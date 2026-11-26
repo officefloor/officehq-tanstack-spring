@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
-import { gradeOn, holdsOf, usePeople, type Grade, type PersonView } from '../people/usePeople';
+import { gradeOn, holdsOf, retiredAround, usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { claimed, claimsKey, commentLine, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
@@ -219,8 +219,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
                 : save.error instanceof HttpError && save.error.status === 409
                 ? refInUse(all.data ?? [], fields.ref, editing)
                   ? `The reference ${fields.ref.trim()} is already used on this sheet.`
-                  : person.retiredFrom !== null && (fields.date.trim() || blankDate) > person.retiredFrom
-                  ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
+                  : retiredAround(person, fields.date.trim() || blankDate) !== null
+                  ? `No claim can be dated after ${person.name} retired (${retiredAround(person, fields.date.trim() || blankDate)}).`
                   : editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
                     ? 'Only a draft claim can be edited; void it and add a new one.'
                     : editing !== undefined && periodOf(periods.data, mine.find((c) => c.id === editing)?.dueBy ?? '')?.closed
@@ -234,8 +234,8 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
           {!save.isError && fromTemplate.isError && (
             <p role="alert" data-testid="claim-form-error">
               {fromTemplate.error instanceof HttpError && fromTemplate.error.status === 409
-                ? person.retiredFrom !== null && blankDate > person.retiredFrom
-                  ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
+                ? retiredAround(person, blankDate) !== null
+                  ? `No claim can be dated after ${person.name} retired (${retiredAround(person, blankDate)}).`
                   : 'No claim due inside a closed period can be added.'
                 : fromTemplate.error instanceof HttpError && fromTemplate.error.status !== 404
                   ? 'This claim cannot be added from the template.'

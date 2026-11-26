@@ -40,7 +40,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
     }
 
     public record PersonState(long id, String name, String grade, List<GradeState> gradesFrom, Integer terms,
-            LocalDate retiredFrom, List<HoldState> holds) {
+            LocalDate retiredFrom, List<HoldState> holds, List<HoldState> pastRetirements) {
     }
 
     public record ClaimState(long id, long personId, BigDecimal amount, LocalDate date, String note,
@@ -69,8 +69,10 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                 }
             }
             List<HoldState> holds = p.getHolds().stream().map(h -> new HoldState(h.getFrom(), h.getTo())).toList();
+            List<HoldState> past = p.getPastRetirements().stream()
+                    .map(r -> new HoldState(r.getFrom(), r.getTo())).toList();
             personStates.add(new PersonState(p.getId(), p.getName(), first, grades, p.getTerms(), p.getRetiredFrom(),
-                    holds));
+                    holds, past));
         }
         List<ClaimState> claimStates = claims.stream()
                 .map(c -> new ClaimState(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(), c.getNote(),
@@ -119,6 +121,10 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                 p.setTerms(ps.terms());
                 p.setRetiredFrom(ps.retiredFrom());
                 ps.holds().forEach(h -> p.addHold(new Hold(h.from(), h.to())));
+                if (ps.pastRetirements() != null) {
+                    ps.pastRetirements().forEach(r -> p.addPastRetirement(
+                            new net.officefloor.hq.app.person.PastRetirement(r.from(), r.to())));
+                }
                 people.put(ps.id(), p);
             }
             for (ClaimState cs : state.claims()) {

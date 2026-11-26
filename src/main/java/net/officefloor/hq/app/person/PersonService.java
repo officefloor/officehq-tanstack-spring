@@ -164,6 +164,28 @@ public class PersonService {
     }
 
     /**
+     * Unretire a retired person on the sheet's today: they are no longer retired, and the retirement is
+     * kept as a past one, from its from-date to today. Anyone not retired is refused. Followed by the
+     * rollup lines for the figures it moved.
+     */
+    @Transactional
+    public Person unretire(String sheetId, Long id, String user) {
+        return rollup.tracking(sheetId, user, () -> {
+            LocalDate on = sheets.today(sheetId);
+            Person person = people.findByIdAndSheetId(id, sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+            if (!person.isRetired()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The person is not retired");
+            }
+            person.unretire(on);
+            Person saved = people.saveAndFlush(person);
+            events.publishEvent(new AuditEvent("PERSON_UNRETIRED", sheetId, user.strip(),
+                    "name=" + saved.getName(), "on=" + on));
+            return saved;
+        });
+    }
+
+    /**
      * Put the person on hold from a date (a missing one takes the sheet's today) to an optional to-date;
      * a to-date before the from-date is refused. Followed by the rollup lines for the figures it moved.
      */

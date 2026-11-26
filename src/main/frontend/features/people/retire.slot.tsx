@@ -12,7 +12,8 @@ function RetiredHead() {
 
 // Whether the person is retired and from when, and the date and button that retire them. A blank
 // date takes the sheet's today, decided by the server. A person with a retirement date set counts
-// as retired at once, whatever the date.
+// as retired at once, whatever the date. Unretiring a retired person (on the sheet's today) keeps
+// the retirement as a past one, shown one line each.
 function PersonRetired({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const [date, setDate] = useState('');
   const queryClient = useQueryClient();
@@ -29,7 +30,21 @@ function PersonRetired({ sheetId, user, person }: { sheetId: string; user: strin
     },
   });
 
-  const announce = usePersonRowAction(person.id, retire.reset);
+  const unretire = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<PersonView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/unretire`,
+        { user },
+      ),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+
+  const announce = usePersonRowAction(person.id, () => {
+    retire.reset();
+    unretire.reset();
+  });
 
   return (
     <td>
@@ -43,6 +58,7 @@ function PersonRetired({ sheetId, user, person }: { sheetId: string; user: strin
         onChange={(e) => {
           setDate(e.target.value);
           retire.reset();
+          unretire.reset();
         }}
       />{' '}
       <button
@@ -52,14 +68,38 @@ function PersonRetired({ sheetId, user, person }: { sheetId: string; user: strin
         onClick={() => {
           announce();
           retire.reset();
+          unretire.reset();
           retire.mutate(date.trim());
         }}
       >
         Retire
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-unretire"
+        disabled={unretire.isPending}
+        onClick={() => {
+          announce();
+          retire.reset();
+          unretire.reset();
+          unretire.mutate();
+        }}
+      >
+        Unretire
       </button>
+      {(person.pastRetirements ?? []).map((r, i) => (
+        <div key={i} data-testid="person-retirement-line">
+          {r.from} to {r.to}
+        </div>
+      ))}
       {retire.isError && (
         <p role="alert" data-testid="person-error">
           The person could not be retired.
+        </p>
+      )}
+      {unretire.isError && (
+        <p role="alert" data-testid="person-error">
+          Only a retired person can be unretired.
         </p>
       )}
     </td>

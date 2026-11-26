@@ -88,6 +88,12 @@ public class Person {
     @OrderBy("from ASC, to ASC")
     private List<Hold> holds = new ArrayList<>();
 
+    /** The person's past retirements (ended by unretiring them), earliest first. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_retirement", joinColumns = @JoinColumn(name = "person_id"))
+    @OrderBy("from ASC, to ASC")
+    private List<PastRetirement> pastRetirements = new ArrayList<>();
+
     protected Person() {
     }
 
@@ -198,9 +204,28 @@ public class Person {
         return retiredFrom != null;
     }
 
-    /** Whether a claim dated {@code day} is refused because it falls after the person's retirement date. */
+    /**
+     * Whether a claim dated {@code day} is refused because it falls after the person's retirement date,
+     * or after the from and before the to of a past retirement.
+     */
     public boolean retiredBefore(LocalDate day) {
-        return retiredFrom != null && day.isAfter(retiredFrom);
+        return (retiredFrom != null && day.isAfter(retiredFrom))
+                || pastRetirements.stream().anyMatch(r -> r.within(day));
+    }
+
+    /** End the person's retirement on {@code on}, keeping it as a past retirement. */
+    public void unretire(LocalDate on) {
+        pastRetirements.add(new PastRetirement(retiredFrom, on));
+        retiredFrom = null;
+    }
+
+    /** The person's past retirements, earliest first. */
+    public List<PastRetirement> getPastRetirements() {
+        return List.copyOf(pastRetirements);
+    }
+
+    public void addPastRetirement(PastRetirement r) {
+        pastRetirements.add(r);
     }
 
     /**
