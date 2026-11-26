@@ -1,0 +1,225 @@
+diff --git a/src/main/frontend/features/people/inlineGrade.slot.tsx b/src/main/frontend/features/people/inlineGrade.slot.tsx
+new file mode 100644
+index 00000000..cfbc615a
+--- /dev/null
++++ b/src/main/frontend/features/people/inlineGrade.slot.tsx
+@@ -0,0 +1,73 @@
++import { useEffect, useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
++import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { usePersonRowAction } from './usePersonRowAction';
++import { GRADES, peopleKey, type Grade, type PersonView } from './usePeople';
++
++function InlineGradeHead() {
++  return <th>Set grade</th>;
++}
++
++// A grade select and a save button on the person's row: saving records the chosen grade from the
++// sheet's today, exactly as the person form would with a blank from-date.
++function PersonInlineGrade({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
++  const [grade, setGrade] = useState<Grade>(person.grade);
++  const queryClient = useQueryClient();
++
++  // The select follows the grade the row shows whenever the store changes it.
++  useEffect(() => setGrade(person.grade), [person.grade]);
++
++  const save = useSingleFlightMutation({
++    mutationFn: (g: Grade) =>
++      postJson<PersonView>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/grade`, { grade: g, user }),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++    },
++  });
++
++  const announce = usePersonRowAction(person.id, () => save.reset());
++
++  return (
++    <td>
++      <select
++        data-testid="person-inline-grade"
++        aria-label="Grade"
++        value={grade}
++        onChange={(e) => {
++          setGrade(e.target.value as Grade);
++          save.reset();
++        }}
++      >
++        {GRADES.map((g) => (
++          <option key={g} value={g}>
++            {g}
++          </option>
++        ))}
++      </select>{' '}
++      <button
++        type="button"
++        data-testid="person-inline-grade-save"
++        disabled={save.isPending}
++        onClick={() => {
++          announce();
++          save.reset();
++          save.mutate(grade);
++        }}
++      >
++        Save grade
++      </button>
++      {save.isError && (
++        <p role="alert" data-testid="person-error">
++          The grade could not be saved.
++        </p>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 6, Component: InlineGradeHead }),
++  PersonCells.fill({ order: 6, Component: PersonInlineGrade }),
++];
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetTables.java b/src/main/java/net/officefloor/hq/app/history/SheetTables.java
+index 3bcebe80..c5976560 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetTables.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetTables.java
+@@ -34,11 +34,15 @@ public class SheetTables {
+     private static final String SHEET = "SHEET";
+ 
+     /** A table kept for the sheet: how its rows are picked for one sheet, and its writable columns. */
+-    private record Table(String name, String scope, List<String> columns) {
++    private record Table(String name, String scope, List<String> columns, String key) {
++    }
++
++    /** A foreign key: {@code child.column} refers to {@code parent.parentColumn}. */
++    private record Ref(String child, String column, String parent, String parentColumn) {
+     }
+ 
+     /** The schema, as read once: the sheet's own columns and the kept tables, parents first. */
+-    private record Schema(List<String> sheetColumns, List<String> sheetResettable, List<Table> tables) {
++    private record Schema(List<String> sheetColumns, List<String> sheetResettable, List<Table> tables, List<Ref> refs) {
+     }
+ 
+     private final JdbcTemplate jdbc;
+@@ -100,6 +104,11 @@ public class SheetTables {
+                 if (cols.isEmpty()) {
+                     continue;
+                 }
++                // A row that has since moved to another sheet (a transferred person, their claims, ...)
++                // keeps its key there: it is taken out of that sheet (with what hangs off it) first.
++                if (t.key() != null && row.get(t.key()) != null) {
++                    remove(s, t.name(), t.key(), row.get(t.key()), 0);
++                }
+                 jdbc.update("INSERT INTO " + quote(t.name()) + " (" + String.join(", ", quoted(cols)) + ") VALUES ("
+                         + String.join(", ", cols.stream().map(c -> "?").toList()) + ")",
+                         cols.stream().map(row::get).toArray());
+@@ -107,6 +116,26 @@ public class SheetTables {
+         }
+     }
+ 
++    /** Remove the rows of the table whose column holds the value, and every row hanging off them. */
++    private void remove(Schema s, String table, String column, String value, int depth) {
++        if (depth > 20) {
++            return;
++        }
++        for (Ref r : s.refs()) {
++            if (!r.parent().equals(table) || (r.child().equals(table) && r.column().equals(column))) {
++                continue;
++            }
++            List<String> held = jdbc.queryForList("SELECT " + quote(r.parentColumn()) + " FROM " + quote(table)
++                    + " WHERE " + quote(column) + " = ?", String.class, value);
++            for (String v : held) {
++                if (v != null) {
++                    remove(s, r.child(), r.column(), v, depth + 1);
++                }
++            }
++        }
++        jdbc.update("DELETE FROM " + quote(table) + " WHERE " + quote(column) + " = ?", value);
++    }
++
+     private List<Map<String, String>> select(String sql, String sheetId) {
+         return jdbc.query(sql, (rs, n) -> {
+             ResultSetMetaData md = rs.getMetaData();
+@@ -229,10 +258,29 @@ public class SheetTables {
+                 break;
+             }
+         }
+-        List<Table> tables = ordered.stream().map(t -> new Table(t, scopes.get(t), columns.get(t))).toList();
++        // Each table's single-column primary key (null: none, or more than one column).
++        Map<String, String> keys = new LinkedHashMap<>();
++        for (String t : ordered) {
++            List<String> pk = new ArrayList<>();
++            try (ResultSet rs = md.getPrimaryKeys(null, schemaName, t)) {
++                while (rs.next()) {
++                    pk.add(rs.getString("COLUMN_NAME").toUpperCase(Locale.ROOT));
++                }
++            }
++            keys.put(t, pk.size() == 1 ? pk.get(0) : null);
++        }
++        List<Ref> refs = new ArrayList<>();
++        parents.forEach((child, rs) -> {
++            for (String[] r : rs) {
++                if (tableNames.contains(r[1])) {
++                    refs.add(new Ref(child, r[0], r[1], r[2]));
++                }
++            }
++        });
++        List<Table> tables = ordered.stream().map(t -> new Table(t, scopes.get(t), columns.get(t), keys.get(t))).toList();
+         List<String> sheetColumns = columns.getOrDefault(SHEET, List.of("ID"));
+         resettable.remove("ID");
+-        return new Schema(sheetColumns, List.copyOf(resettable), tables);
++        return new Schema(sheetColumns, List.copyOf(resettable), tables, List.copyOf(refs));
+     }
+ 
+     private static List<String> quoted(List<String> names) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 096577c8..ca4bc9ea 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -73,6 +73,11 @@ public class PersonController {
+     public record TransferRequest(@Size(max = 200) String toSheet, @NotBlank @Size(max = 200) String user) {
+     }
+ 
++    /** A grade to record for the person from the sheet's today, from the row's grade select. */
++    public record GradeRequest(@NotNull @Pattern(regexp = "[ABC]") String grade,
++            @NotBlank @Size(max = 200) String user) {
++    }
++
+     /** Who asks, for an action that takes nothing else. */
+     public record UserRequest(@NotBlank @Size(max = 200) String user) {
+     }
+@@ -187,6 +192,14 @@ public class PersonController {
+                 request.user(), request.version()));
+     }
+ 
++    /** Record the grade from the sheet's today exactly as saving the person form would (PERSON_EDITED and rollups). */
++    @PostMapping("/{id}/grade")
++    public PersonView grade(@PathVariable String sheetId, @PathVariable long id,
++            @Valid @RequestBody GradeRequest request) {
++        access.requireEditor(sheetId, request.user());
++        return view(sheetId, service.regrade(sheetId, id, request.grade(), request.user()));
++    }
++
+     @PostMapping("/{id}/retire")
+     public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody RetireRequest request) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index b8cfb4c6..a98ecba5 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -91,6 +91,17 @@ public class PersonService {
+         return update(sheetId, id, name, grade, gradeFrom, terms, contact, null, true, user, version);
+     }
+ 
++    /**
++     * Record the grade for the person from the sheet's today, keeping everything else as it is, exactly as
++     * saving the person form with a blank from-date would (PERSON_EDITED and the rollup lines).
++     */
++    @Transactional
++    public Person regrade(String sheetId, Long id, String grade, String user) {
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        return update(sheetId, id, person.getName(), grade, null, person.getTerms(), person.getContact(), user, null);
++    }
++
+     /**
+      * As above, setting the person's tags (a comma separated text; null or blank: none) unless
+      * {@code keepTags}.
