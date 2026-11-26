@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -10,13 +11,18 @@ import { useTemplates } from '../templates/useTemplates';
  * A person's claim form: adds a claim to them, or — given `editing` — saves that claim's changes.
  * Opening a claim's editor fills the form with its values (the form is keyed by what it edits).
  * A blank date takes the sheet's entry date when one is set, else its today.
+ * A save of the editor refused for its values writes nothing: the editor closes (`onRefused`) and
+ * the add form shows why (`refusal`) until it is changed or submitted (`onClearRefusal`).
  */
-export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
+export function ClaimForm({ sheetId, user, personId, editing, onDone, onRefused, refusal, onClearRefusal }: {
   sheetId: string;
   user: string;
   personId: number;
   editing?: Claim;
   onDone: () => void;
+  onRefused?: (message: ReactNode) => void;
+  refusal?: ReactNode | null;
+  onClearRefusal?: () => void;
 }) {
   const [amount, setAmount] = useState(editing?.amount ?? '');
   const [date, setDate] = useState(editing?.date ?? '');
@@ -47,6 +53,10 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
         setTags('');
       }
     },
+    onError: (error) => {
+      // Another user's lock (423) leaves the editor open; any other refusal closes it.
+      if (editing && !(error instanceof HttpError && error.status === 423)) onRefused?.(refusalMessage(error, true));
+    },
   });
   // A claim from a template: a DRAFT with the template's amount and note as they are now, dated
   // like a claim with no date, refused by every rule of this form (with this form's error).
@@ -60,6 +70,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
   const field = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
     set(e.target.value);
     save.reset();
+    onClearRefusal?.();
     fromTemplate.reset();
   };
 
@@ -69,6 +80,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
       onSubmit={(e) => {
         e.preventDefault();
         fromTemplate.reset();
+        onClearRefusal?.();
         // An amount that is missing or with more than two decimals is refused (400) by the server,
         // as is a negative amount (a correction) that does not name, by number, a SETTLED claim of
         // the same person (422); the form then shows its error.
@@ -94,6 +106,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
             onChange={(e) => {
               setTemplate(e.target.value);
               save.reset();
+              onClearRefusal?.();
               fromTemplate.reset();
             }}
           >
@@ -108,6 +121,7 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
             disabled={fromTemplate.isPending}
             onClick={() => {
               save.reset();
+              onClearRefusal?.();
               submitFromTemplate({ template, user });
             }}
           >
@@ -115,17 +129,24 @@ export function ClaimForm({ sheetId, user, personId, editing, onDone }: {
           </button>
         </>
       )}
-      {(save.isError || fromTemplate.isError) && (
+      {(save.isError || fromTemplate.isError || (!editing && refusal)) && (
         <p role="alert" data-testid="claim-form-error">
-          {save.error instanceof HttpError && save.error.status === 423
-            ? 'Another user is editing this claim: it is locked until they save or cancel.'
-            : save.error instanceof HttpError && save.error.status === 409 && !editing
-            ? 'That reference is already used by another claim on this sheet.'
-            : <>A claim needs an amount with at most two decimals, and a valid date outside any closed
-          period and not after the person's retirement date. A negative amount is a correction: it
-          must name the number of a SETTLED claim of the same person it corrects. A reference must not already be used on the sheet.{editing && ' Only a DRAFT claim can be edited.'}</>}
+          {save.isError || fromTemplate.isError ? refusalMessage(save.error, !!editing) : refusal}
         </p>
       )}
     </form>
   );
+}
+
+/** Why the server refused a save of the claim form (or an add from a template). */
+function refusalMessage(error: unknown, editing: boolean): ReactNode {
+  if (error instanceof HttpError && error.status === 423) {
+    return 'Another user is editing this claim: it is locked until they save or cancel.';
+  }
+  if (error instanceof HttpError && error.status === 409 && !editing) {
+    return 'That reference is already used by another claim on this sheet.';
+  }
+  return <>A claim needs an amount with at most two decimals, and a valid date outside any closed
+    period and not after the person's retirement date. A negative amount is a correction: it
+    must name the number of a SETTLED claim of the same person it corrects. A reference must not already be used on the sheet.{editing && ' Only a DRAFT claim can be edited.'}</>;
 }

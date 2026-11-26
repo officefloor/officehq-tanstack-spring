@@ -1,3 +1,7 @@
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
 import { useFigure } from '../locale/useLocale';
 import { useColumnShown } from '../columns/useColumns';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
@@ -15,7 +19,7 @@ import { overdueOf, scoreOf, useSheetTotals } from './useSheetTotals';
 import { agedDueOf, dueTotalOf, excessOf, splitDueOf } from './dueTotal';
 import { useFloor, useLate, useSettings } from '../settings/useSettings';
 import type { Claim } from './useClaims';
-import { claimedTotal, deferredOn, dueBy, overdue, peopleById, useClaims } from './useClaims';
+import { claimedTotal, claimsKey, deferredOn, dueBy, overdue, peopleById, useClaims } from './useClaims';
 
 /**
  * A person's band while both score thresholds are set: HIGH at or above the high one, MID at or above
@@ -31,6 +35,7 @@ function bandOf(score: bigint, mid: number | null | undefined, high: number | nu
 /** A person's claims, newest first, with the form that adds or edits them. */
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const fig = useFigure();
+  const queryClient = useQueryClient();
   const shown = useColumnShown(sheetId, user);
   const all = useClaims(sheetId).data ?? [];
   const claims = all.filter((c) => c.personId === person.id);
@@ -38,6 +43,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   // Which claim's editor is open lives in the URL (`editClaim`).
   const [editId, setEditId] = useSearchParam('editClaim', asString);
   const editing = claims.find((c) => String(c.id) === editId);
+  // Why the last save of a claim's editor was refused: its editor closes (its lock released) and
+  // the add form shows the message.
+  const [refusal, setRefusal] = useState<ReactNode | null>(null);
   const rates = useRates(sheetId).data;
   const periods = usePeriods(sheetId).data;
   const floor = useFloor(sheetId);
@@ -87,7 +95,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               overdue={overdue(c, today, charges.grace)}
               deferred={deferredOn(c, today)}
               editing={editing?.id === c.id}
-              onEdit={() => setEditId(String(c.id))}
+              onEdit={() => { setRefusal(null); setEditId(String(c.id)); }}
               onCancel={() => setEditId(undefined)}
             />
           ))}
@@ -99,6 +107,17 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
           personId={person.id}
           editing={editing}
           onDone={() => setEditId(undefined)}
+          onRefused={(message) => {
+            if (editing) {
+              void postJson(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${editing.id}/unlock`, { user })
+                .catch(() => undefined)
+                .finally(() => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }));
+            }
+            setEditId(undefined);
+            setRefusal(message);
+          }}
+          refusal={editing ? null : refusal}
+          onClearRefusal={() => setRefusal(null)}
         />
       </td>
     </>
