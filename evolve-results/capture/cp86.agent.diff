@@ -1,0 +1,165 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 3d5bbaf4..b052a6d6 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -314,6 +314,18 @@ function ClaimRow({
+     onSuccess: () => setRedateTo(''),
+     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+   });
++  // A draft's amount is changed in the row itself: the same save as the claim editor's (its date, note
++  // and correction kept), under the same rules; a refusal is shown as the row's error.
++  const [inlineAmount, setInlineAmount] = useState('');
++  const inline = useSingleFlightMutation({
++    mutationFn: (amount: string) => {
++      if (!AMOUNT.test(amount)) return Promise.reject(new Error('invalid amount'));
++      return putJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}`,
++        { amount, date: c.date, note: c.note, corrects: c.corrects, user });
++    },
++    onSuccess: () => setInlineAmount(''),
++    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++  });
+   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
+   // A refusal the screen can tell at once (false: none) is shown as the row's error, as is one the server gives.
+   const [editRefused, setEditRefused] = useState<string | false>(false);
+@@ -344,6 +356,7 @@ function ClaimRow({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     status.reset();
+     status.mutate(action);
+   };
+@@ -356,6 +369,7 @@ function ClaimRow({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     move.reset();
+     move.mutate(moveTo);
+   };
+@@ -368,6 +382,7 @@ function ClaimRow({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     defer.reset();
+     defer.mutate(deferTo.trim());
+   };
+@@ -379,6 +394,7 @@ function ClaimRow({
+     defer.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     proof.reset();
+     remind.reset();
+     proof.mutate();
+@@ -392,6 +408,7 @@ function ClaimRow({
+     proof.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     remind.reset();
+     remind.mutate();
+   };
+@@ -405,6 +422,7 @@ function ClaimRow({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     split.mutate(splitAmount.trim());
+   };
+ 
+@@ -418,9 +436,24 @@ function ClaimRow({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     redate.mutate(redateTo.trim());
+   };
+ 
++  const saveInline = () => {
++    setEditRefused(false);
++    lock.reset();
++    status.reset();
++    move.reset();
++    defer.reset();
++    proof.reset();
++    remind.reset();
++    split.reset();
++    redate.reset();
++    inline.reset();
++    inline.mutate(inlineAmount.trim());
++  };
++
+   return (
+     <li data-testid={`claim-row-${c.id}`}>
+       <input
+@@ -464,6 +497,7 @@ function ClaimRow({
+     remind.reset();
+             split.reset();
+             redate.reset();
++            inline.reset();
+             lock.reset();
+             const me = user.trim();
+             const refusal = c.status !== 'DRAFT'
+@@ -484,6 +518,20 @@ function ClaimRow({
+           Edit
+         </button>
+       )}{' '}
++      <input
++        data-testid="claim-inline-amount"
++        aria-label="New amount"
++        placeholder="Amount"
++        inputMode="decimal"
++        value={inlineAmount}
++        onChange={(e) => {
++          setInlineAmount(e.target.value);
++          inline.reset();
++        }}
++      />{' '}
++      <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
++        Save amount
++      </button>{' '}
+       <button type="button" data-testid="claim-open" disabled={status.isPending} onClick={() => act('open')}>
+         Open
+       </button>{' '}
+@@ -560,6 +608,7 @@ function ClaimRow({
+           setSplitAmount(e.target.value);
+           split.reset();
+     redate.reset();
++    inline.reset();
+         }}
+       />{' '}
+       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
+@@ -573,6 +622,7 @@ function ClaimRow({
+         onChange={(e) => {
+           setRedateTo(e.target.value);
+           redate.reset();
++          inline.reset();
+         }}
+       />{' '}
+       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
+@@ -664,6 +714,23 @@ function ClaimRow({
+                 : `This ${c.status} claim cannot be edited.`}
+         </p>
+       )}
++      {inline.isError && (
++        <p role="alert" data-testid="claim-error">
++          {!(inline.error instanceof HttpError)
++            ? 'A claim needs an amount with at most two decimals; a negative one is a correction.'
++            : inline.error.status === 403
++            ? 'You may not edit claims on this sheet.'
++            : inline.error.status === 423
++            ? 'This claim is being edited by another user; try again once they have saved or cancelled.'
++            : c.status !== 'DRAFT'
++            ? `A ${c.status} claim cannot be edited; void it and add a new one.`
++            : periodOf(periods.data, c.dueBy)?.closed
++            ? 'No claim due inside a closed period can be edited.'
++            : inline.variables?.startsWith('-')
++            ? 'A negative amount is a correction: it is entered with the number of the settled claim it corrects.'
++            : 'This claim cannot be edited.'}
++        </p>
++      )}
+       {editRefused !== false && (
+         <p role="alert" data-testid="claim-error">
+           {editRefused}
