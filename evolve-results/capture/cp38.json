@@ -1,0 +1,64 @@
+{
+  "checkpoint": 38,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp38_terms-per-grade",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Terms can be set per grade (settings, SETTING_CHANGED key=terms-<grade> value=<days>); a grade\nwithout its own terms uses the sheet's terms. A claim's due-by is now fixed when the claim is\ncreated, from the terms of its person's grade in force on the claim's date; it does not change\nwhen the terms or the claim's date change later.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nTerms can be set per grade (settings, SETTING_CHANGED key=terms-<grade> value=<days>); a grade\nwithout its own terms uses the sheet's terms. A claim's due-by is now fixed when the claim is\ncreated, from the terms of its person's grade in force on the claim's date; it does not change\nwhen the terms or the claim's date change later.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a131839c313924010cdf2ac8e7a1820523df68d1",
+  "reset_sha": "",
+  "preagent_sha": "e0dc175ce3e954498b2f6ad77d298b77995076a8",
+  "prev_sha": "e0dc175ce3e954498b2f6ad77d298b77995076a8",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1758564,
+    "input_tokens": 46,
+    "output_tokens": 13157,
+    "cache_read_tokens": 1292382,
+    "cache_creation_tokens": 81757,
+    "num_turns": 22,
+    "duration_ms": 270305,
+    "duration_api_ms": 124289,
+    "model": "claude-opus-5-5",
+    "session_id": "cd8ad141-9174-4091-b938-5adf389edfad",
+    "stop_reason": "success",
+    "result_text": "Terms can now be set per grade, and a claim's due-by is fixed when the claim is created. All 4 tests in `bin/e2e` pass.\n\n**How it behaves**\n- The Settings panel has a terms field for each of grades A, B and C (`setting-terms-<grade>`), and shows the value in force next to it (`setting-terms-<grade>-current`). Leaving the field blank clears it, so that grade goes back to the sheet's terms.\n- Saving one writes `SETTING_CHANGED key=terms-<grade> value=<days>` to the audit file. A cleared grade is recorded with an empty value.\n- When a claim is created, its due-by is its date plus the terms of the person's grade on that date: the grade's own terms if it has them, otherwise the sheet's.\n- That due-by is stored with the claim. Changing the terms, editing the claim's date or changing the person's grade later does not move it. Overdue status and late charges are worked out from it.\n\n**Changes by layer**\n- **Data:** a new migration, `V28__grade_terms_and_claim_due_by.sql`, adds one terms column per grade to the sheet and a `due_by` column to claims. Claims that already exist are given their date plus the sheet's terms, which is what they showed before.\n- **Server:** `ClaimService.add` sets the due-by. The settings request and its response now carry `termsA`, `termsB` and `termsC`. The late-charge calculation in `RollupService` reads the stored due-by.\n- **Front end:** the due-by and overdue status come from the stored value, and the per-grade terms fields are in `access.slot.tsx`.\n\n**One behaviour change:** saving the sheet-wide terms no longer triggers a rollup check. Since terms can no longer move any due, no rollup lines are lost.\n\nThe grades are hard-wired as one column per grade (A, B and C), matching the grade list the front end already uses. Adding a grade later would mean adding a column for it.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1758564,
+        "num_turns": 22,
+        "duration_ms": 270305,
+        "duration_api_ms": 124289,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp38.agent.jsonl",
+  "agent_diff_file": "cp38.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
