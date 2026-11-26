@@ -1,0 +1,450 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index cd614b86..883dc114 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { gradeOn, holdsOf, usePeople, type Grade, type PersonView } from '../people/usePeople';
+-import { claimed, claimsKey, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
++import { claimed, claimsKey, commentLine, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
+ import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { useSheetToday } from '../sheet/useSheet';
+@@ -363,6 +363,17 @@ function ClaimRow({
+     onSuccess: () => setInlineAmount(''),
+     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+   });
++  // A comment (in any status) is kept with its writer and the sheet's today; an empty one, or one the
++  // server refuses (a viewer, an archived sheet, the as-of view), is shown as the row's error.
++  const [commentText, setCommentText] = useState('');
++  const comment = useSingleFlightMutation({
++    mutationFn: (text: string) => {
++      if (text === '') return Promise.reject(new Error('empty comment'));
++      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/comments`, { text, user });
++    },
++    onSuccess: () => setCommentText(''),
++    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++  });
+   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
+   // A refusal the screen can tell at once (false: none) is shown as the row's error, as is one the server gives.
+   const [editRefused, setEditRefused] = useState<string | false>(false);
+@@ -394,6 +405,7 @@ function ClaimRow({
+     split.reset();
+     redate.reset();
+     inline.reset();
++    comment.reset();
+     status.reset();
+     status.mutate(action);
+   };
+@@ -407,6 +419,7 @@ function ClaimRow({
+     split.reset();
+     redate.reset();
+     inline.reset();
++    comment.reset();
+     move.reset();
+     move.mutate(moveTo);
+   };
+@@ -420,6 +433,7 @@ function ClaimRow({
+     split.reset();
+     redate.reset();
+     inline.reset();
++    comment.reset();
+     defer.reset();
+     defer.mutate(deferTo.trim());
+   };
+@@ -432,6 +446,7 @@ function ClaimRow({
+     split.reset();
+     redate.reset();
+     inline.reset();
++    comment.reset();
+     proof.reset();
+     remind.reset();
+     proof.mutate();
+@@ -446,6 +461,7 @@ function ClaimRow({
+     split.reset();
+     redate.reset();
+     inline.reset();
++    comment.reset();
+     remind.reset();
+     remind.mutate();
+   };
+@@ -460,6 +476,7 @@ function ClaimRow({
+     split.reset();
+     redate.reset();
+     inline.reset();
++    comment.reset();
+     split.mutate(splitAmount.trim());
+   };
+ 
+@@ -474,6 +491,7 @@ function ClaimRow({
+     split.reset();
+     redate.reset();
+     inline.reset();
++    comment.reset();
+     redate.mutate(redateTo.trim());
+   };
+ 
+@@ -488,9 +506,25 @@ function ClaimRow({
+     split.reset();
+     redate.reset();
+     inline.reset();
++    comment.reset();
+     inline.mutate(inlineAmount.trim());
+   };
+ 
++  const addComment = () => {
++    setEditRefused(false);
++    lock.reset();
++    status.reset();
++    move.reset();
++    defer.reset();
++    proof.reset();
++    remind.reset();
++    split.reset();
++    redate.reset();
++    inline.reset();
++    comment.reset();
++    comment.mutate(commentText.trim());
++  };
++
+   return (
+     <li data-testid={`claim-row-${c.id}`}>
+       <input
+@@ -537,6 +571,7 @@ function ClaimRow({
+             split.reset();
+             redate.reset();
+             inline.reset();
++            comment.reset();
+             lock.reset();
+             const me = user.trim();
+             const refusal = c.status !== 'DRAFT'
+@@ -566,6 +601,7 @@ function ClaimRow({
+         onChange={(e) => {
+           setInlineAmount(e.target.value);
+           inline.reset();
++          comment.reset();
+         }}
+       />{' '}
+       <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
+@@ -668,6 +704,7 @@ function ClaimRow({
+           split.reset();
+     redate.reset();
+     inline.reset();
++    comment.reset();
+         }}
+       />{' '}
+       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
+@@ -682,6 +719,7 @@ function ClaimRow({
+           setRedateTo(e.target.value);
+           redate.reset();
+           inline.reset();
++          comment.reset();
+         }}
+       />{' '}
+       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
+@@ -694,6 +732,37 @@ function ClaimRow({
+           </li>
+         ))}
+       </ol>
++      <ol data-testid="claim-comments">
++        {(c.comments ?? []).map((m, i) => (
++          <li key={i} data-testid="claim-comments-line">
++            {commentLine(m)}
++          </li>
++        ))}
++      </ol>
++      <input
++        data-testid="claim-comment-text"
++        aria-label="Comment"
++        placeholder="Comment"
++        value={commentText}
++        onChange={(e) => {
++          setCommentText(e.target.value);
++          comment.reset();
++        }}
++      />{' '}
++      <button type="button" data-testid="claim-comment-add" disabled={comment.isPending} onClick={addComment}>
++        Comment
++      </button>
++      {comment.isError && (
++        <p role="alert" data-testid="claim-error">
++          {!(comment.error instanceof HttpError) || comment.error.status === 400
++            ? 'A comment cannot be empty.'
++            : comment.error.status === 403
++            ? 'You may not change anything on this sheet.'
++            : comment.error.status === 409
++            ? 'Nothing can be changed while the sheet is shown as of a date.'
++            : 'The comment could not be added.'}
++        </p>
++      )}
+       {move.isError && (
+         <p role="alert" data-testid="claim-error">
+           {!(move.error instanceof HttpError)
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index d8676062..7466067e 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -55,8 +55,17 @@ export type ClaimView = {
+   tags?: string;
+   /** The reason the claim was voided with, from the sheet's list; null when none was given. */
+   voidReason?: string | null;
++  /** The claim's comments, oldest first: who wrote each, the sheet's today then (YYYY-MM-DD), and its text. */
++  comments?: ClaimComment[];
+ };
+ 
++export type ClaimComment = { by: string; date: string; text: string };
++
++/** A comment line as the screen shows it: `<user> on <date>: <text>`. */
++export function commentLine(c: ClaimComment): string {
++  return `${c.by} on ${c.date}: ${c.text}`;
++}
++
+ export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };
+ 
+ /** A status log line as the screen shows it: `<STATUS> by <user> on <date> due=<due>`. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimComment.java b/src/main/java/net/officefloor/hq/app/claim/ClaimComment.java
+new file mode 100644
+index 00000000..a0aed3bd
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimComment.java
+@@ -0,0 +1,65 @@
++package net.officefloor.hq.app.claim;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** One comment on a claim: its text, the user who wrote it and the sheet's today when it was written. */
++@Entity
++@Table(name = "claim_comment")
++public class ClaimComment {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "claim_id", nullable = false)
++    private Long claimId;
++
++    @Column(name = "by_user", nullable = false)
++    private String byUser;
++
++    @Column(name = "comment_date", nullable = false)
++    private LocalDate date;
++
++    @Column(name = "text", nullable = false, length = 2000)
++    private String text;
++
++    protected ClaimComment() {
++    }
++
++    public ClaimComment(String sheetId, Long claimId, String byUser, LocalDate date, String text) {
++        this.sheetId = sheetId;
++        this.claimId = claimId;
++        this.byUser = byUser;
++        this.date = date;
++        this.text = text;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public Long getClaimId() {
++        return claimId;
++    }
++
++    public String getByUser() {
++        return byUser;
++    }
++
++    public LocalDate getDate() {
++        return date;
++    }
++
++    public String getText() {
++        return text;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimCommentRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimCommentRepository.java
+new file mode 100644
+index 00000000..601a2c97
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimCommentRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface ClaimCommentRepository extends JpaRepository<ClaimComment, Long> {
++
++    /** Every comment on the sheet, oldest first. */
++    List<ClaimComment> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** One claim's comments, oldest first. */
++    List<ClaimComment> findBySheetIdAndClaimIdOrderByIdAsc(String sheetId, Long claimId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 2ea62712..6a936c8c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -103,8 +103,9 @@ public class ClaimController {
+             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
+             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
+             int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
+-            String tags, String voidReason) {
+-        static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today) {
++            String tags, String voidReason, List<CommentView> comments) {
++        static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
++                List<ClaimComment> comments) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
+                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
+                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
+@@ -113,7 +114,8 @@ public class ClaimController {
+                     c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList(),
+                     c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom(),
+                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
+-                    c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason());
++                    c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
++                    comments.stream().map(CommentView::of).toList());
+         }
+     }
+ 
+@@ -125,6 +127,17 @@ public class ClaimController {
+         }
+     }
+ 
++    /** One comment on a claim: who wrote it, the sheet's today then, and its text. */
++    public record CommentView(String by, LocalDate date, String text) {
++        static CommentView of(ClaimComment c) {
++            return new CommentView(c.getByUser(), c.getDate(), c.getText());
++        }
++    }
++
++    /** Who comments a claim, and the comment. */
++    public record CommentRequest(@NotNull @Size(max = 2000) String text, @NotBlank @Size(max = 200) String user) {
++    }
++
+     /** The claims (by id) a bulk action applies to, and who asks for it. */
+     public record BulkRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
+             @NotBlank @Size(max = 200) String user) {
+@@ -153,10 +166,11 @@ public class ClaimController {
+     public List<ClaimView> list(@PathVariable String sheetId) {
+         List<Claim> all = service.list(sheetId);
+         java.util.Map<Long, List<ClaimLog>> logs = service.logs(sheetId);
++        java.util.Map<Long, List<ClaimComment>> comments = service.comments(sheetId);
+         LocalDate today = service.today(sheetId);
+         return all.stream()
+                 .map(c -> ClaimView.of(c, ClaimService.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of()),
+-                        today))
++                        today, comments.getOrDefault(c.getId(), List.of())))
+                 .toList();
+     }
+ 
+@@ -167,7 +181,8 @@ public class ClaimController {
+     }
+ 
+     private ClaimView view(String sheetId, Claim c) {
+-        return ClaimView.of(c, service.roundingDate(sheetId, c), service.log(sheetId, c.getId()), service.today(sheetId));
++        return ClaimView.of(c, service.roundingDate(sheetId, c), service.log(sheetId, c.getId()), service.today(sheetId),
++                service.comments(sheetId, c.getId()));
+     }
+ 
+     /** Add a claim to a person on the sheet. */
+@@ -318,4 +333,13 @@ public class ClaimController {
+         access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user(), request.reason()));
+     }
++
++    /** Comment a claim; an empty comment is refused. */
++    @PostMapping("/claims/{id}/comments")
++    @ResponseStatus(HttpStatus.CREATED)
++    public ClaimView comment(@PathVariable String sheetId, @PathVariable long id,
++            @Valid @RequestBody CommentRequest request) {
++        access.requireEditor(sheetId, request.user());
++        return view(sheetId, service.comment(sheetId, id, request.text(), request.user()));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index f2f236e8..264de03b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -38,11 +38,13 @@ public class ClaimService {
+     private final HolidayService holidays;
+     private final SheetTagRepository tags;
+     private final VoidReasonService voidReasons;
++    private final ClaimCommentRepository comments;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+             ApplicationEventPublisher events, RollupService rollup, PeriodService periods, AccessService access,
+             ClaimLogRepository logs, PersonService watchers, HolidayService holidays, SheetTagRepository tags,
+-            VoidReasonService voidReasons) {
++            VoidReasonService voidReasons, ClaimCommentRepository comments) {
++        this.comments = comments;
+         this.voidReasons = voidReasons;
+         this.tags = tags;
+         this.holidays = holidays;
+@@ -707,6 +709,37 @@ public class ClaimService {
+         return logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+     }
+ 
++    /** Every claim's comments on the sheet, oldest first, by claim id. */
++    @Transactional(readOnly = true)
++    public java.util.Map<Long, List<ClaimComment>> comments(String sheetId) {
++        return comments.findBySheetIdOrderByIdAsc(sheetId).stream()
++                .collect(java.util.stream.Collectors.groupingBy(ClaimComment::getClaimId));
++    }
++
++    /** One claim's comments, oldest first. */
++    @Transactional(readOnly = true)
++    public List<ClaimComment> comments(String sheetId, Long claimId) {
++        return comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
++    }
++
++    /**
++     * Comment a claim (in any status): the text, without surrounding spaces, is kept with the user and
++     * the sheet's today. An empty comment is refused.
++     */
++    @Transactional
++    public Claim comment(String sheetId, Long id, String text, String user) {
++        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        String clean = text == null ? "" : text.strip();
++        if (clean.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A comment cannot be empty");
++        }
++        Person person = person(sheetId, claim);
++        comments.save(new ClaimComment(sheetId, claim.getId(), user.strip(), sheets.today(sheetId), clean));
++        audit("COMMENT_ADDED", sheetId, user, person, claim, claim.getNumber(), "text=" + clean);
++        return claim;
++    }
++
+     private static void requirePending(Claim claim, String verb) {
+         if (claim.getStatus() != ClaimStatus.PENDING) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+diff --git a/src/main/resources/db/migration/V57__claim_comment.sql b/src/main/resources/db/migration/V57__claim_comment.sql
+new file mode 100644
+index 00000000..ea04f49f
+--- /dev/null
++++ b/src/main/resources/db/migration/V57__claim_comment.sql
+@@ -0,0 +1,11 @@
++-- A claim's comments, oldest first: the text, the user who wrote it and the sheet's today when it was written.
++CREATE TABLE claim_comment (
++    id           BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id     VARCHAR(255) NOT NULL,
++    claim_id     BIGINT NOT NULL,
++    by_user      VARCHAR(200) NOT NULL,
++    comment_date DATE NOT NULL,
++    text         VARCHAR(2000) NOT NULL,
++    CONSTRAINT fk_claim_comment_claim FOREIGN KEY (claim_id) REFERENCES claim(id)
++);
++CREATE INDEX idx_claim_comment_sheet ON claim_comment(sheet_id, claim_id, id);
