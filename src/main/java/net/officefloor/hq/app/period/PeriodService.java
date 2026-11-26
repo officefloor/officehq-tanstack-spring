@@ -5,6 +5,8 @@ import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.access.Role;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -23,9 +25,11 @@ public class PeriodService {
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
+    private final AccessService access;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, EntityManager entityManager,
-            ApplicationEventPublisher events, RollupService rollup) {
+            ApplicationEventPublisher events, RollupService rollup, AccessService access) {
+        this.access = access;
         this.rollup = rollup;
         this.periods = periods;
         this.sheets = sheets;
@@ -83,6 +87,28 @@ public class PeriodService {
         Period saved = periods.saveAndFlush(period);
         events.publishEvent(new AuditEvent("PERIOD_CLOSED", sheetId, user.strip(),
                 "period=" + saved.getName(), "total=" + saved.getClosedTotal().toPlainString()));
+        return saved;
+    }
+
+    /**
+     * Reopen a closed period, making its due-total live again. Refused when the user is not a steward,
+     * there is no such period on the sheet, or it is not closed.
+     */
+    @Transactional
+    public Period reopen(String sheetId, String name, String user) {
+        Sheet sheet = sheets.get(sheetId);
+        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+        if (access.roleOf(sheetId, user) != Role.steward) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can reopen a period");
+        }
+        Period period = periods.findBySheetIdAndNameIgnoreCase(sheetId, name.strip()).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
+        if (!period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is not closed");
+        }
+        period.reopen();
+        Period saved = periods.saveAndFlush(period);
+        events.publishEvent(new AuditEvent("PERIOD_REOPENED", sheetId, user.strip(), "period=" + saved.getName()));
         return saved;
     }
 

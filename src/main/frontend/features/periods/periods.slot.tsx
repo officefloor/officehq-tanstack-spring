@@ -14,8 +14,8 @@ const EMPTY: Fields = { name: '', from: '', to: '' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The sheet's periods, each with its due-total (the due of the counting claims dated in it, or for a
-// closed period the one fixed when it was closed), whether it is closed and a button that closes
-// it, and a form that adds one. A period whose name is taken, whose to-date is before its from-date, or which
+// closed period the one fixed when it was closed), whether it is closed, buttons that close
+// and reopen it, and a form that adds one. A period whose name is taken, whose to-date is before its from-date, or which
 // overlaps another is refused by the server and shown as the form's error.
 function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId);
@@ -116,13 +116,22 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
 }
 
 // One period's row. Closing it is refused by the server (shown as the row's error) when it is
-// already closed; the error goes as soon as the next action on the row is taken.
+// already closed; reopening it when it is not closed or the user is not a steward. The error goes as
+// soon as the next action on the row is taken.
 function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; user: string; period: PeriodView; dueTotal: string }) {
   const queryClient = useQueryClient();
   const close = useSingleFlightMutation({
     mutationFn: () =>
       postJson<PeriodView>(
         `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(p.name)}/close`,
+        { user },
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
+  });
+  const reopen = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<PeriodView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(p.name)}/reopen`,
         { user },
       ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
@@ -140,15 +149,34 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
           data-testid="period-close"
           disabled={close.isPending}
           onClick={() => {
+            reopen.reset();
             close.reset();
             close.mutate();
           }}
         >
           Close
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-reopen"
+          disabled={reopen.isPending}
+          onClick={() => {
+            close.reset();
+            reopen.reset();
+            reopen.mutate();
+          }}
+        >
+          Reopen
         </button>
-        {close.isError && (
+        {(close.isError || reopen.isError) && (
           <p role="alert" data-testid="period-error">
-            {p.closed ? 'This period is already closed.' : 'The period could not be closed.'}
+            {close.isError
+              ? p.closed
+                ? 'This period is already closed.'
+                : 'The period could not be closed.'
+              : !p.closed
+                ? 'This period is not closed.'
+                : 'Only a steward can reopen a period.'}
           </p>
         )}
       </td>

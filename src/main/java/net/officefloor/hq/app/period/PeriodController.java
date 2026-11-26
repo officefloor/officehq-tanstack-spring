@@ -63,4 +63,11 @@ public class PeriodController {
             @Valid @RequestBody CloseRequest request) {
         return PeriodView.of(service.close(sheetId, name, request.user()));
     }
+
+    /** Reopen a closed period (a steward only), making its due-total live again. */
+    @PostMapping("/{name}/reopen")
+    public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name,
+            @Valid @RequestBody CloseRequest request) {
+        return PeriodView.of(service.reopen(sheetId, name, request.user()));
+    }
 }
