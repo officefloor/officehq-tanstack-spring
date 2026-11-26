@@ -200,11 +200,13 @@ public class RollupService {
     /**
      * Whether a claim counts by the status it had at some past moment ({@code status}; null: it did
      * not exist yet): SETTLED counts; open (OPEN or PENDING) counts unless deferred now on
-     * {@code today}, or dated within a hold of its person and not bound by a statement.
+     * {@code today}, or still open now, dated within a hold of its person and not bound by a statement
+     * (a hold leaves out only the claims open now).
      */
     public static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
         return status == ClaimStatus.SETTLED
-                || (status != null && status.isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.heldOn(c.getDate())));
+                || (status != null && status.isOpen() && !c.isDeferredOn(today)
+                        && (c.isBound() || !c.getStatus().isOpen() || !p.heldOn(c.getDate())));
     }
 
     /**

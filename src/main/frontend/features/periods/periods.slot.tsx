@@ -163,10 +163,10 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
             {close.isError
               ? p.closed
                 ? 'This period is already closed.'
-                : 'The period could not be closed.'
+                : 'Your role may not close a period on this sheet.'
               : !p.closed
                 ? 'This period is not closed.'
-                : 'Only a steward can reopen a period.'}
+                : 'Your role may not reopen a period on this sheet.'}
           </p>
         )}
       </td>

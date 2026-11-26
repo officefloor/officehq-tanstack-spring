@@ -84,13 +84,15 @@ export function statusAsOf(c: ClaimView, end: string): ClaimStatus | undefined {
 /**
  * Whether the claim counts as of the end of the day `end`: by the status it had then (see statusAsOf) —
  * SETTLED counts, open (OPEN or PENDING) counts — and otherwise as the live rules say (not while deferred
- * now, and an open one only while bound by a statement or dated outside every hold of its person).
+ * now, and one still open now only while bound by a statement or dated outside every hold of its person).
  */
 export function countsAsOf(c: ClaimView, end: string, holds?: Holds): boolean {
   const status = statusAsOf(c, end);
   if (status === 'SETTLED') return true;
   if (status !== 'OPEN' && status !== 'PENDING') return false;
-  return !c.deferred && (isBound(c) || !heldOn(holds?.get(c.personId), c.date));
+  // A hold leaves out only the claims open now.
+  const openNow = c.status === 'OPEN' || c.status === 'PENDING';
+  return !c.deferred && (isBound(c) || !openNow || !heldOn(holds?.get(c.personId), c.date));
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;

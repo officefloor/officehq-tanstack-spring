@@ -61,6 +61,12 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String capFrom,
             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String proofThreshold,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String proofThresholdFrom,
+            @Size(max = 100) String permOpen,
+            @Size(max = 100) String permSettle,
+            @Size(max = 100) String permVoid,
+            @Size(max = 100) String permReassign,
+            @Size(max = 100) String permClose,
+            @Size(max = 100) String permReopen,
             @NotBlank @Size(max = 200) String user) {
 
         /** The period-numbering-from date sent; null when blank (off). */
@@ -110,6 +116,26 @@ public class AccessController {
             return out;
         }
 
+        /**
+         * The permission-matrix entries sent, in the order open, settle, void, reassign, close, reopen;
+         * one left out (null) is not changed, a blank one goes back to the standing rule. Refused when
+         * one names a role that does not exist.
+         */
+        List<AccessService.Permission> permissions() {
+            List<AccessService.Permission> out = new java.util.ArrayList<>();
+            String[] sent = { permOpen, permSettle, permVoid, permReassign, permClose, permReopen };
+            for (int i = 0; i < sent.length; i++) {
+                if (sent[i] != null) {
+                    String roles = AccessService.normaliseRoles(sent[i]);
+                    if (roles == null) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such role in: " + sent[i]);
+                    }
+                    out.add(new AccessService.Permission(Sheet.PERMISSION_ACTIONS.get(i), roles));
+                }
+            }
+            return out;
+        }
+
         private static void money(List<AccessService.DatedSetting> out, String key, String value, String from) {
             if (value != null) {
                 BigDecimal v = value.isBlank() ? null : new BigDecimal(value.strip()).setScale(2);
@@ -126,9 +152,10 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none. */
+    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule. */
     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
-            String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold) {
+            String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold,
+            String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen) {
         static SettingsView of(Sheet sheet) {
             java.time.LocalDate today = sheet.getToday();
             List<DatedView> history = sheet.getSettings().stream()
@@ -139,7 +166,9 @@ public class AccessController {
                     sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
                     sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
                     sheet.gradeTermsOn("A", today), sheet.gradeTermsOn("B", today), sheet.gradeTermsOn("C", today),
-                    money(sheet.getCap()), money(sheet.getProofThreshold()));
+                    money(sheet.getCap()), money(sheet.getProofThreshold()),
+                    sheet.getPermission("open"), sheet.getPermission("settle"), sheet.getPermission("void"),
+                    sheet.getPermission("reassign"), sheet.getPermission("close"), sheet.getPermission("reopen"));
         }
 
         private static String money(BigDecimal value) {
@@ -182,6 +211,6 @@ public class AccessController {
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
         return SettingsView.of(service.saveSettings(sheetId, request.dated(),
                 request.policyDate() != null, request.policyDateValue(),
-                request.periodNumberingFrom() != null, request.periodNumberingFromValue(), request.user()));
+                request.periodNumberingFrom() != null, request.periodNumberingFromValue(), request.permissions(), request.user()));
     }
 }

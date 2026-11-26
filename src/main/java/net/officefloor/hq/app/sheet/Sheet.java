@@ -30,6 +30,17 @@ public class Sheet {
             cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
     private java.util.List<SheetSetting> settings = new java.util.ArrayList<>();
 
+    /**
+     * The permission matrix: for an action (see {@link #PERMISSION_ACTIONS}), the roles that may take
+     * it, comma separated; an action not in the map keeps its standing rule.
+     */
+    @jakarta.persistence.ElementCollection(fetch = jakarta.persistence.FetchType.EAGER)
+    @jakarta.persistence.CollectionTable(name = "sheet_permission",
+            joinColumns = @jakarta.persistence.JoinColumn(name = "sheet_id"))
+    @jakarta.persistence.MapKeyColumn(name = "perm_action")
+    @Column(name = "roles")
+    private java.util.Map<String, String> permissions = new java.util.HashMap<>();
+
     /** The sheet's policy date: claims dated before it round half up, others half to even; null: the sheet's today. */
     @Column(name = "policy_date")
     private LocalDate policyDate;
@@ -200,5 +211,25 @@ public class Sheet {
     public java.math.BigDecimal capped(java.math.BigDecimal dueTotal) {
         java.math.BigDecimal cap = getCap();
         return dueTotal == null || cap == null || dueTotal.compareTo(cap) <= 0 ? dueTotal : cap.setScale(2);
+    }
+
+    // ---- Permission matrix ----
+
+    /** The actions the permission matrix covers. */
+    public static final java.util.List<String> PERMISSION_ACTIONS =
+            java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
+
+    /** The roles set for the action, comma separated; null when blank (the standing rule). */
+    public String getPermission(String action) {
+        return permissions.get(action);
+    }
+
+    /** Set the roles for the action (null or blank: back to the standing rule). */
+    public void setPermission(String action, String roles) {
+        if (roles == null || roles.isBlank()) {
+            permissions.remove(action);
+        } else {
+            permissions.put(action, roles);
+        }
     }
 }

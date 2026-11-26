@@ -404,7 +404,7 @@ function ClaimRow({
           {!(move.error instanceof HttpError)
             ? 'Pick the person to move the claim to.'
             : move.error.status === 403
-            ? 'Only a steward can move a claim to another person.'
+            ? 'Your role may not move a claim to another person on this sheet.'
             : c.status === 'SETTLED' || c.status === 'VOID'
             ? `A ${c.status} claim cannot be moved.`
             : periodOf(periods.data, c.date)?.closed
@@ -452,7 +452,7 @@ function ClaimRow({
             : status.error instanceof HttpError && status.error.status === 428
             ? `A claim whose due is above the proof threshold cannot be ${DONE[status.variables ?? 'settle']} without a proof.`
             : status.error instanceof HttpError && status.error.status === 403
-            ? `A clerk cannot settle a claim whose due is above the clerk limit${settings.data?.clerkLimit ? ` (${settings.data.clerkLimit})` : ''}.`
+            ? `Your role may not ${status.variables ?? 'change'} a claim on this sheet.`
             : periodOf(periods.data, c.date)?.closed
             ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user

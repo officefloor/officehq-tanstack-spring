@@ -118,7 +118,8 @@ public class ClaimService {
 
     /**
      * Move a claim to a new status: DRAFT to OPEN, OPEN to SETTLED, DRAFT, OPEN or PENDING to VOID. Any
-     * other move is refused and changes nothing, as is settling by the user who opened the claim. A
+     * other move is refused and changes nothing, as is a move the user's role may not make (the sheet's
+     * permission matrix for open, settle and void), and settling by the user who opened the claim. A
      * clerk's settle of a claim whose due is above the clerk limit sends it to PENDING instead, for a
      * steward to approve or reject.
      */
@@ -133,6 +134,13 @@ public class ClaimService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A " + claim.getStatus() + " claim cannot become " + next);
             }
+            // The permission matrix decides which roles may open, settle or void a claim.
+            access.require(sheetId, user, switch (next) {
+                case OPEN -> "open";
+                case SETTLED -> "settle";
+                case VOID -> "void";
+                default -> throw new IllegalStateException();
+            });
             if (next == ClaimStatus.SETTLED && user.strip().equals(claim.getOpenedBy())) {
                 // Four eyes: whoever opened a claim cannot also settle it.
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
@@ -333,7 +341,7 @@ public class ClaimService {
      * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its number
      * and date, loses any figure a statement bound it to (it is live until its new person's next
      * statement), and is listed as its new person's newest claim. Refused for a SETTLED or VOID claim, a
-     * user who is not a steward, the claim's own person, a person retired before its date, a claim in a
+     * user whose role may not reassign (the permission matrix), the claim's own person, a person retired before its date, a claim in a
      * closed period, and a correction (which names a settled claim of its own person).
      */
     @Transactional
@@ -346,9 +354,7 @@ public class ClaimService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A " + claim.getStatus() + " claim cannot be reassigned");
             }
-            if (!access.isSteward(sheetId, user)) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can reassign a claim");
-            }
+            access.require(sheetId, user, "reassign");
             Person from = person(sheetId, claim);
             Person to = people.findByIdAndSheetId(toPersonId, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));

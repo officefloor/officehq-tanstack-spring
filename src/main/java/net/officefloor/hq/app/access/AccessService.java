@@ -84,6 +84,68 @@ public class AccessService {
     public record DatedSetting(String key, BigDecimal value, String text, LocalDate from) {
     }
 
+    /** One permission-matrix entry the form sent: the action and its roles, normalised ("" for the standing rule). */
+    public record Permission(String action, String roles) {
+    }
+
+    /** The roles that may take each action when the matrix leaves it blank. */
+    private static final java.util.Map<String, java.util.Set<Role>> STANDING = java.util.Map.of(
+            "open", java.util.Set.of(Role.clerk, Role.steward),
+            "settle", java.util.Set.of(Role.clerk, Role.steward),
+            "void", java.util.Set.of(Role.clerk, Role.steward),
+            "close", java.util.Set.of(Role.clerk, Role.steward),
+            "reassign", java.util.Set.of(Role.steward),
+            "reopen", java.util.Set.of(Role.steward));
+
+    /**
+     * A permission entry as typed, normalised: its roles trimmed and joined by commas, without repeats;
+     * "" when blank. Null when it names a role that does not exist (or an empty one).
+     */
+    public static String normaliseRoles(String typed) {
+        if (typed == null || typed.isBlank()) {
+            return "";
+        }
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        for (String part : typed.split(",", -1)) {
+            Role r = Role.parse(part.strip());
+            if (r == null) {
+                return null;
+            }
+            out.add(r.name());
+        }
+        return String.join(",", out);
+    }
+
+    /** The roles that may take the action on the sheet: those the matrix sets, else the standing rule. */
+    public static java.util.Set<Role> allowed(Sheet sheet, String action) {
+        String set = sheet.getPermission(action);
+        if (set == null || set.isBlank()) {
+            return STANDING.get(action);
+        }
+        java.util.Set<Role> out = java.util.EnumSet.noneOf(Role.class);
+        for (String part : set.split(",")) {
+            Role r = Role.parse(part.strip());
+            if (r != null) {
+                out.add(r);
+            }
+        }
+        return out;
+    }
+
+    /** Whether the user's role may take the action on the sheet. */
+    @Transactional(readOnly = true)
+    public boolean may(String sheetId, String user, String action) {
+        return allowed(sheets.get(sheetId), action).contains(roleOf(sheetId, user));
+    }
+
+    /** Refuse (403), unless the user's role may take the action on the sheet. */
+    @Transactional(readOnly = true)
+    public void require(String sheetId, String user, String action) {
+        if (!may(sheetId, user, action)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Your role may not " + action + " here");
+        }
+    }
+
     /**
      * Save the settings the form sent: each dated setting in {@code dated}, in the order given, is
      * recorded from its from-date (a value already recorded from that date is replaced; the values
@@ -93,7 +155,7 @@ public class AccessService {
      */
     @Transactional
     public Sheet saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, String user) {
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, List<Permission> permissions, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         for (DatedSetting d : dated) {
@@ -126,6 +188,13 @@ public class AccessService {
             sheet.setPeriodNumberingFrom(periodNumberingFrom);
             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                     "key=period-numbering-from", "value=" + (periodNumberingFrom == null ? "" : periodNumberingFrom.toString())));
+        }
+        for (Permission p : permissions) {
+            // Decides only who may take an action from now on: no figure moves.
+            sheet.setPermission(p.action(), p.roles());
+            entityManager.flush();
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=perm-" + p.action(), "value=" + p.roles()));
         }
         return sheet;
     }

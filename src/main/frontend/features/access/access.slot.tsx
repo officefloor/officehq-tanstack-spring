@@ -29,11 +29,25 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // sheet's today. The policy date and the period-numbering-from date are not dated.
 type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold';
 const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold'];
+// Its permission matrix (not dated): for each of open, settle, void, reassign, close and reopen, the
+// roles that may take it, comma separated (e.g. clerk,steward); blank keeps the standing rule (open,
+// settle, void and close by clerk and steward; reassign and reopen by steward).
+type Perm = 'permOpen' | 'permSettle' | 'permVoid' | 'permReassign' | 'permClose' | 'permReopen';
+const PERMS: { key: Perm; action: string; standing: string }[] = [
+  { key: 'permOpen', action: 'open', standing: 'clerk,steward' },
+  { key: 'permSettle', action: 'settle', standing: 'clerk,steward' },
+  { key: 'permVoid', action: 'void', standing: 'clerk,steward' },
+  { key: 'permReassign', action: 'reassign', standing: 'steward' },
+  { key: 'permClose', action: 'close', standing: 'clerk,steward' },
+  { key: 'permReopen', action: 'reopen', standing: 'steward' },
+];
+const PERM_ROLES = /^\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null } & Record<FromKey, string>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
   clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null,
+  permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
   clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '',
 };
 const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
@@ -46,7 +60,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom'];
+      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', ...PERMS.map((p) => p.key)];
       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
@@ -57,6 +71,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.proofThreshold !== null && f.proofThreshold !== '' && !LIMIT.test(f.proofThreshold)) return Promise.reject(new Error('invalid proof threshold'));
       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
       if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
+      if (PERMS.some(({ key }) => { const v = f[key]; return v !== null && v !== '' && !PERM_ROLES.test(v); })) return Promise.reject(new Error('invalid roles'));
       if (DATED.some((k) => f[fromKey(k)] !== '' && !DATE.test(f[fromKey(k)]))) return Promise.reject(new Error('invalid from-date'));
       const body: Record<string, string | null> = { ...f };
       // A from-date goes only with the value it dates.
@@ -122,6 +137,12 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             termsCFrom: fields.termsCFrom.trim(),
             capFrom: fields.capFrom.trim(),
             proofThresholdFrom: fields.proofThresholdFrom.trim(),
+            permOpen: fields.permOpen?.trim() ?? null,
+            permSettle: fields.permSettle?.trim() ?? null,
+            permVoid: fields.permVoid?.trim() ?? null,
+            permReassign: fields.permReassign?.trim() ?? null,
+            permClose: fields.permClose?.trim() ?? null,
+            permReopen: fields.permReopen?.trim() ?? null,
           });
         }}
       >
@@ -148,6 +169,15 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           Cap: <strong data-testid="setting-cap-current">{settings.data?.cap ?? ''}</strong>
           {' · '}
           Proof threshold: <strong data-testid="setting-proof-threshold-current">{settings.data?.proofThreshold ?? ''}</strong>
+        </p>
+        <p>
+          Who may (blank: the standing rule):
+          {PERMS.map(({ key, action, standing }) => (
+            <span key={key}>
+              {' · '}
+              {action}: <strong data-testid={`setting-perm-${action}-current`} title={`standing rule: ${standing}`}>{settings.data?.[key] ?? ''}</strong>
+            </span>
+          ))}
         </p>
         <label>
           New clerk limit{' '}
@@ -254,13 +284,27 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           />
         </label>
         {fromInput('proofThreshold', 'setting-proof-threshold-from')}{' '}
+        {PERMS.map(({ key, action, standing }) => (
+          <span key={key}>
+            <label>
+              Who may {action}{' '}
+              <input
+                data-testid={`setting-perm-${action}`}
+                placeholder={`roles, comma separated; blank: ${standing}`}
+                value={fields[key] ?? ''}
+                onFocus={touch(key)}
+                onChange={change(key)}
+              />
+            </label>{' '}
+          </span>
+        ))}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
           </p>
         )}
       </form>
