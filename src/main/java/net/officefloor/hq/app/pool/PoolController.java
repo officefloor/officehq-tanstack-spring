@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.access.AccessService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -34,18 +35,21 @@ public class PoolController {
         }
     }
 
-    /** A member as the screen shows it: the share always carries two decimals. */
-    public record MemberView(long id, long personId, String name, String share, boolean retired) {
-        static MemberView of(PoolMember m) {
+    /** A member as the screen shows it: the share always carries two decimals; the cut of the pot (two decimals) is null when none. */
+    public record MemberView(long id, long personId, String name, String share, boolean retired, String cut) {
+        static MemberView of(PoolMember m, Map<Long, BigDecimal> cuts) {
+            BigDecimal cut = cuts.get(m.getId());
             return new MemberView(m.getId(), m.getPerson().getId(), m.getPerson().getName(),
-                    m.getShare().setScale(2).toPlainString(), m.getPerson().isRetired());
+                    m.getShare().setScale(2).toPlainString(), m.getPerson().isRetired(),
+                    cut == null ? null : cut.setScale(2).toPlainString());
         }
     }
 
-    /** A pool as the screen shows it: its members, total share (a retired member's as 0.00) and whether balanced. */
+    /** A pool as the screen shows it: its members with their cuts of the sheet's pot, total share (a retired member's as 0.00) and whether balanced. */
     public record PoolView(long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
-        static PoolView of(Pool p) {
-            return new PoolView(p.getId(), p.getName(), p.getMembers().stream().map(MemberView::of).toList(),
+        static PoolView of(Pool p, BigDecimal pot) {
+            Map<Long, BigDecimal> cuts = PoolService.cuts(p, pot);
+            return new PoolView(p.getId(), p.getName(), p.getMembers().stream().map(m -> MemberView.of(m, cuts)).toList(),
                     PoolService.totalShare(p).toPlainString(), PoolService.balanced(p));
         }
     }
@@ -61,7 +65,9 @@ public class PoolController {
     /** The sheet's pools, by name. */
     @GetMapping
     public List<PoolView> list(@PathVariable String sheetId) {
-        return service.list(sheetId).stream().map(PoolView::of).toList();
+        List<Pool> pools = service.list(sheetId);
+        BigDecimal pot = service.pot(sheetId);
+        return pools.stream().map(p -> PoolView.of(p, pot)).toList();
     }
 
     /** Add a pool to the sheet. */
@@ -69,7 +75,7 @@ public class PoolController {
     @ResponseStatus(HttpStatus.CREATED)
     public PoolView add(@PathVariable String sheetId, @Valid @RequestBody PoolRequest request) {
         access.requireEditor(sheetId, request.user());
-        return PoolView.of(service.add(sheetId, request.name(), request.user()));
+        return PoolView.of(service.add(sheetId, request.name(), request.user()), service.pot(sheetId));
     }
 
     /** Add a member to the named pool. */
@@ -78,6 +84,7 @@ public class PoolController {
     public PoolView addMember(@PathVariable String sheetId, @PathVariable String pool,
             @Valid @RequestBody MemberRequest request) {
         access.requireEditor(sheetId, request.user());
-        return PoolView.of(service.addMember(sheetId, pool, request.personId(), request.shareValue(), request.user()));
+        return PoolView.of(service.addMember(sheetId, pool, request.personId(), request.shareValue(), request.user()),
+                service.pot(sheetId));
     }
 }

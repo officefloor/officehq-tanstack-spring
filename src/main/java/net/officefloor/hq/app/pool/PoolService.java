@@ -3,6 +3,9 @@ package net.officefloor.hq.app.pool;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.person.Person;
@@ -42,6 +45,12 @@ public class PoolService {
         List<Pool> all = pools.findBySheetIdOrderByNameAsc(sheetId);
         all.forEach(p -> p.getMembers().size());
         return all;
+    }
+
+    /** The sheet's pot (two decimals), or null when it has none. */
+    @Transactional(readOnly = true)
+    public BigDecimal pot(String sheetId) {
+        return sheets.get(sheetId).getPot();
     }
 
     /** Add a pool (its name trimmed); a blank name, or one the sheet already has, is refused. */
@@ -93,6 +102,33 @@ public class PoolService {
     public static BigDecimal totalShare(Pool pool) {
         return pool.getMembers().stream().map(PoolMember::getCountedShare).reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2);
+    }
+
+    /**
+     * Each member's cut of the pot, by member id; empty when the pool is not balanced or there is no pot.
+     * A cut is the pot times the counted share (a retired member's none) over 100, rounded half to even to
+     * two decimals; the remainder (the pot less the cuts added up) goes to the member with the largest
+     * counted share, the earliest added on a tie, so the cuts total exactly the pot.
+     */
+    public static Map<Long, BigDecimal> cuts(Pool pool, BigDecimal pot) {
+        Map<Long, BigDecimal> out = new HashMap<>();
+        if (pot == null || !balanced(pool)) {
+            return out;
+        }
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        PoolMember largest = null;
+        for (PoolMember m : pool.getMembers()) {
+            BigDecimal cut = pot.multiply(m.getCountedShare()).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
+            out.put(m.getId(), cut);
+            total = total.add(cut);
+            if (largest == null || m.getCountedShare().compareTo(largest.getCountedShare()) > 0) {
+                largest = m;
+            }
+        }
+        if (largest != null) {
+            out.put(largest.getId(), out.get(largest.getId()).add(pot.setScale(2).subtract(total)));
+        }
+        return out;
     }
 
     /** Whether the counted shares total exactly 100.00. */

@@ -57,6 +57,10 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    /** The sheet's pot (not dated, two decimals): shared out as the cuts of each balanced pool; null: none. */
+    @Column(name = "pot", precision = 14, scale = 2)
+    private java.math.BigDecimal pot;
+
     /** Whether a steward has archived the sheet: it stays visible, and every change to it is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -118,6 +122,14 @@ public class Sheet {
 
     public void setGraceDays(Integer graceDays) {
         this.graceDays = graceDays;
+    }
+
+    public java.math.BigDecimal getPot() {
+        return pot;
+    }
+
+    public void setPot(java.math.BigDecimal pot) {
+        this.pot = pot;
     }
 
     public LocalDate getPeriodNumberingFrom() {

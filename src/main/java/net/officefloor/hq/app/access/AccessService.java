@@ -252,12 +252,12 @@ public class AccessService {
      * recorded from its from-date (a value already recorded from that date is replaced; the values
      * recorded from other dates are kept), then the policy date when {@code setPolicyDate} (null
      * clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears
-     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off). Each change is followed by the rollup lines of the figures it moved.
+     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the pot when {@code setPot} (null: none). Each change is followed by the rollup lines of the figures it moved.
      */
     @Transactional
     public Sheet saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate, LocalDate entryDate,
-            boolean setGraceDays, Integer graceDays,
+            boolean setGraceDays, Integer graceDays, boolean setPot, BigDecimal pot,
             List<Permission> permissions, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
@@ -305,6 +305,13 @@ public class AccessService {
             entityManager.flush();
             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                     "key=grace-days", "value=" + (graceDays == null ? "" : graceDays.toString())));
+        }
+        if (setPot) {
+            // Decides only the pools' cuts, worked out as they are shown: no figure moves.
+            sheet.setPot(pot);
+            entityManager.flush();
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=pot", "value=" + (pot == null ? "" : pot.toPlainString())));
         }
         for (Permission p : permissions) {
             // Decides only who may take an action from now on: no figure moves.

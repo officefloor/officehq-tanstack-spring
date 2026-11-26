@@ -13,7 +13,7 @@ const validShare = (s: string) => SHARE.test(s) && Number(s) > 0 && Number(s) <=
 type MemberFields = { personId: string; share: string };
 const EMPTY_MEMBER: MemberFields = { personId: '', share: '' };
 
-// One pool's row: its members (each with their share), total share and balanced yes/no, and an entry
+// One pool's row: its members (each with their share and cut of the sheet's pot), total share and balanced yes/no, and an entry
 // that adds a member. A person already in the pool, or a bad share, is refused, shown on the pool.
 function PoolRow({ sheetId, user, pool, people }: { sheetId: string; user: string; pool: PoolView; people: PersonView[] }) {
   const [fields, setFields] = useState<MemberFields>(EMPTY_MEMBER);
@@ -49,7 +49,8 @@ function PoolRow({ sheetId, user, pool, people }: { sheetId: string; user: strin
           {pool.members.map((m) => (
             <li key={m.id} data-testid={`pool-member-${pool.name}-${m.personId}`}>
               <span data-testid="pool-member-name">{m.name}</span>
-              {m.retired ? ' (retired)' : ''}: <span data-testid="pool-share">{m.share}</span>%
+              {m.retired ? ' (retired)' : ''}: <span data-testid="pool-share">{m.share}</span>%{' '}
+              cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
             </li>
           ))}
         </ul>
