@@ -72,12 +72,15 @@ public class PeriodService {
      * on the sheet, the to-date is before the from-date, or it overlaps another period.
      */
     @Transactional
-    public Period add(String sheetId, String name, LocalDate from, LocalDate to, String user) {
+    public Period add(String sheetId, String name, LocalDate from, LocalDate to, Integer cap, String user) {
         // Lock the sheet so two periods added at once cannot both pass the overlap check.
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         LocalDate start = from != null ? from : sheet.getToday();
         String trimmed = name.strip();
+        if (cap != null && cap < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A period's claim cap must be a whole number above 0");
+        }
         if (start == null || to.isBefore(start)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A period's to-date cannot be before its from-date");
         }
@@ -87,9 +90,15 @@ public class PeriodService {
         if (periods.findBySheetIdOrderByFromDateAsc(sheetId).stream().anyMatch(p -> p.overlaps(start, to))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Periods cannot overlap");
         }
-        Period saved = periods.saveAndFlush(new Period(sheetId, trimmed, start, to));
-        events.publishEvent(new AuditEvent("PERIOD_ADDED", sheetId, user.strip(),
+        Period period = new Period(sheetId, trimmed, start, to);
+        period.setCap(cap);
+        Period saved = periods.saveAndFlush(period);
+        List<String> fields = new java.util.ArrayList<>(List.of(
                 "period=" + saved.getName(), "from=" + saved.getFromDate(), "to=" + saved.getToDate()));
+        if (saved.getCap() != null) {
+            fields.add("cap=" + saved.getCap());
+        }
+        events.publishEvent(new AuditEvent("PERIOD_ADDED", sheetId, user.strip(), fields.toArray(String[]::new)));
         return saved;
     }
 

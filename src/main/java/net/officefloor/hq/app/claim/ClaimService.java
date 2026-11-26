@@ -318,6 +318,9 @@ public class ClaimService {
                 throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
                         "A claim whose due is above the note threshold cannot be opened without a note");
             }
+            if (next == ClaimStatus.OPEN) {
+                requireUnderCap(sheetId, claim);
+            }
             String reason = next == ClaimStatus.VOID ? voidReasons.requireValid(sheetId, voidReason) : null;
             claim.setStatus(next);
             if (next == ClaimStatus.VOID) {
@@ -340,6 +343,25 @@ public class ClaimService {
             };
             audit(event, sheetId, user, person, saved, number, reason == null ? null : "reason=" + reason);
             return saved;
+        });
+    }
+
+    /**
+     * Refuse opening the claim when the period it belongs to (the one its due-by falls in) caps its
+     * person's claims and the person already has that many OPEN or PENDING claims in it. The sheet is
+     * locked (requireOpen), so two claims opened at once are counted one after the other.
+     */
+    private void requireUnderCap(String sheetId, Claim claim) {
+        periods.containing(sheetId, claim.getDueBy()).filter(p -> p.getCap() != null).ifPresent(p -> {
+            long held = claims.findBySheetIdOrderByListSeqDesc(sheetId).stream()
+                    .filter(c -> !c.getId().equals(claim.getId()) && c.getPersonId().equals(claim.getPersonId()))
+                    .filter(c -> c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.PENDING)
+                    .filter(c -> p.contains(c.getDueBy()))
+                    .count();
+            if (held >= p.getCap()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The person already has " + p.getCap()
+                        + " open claims in the period " + p.getName());
+            }
         });
     }
 

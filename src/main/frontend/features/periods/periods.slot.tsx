@@ -9,8 +9,9 @@ import { useLate, useRates } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
 import { periodDueTotal, periodsKey, usePeriods, type PeriodView } from './usePeriods';
 
-type Fields = { name: string; from: string; to: string };
-const EMPTY: Fields = { name: '', from: '', to: '' };
+type Fields = { name: string; from: string; to: string; cap: string };
+const EMPTY: Fields = { name: '', from: '', to: '', cap: '' };
+const CAP = /^\d+$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The sheet's periods, each with its due-total (the due of the counting claims dated in it, or for a
@@ -27,7 +28,8 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
 
   const save = useSingleFlightMutation({
     mutationFn: (f: Fields) => {
-      if (f.name === '' || !DATE.test(f.to) || (f.from !== '' && !DATE.test(f.from)) || (f.from !== '' && f.to < f.from)) {
+      if (f.name === '' || !DATE.test(f.to) || (f.from !== '' && !DATE.test(f.from)) || (f.from !== '' && f.to < f.from) ||
+        (f.cap !== '' && (!CAP.test(f.cap) || Number(f.cap) < 1))) {
         return Promise.reject(new Error('invalid period'));
       }
       // A blank from-date takes the sheet's today.
@@ -35,6 +37,8 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         name: f.name,
         from: f.from || null,
         to: f.to,
+        // A blank cap: no cap on a person's open claims in the period.
+        cap: f.cap === '' ? null : Number(f.cap),
         user,
       });
     },
@@ -66,6 +70,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Due total</th>
             <th>Closed</th>
             <th>Fiscal year</th>
+            <th>Claim cap</th>
             <th></th>
           </tr>
         </thead>
@@ -80,7 +85,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           save.reset();
-          save.mutate({ name: fields.name.trim(), from: fields.from.trim(), to: fields.to.trim() });
+          save.mutate({ name: fields.name.trim(), from: fields.from.trim(), to: fields.to.trim(), cap: fields.cap.trim() });
         }}
       >
         <label>
@@ -92,13 +97,17 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         <label>
           To <input type="date" data-testid="period-form-to" value={fields.to} onChange={change('to')} />
         </label>{' '}
+        <label>
+          Claim cap{' '}
+          <input data-testid="period-form-cap" inputMode="numeric" value={fields.cap} onChange={change('cap')} />
+        </label>{' '}
         <button type="submit" data-testid="period-form-submit" disabled={save.isPending}>
           Add period
         </button>
         {save.isError && (
           <p role="alert" data-testid="period-form-error">
             A period needs a name not already used on the sheet, a to-date not before its from-date, and
-            dates that do not overlap another period.
+            dates that do not overlap another period; a claim cap, if given, is a whole number above 0.
           </p>
         )}
       </form>
@@ -254,6 +263,7 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
       <td data-testid="period-due-total">{dueTotal}</td>
       <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
       <td data-testid="period-fy">{p.fy}</td>
+      <td data-testid="period-cap">{p.cap ?? ''}</td>
       <td>
         <button
           type="button"

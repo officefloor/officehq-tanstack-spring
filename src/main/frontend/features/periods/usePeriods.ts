@@ -21,6 +21,8 @@ export type PeriodView = {
   soft: boolean;
   /** The fiscal year (FY<yyyy>) its from-date falls in, by the sheet's fiscal start month. */
   fy: string;
+  /** The most OPEN or PENDING claims a person may have in it; null for no cap. */
+  cap: number | null;
 };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;

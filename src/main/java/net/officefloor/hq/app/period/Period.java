@@ -45,6 +45,10 @@ public class Period {
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
 
+    /** The most OPEN or PENDING claims a person may have in the period; null for no cap. */
+    @Column(name = "claim_cap")
+    private Integer cap;
+
     protected Period() {
     }
 
@@ -73,6 +77,14 @@ public class Period {
 
     public LocalDate getToDate() {
         return toDate;
+    }
+
+    public Integer getCap() {
+        return cap;
+    }
+
+    public void setCap(Integer cap) {
+        this.cap = cap;
     }
 
     public boolean isClosed() {

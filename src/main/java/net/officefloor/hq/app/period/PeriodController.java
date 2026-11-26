@@ -28,7 +28,8 @@ public class PeriodController {
             @NotBlank @Size(max = 200) String name,
             LocalDate from,
             @NotNull LocalDate to,
-            @NotBlank @Size(max = 200) String user) {
+            @NotBlank @Size(max = 200) String user,
+            @jakarta.validation.constraints.Positive Integer cap) {
     }
 
     /** Who asks to close a period. */
@@ -43,7 +44,7 @@ public class PeriodController {
      * (FY<yyyy>) its from-date falls in.
      */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
-            Map<Long, String> personTotals, boolean soft, String fy) {
+            Map<Long, String> personTotals, boolean soft, String fy, Integer cap) {
         static PeriodView of(Period p, Map<Long, BigDecimal> fixed, String fy) {
             Map<Long, String> totals = null;
             if (p.isFixed()) {
@@ -56,7 +57,7 @@ public class PeriodController {
             }
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), totals,
-                    p.isSoftClosed(), fy);
+                    p.isSoftClosed(), fy, p.getCap());
         }
     }
 
@@ -86,7 +87,7 @@ public class PeriodController {
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(service.add(sheetId, request.name(), request.from(), request.to(), request.user()));
+        return view(service.add(sheetId, request.name(), request.from(), request.to(), request.cap(), request.user()));
     }
 
     /** A request to generate monthly periods; a missing from-date takes the sheet's today. */
