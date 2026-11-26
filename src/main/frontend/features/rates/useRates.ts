@@ -8,9 +8,10 @@ import { dueBy, isOverdue } from '../claims/overdue';
 
 /**
  * A grade's rate as the store holds it: a percent that always carries two decimals, in force from
- * its from-date (YYYY-MM-DD), or from the beginning of time when from is null.
+ * its from-date (YYYY-MM-DD), or from the beginning of time when from is null, through its to-date
+ * when it has one.
  */
-export type RateView = { grade: Grade; from: string | null; pct: string };
+export type RateView = { grade: Grade; from: string | null; to: string | null; pct: string };
 
 export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as const;
 
@@ -25,7 +26,8 @@ export function useRates(sheetId: string) {
 
 /**
  * The grade's rate in force on the date: the one whose from-date is the latest on or before it (a
- * rate with no from-date applies from the beginning of time); undefined when none applies.
+ * rate with no from-date applies from the beginning of time); undefined when none applies, or when
+ * that rate's to-date is before the date.
  */
 export function rateOn(rates: RateView[] | undefined, grade: Grade, date: string): string | undefined {
   let best: RateView | undefined;
@@ -33,6 +35,7 @@ export function rateOn(rates: RateView[] | undefined, grade: Grade, date: string
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
+  if (best?.to != null && best.to < date) return undefined;
   return best?.pct;
 }
 

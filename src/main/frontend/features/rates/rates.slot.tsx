@@ -21,21 +21,26 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   const [grade, setGrade] = useState<Grade>('A');
   const [pct, setPct] = useState('');
   const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const queryClient = useQueryClient();
 
   const save = useSingleFlightMutation({
-    mutationFn: ({ g, p, f }: { g: Grade; p: string; f: string }) => {
-      if (!PCT.test(p) || (f !== '' && !DATE.test(f))) return Promise.reject(new Error('invalid rate'));
+    mutationFn: ({ g, p, f, t }: { g: Grade; p: string; f: string; t: string }) => {
+      if (!PCT.test(p) || (f !== '' && !DATE.test(f)) || (t !== '' && !DATE.test(t)) || (f !== '' && t !== '' && t < f)) {
+        return Promise.reject(new Error('invalid rate'));
+      }
       // A blank from-date means the rate applies from the beginning of time.
       return putJson<RateView>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/${g}`, {
         pct: p,
         from: f || null,
+        to: t || null,
         user,
       });
     },
     onSuccess: async () => {
       setPct('');
       setFrom('');
+      setTo('');
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
     },
   });
@@ -64,6 +69,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           <tr>
             <th>Grade</th>
             <th>From</th>
+            <th>To</th>
             <th>Rate %</th>
           </tr>
         </thead>
@@ -72,6 +78,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td data-testid="rate-grade">{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? ''}</td>
+              <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
             </tr>
           ))}
@@ -82,7 +89,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           save.reset();
-          save.mutate({ g: grade, p: pct.trim(), f: from.trim() });
+          save.mutate({ g: grade, p: pct.trim(), f: from.trim(), t: to.trim() });
         }}
       >
         <label>
@@ -126,12 +133,24 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          To{' '}
+          <input
+            type="date"
+            data-testid="rate-form-to"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
         {save.isError && (
           <p role="alert" data-testid="rate-form-error">
-            A rate is a percent of 0.00 or more, with at most two decimals, and an optional from-date.
+            A rate is a percent of 0.00 or more, with at most two decimals, an optional from-date and an optional to-date on or after it.
           </p>
         )}
       </form>

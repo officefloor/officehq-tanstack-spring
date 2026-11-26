@@ -11,7 +11,8 @@ import java.time.LocalDate;
 
 /**
  * One of the sheet's rates for a grade: a percent with two decimals, in force from its from-date (or
- * from the beginning of time when it has none) until the grade's next later-dated rate.
+ * from the beginning of time when it has none) until the grade's next later-dated rate, or through
+ * its to-date when it has one, whichever comes first.
  */
 @Entity
 @Table(name = "rate")
@@ -32,6 +33,9 @@ public class Rate {
 
     @Column(name = "from_date")
     private LocalDate fromDate;
+
+    @Column(name = "to_date")
+    private LocalDate toDate;
 
     protected Rate() {
     }
@@ -58,6 +62,15 @@ public class Rate {
     /** The date the rate applies from; null when it applies from the beginning of time. */
     public LocalDate getFromDate() {
         return fromDate;
+    }
+
+    /** The last date the rate applies on; null when it runs until the grade's next later-dated rate. */
+    public LocalDate getToDate() {
+        return toDate;
+    }
+
+    public void setToDate(LocalDate toDate) {
+        this.toDate = toDate;
     }
 
     public BigDecimal getPct() {
