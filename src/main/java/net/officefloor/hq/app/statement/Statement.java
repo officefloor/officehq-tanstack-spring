@@ -33,10 +33,15 @@ public class Statement {
     @Column(name = "claims", nullable = false)
     private int claims;
 
+    /** The statement's place among its person's statements (ordered by it, then by id). */
+    @Column(name = "list_seq", nullable = false)
+    private long listSeq;
+
     protected Statement() {
     }
 
-    public Statement(String sheetId, Long personId, LocalDate takenOn, String dueTotal, int claims) {
+    public Statement(String sheetId, Long personId, LocalDate takenOn, String dueTotal, int claims, long listSeq) {
+        this.listSeq = listSeq;
         this.sheetId = sheetId;
         this.personId = personId;
         this.takenOn = takenOn;
@@ -66,5 +71,9 @@ public class Statement {
 
     public int getClaims() {
         return claims;
+    }
+
+    public long getListSeq() {
+        return listSeq;
     }
 }

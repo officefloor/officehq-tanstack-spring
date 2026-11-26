@@ -64,14 +64,14 @@ public class PersonTransferService {
      * aliases, and their claims with status, dates, notes, tags, frozen (settled) figures, logs and
      * comments. Each claim that had a number takes the next number of the other sheet, in the order the
      * claims were opened (by the sheet's today when each was opened, then by the order they were added);
-     * a figure a statement bound is lost, their statements are not carried (the count starts at 0), nor
-     * are claim references or settle batches. They leave this sheet entirely: patron links (either way),
-     * pool memberships, holds, watches, statements and closed periods' fixed totals are dropped, and the
+     * a figure a statement bound is kept, and their statements are carried with them; claim references and
+     * settle batches are not. They leave this sheet entirely: patron links (either way), pool
+     * memberships, holds, watches and closed periods' fixed totals are dropped, and the
      * numbers their claims had in a period series are retired here. Refused for a retired person, this
      * sheet's own id (or none), a sheet the user may not change. When the person's name or an alias is
      * already a name or alias (as names are compared) of one person on the other sheet, they are merged
      * into that person once arrived, exactly as a merge does (claims after theirs, aliases joined, bound
-     * figures lost); refused when that is more than one person, that person is retired, or their contact
+     * figures kept, statements counted with theirs, their last statement staying theirs); refused when that is more than one person, that person is retired, or their contact
      * is another person's there. This sheet writes PERSON_TRANSFERRED to=, then its rollup lines; the
      * other sheet PERSON_TRANSFERRED from=, then PERSON_MERGED when merged, then its rollup lines.
      */
@@ -197,7 +197,6 @@ public class PersonTransferService {
         native_("DELETE FROM pool_member WHERE person_id = :p", pid, null);
         native_("DELETE FROM person_watch WHERE person_id = :p", pid, null);
         native_("DELETE FROM person_hold WHERE person_id = :p", pid, null);
-        native_("DELETE FROM statement WHERE person_id = :p", pid, null);
         native_("DELETE FROM period_person_total WHERE person_id = :p", pid, null);
 
         // The person, their claims, logs and comments move to the other sheet.
@@ -209,7 +208,9 @@ public class PersonTransferService {
                 pid, target);
         native_("UPDATE claim_comment SET sheet_id = :t WHERE claim_id IN (SELECT id FROM claim WHERE person_id = :p)",
                 pid, target);
-        native_("UPDATE claim SET sheet_id = :t, ref = NULL, stated = FALSE, stated_due = NULL, locked_by = NULL, "
+        // Their statements go with them, and their claims keep the figures a statement bound them to.
+        native_("UPDATE statement SET sheet_id = :t WHERE person_id = :p", pid, target);
+        native_("UPDATE claim SET sheet_id = :t, ref = NULL, locked_by = NULL, "
                 + "settle_batch = NULL, claim_number = NULL, number_series = NULL, number_seq = NULL "
                 + "WHERE person_id = :p", pid, target);
         // The person's plans, and the claims they made, go with them.

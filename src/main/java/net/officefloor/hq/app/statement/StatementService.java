@@ -50,7 +50,7 @@ public class StatementService {
     @Transactional(readOnly = true)
     public List<Statement> list(String sheetId) {
         sheets.get(sheetId);
-        return statements.findBySheetIdOrderByIdAsc(sheetId);
+        return statements.findBySheetIdOrderByListSeqAscIdAsc(sheetId);
     }
 
     /**
@@ -130,7 +130,8 @@ public class StatementService {
             // counting claim keeps a fixed figure or has one dated up to the day.
             boolean rateThen = book.rateInForce(person.gradeOn(day), day).isPresent();
             String dueTotal = !rateThen && !anyFixed ? "n/a" : book.sheet().capped(total).toPlainString();
-            Statement saved = statements.save(new Statement(sheetId, personId, day, dueTotal, bound.size()));
+            Statement saved = statements.save(new Statement(sheetId, personId, day, dueTotal, bound.size(),
+                    statements.nextListSeq()));
             List<String> fields = new ArrayList<>(List.of(
                     "name=" + live.getName(), "due-total=" + dueTotal, "claims=" + bound.size()));
             if (asOf != null) {
@@ -154,7 +155,7 @@ public class StatementService {
         return rollup.tracking(sheetId, user, () -> {
             Person person = people.lockByIdAndSheetId(personId, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-            Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+            Statement last = statements.findFirstBySheetIdAndPersonIdOrderByListSeqDescIdDesc(sheetId, personId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "The person has no statement"));
             // Every statement re-binds all of the person's claims, so the claims bound now are those the last bound.
             List<Claim> mine = claims.findBySheetIdAndPersonId(sheetId, personId);

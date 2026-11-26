@@ -40,11 +40,12 @@ public class PersonMergeService {
     /**
      * Merge the person ({@code id}) into another ({@code intoId}). Their claims move to the other, keeping
      * their numbers and dates, listed after the other's claims in the order they were added, each losing
-     * any figure a statement bound; their name and aliases become the other's aliases; their patrons are
+     * the figure a statement bound them to; their name and aliases become the other's aliases; their patrons are
      * added to the other's (not the other themselves, no repeats), anyone naming them as patron names the
      * other instead (no repeats); their pool memberships move to the other (shares added where the other
      * is already a member), and their fixed totals for closed periods add to the other's. Their
-     * statements, holds, watchers and contact are dropped, and they leave the sheet. Merging a person into
+     * statements become the other's, listed before the other's own (so the other's last statement stays
+     * theirs, or, having none, becomes the merged person's last). Their holds, watchers and contact are dropped, and they leave the sheet. Merging a person into
      * themselves, or when either is retired, is refused. Followed by the rollup lines for the figures it
      * moved.
      */
@@ -85,7 +86,6 @@ public class PersonMergeService {
                     .toList();
             for (Claim c : moving) {
                 c.moveTo(toId, claims.nextListSeq());
-                c.bind(false, null);
                 claims.save(c);
             }
             claims.flush();
@@ -136,8 +136,18 @@ public class PersonMergeService {
             // Plans: the merged person's plans become the other's.
             native_("UPDATE plan SET person_id = :to WHERE person_id = :from", fromId, toId);
 
-            // Statements, holds, watchers, grades, aliases and the person themselves are dropped.
-            native_("DELETE FROM statement WHERE person_id = :from", fromId, toId);
+            // Statements: the merged person's become the other's, placed before the other's own so the
+            // other's last statement stays theirs (or, having none, becomes the merged person's last).
+            List<Long> ordered = new java.util.ArrayList<>();
+            ordered.addAll(statementIds(fromId));
+            ordered.addAll(statementIds(toId));
+            for (Long sid : ordered) {
+                entityManager.createNativeQuery("UPDATE statement SET person_id = :to, "
+                        + "list_seq = NEXT VALUE FOR statement_list_seq WHERE id = :s")
+                        .setParameter("to", toId).setParameter("s", sid).executeUpdate();
+            }
+
+            // Holds, watchers, grades, aliases and the person themselves are dropped.
             native_("DELETE FROM person_watch WHERE person_id = :from", fromId, toId);
             entityManager.flush();
             entityManager.detach(from);
@@ -152,6 +162,15 @@ public class PersonMergeService {
                     "from=" + fromName, "into=" + into.getName()));
             return people.findByIdAndSheetId(toId, sheetId).orElseThrow();
         }
+    }
+
+    /** The person's statements, in their order. */
+    @SuppressWarnings("unchecked")
+    private List<Long> statementIds(Long personId) {
+        List<Number> ids = entityManager.createNativeQuery(
+                "SELECT id FROM statement WHERE person_id = :p ORDER BY list_seq, id")
+                .setParameter("p", personId).getResultList();
+        return ids.stream().map(Number::longValue).toList();
     }
 
     /** Run a native statement naming the merged person ({@code :from}) and the other ({@code :to}). */
