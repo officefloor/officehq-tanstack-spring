@@ -419,6 +419,7 @@ function ClaimRow({
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
+      <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
           Cancel

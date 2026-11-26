@@ -1,0 +1,4 @@
+-- A soft-closed period: its due-total and each person's figure for it are fixed (as for a close), but
+-- claims dated inside it can still change. A claim added while its period was soft-closed is a late entry.
+ALTER TABLE period ADD COLUMN soft_closed BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE claim ADD COLUMN late_entry BOOLEAN NOT NULL DEFAULT FALSE;

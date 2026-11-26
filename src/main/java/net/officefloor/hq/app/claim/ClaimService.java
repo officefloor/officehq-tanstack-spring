@@ -81,9 +81,13 @@ public class ClaimService {
             claim.setCorrects(amount.signum() < 0 ? corrects : null);
             claim.setDueBy(day.plusDays(termsFor(sheetId, person, day)));
             claim.setListSeq(claims.nextListSeq());
+            claim.setLateEntry(periods.containing(sheetId, day).filter(p -> p.isSoftClosed()).isPresent());
             Claim saved = claims.save(claim);
             log(sheetId, user, person, saved);
             audit("CLAIM_ADDED", sheetId, user, person, saved);
+            if (saved.isLateEntry()) {
+                audit("LATE_ENTRY", sheetId, user, person, saved, null, null);
+            }
             return saved;
         });
     }

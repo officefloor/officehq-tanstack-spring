@@ -34,7 +34,14 @@ public class Period {
     @Column(name = "closed", nullable = false)
     private boolean closed;
 
-    /** The due-total fixed when the period was closed; null while it is open. */
+    /**
+     * Whether the period is soft-closed: its figures are fixed as for a close, but claims dated inside it
+     * can still change. Never set together with {@link #closed}.
+     */
+    @Column(name = "soft_closed", nullable = false)
+    private boolean softClosed;
+
+    /** The due-total fixed when the period was closed or soft-closed; null while it is open. */
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
 
@@ -72,6 +79,15 @@ public class Period {
         return closed;
     }
 
+    public boolean isSoftClosed() {
+        return softClosed;
+    }
+
+    /** Whether the period's figures are fixed: it is closed or soft-closed. */
+    public boolean isFixed() {
+        return closed || softClosed;
+    }
+
     public BigDecimal getClosedTotal() {
         return closedTotal;
     }
@@ -79,12 +95,21 @@ public class Period {
     /** Close the period, fixing its due-total. */
     public void close(BigDecimal total) {
         this.closed = true;
+        this.softClosed = false;
+        this.closedTotal = total;
+    }
+
+    /** Soft-close the period, fixing its due-total while its claims can still change. */
+    public void softClose(BigDecimal total) {
+        this.closed = false;
+        this.softClosed = true;
         this.closedTotal = total;
     }
 
     /** Reopen the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;
+        this.softClosed = false;
         this.closedTotal = null;
     }
 

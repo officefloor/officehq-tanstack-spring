@@ -17,6 +17,8 @@ export type PeriodView = {
   closed: boolean;
   closedTotal: string | null;
   personTotals: Record<string, string> | null;
+  /** Soft-closed: its figures are fixed as for a closed period, but `closed` is false (its claims can still change). */
+  soft: boolean;
 };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
@@ -35,7 +37,7 @@ export function periodOf(periods: PeriodView[] | undefined, date: string): Perio
 }
 
 /**
- * A person's due-total for a period: for a closed period the one fixed when it was closed (0.00 for a
+ * A person's due-total for a period: for a closed (or soft-closed) period the one fixed when it was closed (0.00 for a
  * person added since), else the due (as shown now) of their claims dated in it that counted by the status
  * they had at the end of its last day (see countsAsOf), added up, skipping those with none (n/a).
  */
@@ -48,7 +50,7 @@ export function personPeriodDueTotal(
   floor: string | undefined,
   late: Late | undefined,
 ): string {
-  if (p.closed && p.personTotals) return p.personTotals[String(person.id)] ?? '0.00';
+  if ((p.closed || p.soft) && p.personTotals) return p.personTotals[String(person.id)] ?? '0.00';
   const holds = holdsOf([person]);
   const dues: string[] = [];
   for (const c of claims ?? []) {

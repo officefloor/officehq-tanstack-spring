@@ -88,6 +88,10 @@ public class Claim {
     private int proofs;
 
     /** For a claim split off another: the number of the claim it was split from; else none. */
+    /** Whether the claim was added while the period its date falls in was soft-closed. */
+    @Column(name = "late_entry", nullable = false)
+    private boolean lateEntry;
+
     @Column(name = "split_from")
     private String splitFrom;
 
@@ -274,6 +278,14 @@ public class Claim {
      */
     public boolean isDeferredOn(LocalDate today) {
         return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+    }
+
+    public boolean isLateEntry() {
+        return lateEntry;
+    }
+
+    public void setLateEntry(boolean lateEntry) {
+        this.lateEntry = lateEntry;
     }
 
     public String getSplitFrom() {

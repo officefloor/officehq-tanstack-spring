@@ -14,7 +14,7 @@ const EMPTY: Fields = { name: '', from: '', to: '' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The sheet's periods, each with its due-total (the due of the counting claims dated in it, or for a
-// closed period the one fixed when it was closed), whether it is closed, buttons that close
+// closed or soft-closed period the one fixed then), whether it is closed (yes, soft or no), buttons that close
 // and reopen it, and a form that adds one. A period whose name is taken, whose to-date is before its from-date, or which
 // overlaps another is refused by the server and shown as the form's error.
 function Periods({ sheetId, user }: { sheetId: string; user: string }) {
@@ -169,7 +169,8 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
 }
 
 // One period's row. Closing it is refused by the server (shown as the row's error) when it is
-// already closed; reopening it when it is not closed or the user is not a steward. The error goes as
+// already closed, and soft-closing it when it is closed or soft-closed (a soft-closed period's figures
+// are fixed, but its claims can still change; closing it fixes them afresh); reopening it when it is not closed or the user is not a steward. The error goes as
 // soon as the next action on the row is taken.
 function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; user: string; period: PeriodView; dueTotal: string }) {
   const queryClient = useQueryClient();
@@ -177,6 +178,14 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
     mutationFn: () =>
       postJson<PeriodView>(
         `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(p.name)}/close`,
+        { user },
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
+  });
+  const softClose = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<PeriodView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(p.name)}/soft-close`,
         { user },
       ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
@@ -195,7 +204,7 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
       <td data-testid="period-from">{p.from}</td>
       <td data-testid="period-to">{p.to}</td>
       <td data-testid="period-due-total">{dueTotal}</td>
-      <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+      <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
       <td>
         <button
           type="button"
@@ -203,6 +212,7 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
           disabled={close.isPending}
           onClick={() => {
             reopen.reset();
+            softClose.reset();
             close.reset();
             close.mutate();
           }}
@@ -211,23 +221,41 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
         </button>{' '}
         <button
           type="button"
+          data-testid="period-soft-close"
+          disabled={softClose.isPending}
+          onClick={() => {
+            close.reset();
+            reopen.reset();
+            softClose.reset();
+            softClose.mutate();
+          }}
+        >
+          Soft close
+        </button>{' '}
+        <button
+          type="button"
           data-testid="period-reopen"
           disabled={reopen.isPending}
           onClick={() => {
             close.reset();
+            softClose.reset();
             reopen.reset();
             reopen.mutate();
           }}
         >
           Reopen
         </button>
-        {(close.isError || reopen.isError) && (
+        {(close.isError || softClose.isError || reopen.isError) && (
           <p role="alert" data-testid="period-error">
-            {close.isError
+            {softClose.isError
+              ? p.closed || p.soft
+                ? 'This period is already closed.'
+                : 'Your role may not close a period on this sheet.'
+              : close.isError
               ? p.closed
                 ? 'This period is already closed.'
                 : 'Your role may not close a period on this sheet.'
-              : !p.closed
+              : !p.closed && !p.soft
                 ? 'This period is not closed.'
                 : 'Your role may not reopen a period on this sheet.'}
           </p>

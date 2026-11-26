@@ -52,7 +52,7 @@ public class PeriodService {
     @Transactional(readOnly = true)
     public java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> fixedPersonTotals(List<Period> list) {
         java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> byPeriod = new java.util.HashMap<>();
-        List<Long> ids = list.stream().filter(Period::isClosed).map(Period::getId).toList();
+        List<Long> ids = list.stream().filter(Period::isFixed).map(Period::getId).toList();
         if (ids.isEmpty()) {
             return byPeriod;
         }
@@ -142,7 +142,24 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed");
         }
-        return fix(sheetId, period, user, false);
+        return fix(sheetId, period, user, false, false);
+    }
+
+    /**
+     * Soft-close a period: fix its due-total and each person's figure for it at this moment, while claims
+     * dated inside it can still change. Refused as a close is, and when it is already soft-closed.
+     */
+    @Transactional
+    public Period softClose(String sheetId, String name, String user) {
+        Sheet sheet = sheets.get(sheetId);
+        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+        access.require(sheetId, user, "close");
+        Period period = periods.findBySheetIdAndNameIgnoreCase(sheetId, name.strip()).stream().findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
+        if (period.isFixed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed");
+        }
+        return fix(sheetId, period, user, false, true);
     }
 
     /**
@@ -165,22 +182,38 @@ public class PeriodService {
                 .sorted(java.util.Comparator.comparing(Period::getToDate))
                 .toList();
         for (Period p : due) {
-            fix(changed.sheetId(), p, changed.user(), true);
+            fix(changed.sheetId(), p, changed.user(), true, false);
         }
     }
 
-    /** Close the open period, fixing its and each person's due-total now, and write PERIOD_CLOSED. */
-    private Period fix(String sheetId, Period period, String user, boolean auto) {
+    /**
+     * Close (or soft-close) the period, fixing its and each person's due-total now (afresh, for a
+     * soft-closed period being closed), and write PERIOD_CLOSED (or PERIOD_SOFT_CLOSED).
+     */
+    private Period fix(String sheetId, Period period, String user, boolean auto, boolean soft) {
+        if (period.isSoftClosed()) {
+            personTotals.deleteByPeriodId(period.getId());
+            personTotals.flush();
+        }
         // Fix every person's figure for the period too; the period's total is their sum.
         java.util.Map<Long, java.math.BigDecimal> figures =
                 rollup.personDueTotals(sheetId, period.getFromDate(), period.getToDate());
-        period.close(figures.values().stream().reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).setScale(2));
+        java.math.BigDecimal total =
+                figures.values().stream().reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).setScale(2);
+        if (soft) {
+            period.softClose(total);
+        } else {
+            period.close(total);
+        }
         Period saved = periods.saveAndFlush(period);
-        figures.forEach((personId, total) ->
-                personTotals.save(new PeriodPersonTotal(saved.getId(), personId, total)));
+        figures.forEach((personId, figure) ->
+                personTotals.save(new PeriodPersonTotal(saved.getId(), personId, figure)));
         personTotals.flush();
         String closedTotal = "total=" + saved.getClosedTotal().toPlainString();
-        if (auto) {
+        if (soft) {
+            events.publishEvent(new AuditEvent("PERIOD_SOFT_CLOSED", sheetId, user.strip(),
+                    "period=" + saved.getName(), closedTotal));
+        } else if (auto) {
             events.publishEvent(new AuditEvent("PERIOD_CLOSED", sheetId, user.strip(),
                     "period=" + saved.getName(), closedTotal, "auto=yes"));
         } else {
@@ -191,7 +224,7 @@ public class PeriodService {
     }
 
     /**
-     * Reopen a closed period, making its due-total live again. Refused when the user's role may not reopen (the permission matrix),
+     * Reopen a closed or soft-closed period, making its due-total live again. Refused when the user's role may not reopen (the permission matrix),
      * there is no such period on the sheet, or it is not closed.
      */
     @Transactional
@@ -201,7 +234,7 @@ public class PeriodService {
         access.require(sheetId, user, "reopen");
         Period period = periods.findBySheetIdAndNameIgnoreCase(sheetId, name.strip()).stream().findFirst()
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such period"));
-        if (!period.isClosed()) {
+        if (!period.isFixed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is not closed");
         }
         period.reopen();

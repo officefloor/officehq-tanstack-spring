@@ -38,13 +38,14 @@ public class PeriodController {
     /**
      * A period; {@code closedTotal} is the due-total fixed when it was closed, null while open, and
      * {@code personTotals} each person's due-total for it fixed then (by person id; null while open —
-     * a person missing from it shows 0.00).
+     * a person missing from it shows 0.00); {@code soft} whether it is soft-closed (its figures fixed as
+     * above, but {@code closed} false: its claims can still change).
      */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
-            Map<Long, String> personTotals) {
+            Map<Long, String> personTotals, boolean soft) {
         static PeriodView of(Period p, Map<Long, BigDecimal> fixed) {
             Map<Long, String> totals = null;
-            if (p.isClosed()) {
+            if (p.isFixed()) {
                 totals = new LinkedHashMap<>();
                 if (fixed != null) {
                     for (Map.Entry<Long, BigDecimal> e : fixed.entrySet()) {
@@ -53,7 +54,8 @@ public class PeriodController {
                 }
             }
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), totals);
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), totals,
+                    p.isSoftClosed());
         }
     }
 
@@ -107,7 +109,15 @@ public class PeriodController {
         return view(service.close(sheetId, name, request.user()));
     }
 
-    /** Reopen a closed period (a steward only), making its due-total live again. */
+    /** Soft-close a period, fixing its figures while its claims can still change. */
+    @PostMapping("/{name}/soft-close")
+    public PeriodView softClose(@PathVariable String sheetId, @PathVariable String name,
+            @Valid @RequestBody CloseRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(service.softClose(sheetId, name, request.user()));
+    }
+
+    /** Reopen a closed or soft-closed period (a steward only), making its due-total live again. */
     @PostMapping("/{name}/reopen")
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name,
             @Valid @RequestBody CloseRequest request) {
