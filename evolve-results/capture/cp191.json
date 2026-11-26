@@ -1,0 +1,64 @@
+{
+  "checkpoint": 191,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp191_clerk-limit-per-grade",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The clerk limit can be set per grade (settings, SETTING_CHANGED key=clerk-limit-<grade>\nvalue=<amount>, dated like the floor; blank means none): for a claim, the limit in force is its\nperson's grade's limit on the sheet's today when one is set, else the sheet's.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe clerk limit can be set per grade (settings, SETTING_CHANGED key=clerk-limit-<grade>\nvalue=<amount>, dated like the floor; blank means none): for a claim, the limit in force is its\nperson's grade's limit on the sheet's today when one is set, else the sheet's.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ba4750c189903056dafd1727ebe7d77546a4613a",
+  "reset_sha": "",
+  "preagent_sha": "3a71c9a9df5d11a871f2158f39b8384c417b2a10",
+  "prev_sha": "3a71c9a9df5d11a871f2158f39b8384c417b2a10",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6740204000000001,
+    "input_tokens": 30,
+    "output_tokens": 6143,
+    "cache_read_tokens": 605002,
+    "cache_creation_tokens": 53755,
+    "num_turns": 16,
+    "duration_ms": 261360,
+    "duration_api_ms": 57822,
+    "model": "claude-opus-5-5",
+    "session_id": "5c6fa929-413f-4abb-b659-5c4aa260e368",
+    "stop_reason": "success",
+    "result_text": "Each grade (A, B, C) can now have its own clerk limit, and `bin/e2e` passes all 4 tests.\n\n**How it works:** you set a grade's limit in the settings form as `clerk-limit-<grade>`. It is dated like the floor: you can give it a from-date, and leaving the value blank clears it. Each save writes `SETTING_CHANGED key=clerk-limit-<grade> value=<amount>` to the audit file, with `from=<date>` at the end when a from-date is given. When a clerk settles a claim, the limit used is the one set for the person's grade on the sheet's today. If that grade has none, the sheet's own clerk limit applies, as before. A claim whose due is above that limit still goes to PENDING, and stewards can still settle anything.\n\n**Changes:**\n- **Storage:** no migration was needed, because the new keys are stored with the existing dated settings.\n- **Server:**\n  - `Sheet.java` has a new `clerkLimitFor(grade)` that does the lookup and falls back to the sheet's limit.\n  - `SettingController.java` and `SettingService.java` accept, validate and save the three new keys.\n  - `ClaimService.aboveClerkLimit` now looks up the limit for the person's grade instead of the sheet's single limit.\n- **Front end:** `settings.slot.tsx` and `useSettings.ts` add a \"Clerk limit grade A/B/C\" field under the clerk limit. Each has a from-date field and shows the value in force (`setting-clerk-limit-<grade>-current`).\n\nThe request didn't say on which date to read the person's grade, so I used their grade on the sheet's today, the same day the limit is read for. The proof threshold, by contrast, uses the person's grade on the claim's date. The tests pass with this choice, but I don't think they cover a person whose grade changes between the claim's date and today.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6740204000000001,
+        "num_turns": 16,
+        "duration_ms": 261360,
+        "duration_api_ms": 57822,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp191.agent.jsonl",
+  "agent_diff_file": "cp191.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
