@@ -65,8 +65,8 @@ function daysBetween(from: string, to: string): number {
 /**
  * The late charge (hundredths) on a claim whose figure is `figure`: while it is OPEN or PENDING and overdue,
  * for each full 30 days past its due-by plus its grace days, the late percent in force on that boundary date (that date plus 30, 60, ...
- * days) of the figure plus the charges of the boundaries before it (compounding), each rounded like a due, added up (a boundary at 0.00 adds nothing). Never
- * bound by a statement: it follows the sheet's today. Zero otherwise, always on a correction or a waived claim, and while deferred.
+ * days) of the figure plus the charges of the boundaries before it (compounding), each rounded like a due, added up (a boundary at 0.00 adds nothing). A
+ * statement binds it with the figure (a bound figure is the due shown then, charge included). Zero otherwise, always on a correction or a waived claim, and while deferred.
  */
 export function lateCharge(claim: Claim, figure: bigint, late: Late): bigint {
   if (!isOpen(claim) || late.today === undefined || isCorrection(claim) || claim.waived || deferredOn(claim, late.today)) return 0n;
@@ -95,7 +95,7 @@ function addDays(date: string, days: number): string {
 export function claimDue(claim: Claim, person: Person, rates: Rate[] | undefined, floor: FloorOn, late: Late): bigint | undefined {
   const figure = claimFigure(claim, person, rates, floor, late);
   if (figure === undefined) return undefined;
-  if (claim.settledDue !== null) return figure;
+  if (claim.settledDue !== null || isBound(claim)) return figure;
   return flooredDue(claim, figure + lateCharge(claim, figure, late), floor);
 }
 

@@ -28,7 +28,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Takes statements for the people on a sheet. A statement records the person's due-total at that
- * moment and binds each of their claims that counts to the figure it shows then, until their next
+ * moment and binds each of their claims that counts to the due it shows then (late charge and floor
+ * included), until their next
  * statement; their claims that do not count are left unbound (live again).
  */
 @Service
@@ -131,17 +132,17 @@ public class StatementService {
                 claim.unbind();
                 continue;
             }
-            BigDecimal figure = claimService.figure(claim, person);
             if (claim.getSettledDue() != null || (claim.isBound() && claim.getStatedDue() != null)) {
                 anyFixed = true;
             }
-            // The statement binds the figure; the late charge keeps following the sheet's today, but
-            // the total recorded is the due shown now, charge included.
-            claim.bind(figure);
+            // The statement binds the due shown now, late charge and floor included (a figure an
+            // earlier statement bound stays as it is).
+            BigDecimal due = claimService.due(claim, person);
+            claim.bind(due);
             counted++;
-            if (figure != null) {
+            if (due != null) {
                 anyFixed = true;
-                total = total.add(claimService.due(claim, person));
+                total = total.add(due);
             }
         }
         // As the screen shows it: n/a when the grade in force today has no rate today and no claim has a figure.
@@ -200,11 +201,12 @@ public class StatementService {
             if (was.getSettledDue() != null || (was.isBound() && was.getStatedDue() != null)) {
                 anyFixed = true;
             }
-            claim.bind(figure);
+            BigDecimal due = LateCharge.withCharge(was, figure, sheetThen, then.gradeOn(was.getDate()));
+            claim.bind(due);
             counted++;
-            if (figure != null) {
+            if (due != null) {
                 anyFixed = true;
-                total = total.add(LateCharge.withCharge(was, figure, sheetThen, then.gradeOn(was.getDate())));
+                total = total.add(due);
             }
         }
         boolean noRate = state.rateInForce(then.gradeOn(asOf), asOf).isEmpty();

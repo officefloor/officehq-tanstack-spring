@@ -24,8 +24,8 @@ export function shownDue(claim: Claim, pct: string | undefined, floor: FloorOn, 
   if (claim.settledDue !== null) return claim.settledDue;
   let figure: bigint;
   if (isBound(claim)) {
-    if (claim.statedDue === null) return 'n/a';
-    figure = hundredths(claim.statedDue);
+    // The due shown when the statement was taken, late charge and floor included.
+    return claim.statedDue === null ? 'n/a' : claim.statedDue;
   } else {
     if (pct === undefined) return 'n/a';
     figure = dueOf(hundredths(claim.amount), hundredths(pct), halfOf(claim.roundsOn, late));

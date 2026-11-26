@@ -1093,7 +1093,7 @@ public class ClaimService {
 
     /**
      * The due a claim shows and totals now: its {@link #figure} with the late charge it carries
-     * today on top (only while OPEN or PENDING and overdue; a statement never binds the charge), then
+     * today on top (only while OPEN or PENDING and overdue; a figure bound by a statement already includes it), then
      * at least the floor in force on its date (not for a settled figure or a correction). None when it
      * has no figure.
      */

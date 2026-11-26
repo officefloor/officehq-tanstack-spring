@@ -9,8 +9,8 @@ import net.officefloor.hq.app.sheet.Sheet;
  * The late charge on an overdue claim (OPEN or PENDING, its due-by, fixed when it was created,
  * plus its grade's grace, before the sheet's today): for each full 30 days it is overdue, the late percent in force on that boundary date (the due-by
  * plus the grace, plus 30, 60, 90 ... days) of the claim's figure plus the charges of the boundaries before it (compounding), rounded to two decimals like a due (see {@link Rounding}), the
- * charges added up; a boundary whose percent is 0.00 adds nothing. It is never bound by a statement (it
- * keeps following the sheet's today); settling freezes it into the settled figure. A correction
+ * charges added up; a boundary whose percent is 0.00 adds nothing. A statement binds it with the
+ * claim's figure (the bound figure is the due shown then, charge included); settling freezes it into the settled figure. A correction
  * (a negative amount) never carries one, nor does a claim while it is deferred, nor one whose charge a steward waived.
  */
 public final class LateCharge {
@@ -74,7 +74,9 @@ public final class LateCharge {
         if (figure == null) {
             return null;
         }
-        if (claim.getSettledDue() != null) {
+        if (claim.getSettledDue() != null || claim.isBound()) {
+            // A settled figure is frozen; a bound one is the due shown when the statement was taken,
+            // late charge and floor included.
             return figure;
         }
         return floored(claim, figure.add(of(claim, figure, sheet, grade)), sheet);
