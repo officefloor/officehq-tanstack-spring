@@ -27,15 +27,28 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String name, String grade) {
         sheets.get(sheetId);
-        return people.save(new Person(sheetId, name, grade));
+        String trimmed = name.strip();
+        requireUnique(sheetId, trimmed, null);
+        return people.save(new Person(sheetId, trimmed, grade));
     }
 
     @Transactional
     public Person update(String sheetId, Long id, String name, String grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        person.setName(name);
+        String trimmed = name.strip();
+        requireUnique(sheetId, trimmed, person.getId());
+        person.setName(trimmed);
         person.setGrade(grade);
         return people.save(person);
+    }
+
+    /** Refuses a name already used by another person on the sheet (ignoring case). */
+    private void requireUnique(String sheetId, String name, Long self) {
+        boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream()
+                .anyMatch(p -> !p.getId().equals(self));
+        if (taken) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Name already in use");
+        }
     }
 }

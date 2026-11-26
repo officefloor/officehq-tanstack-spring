@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}/people")
 public class PersonController {
 
-    /** A person's fields as the form sends them. The name is kept as typed; a blank one is refused. */
+    /** A person's fields as the form sends them. The name is stored without surrounding spaces; a blank one is refused. */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,

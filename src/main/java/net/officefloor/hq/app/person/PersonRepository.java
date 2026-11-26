@@ -10,4 +10,7 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     List<Person> findBySheetIdOrderByIdAsc(String sheetId);
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
+
+    /** The sheet's people whose name matches, without regard to case (names are stored trimmed). */
+    List<Person> findBySheetIdAndNameIgnoreCase(String sheetId, String name);
 }

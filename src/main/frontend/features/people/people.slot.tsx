@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { GRADES, peopleKey, usePeople, type Grade, type PersonView } from './usePeople';
@@ -71,7 +71,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           save.reset();
-          // The name is sent as typed; the server refuses a blank one.
+          // The name is sent as typed; the server trims it and refuses a blank or taken one.
           save.mutate({ id: editing, f: fields });
         }}
       >
@@ -107,7 +107,9 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         )}
         {save.isError && (
           <p role="alert" data-testid="person-form-error">
-            A person needs a name and a grade of A, B or C.
+            {save.error instanceof HttpError && save.error.status === 409
+              ? 'That name is already in use on this sheet.'
+              : 'A person needs a name and a grade of A, B or C.'}
           </p>
         )}
       </form>
