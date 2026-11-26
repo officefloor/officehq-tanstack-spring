@@ -80,6 +80,10 @@ public class Period {
     @Column(name = "claim_cap")
     private Integer cap;
 
+    /** Whether a steward has locked the period: a locked period cannot be reopened. */
+    @Column(name = "locked", nullable = false)
+    private boolean locked;
+
     protected Period() {}
 
     public Period(String sheetId, String name, LocalDate from, LocalDate to) {
@@ -112,6 +116,10 @@ public class Period {
 
     /** Whether the period's figures are fixed: it is closed or soft-closed. */
     public boolean isFixed() { return closed || softClosed; }
+
+    public boolean isLocked() { return locked; }
+
+    public void setLocked(boolean locked) { this.locked = locked; }
 
     public BigDecimal getClosedTotal() { return closedTotal; }
 

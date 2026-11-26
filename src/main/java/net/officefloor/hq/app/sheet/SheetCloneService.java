@@ -129,7 +129,8 @@ public class SheetCloneService {
 
         // Periods, every one open.
         copy("PERIOD", "\"SHEET_ID\" = ?", new Object[] {sheetId}, true, Map.of(
-                "SHEET_ID", sheetCol, "CLOSED", r -> false, "SOFT_CLOSED", r -> false, "CLOSED_TOTAL", r -> null));
+                "SHEET_ID", sheetCol, "CLOSED", r -> false, "SOFT_CLOSED", r -> false, "CLOSED_TOTAL", r -> null,
+                "LOCKED", r -> false));
 
         Map<Long, Long> claims = copyClaims(sheetId, target, people);
 

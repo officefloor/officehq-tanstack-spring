@@ -49,7 +49,7 @@ public class PeriodController {
      */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
                              Map<Long, String> personTotals, boolean softClosed, Integer cap,
-                             Map<Long, String> personCarried, Map<Long, String> personOpening) {
+                             Map<Long, String> personCarried, Map<Long, String> personOpening, boolean locked) {
         static PeriodView of(Period p) {
             Map<Long, String> perPerson = new TreeMap<>();
             p.getPersonTotals().forEach((person, total) -> perPerson.put(person, total.toPlainString()));
@@ -59,7 +59,7 @@ public class PeriodController {
             p.getPersonOpening().forEach((person, o) -> opening.put(person, o.toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom(), p.getTo(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().toPlainString(), perPerson,
-                    p.isSoftClosed(), p.getCap(), carried, opening);
+                    p.isSoftClosed(), p.getCap(), carried, opening, p.isLocked());
         }
     }
 
@@ -137,6 +137,20 @@ public class PeriodController {
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
         roles.requireEditor(sheetId, form.user());
         return PeriodView.of(service.reopen(sheetId, form.user(), id));
+    }
+
+    /** Locks a period (stewards only, else 403); locking a locked one is refused (409). */
+    @PostMapping("/{id}/lock")
+    public PeriodView lock(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return PeriodView.of(service.setLocked(sheetId, form.user(), id, true));
+    }
+
+    /** Unlocks a period (stewards only, else 403); unlocking one not locked is refused (409). */
+    @PostMapping("/{id}/unlock")
+    public PeriodView unlock(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return PeriodView.of(service.setLocked(sheetId, form.user(), id, false));
     }
 
     /** A name taken by a racing add is refused like any duplicate. */

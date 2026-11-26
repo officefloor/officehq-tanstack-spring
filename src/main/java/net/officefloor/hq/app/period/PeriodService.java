@@ -210,12 +210,39 @@ public class PeriodService {
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
         roles.requireAllowed(sheetId, user, "reopen");
+        if (period.isLocked()) {
+            throw new LockedPeriodException("The period '" + period.getName() + "' is locked");
+        }
         if (!period.isFixed()) {
             throw new OpenPeriodException("The period '" + period.getName() + "' is not closed");
         }
         period.reopen();
         periods.flush();
         audit.recordOnCommit("PERIOD_REOPENED sheet=" + sheetId + " by=" + user.strip()
+                + " period=" + period.getName());
+        return period;
+    }
+
+    /**
+     * Locks or unlocks a period, by a steward only (a delegated steward included). Anyone else, locking a
+     * locked period or unlocking one not locked, is refused.
+     */
+    @Transactional
+    public Period setLocked(String sheetId, String user, Long id, boolean locked) {
+        sheets.lock(sheetId);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PeriodNotFoundException(sheetId, id));
+        String name = user.strip();
+        if (roles.roleOf(sheetId, name) != net.officefloor.hq.app.role.Role.STEWARD) {
+            throw new NotStewardException(name + " is not a steward: only a steward may lock or unlock a period");
+        }
+        if (period.isLocked() == locked) {
+            throw new LockedPeriodException("The period '" + period.getName() + "' is already "
+                    + (locked ? "locked" : "unlocked"));
+        }
+        period.setLocked(locked);
+        periods.flush();
+        audit.recordOnCommit((locked ? "PERIOD_LOCKED" : "PERIOD_UNLOCKED") + " sheet=" + sheetId + " by=" + name
                 + " period=" + period.getName());
         return period;
     }

@@ -15,11 +15,12 @@ import { hundredths, showHundredths } from '../rates/useRates';
  * them fixed the same way, while claims dated in it can still be added and changed. `cap`, when set,
  * is the most open (OPEN or PENDING) claims a person may have in it. `personCarried` is each
  * person's carried figure for it (by person id), fixed when it was closed or soft-closed;
- * `personOpening` each person's opening balance for it (by person id), pasted in.
+ * `personOpening` each person's opening balance for it (by person id), pasted in. `locked`: a
+ * steward has locked it, so it cannot be reopened.
  */
 export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null;
   personTotals?: Record<string, string>; softClosed?: boolean; cap?: number | null;
-  personCarried?: Record<string, string>; personOpening?: Record<string, string> };
+  personCarried?: Record<string, string>; personOpening?: Record<string, string>; locked?: boolean };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
 

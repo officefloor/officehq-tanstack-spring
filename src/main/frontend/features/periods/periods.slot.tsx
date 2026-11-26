@@ -119,6 +119,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Fiscal year</th>
             <th>Cap</th>
             <th>Closed</th>
+            <th>Locked</th>
             <th />
           </tr>
         </thead>
@@ -241,9 +242,14 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
  * soft-closed period fixes it afresh);
  * reopening (stewards, unless the permissions say otherwise) makes it live again. Closing a closed
  * period, reopening an open one, or either by a role the permissions do not allow, is refused, which shows the period's error until the next
- * action on it.
+ * action on it. A steward locks and unlocks it; a locked period cannot be reopened. Anyone else,
+ * locking a locked period or unlocking an unlocked one, is refused the same way.
  */
-type PeriodAction = 'close' | 'soft-close' | 'reopen';
+type PeriodAction = 'close' | 'soft-close' | 'reopen' | 'lock' | 'unlock';
+
+const PAST: Record<PeriodAction, string> = {
+  close: 'closed', 'soft-close': 'soft-closed', reopen: 'reopened', lock: 'locked', unlock: 'unlocked',
+};
 
 function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string; period: Period }) {
   const queryClient = useQueryClient();
@@ -259,6 +265,7 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
   return (
     <>
       <td data-testid="period-closed">{period.closed ? 'yes' : period.softClosed ? 'soft' : 'no'}</td>
+      <td data-testid="period-locked">{period.locked ? 'yes' : 'no'}</td>
       <td>
         <button type="button" data-testid="period-close" disabled={act.isPending} onClick={() => run('close')}>
           Close
@@ -268,11 +275,17 @@ function PeriodClose({ sheetId, user, period }: { sheetId: string; user: string;
         </button>{' '}
         <button type="button" data-testid="period-reopen" disabled={act.isPending} onClick={() => run('reopen')}>
           Reopen
+        </button>{' '}
+        <button type="button" data-testid="period-lock" disabled={act.isPending} onClick={() => run('lock')}>
+          Lock
+        </button>{' '}
+        <button type="button" data-testid="period-unlock" disabled={act.isPending} onClick={() => run('unlock')}>
+          Unlock
         </button>
         {act.isError && (
           <span role="alert" data-testid="period-error">
             {' '}
-            The period could not be {act.variables === 'reopen' ? 'reopened' : act.variables === 'soft-close' ? 'soft-closed' : 'closed'}
+            The period could not be {PAST[act.variables ?? 'close']}
             {act.error instanceof HttpError && act.error.status === 403 ? ': your role is not allowed to (see the permissions).' : '.'}
           </span>
         )}
