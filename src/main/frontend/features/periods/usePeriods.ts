@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
-import { countsAsOf, type ClaimView } from '../claims/useClaims';
+import { counts, countsAsOf, type ClaimView } from '../claims/useClaims';
 import { claimDue, sumSkippingNa, type Late, type RateView } from '../rates/useRates';
 
 /**
@@ -74,4 +74,41 @@ export function periodDueTotal(
   late: Late | undefined,
 ): string {
   return sumSkippingNa((people ?? []).map((person) => personPeriodDueTotal(p, person, people, claims, rates, floor, late)));
+}
+
+/**
+ * A person's classic due-total for a period: for a closed (or soft-closed) period the one fixed when it was
+ * closed (0.00 for a person added since), else the due (as shown now) of their claims due in it (a claim belongs
+ * to the period of its due-by) that count by their status now (OPEN, PENDING and SETTLED; see counts), added up,
+ * skipping those with none (n/a).
+ */
+export function personClassicPeriodDueTotal(
+  p: PeriodView,
+  person: PersonView,
+  claims: ClaimView[] | undefined,
+  rates: RateView[] | undefined,
+  floor: string | undefined,
+  late: Late | undefined,
+): string {
+  if ((p.closed || p.soft) && p.personTotals) return p.personTotals[String(person.id)] ?? '0.00';
+  const holds = holdsOf([person]);
+  const dues: string[] = [];
+  for (const c of claims ?? []) {
+    if (c.personId !== person.id || !counts(c, holds) || c.dueBy < p.from || c.dueBy > p.to) continue;
+    dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
+  }
+  return sumSkippingNa(dues);
+}
+
+/** A period's classic due-total: the sum of every person's classic due-total for it (see personClassicPeriodDueTotal). */
+export function classicPeriodDueTotal(
+  p: PeriodView,
+  people: PersonView[] | undefined,
+  claims: ClaimView[] | undefined,
+  rates: RateView[] | undefined,
+  floor: string | undefined,
+  late: Late | undefined,
+): string {
+  if ((p.closed || p.soft) && p.closedTotal !== null) return p.closedTotal;
+  return sumSkippingNa((people ?? []).map((person) => personClassicPeriodDueTotal(p, person, claims, rates, floor, late)));
 }
