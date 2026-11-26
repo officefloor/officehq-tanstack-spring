@@ -69,6 +69,30 @@ export function counts(c: ClaimView, holds?: Holds): boolean {
   return c.status === 'SETTLED' || (isOpen(c) && !c.deferred && (isBound(c) || !heldOn(holds?.get(c.personId), c.date)));
 }
 
+/**
+ * The status the claim had at the end of the day `end` (an ISO date), as its status log records it:
+ * the status of its last log entry dated on or before it; undefined when it had none yet (added after).
+ */
+export function statusAsOf(c: ClaimView, end: string): ClaimStatus | undefined {
+  let status: ClaimStatus | undefined;
+  for (const e of c.log) {
+    if (e.date <= end) status = e.status;
+  }
+  return status;
+}
+
+/**
+ * Whether the claim counts as of the end of the day `end`: by the status it had then (see statusAsOf) —
+ * SETTLED counts, open (OPEN or PENDING) counts — and otherwise as the live rules say (not while deferred
+ * now, and an open one only while bound by a statement or dated outside every hold of its person).
+ */
+export function countsAsOf(c: ClaimView, end: string, holds?: Holds): boolean {
+  const status = statusAsOf(c, end);
+  if (status === 'SETTLED') return true;
+  if (status !== 'OPEN' && status !== 'PENDING') return false;
+  return !c.deferred && (isBound(c) || !heldOn(holds?.get(c.personId), c.date));
+}
+
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
 
 // Every claim on the sheet, newest first. Keyed under the sheet, so re-loading the sheet re-reads them.

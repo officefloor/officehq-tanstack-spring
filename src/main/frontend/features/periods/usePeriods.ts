@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
-import { counts, type ClaimView } from '../claims/useClaims';
+import { countsAsOf, type ClaimView } from '../claims/useClaims';
 import { claimDue, sumSkippingNa, type Late, type RateView } from '../rates/useRates';
 
 /**
@@ -36,8 +36,8 @@ export function periodOf(periods: PeriodView[] | undefined, date: string): Perio
 
 /**
  * A person's due-total for a period: for a closed period the one fixed when it was closed (0.00 for a
- * person added since), else the due of their counting claims dated in it added up, skipping those
- * with none (n/a).
+ * person added since), else the due (as shown now) of their claims dated in it that counted by the status
+ * they had at the end of its last day (see countsAsOf), added up, skipping those with none (n/a).
  */
 export function personPeriodDueTotal(
   p: PeriodView,
@@ -52,7 +52,7 @@ export function personPeriodDueTotal(
   const holds = holdsOf([person]);
   const dues: string[] = [];
   for (const c of claims ?? []) {
-    if (c.personId !== person.id || !counts(c, holds) || c.date < p.from || c.date > p.to) continue;
+    if (c.personId !== person.id || !countsAsOf(c, p.to, holds) || c.date < p.from || c.date > p.to) continue;
     dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
   }
   return sumSkippingNa(dues);

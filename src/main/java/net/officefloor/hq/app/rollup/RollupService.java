@@ -10,6 +10,8 @@ import java.util.Objects;
 import java.util.function.Supplier;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLog;
+import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
@@ -48,9 +50,11 @@ public class RollupService {
     private final RateRepository rates;
     private final SheetRepository sheets;
     private final ApplicationEventPublisher events;
+    private final ClaimLogRepository logs;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-            SheetRepository sheets, ApplicationEventPublisher events) {
+            SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs) {
+        this.logs = logs;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
@@ -141,18 +145,24 @@ public class RollupService {
 
     /**
      * Each person's due-total for from..to (inclusive), for every person on the sheet in the order
-     * they were added: the due of their counting claims dated in it added up, skipping those with
-     * none (n/a).
+     * they were added: the due (as shown now) of their claims dated in it that counted by the status
+     * they had at the end of {@code to} (see {@link #countsAsOf}) added up, skipping those with none (n/a).
      */
     @Transactional(readOnly = true)
     public Map<Long, BigDecimal> personDueTotals(String sheetId, LocalDate from, LocalDate to) {
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        Map<Long, ClaimStatus> statusAtEnd = new java.util.HashMap<>();
+        for (ClaimLog l : logs.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (!l.getDate().isAfter(to)) {
+                statusAtEnd.put(l.getClaimId(), l.getStatus());
+            }
+        }
         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             BigDecimal total = zero();
             for (Claim c : all) {
-                if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)
+                if (!c.getPersonId().equals(p.getId()) || !countsAsOf(p, c, statusAtEnd.get(c.getId()), today)
                         || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                     continue;
                 }
@@ -185,6 +195,16 @@ public class RollupService {
                     "claimed-total=" + after.claimedTotal(), "due-total=" + after.dueTotal(),
                     "overdue-total=" + after.overdueTotal()));
         }
+    }
+
+    /**
+     * Whether a claim counts by the status it had at some past moment ({@code status}; null: it did
+     * not exist yet): SETTLED counts; open (OPEN or PENDING) counts unless deferred now on
+     * {@code today}, or dated within a hold of its person and not bound by a statement.
+     */
+    public static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
+        return status == ClaimStatus.SETTLED
+                || (status != null && status.isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.heldOn(c.getDate())));
     }
 
     /**
