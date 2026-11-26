@@ -1,0 +1,218 @@
+diff --git a/src/main/frontend/features/rates/import.slot.tsx b/src/main/frontend/features/rates/import.slot.tsx
+new file mode 100644
+index 00000000..7c913694
+--- /dev/null
++++ b/src/main/frontend/features/rates/import.slot.tsx
+@@ -0,0 +1,67 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
++import { SheetBody } from '../../slots/defs/sheetBody';
++
++type ImportResult = { set: number };
++
++// The rate import box: lines of `grade,rate,from,to` (from and to may be absent or blank) each set a
++// rate, in order, as the rate form would. The server checks every line by the rate form's rules
++// first: one refused line refuses the import, and nothing is set. How many were set shows once it is
++// done, and goes while the next import runs.
++function ImportRates({ sheetId, user }: { sheetId: string; user: string }) {
++  const [text, setText] = useState('');
++  const queryClient = useQueryClient();
++  const run = useSingleFlightMutation({
++    mutationFn: (t: string) =>
++      postJson<ImportResult>(`/api/sheets/${encodeURIComponent(sheetId)}/import-rates`, { text: t, user }),
++    onSuccess: () => setText(''),
++    // Not awaited: the count shows as soon as the import answers.
++    onSettled: () => {
++      void queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++
++  return (
++    <section data-testid="import-rates-box">
++      <h2>Import rates</h2>
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          run.reset();
++          run.mutate(text);
++        }}
++      >
++        <textarea
++          data-testid="import-rates"
++          aria-label="Rates to import"
++          placeholder="grade,rate,from,to — one rate per line"
++          rows={4}
++          cols={50}
++          value={text}
++          onChange={(e) => {
++            setText(e.target.value);
++            run.reset();
++          }}
++        />{' '}
++        <button type="submit" data-testid="import-rates-submit" disabled={run.isPending}>
++          Import
++        </button>
++      </form>
++      {run.isSuccess && (
++        <p>
++          Set <span data-testid="import-rates-set">{run.data.set}</span> rates.
++        </p>
++      )}
++      {run.isError && (
++        <p role="alert" data-testid="import-rates-error">
++          Nothing was set: every line needs a grade of A, B or C, a rate of 0.00 or more with at most
++          two decimals, and dates (if any) as YYYY-MM-DD with the to-date not before the from-date.
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 5.5, Component: ImportRates });
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateImportController.java b/src/main/java/net/officefloor/hq/app/rate/RateImportController.java
+new file mode 100644
+index 00000000..0cfaa033
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateImportController.java
+@@ -0,0 +1,39 @@
++package net.officefloor.hq.app.rate;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import net.officefloor.hq.app.access.AccessService;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/import-rates")
++public class RateImportController {
++
++    /** The pasted lines of {@code grade,rate,from,to}, and who imports them. */
++    public record ImportRequest(@NotNull @Size(max = 1_000_000) String text, @NotBlank @Size(max = 200) String user) {
++    }
++
++    /** How many rates the import set. */
++    public record ImportView(int set) {
++    }
++
++    private final RateImportService service;
++    private final AccessService access;
++
++    public RateImportController(RateImportService service, AccessService access) {
++        this.service = service;
++        this.access = access;
++    }
++
++    @PostMapping
++    public ImportView importRates(@PathVariable String sheetId, @Valid @RequestBody ImportRequest request) {
++        access.requireEditor(sheetId, request.user());
++        return new ImportView(service.importRates(sheetId, request.text(), request.user()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateImportService.java b/src/main/java/net/officefloor/hq/app/rate/RateImportService.java
+new file mode 100644
+index 00000000..02a36866
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateImportService.java
+@@ -0,0 +1,94 @@
++package net.officefloor.hq.app.rate;
++
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
++import java.util.List;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Import rates: lines of {@code grade,rate,from,to} (from and to may be absent or blank), blank lines
++ * skipped. Every line is checked first by the rate form's rules; then each is set in order as the form
++ * sets it, in one transaction: if any line is refused nothing is set and nothing is audited.
++ */
++@Service
++public class RateImportService {
++
++    /** One parsed line. */
++    record Line(String grade, BigDecimal pct, LocalDate from, LocalDate to) {
++    }
++
++    private final RateService rates;
++    private final SheetService sheets;
++
++    public RateImportService(RateService rates, SheetService sheets) {
++        this.rates = rates;
++        this.sheets = sheets;
++    }
++
++    /** Sets a rate per line, in order; returns how many were set. */
++    @Transactional
++    public int importRates(String sheetId, String text, String user) {
++        sheets.get(sheetId);
++        List<Line> lines = parse(text);
++        for (Line l : lines) {
++            rates.set(sheetId, l.grade(), l.from(), l.to(), l.pct(), user);
++        }
++        return lines.size();
++    }
++
++    private List<Line> parse(String text) {
++        List<Line> lines = new ArrayList<>();
++        for (String raw : (text == null ? "" : text).split("\\r?\\n|\\r")) {
++            if (raw.isBlank()) {
++                continue;
++            }
++            String[] f = raw.split(",", -1);
++            if (f.length < 2 || f.length > 4) {
++                throw refused("A line needs a grade and a rate, then an optional from-date and to-date");
++            }
++            String grade = f[0].strip();
++            if (!grade.matches("[ABC]")) {
++                throw refused("Invalid grade: " + grade);
++            }
++            String pct = f[1].strip();
++            if (!pct.matches("\\d{1,5}(\\.\\d{1,2})?")) {
++                throw refused("Invalid rate: " + pct);
++            }
++            LocalDate from = f.length > 2 ? date(f[2]) : null;
++            LocalDate to = f.length > 3 ? date(f[3]) : null;
++            if (from != null && to != null && to.isBefore(from)) {
++                throw refused("The rate ends before it starts");
++            }
++            lines.add(new Line(grade, new BigDecimal(pct).setScale(2), from, to));
++        }
++        if (lines.isEmpty()) {
++            throw refused("Nothing to import");
++        }
++        return lines;
++    }
++
++    private static LocalDate date(String field) {
++        String s = field.strip();
++        if (s.isEmpty()) {
++            return null;
++        }
++        if (!s.matches("\\d{4}-\\d{2}-\\d{2}")) {
++            throw refused("Invalid date: " + s);
++        }
++        try {
++            return LocalDate.parse(s);
++        } catch (DateTimeParseException e) {
++            throw refused("Invalid date: " + s);
++        }
++    }
++
++    private static ResponseStatusException refused(String why) {
++        return new ResponseStatusException(HttpStatus.BAD_REQUEST, why);
++    }
++}
