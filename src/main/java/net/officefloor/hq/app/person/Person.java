@@ -158,6 +158,25 @@ public class Person {
     /** Records {@code grade} from {@code from}, replacing any grade recorded from that same date. */
     public void setGradeFrom(LocalDate from, String grade) { gradesFrom.put(from, grade); }
 
+    /**
+     * Makes every grade record of {@code from} (the first grade and each dated one) {@code into}.
+     * Returns whether any record changed.
+     */
+    public boolean replaceGrade(String from, String into) {
+        boolean changed = false;
+        if (from.equals(grade)) {
+            grade = into;
+            changed = true;
+        }
+        for (Map.Entry<LocalDate, String> e : gradesFrom.entrySet()) {
+            if (from.equals(e.getValue())) {
+                e.setValue(into);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     /** The person's own terms in days from the beginning of time; null when they have none. */
     public Integer getTerms() { return terms; }
 

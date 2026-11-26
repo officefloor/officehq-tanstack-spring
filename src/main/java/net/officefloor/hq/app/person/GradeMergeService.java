@@ -16,7 +16,9 @@ import org.springframework.transaction.annotation.Transactional;
  * A steward merges one grade into another: every person whose grade in force on the sheet's today
  * is the merged grade is given the other from the sheet's today, in list order, each saved exactly
  * as the person form would (so each writes its PERSON_EDITED and rollup lines). It is one change:
- * when any save is refused, nothing is stored. After those saves come the rollup lines of the merge as
+ * when any save is refused, nothing is stored. The merge is retroactive: each person moved then
+ * has every grade record of the merged grade (the first one included) made the other grade, so
+ * all their claims, whatever their date, use the other grade's figures. After those saves come the rollup lines of the merge as
  * a whole. Refused (403) to anyone but a steward, and (400) for
  * an unknown grade or the same grade twice.
  */
@@ -31,9 +33,11 @@ public class GradeMergeService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final PersonRepository people;
 
     public GradeMergeService(PersonService service, RoleService roles, SheetService sheets, Audit audit,
-                             RollupService rollup) {
+                             RollupService rollup, PersonRepository people) {
+        this.people = people;
         this.rollup = rollup;
         this.service = service;
         this.roles = roles;
@@ -57,10 +61,19 @@ public class GradeMergeService {
         LocalDate today = sheets.today(sheetId);
         audit.recordOnCommit("GRADE_MERGED sheet=" + sheetId + " by=" + by + " from=" + f + " into=" + i);
         int changed = 0;
+        java.util.List<Long> moved = new java.util.ArrayList<>();
         for (Person p : service.list(sheetId)) {
             if (!f.equals(p.gradeOn(today))) continue;
             service.editKeepingTerms(sheetId, by, p.getId(), null, p.getName(), i, null, p.getContact());
+            moved.add(p.getId());
             changed++;
+        }
+        // The merge is retroactive: every grade record of the merged grade, for each person it
+        // moved, becomes the other grade, so all their claims use the other grade's figures.
+        for (Long id : moved) {
+            people.findByIdAndSheetId(id, sheetId).ifPresent(p -> {
+                if (p.replaceGrade(f, i)) people.saveAndFlush(p);
+            });
         }
         // then the figures the merge as a whole moved
         rollup.recordChanges(sheetId, by, before);
