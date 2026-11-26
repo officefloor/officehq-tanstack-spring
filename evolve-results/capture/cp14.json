@@ -1,0 +1,64 @@
+{
+  "checkpoint": 14,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp14_edit-conflict",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "When a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a5f7ae8116841d0658cf1d3f5a2a5693f1a450f7",
+  "reset_sha": "",
+  "preagent_sha": "32c18429deb98651e0b109d58732a3739f04da15",
+  "prev_sha": "32c18429deb98651e0b109d58732a3739f04da15",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8554622,
+    "input_tokens": 30,
+    "output_tokens": 9836,
+    "cache_read_tokens": 747951,
+    "cache_creation_tokens": 63629,
+    "num_turns": 17,
+    "duration_ms": 224190,
+    "duration_api_ms": 90924,
+    "model": "claude-opus-5-5",
+    "session_id": "6e7b0a37-866f-4ec2-92c0-68ab1bd6752f",
+    "stop_reason": "success",
+    "result_text": "The edit-conflict check and the double-submit guard are both in. `bin/e2e` passes all 4 tests in the spec.\n\n**Edit conflicts**\n- **Stored data:** a new migration, `V12__person_version.sql`, adds a `version` column to `person`. `Person` now has a JPA `@Version` field, so the number goes up each time the person is saved.\n- **Server:** the person list now includes each person's `version`, and a save can send back the version the editor loaded. `PersonService.update` refuses the save if that version is out of date. It also writes the change to the database before recording the audit line, so if two saves land at the same moment, the losing one is refused and no `PERSON_EDITED` line is written for it. `PersonController` returns HTTP 412 for both cases, so a refused save stores nothing.\n- **Front end:** the editor in `people.slot.tsx` remembers the version it opened and sends it when saving. On a refusal it shows `person-form-error` with its own message (\"Someone else saved this person\u2026\"), re-reads the people list and fills the form with the current values and version. Opening the editor again and saving works.\n\n**Double submits:** a new hook, `api/useSingleFlightMutation.ts`, ignores a second submit while the first is still waiting for an answer. The button is already disabled while a save is running, but a fast double click can get in before that takes effect. Every form uses the hook \u2014 sign-in, sheet load, today, rates, people and claims \u2014 and so do the claim open/settle/void buttons. This also matters for the person editor: without it, the second save of a double click would be refused as out of date.\n\nTwo behaviours to be aware of:\n- **No-change saves:** saving a person with no actual changes doesn't raise the version, so it won't make another user's open editor go out of date.\n- **Callers that don't send a version:** the server only checks when a version is sent. Our form always sends one, but any other caller that leaves it out still saves without the check.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8554622,
+        "num_turns": 17,
+        "duration_ms": 224190,
+        "duration_api_ms": 90924,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp14.agent.jsonl",
+  "agent_diff_file": "cp14.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
