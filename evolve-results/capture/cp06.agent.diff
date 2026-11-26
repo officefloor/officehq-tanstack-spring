@@ -1,0 +1,234 @@
+diff --git a/src/main/java/net/officefloor/hq/app/AuditEvent.java b/src/main/java/net/officefloor/hq/app/AuditEvent.java
+new file mode 100644
+index 00000000..4a1265e7
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/AuditEvent.java
+@@ -0,0 +1,23 @@
++package net.officefloor.hq.app;
++
++/**
++ * A change to a sheet that must be written to the audit file. Publish it inside the transaction
++ * that makes the change; {@link AuditListener} writes it only once that transaction commits, so a
++ * refused (rolled back) change writes nothing.
++ *
++ * @param event  the event name, e.g. PERSON_ADDED
++ * @param sheet  the sheet id
++ * @param by     the signed-in user
++ * @param fields the remaining fields, already formatted as {@code key=value} in order
++ */
++public record AuditEvent(String event, String sheet, String by, String... fields) {
++
++    /** The record as one audit line: event, sheet, by, then the fields, single-space separated. */
++    public String line() {
++        StringBuilder b = new StringBuilder(event).append(" sheet=").append(sheet).append(" by=").append(by);
++        for (String f : fields) {
++            b.append(' ').append(f);
++        }
++        return b.toString();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/AuditListener.java b/src/main/java/net/officefloor/hq/app/AuditListener.java
+new file mode 100644
+index 00000000..53ab0c53
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/AuditListener.java
+@@ -0,0 +1,21 @@
++package net.officefloor.hq.app;
++
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.event.TransactionPhase;
++import org.springframework.transaction.event.TransactionalEventListener;
++
++/** Writes each {@link AuditEvent} to the audit file once the change it records has committed. */
++@Component
++public class AuditListener {
++
++    private final Audit audit;
++
++    public AuditListener(Audit audit) {
++        this.audit = audit;
++    }
++
++    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
++    public void on(AuditEvent event) {
++        audit.record(event.line());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 042f30ec..9f557b2e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -62,13 +62,13 @@ public class ClaimController {
+     @ResponseStatus(HttpStatus.CREATED)
+     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
+             @Valid @RequestBody ClaimRequest request) {
+-        return ClaimView.of(service.add(sheetId, personId, request.amountValue(), request.date(), request.note()));
++        return ClaimView.of(service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.user()));
+     }
+ 
+     /** Change a claim's amount, date and note. */
+     @PutMapping("/claims/{id}")
+     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody ClaimRequest request) {
+-        return ClaimView.of(service.update(sheetId, id, request.amountValue(), request.date(), request.note()));
++        return ClaimView.of(service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 21a2cbc8..c715b4f0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -3,7 +3,10 @@ package net.officefloor.hq.app.claim;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import java.util.List;
++import net.officefloor.hq.app.AuditEvent;
++import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
++import org.springframework.context.ApplicationEventPublisher;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+@@ -16,11 +19,14 @@ public class ClaimService {
+     private final ClaimRepository claims;
+     private final PersonRepository people;
+     private final SheetService sheets;
++    private final ApplicationEventPublisher events;
+ 
+-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets) {
++    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
++            ApplicationEventPublisher events) {
+         this.claims = claims;
+         this.people = people;
+         this.sheets = sheets;
++        this.events = events;
+     }
+ 
+     /** Every claim on the sheet, newest first. */
+@@ -32,23 +38,37 @@ public class ClaimService {
+ 
+     /** Add a claim to a person on the sheet; a missing date takes the sheet's today. */
+     @Transactional
+-    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
++    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String user) {
+         LocalDate today = sheets.today(sheetId);
+-        people.findByIdAndSheetId(personId, sheetId)
++        Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-        return claims.save(new Claim(sheetId, personId, amount, date != null ? date : today, clean(note)));
++        Claim saved = claims.save(new Claim(sheetId, personId, amount, date != null ? date : today, clean(note)));
++        audit("CLAIM_ADDED", sheetId, user, person, saved);
++        return saved;
+     }
+ 
+     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
+     @Transactional
+-    public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note) {
++    public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String user) {
+         LocalDate today = sheets.today(sheetId);
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+         claim.setAmount(amount);
+         claim.setDate(date != null ? date : today);
+         claim.setNote(clean(note));
+-        return claims.save(claim);
++        Claim saved = claims.save(claim);
++        Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        audit("CLAIM_EDITED", sheetId, user, person, saved);
++        return saved;
++    }
++
++    /** Records the change; it is written to the audit file only if the transaction commits. */
++    private void audit(String event, String sheetId, String user, Person person, Claim c) {
++        events.publishEvent(new AuditEvent(event, sheetId, user.strip(),
++                "person=" + person.getName(),
++                "amount=" + c.getAmount().setScale(2).toPlainString(),
++                "date=" + c.getDate()));
+     }
+ 
+     private static String clean(String note) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index d7260838..f701e983 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -48,12 +48,12 @@ public class PersonController {
+     @PostMapping
+     @ResponseStatus(HttpStatus.CREATED)
+     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
+-        return PersonView.of(service.add(sheetId, request.name(), request.grade()));
++        return PersonView.of(service.add(sheetId, request.name(), request.grade(), request.user()));
+     }
+ 
+     @PutMapping("/{id}")
+     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody PersonRequest request) {
+-        return PersonView.of(service.update(sheetId, id, request.name(), request.grade()));
++        return PersonView.of(service.update(sheetId, id, request.name(), request.grade(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 743f4686..fdddb315 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -1,7 +1,9 @@
+ package net.officefloor.hq.app.person;
+ 
+ import java.util.List;
++import net.officefloor.hq.app.AuditEvent;
+ import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -12,10 +14,12 @@ public class PersonService {
+ 
+     private final PersonRepository people;
+     private final SheetService sheets;
++    private final ApplicationEventPublisher events;
+ 
+-    public PersonService(PersonRepository people, SheetService sheets) {
++    public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events) {
+         this.people = people;
+         this.sheets = sheets;
++        this.events = events;
+     }
+ 
+     @Transactional(readOnly = true)
+@@ -25,22 +29,32 @@ public class PersonService {
+     }
+ 
+     @Transactional
+-    public Person add(String sheetId, String name, String grade) {
++    public Person add(String sheetId, String name, String grade, String user) {
+         sheets.get(sheetId);
+         String trimmed = name.strip();
+         requireUnique(sheetId, trimmed, null);
+-        return people.save(new Person(sheetId, trimmed, grade));
++        Person saved = people.save(new Person(sheetId, trimmed, grade));
++        audit("PERSON_ADDED", sheetId, user, saved);
++        return saved;
+     }
+ 
+     @Transactional
+-    public Person update(String sheetId, Long id, String name, String grade) {
++    public Person update(String sheetId, Long id, String name, String grade, String user) {
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+         String trimmed = name.strip();
+         requireUnique(sheetId, trimmed, person.getId());
+         person.setName(trimmed);
+         person.setGrade(grade);
+-        return people.save(person);
++        Person saved = people.save(person);
++        audit("PERSON_EDITED", sheetId, user, saved);
++        return saved;
++    }
++
++    /** Records the change; it is written to the audit file only if the transaction commits. */
++    private void audit(String event, String sheetId, String user, Person p) {
++        events.publishEvent(new AuditEvent(event, sheetId, user.strip(),
++                "name=" + p.getName(), "grade=" + p.getGrade()));
+     }
+ 
+     /** Refuses a name already used by another person on the sheet (ignoring case). */
