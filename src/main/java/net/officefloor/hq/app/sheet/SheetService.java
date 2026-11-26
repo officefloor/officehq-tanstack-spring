@@ -19,10 +19,13 @@ public class SheetService {
 
     private final jakarta.persistence.EntityManager entityManager;
     private final SheetHistoryService history;
+    private final SheetParentRepository parents;
 
     public SheetService(SheetRepository sheets, RollupService rollup,
             org.springframework.context.ApplicationEventPublisher events,
-            jakarta.persistence.EntityManager entityManager, SheetHistoryService history) {
+            jakarta.persistence.EntityManager entityManager, SheetHistoryService history,
+            SheetParentRepository parents) {
+        this.parents = parents;
         this.history = history;
         this.entityManager = entityManager;
         this.events = events;
@@ -103,15 +106,33 @@ public class SheetService {
     }
 
     /**
-     * Give out the sheet's next claim number: 1 for the first, then 2, and so on. Runs in the caller's
-     * transaction, so a change that is refused and rolled back gives no number out.
+     * Give out the next claim number of the sheet's tree (its topmost ancestor and all that one's
+     * descendants), which share one sequence: the number after the last given anywhere in the tree (1 for
+     * the first). Runs in the caller's transaction, so a change that is refused and rolled back gives no
+     * number out.
      */
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public long nextClaimNumber(String id) {
-        if (sheets.advanceClaimNumber(id) != 1) {
+        java.util.SortedSet<String> tree = tree(id);
+        if (sheets.lockClaimNumbers(tree) < 1 || sheets.findById(id).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such sheet");
         }
-        return sheets.lastClaimNumber(id);
+        long next = sheets.lastClaimNumberOf(tree) + 1;
+        sheets.setLastClaimNumber(id, next);
+        return next;
+    }
+
+    /** The sheets of the sheet's tree: its topmost ancestor and every descendant of that one. */
+    private java.util.SortedSet<String> tree(String id) {
+        String root = id;
+        java.util.Set<String> seen = new java.util.HashSet<>(java.util.List.of(id));
+        for (String up = parents.parentOf(root); up != null && seen.add(up); up = parents.parentOf(up)) {
+            root = up;
+        }
+        java.util.SortedSet<String> tree = new java.util.TreeSet<>(parents.descendants(root));
+        tree.add(root);
+        tree.add(id);
+        return tree;
     }
 
     /**
