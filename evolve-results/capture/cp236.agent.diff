@@ -1,0 +1,316 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index ec5a65fa..49dd2b77 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -165,9 +165,10 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+   const reviewSla = useSettings(sheetId).data?.reviewSla;
+   const pendingSla = useSettings(sheetId).data?.pendingSla;
+   // Shown as deferred while its deferred-until date is after the sheet's today, whatever its status
+-  // since (only an open one counts as deferred in the figures).
++  // since (only an open one counts as deferred in the figures), unless a statement binds it: its
++  // deferral then waits for the binding to end.
+   const shownDeferred = deferred || (claim.deferredUntil !== null && sheet?.today !== undefined
+-    && sheet.today < claim.deferredUntil);
++    && sheet.today < claim.deferredUntil && !isBound(claim));
+   const periodClosed = periodOf(usePeriods(sheetId).data, claim.dueBy)?.closed ?? false;
+   // The lock request in flight, so a cancel releases the lock only after it is taken.
+   const locking = useRef<Promise<unknown>>(Promise.resolve());
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 69fd9e32..89934ab6 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -71,6 +71,11 @@ export type Claim = {
+   addedSeq: number | null;
+   /** The date it was last deferred until (yyyy-mm-dd); null when never deferred. */
+   deferredUntil: string | null;
++  /**
++   * Whether it was deferred while a statement bound it: the deferral waits for the binding to end,
++   * then applies whatever its status (a claim settled while bound stays deferred).
++   */
++  deferredBound?: boolean;
+   /** The last sheet-today on which a reminder was written for it (yyyy-mm-dd); null when never reminded. */
+   reminded: string | null;
+   /** The sheet's today on which it went to REVIEW (yyyy-mm-dd); null when it never did. */
+@@ -102,12 +107,14 @@ export type Claim = {
+ export type ClaimShare = { personId: number; name: string; share: string };
+ 
+ /**
+- * Whether the claim is deferred on `today`: open, with a deferred-until date after today. Until
+- * then it counts in no total, is not overdue and cannot be settled; from that day on it is an
+- * open claim like any other.
++ * Whether the claim is deferred on `today`: a deferred-until date after today and no statement
++ * binding it (a bound claim's deferral waits for the binding to end); open, or — deferred while
++ * bound — settled. Until then it counts in no total, is not overdue and cannot be settled; from
++ * that day on it is an open claim like any other.
+  */
+ export function deferredOn(claim: Claim, today: string | undefined): boolean {
+-  return isOpen(claim) && claim.deferredUntil !== null && today !== undefined && today < claim.deferredUntil;
++  if (claim.deferredUntil === null || today === undefined || today >= claim.deferredUntil || isBound(claim)) return false;
++  return isOpen(claim) || (claim.deferredBound === true && claim.status === 'SETTLED');
+ }
+ 
+ /** Whether the claim is a correction (a negative amount): its due has no floor and no late charge. */
+@@ -140,9 +147,9 @@ export function counts(claim: Claim, person: Pick<Person, 'holds' | 'retiredFrom
+  * (the claim's own or its person's) does not take it out; only the due figures leave while held.
+  */
+ export function countsInClaimed(claim: Claim, person: Pick<Person, 'retiredFrom'> | undefined, today: string | undefined): boolean {
++  if (deferredOn(claim, today)) return false;
+   if (claim.status === 'SETTLED') return true;
+   if (!isOpen(claim)) return false;
+-  if (deferredOn(claim, today)) return false;
+   if (isBound(claim)) return true;
+   return person === undefined || !retiredOn(person, today);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 16aedf2f..578cbaf0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -104,6 +104,13 @@ public class Claim {
+     @Column(name = "deferred_until")
+     private LocalDate deferredUntil;
+ 
++    /**
++     * Whether it was deferred while a statement bound it: the deferral takes effect only once the
++     * binding ends, and then whatever its status (a claim settled while bound stays deferred).
++     */
++    @Column(name = "deferred_bound", nullable = false)
++    private boolean deferredBound;
++
+     /** The last sheet-today on which a reminder was written for the claim; none when never reminded. */
+     @Column(name = "reminded")
+     private LocalDate reminded;
+@@ -192,6 +199,7 @@ public class Claim {
+         c.terms = terms;
+         c.listed = listed;
+         c.deferredUntil = deferredUntil;
++        c.deferredBound = deferredBound;
+         c.reminded = reminded;
+         c.escalated = escalated;
+         c.reviewDay = reviewDay;
+@@ -305,7 +313,7 @@ public class Claim {
+      */
+     public boolean countsAs(ClaimStatus as, Person person, LocalDate today) {
+         if (as == null || !as.counts()) return false;
+-        if (as.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
++        if (deferredAs(as, today)) return false;
+         boolean bound = stated;
+         // A hold (the claim's own or its person's) no longer takes a claim out of any total; only a
+         // retirement reached by today does: the person's open claims, unless bound, leave the live totals.
+@@ -319,7 +327,7 @@ public class Claim {
+      */
+     public boolean countsInClaimed(Person person, LocalDate today) {
+         if (!status.counts()) return false;
+-        if (status.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil)) return false;
++        if (isDeferredOn(today)) return false;
+         return !(status.isOpen() && !stated && person.retiredOn(today));
+     }
+ 
+@@ -396,9 +404,30 @@ public class Claim {
+      * From that date on it is an open claim like any other.
+      */
+     public boolean isDeferredOn(LocalDate today) {
+-        return status.isOpen() && deferredUntil != null && today != null && today.isBefore(deferredUntil);
++        return deferredAs(status, today);
+     }
+ 
++    /**
++     * Whether the claim, had it the status {@code as}, is deferred on {@code today}: its deferred-until
++     * date is after today and no statement binds it (a bound claim's deferral waits for the binding to
++     * end); open, or (deferred while bound) any status that counts.
++     */
++    private boolean deferredAs(ClaimStatus as, LocalDate today) {
++        if (as == null || deferredUntil == null || today == null || !today.isBefore(deferredUntil) || stated) return false;
++        return as.isOpen() || (deferredBound && as.counts());
++    }
++
++    /** Whether it was deferred while a statement bound it. */
++    public boolean isDeferredBound() { return deferredBound; }
++
++    /** Defers it until {@code until}; {@code whileBound} when a statement binds it now. */
++    public void defer(LocalDate until, boolean whileBound) {
++        this.deferredUntil = until;
++        this.deferredBound = whileBound;
++    }
++
++    public void setDeferredBound(boolean deferredBound) { this.deferredBound = deferredBound; }
++
+     /** Binds the claim to {@code figure} (which may be none) until the person's next statement. */
+     public void bind(BigDecimal figure) {
+         this.stated = true;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 9e158ba2..585b544a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -81,6 +81,7 @@ public class ClaimController {
+      * own, or for a correction the date of the claim it corrects); {@code log} its status log, oldest
+      * first, one line per status it has had ({@code <STATUS> by <user> on <date> due=<due>}); {@code proofs} its proofs count; {@code lockedBy} the user whose open editor locks it (none: unlocked); {@code deferredUntil}
+      * the date it was last deferred until (none: never), deferred while open and the sheet's today is before it;
++     * {@code deferredBound} whether it was deferred while a statement bound it (its deferral waits for the binding to end, then applies whatever its status);
+      * {@code lateEntry} whether it was added while its period was soft-closed.
+      */
+     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note, ClaimStatus status,
+@@ -90,7 +91,8 @@ public class ClaimController {
+                             boolean lateEntry, LocalDate reminded, String ref, List<String> tags, String voidReason,
+                             List<String> comments, Integer settleBatch, List<String> lines, Long addedSeq,
+                             LocalDate reviewDay, boolean waived, Map<String, Integer> proofKinds, boolean held,
+-                            List<ShareView> shares, String reviewAssigned, LocalDate pendingDay) {
++                            List<ShareView> shares, String reviewAssigned, LocalDate pendingDay,
++                            boolean deferredBound) {
+         public static ClaimView of(Claim c, LocalDate roundsOn, List<String> log) {
+             return of(c, roundsOn, log, List.of());
+         }
+@@ -120,7 +122,7 @@ public class ClaimController {
+                     c.isLateEntry(), c.getReminded(), c.getRef(), c.getTags(), c.getVoidReason(), comments, c.getSettleBatch(), lines,
+                     c.getAddedSeq(), c.getReviewDay(), c.isWaived(),
+                     Map.of(ProofKind.RECEIPT, c.getReceiptProofs(), ProofKind.PHOTO, c.getPhotoProofs()), c.isHeld(),
+-                    shares, c.getReviewAssigned(), c.getPendingDay());
++                    shares, c.getReviewAssigned(), c.getPendingDay(), c.isDeferredBound());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 98f89dc3..be85a0cd 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -866,7 +866,9 @@ public class ClaimService {
+     /**
+      * Defers an OPEN claim until {@code until}, a date after the sheet's today: until the sheet's
+      * today reaches it the claim counts in no total, is not overdue, cannot be settled and is left
+-     * unbound by a statement. Refused (409) for a claim that is not OPEN, a date not after today, or
++     * unbound by a statement. A claim a statement binds is deferred only once the binding ends (the
++     * statement is cancelled, or the next one leaves it unbound): until then it keeps counting and can
++     * be settled, and the deferral then applies whatever its status. Refused (409) for a claim that is not OPEN, a date not after today, or
+      * a claim dated in a closed period.
+      */
+     @Transactional
+@@ -885,7 +887,8 @@ public class ClaimService {
+         }
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+-        claim.setDeferredUntil(until);
++        // Deferred while a statement binds it: it keeps counting (and can be settled) until the binding ends.
++        claim.defer(until, claim.isBound());
+         claims.flush();
+         audit.recordOnCommit(record("CLAIM_DEFERRED", sheetId, user, person, claim) + " until=" + until);
+         rollup.recordChanges(sheetId, user, before);
+diff --git a/src/main/java/net/officefloor/hq/app/history/HistoryService.java b/src/main/java/net/officefloor/hq/app/history/HistoryService.java
+index 0e34d0fc..41d0e188 100644
+--- a/src/main/java/net/officefloor/hq/app/history/HistoryService.java
++++ b/src/main/java/net/officefloor/hq/app/history/HistoryService.java
+@@ -104,7 +104,8 @@ public class HistoryService {
+         List<SheetState.ClaimRec> claimRecs = claims.findBySheetIdOrderByListedDescIdDesc(sheetId).stream()
+                 .map(c -> new SheetState.ClaimRec(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(),
+                         c.getStatus(), c.getNumber(), c.getSettledDue(), c.isStated(), c.getStatedDue(),
+-                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getAddedSeq(), c.isHeld()))
++                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getAddedSeq(), c.isHeld(),
++                        c.isDeferredBound()))
+                 .toList();
+         return new SheetState(sheet.getPolicyDate(), settings, rateRecs, personRecs, claimRecs);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetState.java b/src/main/java/net/officefloor/hq/app/history/SheetState.java
+index 89218f12..9855e4c9 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetState.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetState.java
+@@ -55,7 +55,8 @@ public record SheetState(LocalDate policyDate, List<SettingRec> settings, List<R
+ 
+     public record ClaimRec(Long id, Long personId, BigDecimal amount, LocalDate date, ClaimStatus status,
+                            String number, BigDecimal settledDue, boolean stated, BigDecimal statedDue,
+-                           String corrects, LocalDate dueBy, LocalDate deferredUntil, Long addedSeq, boolean held) {
++                           String corrects, LocalDate dueBy, LocalDate deferredUntil, Long addedSeq, boolean held,
++                           boolean deferredBound) {
+ 
+         /** The claim as it stood, as a plain object. */
+         public Claim toClaim(String sheetId) {
+@@ -67,6 +68,7 @@ public record SheetState(LocalDate policyDate, List<SettingRec> settings, List<R
+             c.setCorrects(corrects);
+             c.setDueBy(dueBy);
+             c.setDeferredUntil(deferredUntil);
++            c.setDeferredBound(deferredBound);
+             c.setAddedSeq(addedSeq);
+             c.setHeld(held);
+             return c;
+diff --git a/src/main/java/net/officefloor/hq/app/period/Period.java b/src/main/java/net/officefloor/hq/app/period/Period.java
+index c95f4580..d2a49f22 100644
+--- a/src/main/java/net/officefloor/hq/app/period/Period.java
++++ b/src/main/java/net/officefloor/hq/app/period/Period.java
+@@ -184,6 +184,21 @@ public class Period {
+         this.personTotals.putAll(perPerson);
+     }
+ 
++    /**
++     * Hands person {@code fromId}'s figures for the period (fixed due-total, carried and opening
++     * balance) to person {@code intoId}, added to theirs, as a merge does.
++     */
++    public void mergePerson(Long fromId, Long intoId) {
++        mergeEntry(personTotals, fromId, intoId);
++        mergeEntry(personCarried, fromId, intoId);
++        mergeEntry(personOpening, fromId, intoId);
++    }
++
++    private static void mergeEntry(Map<Long, BigDecimal> figures, Long fromId, Long intoId) {
++        BigDecimal moved = figures.remove(fromId);
++        if (moved != null) figures.merge(intoId, moved, BigDecimal::add);
++    }
++
+     /** Reopens the period: its due-total is live again. */
+     public void reopen() {
+         this.closed = false;
+diff --git a/src/main/java/net/officefloor/hq/app/person/MergeService.java b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+index 060d347b..19e8359e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/MergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/MergeService.java
+@@ -13,6 +13,8 @@ import net.officefloor.hq.app.crew.Crew;
+ import net.officefloor.hq.app.crew.CrewRepository;
+ import net.officefloor.hq.app.patron.Patron;
+ import net.officefloor.hq.app.patron.PatronRepository;
++import net.officefloor.hq.app.period.Period;
++import net.officefloor.hq.app.period.PeriodRepository;
+ import net.officefloor.hq.app.pool.Pool;
+ import net.officefloor.hq.app.pool.PoolMember;
+ import net.officefloor.hq.app.pool.PoolRepository;
+@@ -44,11 +46,13 @@ public class MergeService {
+     private final Audit audit;
+     private final PersonSnapshotRepository snapshots;
+     private final ClaimShareRepository shares;
++    private final PeriodRepository periods;
+ 
+     public MergeService(PersonRepository people, ClaimRepository claims, PatronRepository patrons,
+                         PoolRepository pools, StatementService statements, WatchRepository watches,
+                         RoleService roles, RollupService rollup, Audit audit, PersonSnapshotRepository snapshots,
+-                        CrewRepository crews, ClaimShareRepository shares) {
++                        CrewRepository crews, ClaimShareRepository shares, PeriodRepository periods) {
++        this.periods = periods;
+         this.shares = shares;
+         this.snapshots = snapshots;
+         this.people = people;
+@@ -69,7 +73,7 @@ public class MergeService {
+      * each keeping any figure a statement bound); their name and aliases become the other's aliases;
+      * their patrons are added to the other's (not the other themselves, no repeats), and anyone naming
+      * them as patron names the other instead (no repeats); their pool memberships move to the other
+-     * (shares added when the other is already a member), as do their crew lead and memberships; their statements count among the other's (the
++     * (shares added when the other is already a member), as do their crew lead and memberships; their figures in each period (fixed due-totals, carried, opening balances) are added to the other's; their statements count among the other's (the
+      * other's last statement stays theirs, or, having none, becomes the merged one's). Their holds,
+      * watchers and contact are dropped, and they leave the sheet. Refused (403) to anyone but a steward, and (409)
+      * for a merge of a person into themselves or when either of them is retired.
+@@ -167,6 +171,12 @@ public class MergeService {
+         }
+         crews.flush();
+ 
++        // Periods: the merged person's fixed figures (and opening balances) are added to the other's.
++        for (Period period : periods.findBySheetIdOrderByFromAsc(sheetId)) {
++            period.mergePerson(from.getId(), into.getId());
++        }
++        periods.flush();
++
+         // Statements go to the other; watchers are dropped; holds, grades and contact go with the person.
+         statements.handOver(sheetId, from.getId(), sheetId, into.getId());
+         watches.deleteAll(watches.findByPersonIdOrderByIdAsc(from.getId()));
+diff --git a/src/main/resources/db/migration/V121__claim_deferred_bound.sql b/src/main/resources/db/migration/V121__claim_deferred_bound.sql
+new file mode 100644
+index 00000000..ea0409d3
+--- /dev/null
++++ b/src/main/resources/db/migration/V121__claim_deferred_bound.sql
+@@ -0,0 +1,3 @@
++-- Whether the claim was deferred while a statement bound it: its deferral waits for the binding to
++-- end, and then applies whatever its status has become since (a claim settled while bound included).
++ALTER TABLE claim ADD COLUMN deferred_bound BOOLEAN DEFAULT FALSE NOT NULL;
