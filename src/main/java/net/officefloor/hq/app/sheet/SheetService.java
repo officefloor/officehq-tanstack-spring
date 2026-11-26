@@ -16,8 +16,12 @@ public class SheetService {
     private final RollupService rollup;
     private final org.springframework.context.ApplicationEventPublisher events;
 
+    private final jakarta.persistence.EntityManager entityManager;
+
     public SheetService(SheetRepository sheets, RollupService rollup,
-            org.springframework.context.ApplicationEventPublisher events) {
+            org.springframework.context.ApplicationEventPublisher events,
+            jakarta.persistence.EntityManager entityManager) {
+        this.entityManager = entityManager;
         this.events = events;
         this.sheets = sheets;
         this.rollup = rollup;
@@ -61,6 +65,27 @@ public class SheetService {
             events.publishEvent(new TodayChanged(id, user));
             return saved;
         });
+    }
+
+    /** Whether the sheet is archived (false for a sheet that does not exist). */
+    @Transactional(readOnly = true)
+    public boolean isArchived(String id) {
+        return sheets.findById(id).map(Sheet::isArchived).orElse(false);
+    }
+
+    /** Archive the sheet; refused when it is archived already. */
+    @Transactional
+    public Sheet archive(String id, String user) {
+        Sheet sheet = get(id);
+        entityManager.lock(sheet, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        entityManager.refresh(sheet);
+        if (sheet.isArchived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The sheet is archived");
+        }
+        sheet.archive();
+        Sheet saved = sheets.saveAndFlush(sheet);
+        events.publishEvent(new net.officefloor.hq.app.AuditEvent("SHEET_ARCHIVED", id, user.strip()));
+        return saved;
     }
 
     /**

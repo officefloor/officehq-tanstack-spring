@@ -6,7 +6,8 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { useSheet, type SheetView } from './useSheet';
 
 // The sheet's today: shown, and changeable. It starts as the real date; everything on the sheet
-// that depends on the date uses it.
+// that depends on the date uses it. A steward may archive the sheet here: an archived sheet stays
+// visible, and every change to it is refused.
 function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
   const sheet = useSheet(sheetId);
   const [date, setDate] = useState('');
@@ -21,12 +22,21 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
     },
   });
 
+  const archive = useSingleFlightMutation({
+    mutationFn: () => postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheetId)}/archive`, { user }),
+    onSuccess: async (res) => {
+      queryClient.setQueryData(['sheet', sheetId], res);
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId], exact: true });
+    },
+  });
+
   return (
     <section data-testid="sheet-today-panel">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           save.reset();
+          archive.reset();
           save.mutate(date.trim());
         }}
       >
@@ -42,6 +52,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={(e) => {
               setDate(e.target.value);
               save.reset();
+              archive.reset();
             }}
           />
         </label>{' '}
@@ -49,9 +60,24 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
           Set today
         </button>
       </form>
-      {save.isError && (
+      <p>
+        Archived: <strong data-testid="sheet-archived">{sheet.data ? (sheet.data.archived ? 'yes' : 'no') : ''}</strong>{' '}
+        <button
+          type="button"
+          data-testid="sheet-archive"
+          disabled={archive.isPending}
+          onClick={() => {
+            save.reset();
+            archive.reset();
+            archive.mutate();
+          }}
+        >
+          Archive sheet
+        </button>
+      </p>
+      {(save.isError || archive.isError) && (
         <p role="alert" data-testid="sheet-error">
-          Could not change the sheet's today.
+          {archive.isError ? 'Could not archive the sheet.' : "Could not change the sheet's today."}
         </p>
       )}
     </section>

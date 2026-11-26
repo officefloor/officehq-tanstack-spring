@@ -222,9 +222,18 @@ public class AccessService {
         return user != null && roleOf(sheetId, user) == Role.viewer;
     }
 
-    /** Refuse (403) any change asked for by a viewer on the sheet. */
+    /** Whether the sheet is archived, so every change to it is refused. */
+    @Transactional(readOnly = true)
+    public boolean isArchived(String sheetId) {
+        return sheetId != null && sheets.isArchived(sheetId);
+    }
+
+    /** Refuse (403) any change to an archived sheet, and any change asked for by a viewer on the sheet. */
     @Transactional(readOnly = true)
     public void requireEditor(String sheetId, String user) {
+        if (isArchived(sheetId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "The sheet is archived: nothing on it may change");
+        }
         if (isViewer(sheetId, user)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A viewer may change nothing here");
         }
@@ -322,8 +331,14 @@ public class AccessService {
     /** Refuse, unless the user is a steward on the sheet (who approves or rejects a PENDING claim). */
     @Transactional(readOnly = true)
     public void requireSteward(String sheetId, String user) {
+        requireSteward(sheetId, user, "Only a steward can approve or reject a claim");
+    }
+
+    /** Refuse (403) with the reason given, unless the user is a steward on the sheet. */
+    @Transactional(readOnly = true)
+    public void requireSteward(String sheetId, String user, String reason) {
         if (roleOf(sheetId, user) != Role.steward) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can approve or reject a claim");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, reason);
         }
     }
 }

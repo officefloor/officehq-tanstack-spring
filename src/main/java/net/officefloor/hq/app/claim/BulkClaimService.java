@@ -52,8 +52,8 @@ public class BulkClaimService {
 
     /** Move each claim to {@code next} in list order, each in its own transaction. */
     private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
-        if (access.isViewer(sheetId, user)) {
-            // A viewer changes nothing: every selected claim is refused, and the action itself goes through.
+        if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
+            // A viewer, or anyone on an archived sheet, changes nothing: every selected claim is refused, and the action itself goes through.
             return new Result(0, (int) ids.stream().distinct().count());
         }
         Map<Long, Integer> personOrder = new HashMap<>();
