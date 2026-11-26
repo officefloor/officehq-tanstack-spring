@@ -8,6 +8,8 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimShare;
+import net.officefloor.hq.app.claim.ClaimShareRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.claim.LateCharge;
@@ -51,10 +53,13 @@ public class StatementService {
     private final RollupService rollup;
     private final RoleService roles;
     private final HistoryService history;
+    private final ClaimShareRepository shares;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, ClaimService claimService,
                             PersonRepository people, RateRepository rates, SheetService sheets, Audit audit,
-                            RollupService rollup, RoleService roles, HistoryService history) {
+                            RollupService rollup, RoleService roles, HistoryService history,
+                            ClaimShareRepository shares) {
+        this.shares = shares;
         this.history = history;
         this.roles = roles;
         this.statements = statements;
@@ -117,6 +122,16 @@ public class StatementService {
         statements.flush();
     }
 
+    /** Whether the person holds a share of a claim, or has a claim of their own shared with someone. */
+    private boolean sharesTouch(String sheetId, Long personId) {
+        for (ClaimShare share : shares.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (personId.equals(share.getPersonId())) return true;
+            Long owner = claims.findById(share.getClaimId()).map(Claim::getPersonId).orElse(null);
+            if (personId.equals(owner)) return true;
+        }
+        return false;
+    }
+
     @Transactional
     public Statement take(String sheetId, String user, Long personId) {
         // One change at a time on the sheet, so a claim's status cannot move while it is being bound.
@@ -153,6 +168,14 @@ public class StatementService {
         BigDecimal dueTotal = sheet.capped(noRate && !anyFixed ? null : total,
                 rollup.cutTotals(sheetId, sheet).get(personId));
         claims.flush();
+        if (sharesTouch(sheetId, personId)) {
+            // A share of a claim moves part of its due between people: the due-total is the one the
+            // screen shows, the person's parts of shared claims (given or held) included.
+            RollupService.Figures shown = rollup.snapshot(sheetId).people().get(personId);
+            if (shown != null) {
+                dueTotal = "n/a".equals(shown.dueTotal()) ? null : new BigDecimal(shown.dueTotal());
+            }
+        }
         Statement statement = statements.saveAndFlush(
                 new Statement(sheetId, personId, dueTotal, today, user.strip()));
         audit.recordOnCommit("STATEMENT sheet=" + sheetId + " by=" + user.strip()
