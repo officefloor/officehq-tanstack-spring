@@ -1,0 +1,64 @@
+{
+  "checkpoint": 142,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp142_plan-preview",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each plan its next dates: the first five plan dates after the sheet's today and on or\nbefore the end, comma and space separated.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each plan its next dates: the first five plan dates after the sheet's today and on or\nbefore the end, comma and space separated.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "991b25ac23072df926f00dbdb1f456c5cc91971e",
+  "reset_sha": "",
+  "preagent_sha": "4629836359733e9ab38220334c501f5c9ae6bc3b",
+  "prev_sha": "4629836359733e9ab38220334c501f5c9ae6bc3b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3704822,
+    "input_tokens": 18,
+    "output_tokens": 3503,
+    "cache_read_tokens": 247831,
+    "cache_creation_tokens": 31348,
+    "num_turns": 9,
+    "duration_ms": 220575,
+    "duration_api_ms": 32465,
+    "model": "claude-opus-5-5",
+    "session_id": "988c4f36-0733-4818-81ec-a93c71d8a58e",
+    "stop_reason": "success",
+    "result_text": "Each plan row now shows its next dates: the first five plan dates after the sheet's today and on or before the plan's end, separated by a comma and a space. `bin/e2e` passes all 4 tests.\n\nThe changes:\n\n- **`Plan.java`**: a new `datesAfter(after, limit)` method works out the dates. It follows the same rules as generating claims: every N days from the start, or for a monthly plan the chosen day of each month, moved to the month's last day when the month is shorter.\n- **`PlanService` / `PlanController`**: each plan sent to the screen now includes a `nextDates` list, worked out from the sheet's current today.\n- **`usePlans.ts` / `plans.slot.tsx`**: the list is shown in each plan row under `plan-next-dates`. It is empty when no plan dates are left before the end.\n\nChanging the sheet's today re-reads the plans, so the dates update straight away. No database change was needed because the dates are worked out each time, not stored.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3704822,
+        "num_turns": 9,
+        "duration_ms": 220575,
+        "duration_api_ms": 32465,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp142.agent.jsonl",
+  "agent_diff_file": "cp142.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
