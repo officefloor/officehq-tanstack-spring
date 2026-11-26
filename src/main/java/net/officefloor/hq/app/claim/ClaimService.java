@@ -59,7 +59,7 @@ public class ClaimService {
      * is a correction, allowed only when {@code corrects} names a SETTLED claim of the same person.
      */
     @Transactional
-    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, Long corrects,
+    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
             String user) {
         return rollup.tracking(sheetId, user, () -> {
             LocalDate today = sheets.today(sheetId);
@@ -82,7 +82,7 @@ public class ClaimService {
      * claim is refused: an open claim is changed by voiding it and adding a new one.
      */
     @Transactional
-    public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, Long corrects,
+    public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String corrects,
             String user) {
         return rollup.tracking(sheetId, user, () -> {
             LocalDate today = sheets.today(sheetId);
@@ -145,9 +145,16 @@ public class ClaimService {
                 claim.setSettledDue(due);
                 settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
             }
-            Long number = claim.getNumber();
+            String number = claim.getNumber();
             if (next == ClaimStatus.OPEN) {
-                claim.setNumber(sheets.nextClaimNumber(sheetId));
+                if (sheets.get(sheetId).numbersByPeriod()) {
+                    // Numbered within its period (X: in none), counting from 1 in each; the sheet is
+                    // locked (requireOpen above), so two claims opened at once take places one after the other.
+                    String series = periods.containing(sheetId, claim.getDate()).map(p -> p.getName()).orElse("X");
+                    claim.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
+                } else {
+                    claim.setNumber(sheets.nextClaimNumber(sheetId));
+                }
                 claim.setOpenedBy(user.strip());
                 number = claim.getNumber();
             }
@@ -193,7 +200,7 @@ public class ClaimService {
     }
 
     /** As above, with the claim's number (if it has one), then its settled due (if given), at the end of the line. */
-    private void audit(String event, String sheetId, String user, Person person, Claim c, Long number,
+    private void audit(String event, String sheetId, String user, Person person, Claim c, String number,
             String due) {
         List<String> fields = new java.util.ArrayList<>(List.of(
                 "person=" + person.getName(),
@@ -216,7 +223,7 @@ public class ClaimService {
      * Refuses a correction (a negative amount) that does not name, by number, a SETTLED claim of the
      * same person, and a claim that is not a correction but names one.
      */
-    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, Long corrects) {
+    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, String corrects) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Only a negative amount corrects a claim");

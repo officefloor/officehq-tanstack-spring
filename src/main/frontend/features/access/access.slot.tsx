@@ -16,8 +16,10 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // leaves the other as it is.
 // Its policy date (YYYY-MM-DD; blank: the sheet's today): a claim dated before it rounds half up,
 // one dated on or after it half to even.
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null };
-const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null };
+// Its period-numbering-from date (YYYY-MM-DD; blank: off): while the sheet's today is on or after it,
+// a claim opened is numbered within its period (<period>-<n>; X-<n> for a claim in no period).
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null };
+const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TERMS = /^\d{1,5}$/;
 
@@ -27,12 +29,13 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      if (f.clerkLimit === null && f.floor === null && f.terms === null && f.latePct === null && f.policyDate === null) return Promise.reject(new Error('nothing to save'));
+      if (f.clerkLimit === null && f.floor === null && f.terms === null && f.latePct === null && f.policyDate === null && f.periodNumberingFrom === null) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
       if (f.terms !== null && !TERMS.test(f.terms)) return Promise.reject(new Error('invalid terms'));
       if (f.latePct !== null && !LIMIT.test(f.latePct)) return Promise.reject(new Error('invalid late percent'));
       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
+      if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
       return postJson<SettingsView>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { ...f, user });
     },
     onSuccess: async (res) => {
@@ -63,6 +66,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             terms: fields.terms?.trim() ?? null,
             latePct: fields.latePct?.trim() ?? null,
             policyDate: fields.policyDate?.trim() ?? null,
+            periodNumberingFrom: fields.periodNumberingFrom?.trim() ?? null,
           });
         }}
       >
@@ -76,6 +80,9 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           Late %: <strong data-testid="setting-late-pct-current">{settings.data?.latePct ?? ''}</strong>
           {' · '}
           Policy date: <strong data-testid="setting-policy-date-current">{settings.data?.policyDate ?? ''}</strong>
+          {' · '}
+          Period numbering from:{' '}
+          <strong data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</strong>
         </p>
         <label>
           New clerk limit{' '}
@@ -128,13 +135,23 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             onChange={change('policyDate')}
           />
         </label>{' '}
+        <label>
+          New period numbering from{' '}
+          <input
+            data-testid="setting-period-numbering-from"
+            placeholder="YYYY-MM-DD; blank: off"
+            value={fields.periodNumberingFrom ?? ''}
+            onFocus={touch('periodNumberingFrom')}
+            onChange={change('periodNumberingFrom')}
+          />
+        </label>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off.
           </p>
         )}
       </form>

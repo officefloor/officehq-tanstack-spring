@@ -78,11 +78,12 @@ public class AccessService {
 
     /**
      * Save the settings the form sent: the clerk limit when {@code setLimit} (null clears it), then
-     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it). The floor, the terms and the late percent move dues, so their change is followed by the rollup lines.
+     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears it). The floor, the terms and the late percent move dues, so their change is followed by the rollup lines.
      */
     @Transactional
     public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, Integer terms,
-            BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate, String user) {
+            BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate, boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom,
+            String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         if (setLimit) {
@@ -127,6 +128,12 @@ public class AccessService {
                         "key=policy-date", "value=" + (policyDate == null ? "" : policyDate.toString())));
                 return sheet;
             });
+        }
+        if (setPeriodNumberingFrom) {
+            // Decides only how claims opened from now on are numbered: no figure moves.
+            sheet.setPeriodNumberingFrom(periodNumberingFrom);
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=period-numbering-from", "value=" + (periodNumberingFrom == null ? "" : periodNumberingFrom.toString())));
         }
         return sheet;
     }

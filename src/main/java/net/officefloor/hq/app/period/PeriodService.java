@@ -43,6 +43,12 @@ public class PeriodService {
         return periods.findBySheetIdOrderByFromDateAsc(sheetId);
     }
 
+    /** The sheet's period the date falls in, if any. Runs in the caller's transaction. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Period> containing(String sheetId, LocalDate date) {
+        return periods.findBySheetIdOrderByFromDateAsc(sheetId).stream().filter(p -> p.contains(date)).findFirst();
+    }
+
     /**
      * Add a period; a missing from-date takes the sheet's today. Refused when the name is already used
      * on the sheet, the to-date is before the from-date, or it overlaps another period.

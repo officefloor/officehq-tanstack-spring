@@ -12,8 +12,9 @@ export type ClaimView = {
   date: string;
   note: string;
   status: ClaimStatus;
-  /** The claim's number on the sheet, given when it is opened; null while a draft or once voided. */
-  number: number | null;
+  /** The claim's number, given when it is opened: sheet-wide (`7`), or within its period (`P1-2`; `X-1` for
+   *  a claim in no period) while period numbering is on; null while a draft. */
+  number: string | null;
   /** The due fixed when the claim was settled; null while its due is live (unsettled, or settled with no rate). */
   settledDue: string | null;
   /** The user who opened the claim; null if it was never opened. */
@@ -22,7 +23,7 @@ export type ClaimView = {
   stated: boolean;
   statedDue: string | null;
   /** For a correction (a negative amount): the number of the settled claim it corrects; else null. */
-  corrects: number | null;
+  corrects: string | null;
   /** The date that decides how its live figures round against the sheet's policy date: its own date,
    *  or for a correction the date of the claim it corrects. */
   roundsBy: string;

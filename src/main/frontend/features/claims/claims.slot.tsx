@@ -15,7 +15,8 @@ import { useClaimSelection } from './useClaimSelection';
 type Fields = { amount: string; date: string; note: string; corrects: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
 const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
-const NUMBER = /^\d+$/;
+// A claim number: sheet-wide (a whole number of 1 or more) or within a period (`P1-2`, `X-1`).
+const NUMBER = /^(0*[1-9]\d*|\S+-\d+)$/;
 
 /** Why the server refused a claim for its correction, or undefined when that is not why: a
  *  negative amount must name a settled claim of the same person, and only it may name one. */
@@ -54,9 +55,9 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
       // A blank date takes the sheet's today, decided by the server.
       const corrects = f.corrects.trim();
       const body = { amount: f.amount.trim(), date: f.date.trim() || null, note: f.note,
-        corrects: corrects === '' ? null : Number(corrects), user };
+        corrects: corrects === '' ? null : corrects, user };
       if (!AMOUNT.test(body.amount)) return Promise.reject(new Error('invalid amount'));
-      if (corrects !== '' && (!NUMBER.test(corrects) || Number(corrects) < 1)) return Promise.reject(new Error('invalid number'));
+      if (corrects !== '' && !NUMBER.test(corrects)) return Promise.reject(new Error('invalid number'));
       return id === undefined
         ? postJson<ClaimView>(`${sheet}/people/${person.id}/claims`, body)
         : putJson<ClaimView>(`${sheet}/claims/${id}`, body);
@@ -142,7 +143,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
                       ? 'No claim dated inside a closed period can be added or edited.'
                       : correctionRefusal(fields) ?? 'No claim dated inside a closed period can be added or edited.'
                 : save.error instanceof Error && save.error.message === 'invalid number'
-                  ? 'The claim corrected is named by its number, a whole number.'
+                  ? 'The claim corrected is named by its number: a whole number, or a period number such as P1-2.'
                   : 'A claim needs an amount with at most two decimals; a negative one is a correction.'}
             </p>
           )}

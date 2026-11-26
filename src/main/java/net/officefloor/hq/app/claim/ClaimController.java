@@ -4,7 +4,6 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -26,14 +25,23 @@ public class ClaimController {
     /**
      * A claim's fields as the form sends them. The amount is a number with up to two decimals; a
      * negative one is a correction and must name, in {@code corrects}, the number of a settled claim of
-     * the same person; a missing date takes the sheet's today; the note may be empty.
+     * the same person (sheet-wide, or within a period such as {@code P1-2} or {@code X-1}); a missing date takes the sheet's today; the note may be empty.
      */
     public record ClaimRequest(
             @NotNull @Pattern(regexp = "\\s*-?\\d{1,12}(\\.\\d{1,2})?\\s*") String amount,
             LocalDate date,
             @Size(max = 2000) String note,
-            @Positive Long corrects,
+            @Size(max = 255) @Pattern(regexp = "\\s*(0*[1-9]\\d*|\\S+-\\d+)?\\s*") String corrects,
             @NotBlank @Size(max = 200) String user) {
+
+        /** The number named, as claims carry it (a sheet-wide number without leading zeros); null when blank. */
+        String correctsValue() {
+            if (corrects == null || corrects.isBlank()) {
+                return null;
+            }
+            String n = corrects.strip();
+            return n.matches("\\d+") ? new java.math.BigInteger(n).toString() : n;
+        }
 
         BigDecimal amountValue() {
             return new BigDecimal(amount.strip()).setScale(2);
@@ -53,7 +61,7 @@ public class ClaimController {
      * date): its own date, or for a correction the date of the claim it corrects.
      */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects,
+            String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundsBy) {
         static ClaimView of(Claim c, LocalDate roundsBy) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
@@ -98,14 +106,14 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request) {
-        return view(sheetId, service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.corrects(), request.user()));
+        return view(sheetId, service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.user()));
     }
 
     /** Change a claim's amount, date and note. */
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
-        return view(sheetId, service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.corrects(), request.user()));
+        return view(sheetId, service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.user()));
     }
 
     /** Open a DRAFT claim. */

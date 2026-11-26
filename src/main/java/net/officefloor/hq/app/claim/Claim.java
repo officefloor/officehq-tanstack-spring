@@ -41,7 +41,15 @@ public class Claim {
 
     /** The claim's number on its sheet, given when it is opened; none while a draft; a voided claim keeps it. */
     @Column(name = "claim_number")
-    private Long number;
+    private String number;
+
+    /** For a claim numbered within a period: the series it was numbered in (the period's name, or X for no period); else none. */
+    @Column(name = "number_series")
+    private String numberSeries;
+
+    /** For a claim numbered within a period: its place in that series, counting from 1; else none. */
+    @Column(name = "number_seq")
+    private Long numberSeq;
 
     /** The due fixed when the claim was settled; none while unsettled, or when settled with no rate. */
     @Column(name = "settled_due", precision = 14, scale = 2)
@@ -61,7 +69,7 @@ public class Claim {
 
     /** For a correction (a negative amount): the number of the settled claim of the same person it corrects. */
     @Column(name = "corrects")
-    private Long corrects;
+    private String corrects;
 
     protected Claim() {
     }
@@ -118,12 +126,22 @@ public class Claim {
         this.status = status;
     }
 
-    public Long getNumber() {
+    public String getNumber() {
         return number;
     }
 
-    public void setNumber(Long number) {
-        this.number = number;
+    /** Give the claim its sheet-wide number. */
+    public void setNumber(long number) {
+        this.number = Long.toString(number);
+        this.numberSeries = null;
+        this.numberSeq = null;
+    }
+
+    /** Give the claim its number within a series: {@code <series>-<seq>}. */
+    public void setSeriesNumber(String series, long seq) {
+        this.number = series + "-" + seq;
+        this.numberSeries = series;
+        this.numberSeq = seq;
     }
 
     public BigDecimal getSettledDue() {
@@ -142,11 +160,11 @@ public class Claim {
         this.openedBy = openedBy;
     }
 
-    public Long getCorrects() {
+    public String getCorrects() {
         return corrects;
     }
 
-    public void setCorrects(Long corrects) {
+    public void setCorrects(String corrects) {
         this.corrects = corrects;
     }
 

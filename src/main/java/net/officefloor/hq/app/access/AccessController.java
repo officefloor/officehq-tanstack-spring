@@ -45,7 +45,24 @@ public class AccessController {
             @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
             @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String latePct,
             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom,
             @NotBlank @Size(max = 200) String user) {
+
+        /** The period-numbering-from date sent; null when blank (off). */
+        LocalDate periodNumberingFromValue() {
+            return date(periodNumberingFrom);
+        }
+
+        private static LocalDate date(String value) {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(value.strip());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a date: " + value);
+            }
+        }
 
         /** The policy date sent; null when blank (the sheet's today). */
         LocalDate policyDateValue() {
@@ -76,14 +93,16 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today). */
-    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate) {
+    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off). */
+    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+            String periodNumberingFrom) {
         static SettingsView of(Sheet sheet) {
             BigDecimal limit = sheet.getClerkLimit();
             return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString(),
                     sheet.getFloor().setScale(2).toPlainString(), sheet.getTerms(),
                     sheet.getLatePct().setScale(2).toPlainString(),
-                    sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString());
+                    sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
+                    sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString());
         }
     }
 
@@ -112,6 +131,7 @@ public class AccessController {
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
         return SettingsView.of(service.saveSettings(sheetId, request.clerkLimit() != null, request.clerkLimitValue(),
                 request.floorValue(), request.termsValue(), request.latePctValue(),
-                request.policyDate() != null, request.policyDateValue(), request.user()));
+                request.policyDate() != null, request.policyDateValue(),
+                request.periodNumberingFrom() != null, request.periodNumberingFromValue(), request.user()));
     }
 }
