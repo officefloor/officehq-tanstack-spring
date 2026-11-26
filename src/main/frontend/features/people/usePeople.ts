@@ -4,7 +4,15 @@ import { getJson } from '../../api/http';
 export type Grade = 'A' | 'B' | 'C';
 export const GRADES: Grade[] = ['A', 'B', 'C'];
 // `version` is raised each time the person is saved; an editor sends back the one it loaded.
-export type PersonView = { id: number; name: string; grade: Grade; version: number };
+// `retired` is true as soon as a retirement date (`retiredFrom`) is set, whatever the date.
+export type PersonView = {
+  id: number;
+  name: string;
+  grade: Grade;
+  version: number;
+  retired: boolean;
+  retiredFrom: string | null;
+};
 
 export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as const;
 

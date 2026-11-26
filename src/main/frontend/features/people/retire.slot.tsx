@@ -1,0 +1,68 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { peopleKey, type PersonView } from './usePeople';
+
+function RetiredHead() {
+  return <th>Retired</th>;
+}
+
+// Whether the person is retired and from when, and the date and button that retire them. A blank
+// date takes the sheet's today, decided by the server. A person with a retirement date set counts
+// as retired at once, whatever the date.
+function PersonRetired({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const [date, setDate] = useState('');
+  const queryClient = useQueryClient();
+
+  const retire = useSingleFlightMutation({
+    mutationFn: (from: string) =>
+      postJson<PersonView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/retire`,
+        { date: from || null, user },
+      ),
+    onSuccess: async () => {
+      setDate('');
+      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
+    },
+  });
+
+  return (
+    <td>
+      <span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="person-retired-from">{person.retiredFrom ?? ''}</span>{' '}
+      <input
+        type="date"
+        data-testid="person-retire-date"
+        aria-label="Retire from"
+        value={date}
+        onChange={(e) => {
+          setDate(e.target.value);
+          retire.reset();
+        }}
+      />{' '}
+      <button
+        type="button"
+        data-testid="person-retire"
+        disabled={retire.isPending}
+        onClick={() => {
+          retire.reset();
+          retire.mutate(date.trim());
+        }}
+      >
+        Retire
+      </button>
+      {retire.isError && (
+        <p role="alert" data-testid="person-error">
+          The person could not be retired.
+        </p>
+      )}
+    </td>
+  );
+}
+
+export const contributions = [
+  PersonHead.fill({ order: 40, Component: RetiredHead }),
+  PersonCells.fill({ order: 40, Component: PersonRetired }),
+];

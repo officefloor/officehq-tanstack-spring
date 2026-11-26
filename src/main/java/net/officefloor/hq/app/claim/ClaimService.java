@@ -55,6 +55,7 @@ public class ClaimService {
             Person person = people.findByIdAndSheetId(personId, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
             LocalDate day = date != null ? date : today;
+            requireNotRetired(person, day);
             periods.requireOpen(sheetId, day);
             Claim saved = claims.save(new Claim(sheetId, personId, amount, day, clean(note)));
             audit("CLAIM_ADDED", sheetId, user, person, saved);
@@ -79,6 +80,8 @@ public class ClaimService {
             LocalDate day = date != null ? date : today;
             // Neither moved out of, nor into, a closed period.
             periods.requireOpen(sheetId, claim.getDate(), day);
+            requireNotRetired(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person")), day);
             claim.setAmount(amount);
             claim.setDate(day);
             claim.setNote(clean(note));
@@ -164,5 +167,12 @@ public class ClaimService {
 
     private static String clean(String note) {
         return note == null ? "" : note.strip();
+    }
+
+    /** Refuses a claim dated after its person's retirement date. */
+    private static void requireNotRetired(Person person, LocalDate day) {
+        if (person.retiredBefore(day)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim cannot be dated after its person retired");
+        }
     }
 }

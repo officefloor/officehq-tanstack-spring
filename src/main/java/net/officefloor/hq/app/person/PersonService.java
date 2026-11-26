@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.person;
 
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -62,6 +63,19 @@ public class PersonService {
             audit("PERSON_EDITED", sheetId, user, saved);
             return saved;
         });
+    }
+
+    /** Retire the person from a date (a missing one takes the sheet's today); they count as retired at once. */
+    @Transactional
+    public Person retire(String sheetId, Long id, LocalDate date, String user) {
+        LocalDate from = date != null ? date : sheets.today(sheetId);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        person.setRetiredFrom(from);
+        Person saved = people.saveAndFlush(person);
+        events.publishEvent(new AuditEvent("PERSON_RETIRED", sheetId, user.strip(),
+                "name=" + saved.getName(), "from=" + from));
+        return saved;
     }
 
     /** Records the change; it is written to the audit file only if the transaction commits. */

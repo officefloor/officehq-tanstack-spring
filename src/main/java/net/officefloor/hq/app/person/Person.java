@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.LocalDate;
 
 /** A person kept on a sheet, with a name and a grade (A, B or C). */
 @Entity
@@ -30,6 +31,10 @@ public class Person {
     @Version
     @Column(name = "version", nullable = false)
     private long version;
+
+    /** The date the person is retired from, or null when not retired. Set means retired at once. */
+    @Column(name = "retired_from")
+    private LocalDate retiredFrom;
 
     protected Person() {
     }
@@ -66,5 +71,23 @@ public class Person {
 
     public void setGrade(String grade) {
         this.grade = grade;
+    }
+
+    public LocalDate getRetiredFrom() {
+        return retiredFrom;
+    }
+
+    public void setRetiredFrom(LocalDate retiredFrom) {
+        this.retiredFrom = retiredFrom;
+    }
+
+    /** Whether the person is retired: true as soon as a retirement date is set, whatever the date. */
+    public boolean isRetired() {
+        return retiredFrom != null;
+    }
+
+    /** Whether a claim dated {@code day} is refused because it falls after the person's retirement date. */
+    public boolean retiredBefore(LocalDate day) {
+        return retiredFrom != null && day.isAfter(retiredFrom);
     }
 }

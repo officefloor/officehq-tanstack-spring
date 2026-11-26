@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -34,9 +35,16 @@ public class PersonController {
             Long version) {
     }
 
-    public record PersonView(long id, String name, String grade, long version) {
+    /** Retire a person from a date; a missing date takes the sheet's today. */
+    public record RetireRequest(LocalDate date, @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** {@code retiredFrom} is the date the person is retired from, or null when not retired. */
+    public record PersonView(long id, String name, String grade, long version, boolean retired,
+            LocalDate retiredFrom) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
+                    p.getRetiredFrom());
         }
     }
 
@@ -63,6 +71,12 @@ public class PersonController {
             @Valid @RequestBody PersonRequest request) {
         return PersonView.of(service.update(sheetId, id, request.name(), request.grade(), request.user(),
                 request.version()));
+    }
+
+    @PostMapping("/{id}/retire")
+    public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody RetireRequest request) {
+        return PersonView.of(service.retire(sheetId, id, request.date(), request.user()));
     }
 
     /** Someone else saved the person after the editor loaded it (also raised by a race at commit). */

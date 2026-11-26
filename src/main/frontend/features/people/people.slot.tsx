@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
-import { asNumber, useSearchParam } from '../../url/useSearchParam';
+import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
 import { QuickAdd } from './QuickAdd';
 
@@ -18,6 +18,9 @@ const EMPTY: Fields = { name: '', grade: 'A' };
 function People({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const [editing, setEditing] = useSearchParam('editPerson', asNumber);
+  // Retired people are left out of the list unless this is on. It belongs to the screen (the URL),
+  // so it starts off and loading a sheet leaves it as it is.
+  const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [version, setVersion] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
@@ -135,6 +138,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         )}
       </form>
       <QuickAdd sheetId={sheetId} user={user} />
+      <label>
+        <input
+          type="checkbox"
+          data-testid="show-retired"
+          checked={showRetired}
+          onChange={(e) => setShowRetired(e.target.checked || undefined)}
+        />{' '}
+        Show retired
+      </label>
       <table data-testid="people-list">
         <thead>
           <tr>
@@ -145,7 +157,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).map((p) => (
+          {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>
                 {p.name}

@@ -7,6 +7,7 @@ import type { Grade, PersonView } from '../people/usePeople';
 import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
+import { useSheetToday } from '../sheet/useSheet';
 
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
@@ -27,6 +28,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const all = useClaims(sheetId);
   const mine = (all.data ?? []).filter((c) => c.personId === person.id);
   const rates = useRates(sheetId);
+  const today = useSheetToday(sheetId);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [editing, setEditing] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
@@ -105,9 +107,11 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
           {save.isError && (
             <p role="alert" data-testid="claim-form-error">
               {save.error instanceof HttpError && save.error.status === 409
-                ? editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
-                  ? 'Only a draft claim can be edited; void it and add a new one.'
-                  : 'No claim dated inside a closed period can be added or edited.'
+                ? person.retiredFrom !== null && (fields.date.trim() || today) > person.retiredFrom
+                  ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
+                  : editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
+                    ? 'Only a draft claim can be edited; void it and add a new one.'
+                    : 'No claim dated inside a closed period can be added or edited.'
                 : 'A claim needs an amount of 0.00 or more, with at most two decimals.'}
             </p>
           )}
