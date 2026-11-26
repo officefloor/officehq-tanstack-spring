@@ -1,0 +1,64 @@
+{
+  "checkpoint": 233,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp233_due-by-override",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can set a claim's due-by directly (a date entry and a button on a DRAFT, OPEN or PENDING\nclaim; CLAIM_DUE_BY_SET naming the claim and ending old=<old due-by> new=<new>; anyone else or any\nother status is refused). A due-by set this way stays as set: a holiday added later does not move\nit. Overdue, the late charge, grace and the period the claim belongs to follow the set date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can set a claim's due-by directly (a date entry and a button on a DRAFT, OPEN or PENDING\nclaim; CLAIM_DUE_BY_SET naming the claim and ending old=<old due-by> new=<new>; anyone else or any\nother status is refused). A due-by set this way stays as set: a holiday added later does not move\nit. Overdue, the late charge, grace and the period the claim belongs to follow the set date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a61f97f4b00908770717a15cac6189e18f33358c",
+  "reset_sha": "",
+  "preagent_sha": "7874962022e9aa6f6ea75737b441eb25ec33eaf4",
+  "prev_sha": "7874962022e9aa6f6ea75737b441eb25ec33eaf4",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6962889999999999,
+    "input_tokens": 28,
+    "output_tokens": 7253,
+    "cache_read_tokens": 590905,
+    "cache_creation_tokens": 54117,
+    "num_turns": 16,
+    "duration_ms": 339774,
+    "duration_api_ms": 70813,
+    "model": "claude-opus-5-5",
+    "session_id": "875f25ae-ec25-426a-a312-c806a51e9889",
+    "stop_reason": "success",
+    "result_text": "Stewards can now set a claim's due-by directly, and `bin/e2e` passes all 4 tests in the spec: the new due-by test and the 3 other scenarios.\n\n**How it works**\n- **Server:** I added `ClaimService.setDueBy` and a new endpoint, `POST /api/sheets/{sheetId}/claims/{id}/due-by`.\n  - Only a steward can do it; anyone else gets 403.\n  - It only works on DRAFT, OPEN or PENDING claims. Any other status gets 409, from a new `DueBySetException`.\n  - Like re-date, it also refuses with 409 if the old or new due-by falls in a closed period. The request didn't ask for this; I added it to match how re-date behaves.\n  - It writes `CLAIM_DUE_BY_SET ... old=<old> new=<new>` to the audit file.\n- **Holidays don't move it:** I didn't add a new database column. Setting the due-by clears the claim's stored `terms`. The holiday code already skips claims with no terms when it recalculates due-bys, so a set date stays put. Overdue, the late charge, grace and the period all already read `dueBy`, so they follow the set date with no further changes. I updated the comment on `Claim.terms` to say this.\n- **Front end:** each claim row in `ClaimRow.tsx` now has a date field (`claim-due-by-new`) and a \"Set due-by\" button (`claim-set-due-by`). A refusal shows in the existing `claim-error` element, and that error clears like the row's other actions do.\n\n**Decision for you:** the catch with clearing `terms` is that a set due-by can never be recalculated from terms again. If you'd rather keep the original terms on record, the alternative is a separate \"due-by set\" flag, which needs a database migration and changes to the sheet clone and history code. I went with the smaller change.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6962889999999999,
+        "num_turns": 16,
+        "duration_ms": 339774,
+        "duration_api_ms": 70813,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp233.agent.jsonl",
+  "agent_diff_file": "cp233.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
