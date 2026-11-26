@@ -97,7 +97,7 @@ public class SheetCloneService {
                 "LAST_CLAIM_NUMBER", r -> 0L));
 
         Function<Map<String, Object>, Object> sheetCol = r -> target;
-        for (String table : List.of("SETTING_VALUE", "SHEET_PERMISSION", "SHEET_ROLE", "RATE", "HOLIDAY",
+        for (String table : List.of("SETTING_VALUE", "POLICY_VERSION", "SHEET_PERMISSION", "SHEET_ROLE", "RATE", "HOLIDAY",
                 "VOID_REASON", "CLAIM_TEMPLATE", "SHEET_TAG")) {
             copy(table, "\"SHEET_ID\" = ?", new Object[] {sheetId}, hasId(table), Map.of("SHEET_ID", sheetCol));
         }

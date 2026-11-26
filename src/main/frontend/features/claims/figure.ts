@@ -44,7 +44,9 @@ export type FloorOn = (date: string) => bigint;
  * the sheet's cap on a due-total (hundredths; undefined: no cap).
  */
 export type Late = {
-  today: string | undefined; pct: (date: string) => bigint; policyDate: string | undefined; cap?: bigint;
+  today: string | undefined; pct: (date: string) => bigint; policyDate: string | undefined;
+  /** The cap in force on a date (hundredths; undefined: none): a person's due-total is held to the one on the date of their latest claim that counts. */
+  cap?: (date: string | undefined) => bigint | undefined;
   /** A person's cut total (hundredths) across the pools; the cap covers it with their due-total. Absent: 0. */
   cutOf?: (personId: number) => bigint;
   /** A claim's grace days (its person's grade's, in force on its date); absent: none. */

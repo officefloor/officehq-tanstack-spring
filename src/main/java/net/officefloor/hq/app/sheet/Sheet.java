@@ -65,6 +65,14 @@ public class Sheet {
     @Fetch(FetchMode.SELECT)
     private List<SettingValue> settingValues = new ArrayList<>();
 
+    /**
+     * The policy versions: every change to a policy setting ({@link #POLICY_KEYS}), numbered from 1
+     * in the order made.
+     */
+    @OneToMany(mappedBy = "sheet", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SELECT)
+    private List<PolicyVersion> policyVersions = new ArrayList<>();
+
     /** The rounding policy date (none: the sheet's today). */
     @Column(name = "policy_date")
     private LocalDate policyDate;
@@ -395,6 +403,34 @@ public class Sheet {
         settingValues.add(new SettingValue(this, key, from, value));
     }
 
+    /** The policy settings, versioned together: every change to one of them is a new policy version. */
+    public static final Set<String> POLICY_KEYS = Set.of(ROUNDING, FLOOR, CAP, TERMS, LATE_PCT, CLERK_LIMIT);
+
+    /**
+     * Notes a change to a setting: one to a policy setting ({@link #POLICY_KEYS}) is the next policy
+     * version, in force from its from-date (none: on every date); any other key is not versioned.
+     */
+    public void notePolicyChange(String key, LocalDate from) {
+        if (POLICY_KEYS.contains(key)) {
+            policyVersions.add(new PolicyVersion(this, getPolicyVersion() + 1, key, from));
+        }
+    }
+
+    /** The current policy version: the number of versions made (0 before the first). */
+    public int getPolicyVersion() {
+        return policyVersions.stream().mapToInt(PolicyVersion::getNumber).max().orElse(0);
+    }
+
+    /** The policy versions, in the order made. */
+    public List<PolicyVersion> getPolicyVersions() {
+        return policyVersions.stream().sorted(Comparator.comparingInt(PolicyVersion::getNumber)).toList();
+    }
+
+    /** The policy version in force on a date: the number of versions whose from-date is on or before it (one with none always counts). */
+    public int policyVersionOn(LocalDate date) {
+        return (int) policyVersions.stream().filter(v -> v.countsOn(date)).count();
+    }
+
     /** Every recorded value of the dated settings, by key, then from-date. */
     public List<SettingValue> getSettingValues() {
         return settingValues.stream()
@@ -471,24 +507,35 @@ public class Sheet {
     public Integer getGradeTerms(String grade) { return gradeTermsOn(grade, today); }
 
     /** The clerk limit in force on the sheet's today (a clerk settles only a claim whose due is at or below it); none: no limit. */
-    public BigDecimal getClerkLimit() {
-        String v = valueOn(CLERK_LIMIT, today);
+    public BigDecimal getClerkLimit() { return clerkLimitOn(today); }
+
+    /** The clerk limit in force on a date; none: no limit. */
+    public BigDecimal clerkLimitOn(LocalDate date) {
+        String v = valueOn(CLERK_LIMIT, date);
         return v == null ? null : new BigDecimal(v);
     }
 
     /**
-     * The clerk limit for a person of a grade: the grade's own in force on the sheet's today when one
-     * is set, else the sheet's in force on the sheet's today; none: no limit.
+     * The clerk limit for a claim of a person of a grade, dated on a date: the grade's own in force on
+     * that date when one is set, else the sheet's in force on that date; none: no limit.
      */
-    public BigDecimal clerkLimitFor(String grade) {
-        String own = grade == null ? null : valueOn(gradeClerkLimitKey(grade), today);
-        return own != null ? new BigDecimal(own) : getClerkLimit();
+    public BigDecimal clerkLimitFor(String grade, LocalDate date) {
+        String own = grade == null ? null : valueOn(gradeClerkLimitKey(grade), date);
+        return own != null ? new BigDecimal(own) : clerkLimitOn(date);
     }
 
     /** The cap on a person's due-total in force on the sheet's today; none: no cap. */
-    public BigDecimal getCap() {
-        String v = valueOn(CAP, today);
+    public BigDecimal getCap() { return capOn(today); }
+
+    /** The cap in force on a date; none: no cap. */
+    public BigDecimal capOn(LocalDate date) {
+        String v = valueOn(CAP, date);
         return v == null ? null : new BigDecimal(v);
+    }
+
+    /** Whether a cap has ever been recorded (a person's cap is the one on the date of their latest claim that counts). */
+    public boolean hasAnyCap() {
+        return settingValues.stream().anyMatch(v -> v.getKey().equals(CAP) && v.getValue() != null);
     }
 
     /** The proof threshold in force on a date (a claim whose due is above it needs a proof to settle); none: no threshold. */
@@ -527,24 +574,19 @@ public class Sheet {
     /** The note threshold in force on the sheet's today; none: no threshold. */
     public BigDecimal getNoteThreshold() { return noteThresholdOn(today); }
 
-    /** A due-total held to the cap: at most the cap in force today when one is; none stays none. */
-    public BigDecimal capped(BigDecimal dueTotal) {
-        return capped(dueTotal, null);
-    }
-
     /**
      * A due-total held to the cap, which covers the person's due-total plus their cut total: at most
-     * the cap in force today less the cut total (none: 0.00), not below 0.00, when a cap is in force;
+     * the cap in force on {@code capDate} (the date of the person's latest claim that counts; none:
+     * the sheet's today) less the cut total (none: 0.00), not below 0.00, when a cap is in force then;
      * none stays none.
      */
-    public BigDecimal capped(BigDecimal dueTotal, BigDecimal cutTotal) {
-        BigDecimal allowed = allowance(cutTotal);
+    public BigDecimal capped(BigDecimal dueTotal, BigDecimal cutTotal, LocalDate capDate) {
+        BigDecimal allowed = allowance(cutTotal, capOn(capDate != null ? capDate : today));
         return dueTotal == null || allowed == null ? dueTotal : dueTotal.min(allowed);
     }
 
-    /** What the cap in force today leaves for a due-total: the cap less the cut total, not below 0.00; none: no cap. */
-    private BigDecimal allowance(BigDecimal cutTotal) {
-        BigDecimal cap = getCap();
+    /** What a cap leaves for a due-total: the cap less the cut total, not below 0.00; none: no cap. */
+    private static BigDecimal allowance(BigDecimal cutTotal, BigDecimal cap) {
         if (cap == null) return null;
         BigDecimal left = cutTotal == null ? cap : cap.subtract(cutTotal);
         return left.signum() < 0 ? BigDecimal.ZERO.setScale(2) : left;

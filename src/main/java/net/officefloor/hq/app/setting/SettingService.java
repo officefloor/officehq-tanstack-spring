@@ -198,7 +198,9 @@ public class SettingService {
     /** Records a dated setting's value from its from-date (none given: the sheet's today), and audits it. */
     private void dated(Sheet sheet, String prefix, String key, String value, SettingsChange change) {
         LocalDate given = change.from().get(key);
-        sheet.record(key, given != null ? given : sheet.getToday(), value);
+        LocalDate from = given != null ? given : sheet.getToday();
+        sheet.record(key, from, value);
+        sheet.notePolicyChange(key, from);
         audit.recordOnCommit(prefix + " key=" + key + " value=" + (value == null ? "" : value)
                 + (given != null ? " from=" + given : ""));
     }

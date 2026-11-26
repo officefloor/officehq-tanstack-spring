@@ -70,12 +70,18 @@ export function sharedParts(person: Person, claims: Claim[], people: Person[], r
 }
 
 /**
- * What a person's due-total is held to, in hundredths: the sheet's cap (`charges.cap`) less their cut
- * total (`charges.cutOf`), not below 0; undefined when there is no cap.
+ * What a person's due-total is held to, in hundredths: the cap (`charges.cap`) in force on the date of
+ * their latest claim that counts (none: the sheet's today) less their cut total (`charges.cutOf`), not
+ * below 0; undefined when there is no cap then.
  */
-function allowanceOf(person: Person, charges: Late): bigint | undefined {
-  if (charges.cap === undefined) return undefined;
-  const left = charges.cap - (charges.cutOf?.(person.id) ?? 0n);
+function allowanceOf(person: Person, claims: Claim[], charges: Late): bigint | undefined {
+  let latest: string | undefined;
+  for (const c of claims) {
+    if (c.personId === person.id && counts(c, person, charges.today) && (latest === undefined || c.date > latest)) latest = c.date;
+  }
+  const cap = charges.cap?.(latest ?? charges.today);
+  if (cap === undefined) return undefined;
+  const left = cap - (charges.cutOf?.(person.id) ?? 0n);
   return left < 0n ? 0n : left;
 }
 
@@ -86,7 +92,7 @@ function allowanceOf(person: Person, charges: Late): bigint | undefined {
 export function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                            floor: FloorOn, charges: Late, people: Person[]): bigint | undefined {
   const sum = sumOfFigures(person, claims, rates, today, floor, charges, people);
-  const allowed = allowanceOf(person, charges);
+  const allowed = allowanceOf(person, claims, charges);
   return sum === undefined || allowed === undefined || sum <= allowed ? sum : allowed;
 }
 
@@ -97,7 +103,7 @@ export function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | unde
 export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                          floor: FloorOn, charges: Late, people: Person[]): bigint {
   const sum = sumOfFigures(person, claims, rates, today, floor, charges, people);
-  const allowed = allowanceOf(person, charges);
+  const allowed = allowanceOf(person, claims, charges);
   return sum === undefined || allowed === undefined || sum <= allowed ? 0n : sum - allowed;
 }
 

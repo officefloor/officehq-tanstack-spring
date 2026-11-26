@@ -63,7 +63,22 @@ export type Settings = {
   proofKinds?: string | null;
   /** The default grade (A, B or C) a quick-added person, or an import line with a blank grade, takes; null: A. */
   defaultGrade?: string | null;
+  /** The current policy version: the number of changes made to the policy settings (0 before the first). */
+  policyVersion?: number;
+  /** Each policy version, in the order made: the policy setting it changed and its from-date (null: every date). */
+  policyVersions?: PolicyVersion[];
 };
+
+/** A policy version: a change to one of the rounding mode, floor, cap, terms, late percent and clerk limit. */
+export type PolicyVersion = { number: number; key: string; from: string | null };
+
+/**
+ * The policy version in force on a date: the number of versions whose from-date is on or before it
+ * (a version with no from-date always counts).
+ */
+export function policyVersionOn(settings: Settings | undefined, date: string): number {
+  return (settings?.policyVersions ?? []).filter((v) => v.from === null || v.from <= date).length;
+}
 
 /**
  * The fiscal year a date (yyyy-mm-dd) falls in, FY<yyyy>: named by the calendar year of the first
@@ -138,10 +153,16 @@ export function useRounding(sheetId: string): (date: string) => string | null {
   return useCallback((date: string) => valueOn(settings, 'rounding', date), [settings]);
 }
 
-/** The cap on a due-total in force on the sheet's today, in hundredths; undefined when there is none. */
-export function useCap(sheetId: string, today: string | undefined): bigint | undefined {
-  const cap = valueOn(useSettings(sheetId).data, 'cap', today);
-  return cap === null ? undefined : hundredths(cap);
+/**
+ * The cap on a due-total in force on a date, in hundredths; undefined when there is none. A person's
+ * due-total is held to the one in force on the date of their latest claim that counts.
+ */
+export function useCap(sheetId: string): (date: string | undefined) => bigint | undefined {
+  const settings = useSettings(sheetId).data;
+  return useCallback((date: string | undefined) => {
+    const cap = valueOn(settings, 'cap', date);
+    return cap === null ? undefined : hundredths(cap);
+  }, [settings]);
 }
 
 /**
@@ -163,13 +184,13 @@ export function useGrace(sheetId: string): (claim: Claim) => number {
 
 /**
  * What a claim's late charge and rounding depend on: today, the late percent by date and the
- * policy date (a claim's due-by is its own), and the rounding mode by date (it takes the policy date's place); its grade's grace days; and the cap in force today a due-total is held to,
+ * policy date (a claim's due-by is its own), and the rounding mode by date (it takes the policy date's place); its grade's grace days; and the cap by date a due-total is held to (the one on the date of the person's latest claim that counts),
  * less each person's cut total across the pools.
  */
 export function useLate(sheetId: string, today: string | undefined) {
   const pct = useLatePct(sheetId);
   const policyDate = usePolicyDate(sheetId);
-  const cap = useCap(sheetId, today);
+  const cap = useCap(sheetId);
   const grace = useGrace(sheetId);
   const rounding = useRounding(sheetId);
   const pools = usePools(sheetId).data;

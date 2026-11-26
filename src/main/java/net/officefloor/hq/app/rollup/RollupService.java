@@ -130,11 +130,20 @@ public class RollupService {
 
     /**
      * Each person's cut total now (by person id; none: left out), which the cap covers with their
-     * due-total; empty when the sheet has no cap in force today (nothing then depends on it).
+     * due-total; empty when the sheet has never had a cap (nothing then depends on it).
      */
     public Map<Long, BigDecimal> cutTotals(String sheetId, Sheet sheet) {
-        if (sheet == null || sheet.getCap() == null) return Map.of();
+        if (sheet == null || !sheet.hasAnyCap()) return Map.of();
         return pools.getObject().cutTotals(sheetId);
+    }
+
+    /** The date of the latest of these claims (the one whose cap a person's due-total is held to); none for none. */
+    public static LocalDate latestDate(java.util.Collection<Claim> claims) {
+        LocalDate latest = null;
+        for (Claim c : claims) {
+            if (c.getDate() != null && (latest == null || c.getDate().isAfter(latest))) latest = c.getDate();
+        }
+        return latest;
     }
 
     private Snapshot take(String sheetId) {
@@ -167,7 +176,7 @@ public class RollupService {
             int[] overdueCount = {0};
             BigDecimal due = dueTotalOf(sheetId, person, counting, today, sheet, overdue, settled, overdueCount,
                     sharesOf.isEmpty() ? null : dueOfClaim);
-            own.put(person.getId(), new Object[] {due, overdue[0], settled[0], overdueCount[0]});
+            own.put(person.getId(), new Object[] {due, overdue[0], settled[0], overdueCount[0], latestDate(counting)});
         }
         Map<Long, BigDecimal> parts = new LinkedHashMap<>();
         Map<Long, Person> byId = new LinkedHashMap<>();
@@ -201,7 +210,7 @@ public class RollupService {
                 due = (due == null ? money(BigDecimal.ZERO) : due).add(part);
             }
             if (sheet != null) {
-                due = sheet.capped(due, cuts.get(person.getId()));
+                due = sheet.capped(due, cuts.get(person.getId()), (LocalDate) mine[4]);
             }
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {

@@ -283,7 +283,9 @@ public class SettingController {
      * (null: the grade uses the sheet's terms); {@code cap} null when there is no cap; {@code proofThreshold} and {@code noteThreshold} null when there is none. Each figure is
      * the value in force on the sheet's today; {@code dated} lists every recorded value of each dated
      * key, by from-date (before the first, the floor is 1.00, the late percent 0.00, the terms 14, the
-     * others none).
+     * others none). {@code policyVersion} is the current policy version (the number of changes made to
+     * the policy settings: the rounding mode, floor, cap, terms, late percent and clerk limit; 0 before
+     * the first), and {@code policyVersions} each of them in the order made.
      */
     public record SettingsView(String clerkLimit, String floor, int terms, String latePct, LocalDate policyDate,
                                LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms, String cap,
@@ -292,7 +294,8 @@ public class SettingController {
                                String pot, String parent, int fiscalStartMonth, String alertThreshold,
                                String reviewThreshold, Integer escalateAfter, Integer reviewSla,
                                String proofKinds, String defaultGrade, Integer scoreMid, Integer scoreHigh,
-                               boolean scoreLog, Integer maxOpen, Integer pendingSla) {
+                               boolean scoreLog, Integer maxOpen, Integer pendingSla,
+                               int policyVersion, List<PolicyVersionView> policyVersions) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -322,7 +325,10 @@ public class SettingController {
                     sheet.getScoreHigh(),
                     sheet.isScoreLog(),
                     sheet.getMaxOpen(),
-                    sheet.getPendingSla());
+                    sheet.getPendingSla(),
+                    sheet.getPolicyVersion(),
+                    sheet.getPolicyVersions().stream()
+                            .map(v -> new PolicyVersionView(v.getNumber(), v.getKey(), v.getFrom())).toList());
         }
 
         private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
@@ -341,6 +347,9 @@ public class SettingController {
             return out;
         }
     }
+
+    /** A policy version: its number, the policy setting it changed, and its from-date (null: it counts on every date). */
+    public record PolicyVersionView(int number, String key, LocalDate from) {}
 
     /** A dated setting's value (null: none) recorded from a date. */
     public record DatedValue(LocalDate from, String value) {}

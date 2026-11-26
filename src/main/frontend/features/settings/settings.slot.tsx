@@ -335,6 +335,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           submit(bodyOf(draftsRef.current));
         }}
       >
+        Policy version: <strong data-testid="policy-version">{settings.data?.policyVersion ?? 0}</strong>{' '}
         Clerk limit: <strong data-testid="setting-clerk-limit-current">{fig(current['clerk-limit'])}</strong>{' '}
         {field('clerk-limit', 'No limit')}{' '}
         {GRADE_CLERK.map(({ key, grade }) => (

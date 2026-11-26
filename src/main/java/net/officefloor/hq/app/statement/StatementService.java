@@ -143,6 +143,7 @@ public class StatementService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFixed = false;
         int counted = 0;
+        LocalDate latest = null; // the date of the latest claim that counts: its cap holds the due-total
         for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
             if (!claim.countsFor(person, today)) {
                 claim.unbind();
@@ -156,6 +157,7 @@ public class StatementService {
             BigDecimal due = claimService.due(claim, person);
             claim.bind(due);
             counted++;
+            if (latest == null || claim.getDate().isAfter(latest)) latest = claim.getDate();
             if (due != null) {
                 anyFixed = true;
                 total = total.add(due);
@@ -163,10 +165,10 @@ public class StatementService {
         }
         // As the screen shows it: n/a when the grade in force today has no rate today and no claim has a figure.
         boolean noRate = rates.inForce(sheetId, person.gradeOn(today), today).isEmpty();
-        // Held to the sheet's cap less the person's cut total, as the screen shows it.
+        // Held to the cap on the date of their latest claim that counts less the person's cut total, as the screen shows it.
         Sheet sheet = sheets.get(sheetId);
         BigDecimal dueTotal = sheet.capped(noRate && !anyFixed ? null : total,
-                rollup.cutTotals(sheetId, sheet).get(personId));
+                rollup.cutTotals(sheetId, sheet).get(personId), latest);
         claims.flush();
         if (sharesTouch(sheetId, personId)) {
             // A share of a claim moves part of its due between people: the due-total is the one the
@@ -217,6 +219,7 @@ public class StatementService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         boolean anyFixed = false;
         int counted = 0;
+        LocalDate latest = null; // the date of the latest claim that counts: its cap holds the due-total
         for (Claim claim : claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId)) {
             Claim was = claimsThen.get(claim.getId());
             if (was == null || !was.countsFor(then, asOf)) {
@@ -230,15 +233,16 @@ public class StatementService {
             BigDecimal due = LateCharge.withCharge(was, figure, sheetThen, then.gradeOn(was.getDate()));
             claim.bind(due);
             counted++;
+            if (latest == null || was.getDate().isAfter(latest)) latest = was.getDate();
             if (due != null) {
                 anyFixed = true;
                 total = total.add(due);
             }
         }
         boolean noRate = state.rateInForce(then.gradeOn(asOf), asOf).isEmpty();
-        // Held to the cap then less the person's cut total (the pools as they stand).
+        // Held to the cap then (on the date of their latest claim that counted) less the person's cut total (the pools as they stand).
         BigDecimal dueTotal = sheetThen.capped(noRate && !anyFixed ? null : total,
-                rollup.cutTotals(sheetId, sheetThen).get(personId));
+                rollup.cutTotals(sheetId, sheetThen).get(personId), latest);
         claims.flush();
         Statement statement = statements.saveAndFlush(
                 new Statement(sheetId, personId, dueTotal, asOf, today, user.strip()));
