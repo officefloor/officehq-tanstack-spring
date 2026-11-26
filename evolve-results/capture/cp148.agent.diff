@@ -1,0 +1,46 @@
+diff --git a/src/main/frontend/features/claims/rollup.slot.tsx b/src/main/frontend/features/claims/rollup.slot.tsx
+index 995e9b24..db5247c6 100644
+--- a/src/main/frontend/features/claims/rollup.slot.tsx
++++ b/src/main/frontend/features/claims/rollup.slot.tsx
+@@ -2,7 +2,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { holdsOf, usePeople } from '../people/usePeople';
+ import { claimed, useClaims } from './useClaims';
+ 
+-// The sheet's claimed-total: everyone's claims added up.
++// The sheet's claimed-total: everyone's claims added up, corrections left out.
+ function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
+   const claims = useClaims(sheetId);
+   const people = usePeople(sheetId);
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index bf3f22aa..db5c0041 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -146,9 +146,10 @@ export function useClaims(sheetId: string) {
+ }
+ 
+ /** The sum of the amounts of those of these claims that count (open and SETTLED), with two
+- *  decimals; added in whole cents, so the sum is exact (a correction's negative amount included). */
++ *  decimals; added in whole cents, so the sum is exact. A correction (a claim that corrects another)
++ *  is left out. */
+ export function claimed(claims: ClaimView[], holds?: Holds): string {
+-  return format(claims.filter((c) => counts(c, holds)).reduce((sum, c) => sum + hundredths(c.amount), 0n));
++  return format(claims.filter((c) => counts(c, holds) && c.corrects == null).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+ }
+ 
+ export const tagsKey = (sheetId: string) => ['sheet', sheetId, 'tags'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 86d16b94..dcbb7deb 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -102,7 +102,10 @@ public class RollupService {
+                 if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)) {
+                     continue;
+                 }
+-                claimed = claimed.add(c.getAmount());
++                if (c.getCorrects() == null) {
++                    // A correction is left out of claimed; its due still counts.
++                    claimed = claimed.add(c.getAmount());
++                }
+                 BigDecimal figure = due(sheetId, p, c);
+                 if (figure != null) {
+                     due = due.add(figure);
