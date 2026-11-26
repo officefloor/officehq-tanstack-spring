@@ -292,6 +292,23 @@ public class PersonService {
     }
 
     /**
+     * Sets a person's approver: a user who may approve or reject their PENDING claims as a steward may
+     * (but not one they opened or last edited). A blank name clears it (APPROVER_SET).
+     */
+    @Transactional
+    public Person setApprover(String sheetId, String user, Long id, String approver) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
+        String by = user.strip();
+        String name = approver == null ? "" : approver.strip();
+        person.setApprover(name.isEmpty() ? null : name);
+        people.flush();
+        audit.recordOnCommit("APPROVER_SET sheet=" + sheetId + " by=" + by
+                + " name=" + person.getName() + " user=" + name);
+        return person;
+    }
+
+    /**
      * Moves a person one place up or down the list, swapping them with the person above or below. The
      * top person may not move up, nor the bottom one down: refused (409), changing nothing.
      */

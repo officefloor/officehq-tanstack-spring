@@ -553,7 +553,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
               ? 'Only a steward can re-settle a claim.'
               : change.variables === 'review'
               ? 'Only a steward can review a claim.'
-              : 'Only a steward can approve or reject a pending claim, and not one they opened.')
+              : 'Only a steward or the person\'s approver can approve or reject a pending claim, and not one they opened.')
             : change.variables === 'void' && change.error instanceof HttpError && change.error.status === 422
             ? 'A void needs a reason chosen from the sheet\'s void reasons.'
             : change.variables === 'delete'

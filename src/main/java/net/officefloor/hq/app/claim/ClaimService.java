@@ -519,15 +519,15 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = pending(sheetId, id, ClaimStatus.SETTLED);
         String by = user.strip();
-        requireSteward(sheetId, by, "approve");
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        requireSteward(sheetId, by, person, "approve");
         if (by.equals(claim.getOpenedBy())) {
             throw new ApprovalException("Claim " + id + " was opened by " + by + ", who cannot also approve it");
         }
         if (by.equals(claim.getEditedBy())) {
             throw new ApprovalException("Claim " + id + " was last edited by " + by + ", who cannot also approve it");
         }
-        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
-                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
         requireProof(sheetId, claim, person, "approved");
         BigDecimal settledDue = due(claim, person);
         claim.setStatus(ClaimStatus.SETTLED);
@@ -589,9 +589,9 @@ public class ClaimService {
         sheets.lock(sheetId);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = pending(sheetId, id, ClaimStatus.OPEN);
-        requireSteward(sheetId, user.strip(), "reject");
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        requireSteward(sheetId, user.strip(), person, "reject");
         claim.setStatus(ClaimStatus.OPEN);
         claims.flush();
         logStatus(claim, user, person);
@@ -1116,7 +1116,11 @@ public class ClaimService {
         return claim;
     }
 
-    private void requireSteward(String sheetId, String user, String action) {
+    /** A steward, or the person's approver, may decide on their PENDING claim. */
+    private void requireSteward(String sheetId, String user, Person person, String action) {
+        if (user.equals(person.getApprover())) {
+            return;
+        }
         if (roles.roleOf(sheetId, user) != Role.STEWARD) {
             throw new ApprovalException(user + " is not a steward: only a steward can " + action + " a pending claim");
         }

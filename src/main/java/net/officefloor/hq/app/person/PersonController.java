@@ -77,7 +77,7 @@ public class PersonController {
                              boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds,
                              Integer terms, Integer firstTerms, List<TermsView> termsHistory, String contact, List<String> tags, List<String> aliases, boolean clashing,
                              String originSheetId, List<RetirementView> retirements, List<SnapshotView> snapshots,
-                             String flagReason, LocalDate flagUntil, String flagShown) {
+                             String flagReason, LocalDate flagUntil, String flagShown, String approver) {
         static PersonView of(Person p, LocalDate today, Set<String> treeNames, List<PersonSnapshot> snapshots) {
             List<GradeView> grades = new ArrayList<>();
             grades.add(new GradeView(null, p.getFirstGrade()));
@@ -93,7 +93,8 @@ public class PersonController {
                     p.getOriginSheetId(),
                     p.getRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
                     snapshots.stream().map(s -> new SnapshotView(s.getDay(), s.getDueTotal())).toList(),
-                    p.getFlagReason(), p.getFlagUntil(), p.isFlaggedOn(today) ? p.getFlagReason() : "");
+                    p.getFlagReason(), p.getFlagUntil(), p.isFlaggedOn(today) ? p.getFlagReason() : "",
+                    p.getApprover() == null ? "" : p.getApprover());
         }
     }
 
@@ -223,6 +224,17 @@ public class PersonController {
                            @Valid @RequestBody FlagForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(sheetId, service.flag(sheetId, form.user(), id, form.reason(), form.until()));
+    }
+
+    /** An approver to give a person: a user name (blank: none). */
+    public record ApproverForm(@Size(max = 100) String approver, @NotBlank @Size(max = 100) String user) {}
+
+    /** An editor sets the person's approver (see {@link PersonService#setApprover}). */
+    @PostMapping("/{id}/approver")
+    public PersonView approver(@PathVariable String sheetId, @PathVariable Long id,
+                               @Valid @RequestBody ApproverForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(sheetId, service.setApprover(sheetId, form.user(), id, form.approver()));
     }
 
     /** Move a person one place up or down the list. */

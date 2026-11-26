@@ -112,6 +112,10 @@ public class Person {
     @Column(name = "flag_until")
     private LocalDate flagUntil;
 
+    /** The user who may approve or reject the person's PENDING claims as a steward may; null when none. */
+    @Column(name = "approver", length = 100)
+    private String approver;
+
     /** The person's place in the sheet's list, lowest first: only the order matters, not the value. */
     // Moving a person in the list is not an edit of them: an editor open on them may still save.
     @org.hibernate.annotations.OptimisticLock(excluded = true)
@@ -263,6 +267,11 @@ public class Person {
     public String getFlagReason() { return flagReason; }
 
     public LocalDate getFlagUntil() { return flagUntil; }
+
+    public String getApprover() { return approver; }
+
+    /** Sets (null: clears) the person's approver. */
+    public void setApprover(String approver) { this.approver = approver; }
 
     /** Flags the person with a reason until a date, replacing any flag they had. */
     public void flag(String reason, LocalDate until) {
