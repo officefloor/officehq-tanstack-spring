@@ -7,6 +7,7 @@ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
 import { QuickAdd } from './QuickAdd';
+import { SortSelect, useSortedPeople } from './sort';
 import { tagsKey } from '../claims/useClaims';
 
 // `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
@@ -29,6 +30,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   // Retired people are left out of the list unless this is on. It belongs to the screen (the URL),
   // so it starts off and loading a sheet leaves it as it is.
   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
+  // The rows as this screen shows them: sorted by its own sort key (list order is unchanged).
+  const shown = useSortedPeople(sheetId, (people.data ?? []).filter((p) => showRetired || !p.retired));
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [version, setVersion] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
@@ -201,7 +204,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => setShowRetired(e.target.checked || undefined)}
         />{' '}
         Show retired
-      </label>
+      </label>{' '}
+      <SortSelect />
       <table data-testid="people-list">
         <thead>
           <tr>
@@ -216,7 +220,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => (
+          {shown.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>
                 {p.name}
