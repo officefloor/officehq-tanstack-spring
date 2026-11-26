@@ -3,11 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { gradeOn, heldIds, usePeople } from '../people/usePeople';
-import { counts, useClaims } from '../claims/useClaims';
-import { claimDue, sumSkippingNa, useLate, useRates } from '../rates/useRates';
+import { usePeople } from '../people/usePeople';
+import { useClaims } from '../claims/useClaims';
+import { useLate, useRates } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
-import { periodsKey, usePeriods, type PeriodView } from './usePeriods';
+import { periodDueTotal, periodsKey, usePeriods, type PeriodView } from './usePeriods';
 
 type Fields = { name: string; from: string; to: string };
 const EMPTY: Fields = { name: '', from: '', to: '' };
@@ -51,18 +51,8 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
 
   const floor = useSettings(sheetId).data?.floor;
   const late = useLate(sheetId);
-  const held = heldIds(people.data);
-  const dueTotal = (p: PeriodView) => {
-    if (p.closed && p.closedTotal !== null) return p.closedTotal;
-    const dues: string[] = [];
-    for (const person of people.data ?? []) {
-      for (const c of claims.data ?? []) {
-        if (c.personId !== person.id || !counts(c, held) || c.date < p.from || c.date > p.to) continue;
-        dues.push(claimDue(c, rates.data, gradeOn(person, c.date), floor, late));
-      }
-    }
-    return sumSkippingNa(dues);
-  };
+  const dueTotal = (p: PeriodView) =>
+    periodDueTotal(p, people.data, claims.data, rates.data, floor, late);
 
   return (
     <section data-testid="periods-panel">
