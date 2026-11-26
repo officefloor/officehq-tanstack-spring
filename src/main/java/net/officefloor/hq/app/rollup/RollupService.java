@@ -236,6 +236,45 @@ public class RollupService {
     }
 
     /**
+     * What a claim's figures are worked out from: the sheet (its today and its dated settings), the
+     * rates in force and the claim a correction corrects. The live book reads the store now; a book
+     * for a past date reads the sheet as it stood then.
+     */
+    public interface Book {
+
+        /** The sheet, its today the day the figures are taken on (null: no such sheet). */
+        Sheet sheet();
+
+        /** The grade's rate in force on the date. */
+        java.util.Optional<Rate> rateInForce(String grade, LocalDate date);
+
+        /** The date a claim rounds by: its own, or for a correction that of the claim it corrects. */
+        LocalDate roundingDate(Claim c);
+    }
+
+    /** The book as the store holds it now. */
+    public Book live(String sheetId) {
+        return new Book() {
+            @Override
+            public Sheet sheet() {
+                return sheets.findById(sheetId).orElse(null);
+            }
+
+            @Override
+            public java.util.Optional<Rate> rateInForce(String grade, LocalDate date) {
+                return rates.findInForce(sheetId, grade, date);
+            }
+
+            @Override
+            public LocalDate roundingDate(Claim c) {
+                return c.getCorrects() == null ? c.getDate()
+                        : net.officefloor.hq.app.claim.ClaimService.roundingDate(c,
+                                claims.findBySheetIdAndPersonId(c.getSheetId(), c.getPersonId()));
+            }
+        };
+    }
+
+    /**
      * The due a claim shows: its settled due (which froze any late charge in), else the greater of the
      * floor in force on its date and its figure — the bound figure if a statement binds it (never while
      * PENDING), else its rate figure — plus its late charge; a correction has neither (null: n/a).
@@ -243,23 +282,28 @@ public class RollupService {
      */
     @Transactional(readOnly = true)
     public BigDecimal due(String sheetId, Person person, Claim c) {
+        return due(live(sheetId), person, c);
+    }
+
+    /** As above, from the book given. */
+    public BigDecimal due(Book book, Person person, Claim c) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        BigDecimal figure = c.isBound() ? c.getStatedDue() : rateFigure(sheetId, person, c);
-        BigDecimal charge = lateCharge(sheetId, c, figure);
-        return floored(sheetId, c, figure == null || charge == null ? figure : figure.add(charge));
+        BigDecimal figure = c.isBound() ? c.getStatedDue() : rateFigure(book, person, c);
+        BigDecimal charge = lateCharge(book, c, figure);
+        return floored(book, c, figure == null || charge == null ? figure : figure.add(charge));
     }
 
     /**
      * A figure with its late charge raised to the floor in force on the claim's date when below it
      * (a correction has no floor; null stays null). The floor is applied last.
      */
-    private BigDecimal floored(String sheetId, Claim c, BigDecimal value) {
+    private BigDecimal floored(Book book, Claim c, BigDecimal value) {
         if (value == null || c.isCorrection()) {
             return value;
         }
-        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        Sheet sheet = book.sheet();
         BigDecimal floor = sheet == null ? null : sheet.floorOn(c.getDate());
         return floor != null && value.compareTo(floor) < 0 ? floor.setScale(2) : value;
     }
@@ -272,14 +316,19 @@ public class RollupService {
      */
     @Transactional(readOnly = true)
     public BigDecimal lateCharge(String sheetId, Claim c, BigDecimal figure) {
+        return lateCharge(live(sheetId), c, figure);
+    }
+
+    private BigDecimal lateCharge(Book book, Claim c, BigDecimal figure) {
         if (figure == null || !c.getStatus().isOpen() || c.getSettledDue() != null) {
             return null;
         }
         // A deferred claim is not overdue, so carries no late charge until its date is reached.
-        if (c.isDeferredOn(sheets.findById(sheetId).map(Sheet::getToday).orElse(null))) {
+        Sheet sheet = book.sheet();
+        if (c.isDeferredOn(sheet == null ? null : sheet.getToday())) {
             return null;
         }
-        return charge(sheetId, c, figure);
+        return charge(book, c, figure);
     }
 
     /**
@@ -289,17 +338,18 @@ public class RollupService {
      */
     @Transactional(readOnly = true)
     public BigDecimal openDue(String sheetId, Person person, Claim c) {
-        BigDecimal figure = rateFigure(sheetId, person, c);
-        BigDecimal charge = charge(sheetId, c, figure);
-        return floored(sheetId, c, figure == null || charge == null ? figure : figure.add(charge));
+        Book book = live(sheetId);
+        BigDecimal figure = rateFigure(book, person, c);
+        BigDecimal charge = charge(book, c, figure);
+        return floored(book, c, figure == null || charge == null ? figure : figure.add(charge));
     }
 
     /** The late charge on this figure as the sheet's today makes it, whatever the claim's status. */
-    private BigDecimal charge(String sheetId, Claim c, BigDecimal figure) {
+    private BigDecimal charge(Book book, Claim c, BigDecimal figure) {
         if (figure == null || c.isCorrection()) {
             return null;
         }
-        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        Sheet sheet = book.sheet();
         if (sheet == null) {
             return null;
         }
@@ -307,7 +357,7 @@ public class RollupService {
         // plus 30, 60, 90 ... days) of the figure, rounded like the claim; a 0.00 percent adds nothing.
         LocalDate dueBy = c.getDueBy();
         long periods = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday()) / 30;
-        RoundingMode mode = rounding(sheet, c);
+        RoundingMode mode = rounding(book, sheet, c);
         BigDecimal total = null;
         for (long k = 1; k <= periods; k++) {
             BigDecimal latePct = sheet.latePctOn(dueBy.plusDays(30 * k));
@@ -328,9 +378,13 @@ public class RollupService {
      */
     @Transactional(readOnly = true)
     public BigDecimal rateFigure(String sheetId, Person person, Claim c) {
-        Sheet sheet = sheets.findById(sheetId).orElse(null);
-        RoundingMode mode = rounding(sheet, c);
-        return rates.findInForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
+        return rateFigure(live(sheetId), person, c);
+    }
+
+    /** As above, from the book given. */
+    public BigDecimal rateFigure(Book book, Person person, Claim c) {
+        RoundingMode mode = rounding(book, book.sheet(), c);
+        return book.rateInForce(person.gradeOn(c.getDate()), c.getDate())
                 .map(Rate::getPct)
                 .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, mode))
                 .orElse(null);
@@ -341,13 +395,11 @@ public class RollupService {
      * date (the sheet's today when none is set), else half to even. A correction rounds by the date
      * of the claim it corrects, not its own.
      */
-    private RoundingMode rounding(Sheet sheet, Claim c) {
+    private RoundingMode rounding(Book book, Sheet sheet, Claim c) {
         if (sheet == null) {
             return RoundingMode.HALF_EVEN;
         }
-        LocalDate date = c.getCorrects() == null ? c.getDate()
-                : net.officefloor.hq.app.claim.ClaimService.roundingDate(c,
-                        claims.findBySheetIdAndPersonId(c.getSheetId(), c.getPersonId()));
+        LocalDate date = book.roundingDate(c);
         LocalDate policy = sheet.effectivePolicyDate();
         return policy != null && date.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }

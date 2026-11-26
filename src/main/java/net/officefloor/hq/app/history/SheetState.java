@@ -1,0 +1,172 @@
+package net.officefloor.hq.app.history;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.person.Hold;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetSetting;
+
+/**
+ * What a sheet's figures are worked out from, as it stood at one moment: its dated settings and policy
+ * date, its rates, its people and their claims. Kept as JSON in a {@link SheetSnapshot}.
+ */
+public record SheetState(String sheetId, LocalDate policyDate, List<SettingState> settings, List<RateState> rates,
+        List<PersonState> people, List<ClaimState> claims) {
+
+    public record SettingState(String key, LocalDate from, BigDecimal value) {
+    }
+
+    public record RateState(String grade, BigDecimal pct, LocalDate from, LocalDate to) {
+    }
+
+    public record GradeState(LocalDate from, String grade) {
+    }
+
+    public record HoldState(LocalDate from, LocalDate to) {
+    }
+
+    public record PersonState(long id, String name, String grade, List<GradeState> gradesFrom, Integer terms,
+            LocalDate retiredFrom, List<HoldState> holds) {
+    }
+
+    public record ClaimState(long id, long personId, BigDecimal amount, LocalDate date, String note,
+            ClaimStatus status, String number, BigDecimal settledDue, boolean stated, BigDecimal statedDue,
+            String corrects, LocalDate dueBy, LocalDate deferredUntil) {
+    }
+
+    /** The state of the sheet as the entities given hold it. */
+    public static SheetState of(Sheet sheet, List<Rate> rates, List<Person> people, List<Claim> claims) {
+        List<SettingState> settings = new ArrayList<>();
+        for (SheetSetting s : sheet.getSettings()) {
+            settings.add(new SettingState(s.getKey(), s.getFromDate(), s.getValue()));
+        }
+        List<RateState> rateStates = rates.stream()
+                .map(r -> new RateState(r.getGrade(), r.getPct(), r.getFromDate(), r.getToDate())).toList();
+        List<PersonState> personStates = new ArrayList<>();
+        for (Person p : people) {
+            List<GradeState> grades = new ArrayList<>();
+            String first = null;
+            for (Map.Entry<LocalDate, String> e : p.grades().entrySet()) {
+                if (e.getKey() == null) {
+                    first = e.getValue();
+                } else {
+                    grades.add(new GradeState(e.getKey(), e.getValue()));
+                }
+            }
+            List<HoldState> holds = p.getHolds().stream().map(h -> new HoldState(h.getFrom(), h.getTo())).toList();
+            personStates.add(new PersonState(p.getId(), p.getName(), first, grades, p.getTerms(), p.getRetiredFrom(),
+                    holds));
+        }
+        List<ClaimState> claimStates = claims.stream()
+                .map(c -> new ClaimState(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(), c.getNote(),
+                        c.getStatus(), c.getNumber(), c.getSettledDue(), c.isStated(), c.getStatedDue(),
+                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil()))
+                .toList();
+        return new SheetState(sheet.getId(), sheet.getPolicyDate(), settings, rateStates, personStates, claimStates);
+    }
+
+    /**
+     * The sheet as it stood, its today the day given, as detached objects that are never saved: the
+     * sheet, its people by id and their claims by id.
+     */
+    public View view(LocalDate today) {
+        return new View(this, today);
+    }
+
+    /** Detached objects built from a state: worked out from, never saved. */
+    public static final class View implements RollupService.Book {
+
+        private final Sheet sheet;
+        private final List<RateState> rates;
+        private final Map<Long, Person> people = new LinkedHashMap<>();
+        private final Map<Long, Claim> claims = new LinkedHashMap<>();
+        private final Map<Claim, String> numbers = new java.util.IdentityHashMap<>();
+
+        private View(SheetState state, LocalDate today) {
+            sheet = new Sheet(state.sheetId(), "", Instant.EPOCH);
+            sheet.setToday(today);
+            sheet.setPolicyDate(state.policyDate());
+            for (SettingState s : state.settings()) {
+                sheet.recordSetting(s.key(), s.from(), s.value());
+            }
+            rates = state.rates();
+            for (PersonState ps : state.people()) {
+                Person p = new Person(state.sheetId(), ps.name(), ps.grade());
+                ps.gradesFrom().forEach(g -> p.setGradeFrom(g.from(), g.grade()));
+                p.setTerms(ps.terms());
+                p.setRetiredFrom(ps.retiredFrom());
+                ps.holds().forEach(h -> p.addHold(new Hold(h.from(), h.to())));
+                people.put(ps.id(), p);
+            }
+            for (ClaimState cs : state.claims()) {
+                Claim c = new Claim(state.sheetId(), cs.personId(), cs.amount(), cs.date(), cs.note());
+                c.setStatus(cs.status());
+                c.setSettledDue(cs.settledDue());
+                c.bind(cs.stated(), cs.statedDue());
+                c.setCorrects(cs.corrects());
+                c.setDueBy(cs.dueBy());
+                c.setDeferredUntil(cs.deferredUntil());
+                claims.put(cs.id(), c);
+                numbers.put(c, cs.number());
+            }
+        }
+
+        /** The person by id, if they were on the sheet. */
+        public Optional<Person> person(long id) {
+            return Optional.ofNullable(people.get(id));
+        }
+
+        /** The person's claims then, by claim id. */
+        public Map<Long, Claim> claimsOf(long personId) {
+            Map<Long, Claim> theirs = new LinkedHashMap<>();
+            claims.forEach((id, c) -> {
+                if (c.getPersonId() == personId) {
+                    theirs.put(id, c);
+                }
+            });
+            return theirs;
+        }
+
+        @Override
+        public Sheet sheet() {
+            return sheet;
+        }
+
+        @Override
+        public Optional<Rate> rateInForce(String grade, LocalDate date) {
+            return rates.stream()
+                    .filter(r -> r.grade().equals(grade))
+                    .filter(r -> r.from() == null || !r.from().isAfter(date))
+                    .max(Comparator.comparing(RateState::from, Comparator.nullsFirst(Comparator.naturalOrder())))
+                    .filter(r -> r.to() == null || !r.to().isBefore(date))
+                    .map(r -> {
+                        Rate rate = new Rate(sheet.getId(), r.grade(), r.from(), r.pct());
+                        rate.setToDate(r.to());
+                        return rate;
+                    });
+        }
+
+        @Override
+        public LocalDate roundingDate(Claim c) {
+            if (c.getCorrects() == null) {
+                return c.getDate();
+            }
+            return claims.values().stream()
+                    .filter(o -> o.getPersonId().equals(c.getPersonId()) && c.getCorrects().equals(numbers.get(o)))
+                    .map(Claim::getDate)
+                    .findFirst().orElse(c.getDate());
+        }
+    }
+}

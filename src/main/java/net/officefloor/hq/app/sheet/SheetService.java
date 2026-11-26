@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import net.officefloor.hq.app.history.SheetHistoryService;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,10 +18,12 @@ public class SheetService {
     private final org.springframework.context.ApplicationEventPublisher events;
 
     private final jakarta.persistence.EntityManager entityManager;
+    private final SheetHistoryService history;
 
     public SheetService(SheetRepository sheets, RollupService rollup,
             org.springframework.context.ApplicationEventPublisher events,
-            jakarta.persistence.EntityManager entityManager) {
+            jakarta.persistence.EntityManager entityManager, SheetHistoryService history) {
+        this.history = history;
         this.entityManager = entityManager;
         this.events = events;
         this.sheets = sheets;
@@ -54,12 +57,16 @@ public class SheetService {
 
     /**
      * Change the sheet's today; what follows a new today (the periods past their grace days closing)
-     * happens before the rollup lines of the change.
+     * happens before the rollup lines of the change. The sheet as it stands is kept first as the end of
+     * the day it moves off (see {@link SheetHistoryService}).
      */
     @Transactional
     public Sheet setToday(String id, LocalDate today, String user) {
         Sheet sheet = get(id);
         return rollup.tracking(id, user, () -> {
+            if (!today.equals(sheet.getToday())) {
+                history.endOfDay(sheet);
+            }
             sheet.setToday(today);
             Sheet saved = sheets.saveAndFlush(sheet);
             events.publishEvent(new TodayChanged(id, user));

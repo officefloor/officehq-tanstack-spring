@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheetId}")
 public class StatementController {
 
-    /** Who takes the statement. */
-    public record StatementRequest(@NotBlank @Size(max = 200) String user) {
+    /** Who takes the statement, and the date it is taken as of (null: now). */
+    public record StatementRequest(@NotBlank @Size(max = 200) String user, LocalDate asOf) {
     }
 
     /** A statement as the screen shows it. */
@@ -44,13 +44,13 @@ public class StatementController {
         return service.list(sheetId).stream().map(StatementView::of).toList();
     }
 
-    /** Take a statement for a person on the sheet. */
+    /** Take a statement for a person on the sheet, now or as of a date on or before the sheet's today. */
     @PostMapping("/people/{personId}/statements")
     @ResponseStatus(HttpStatus.CREATED)
     public StatementView take(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody StatementRequest request) {
         access.requireEditor(sheetId, request.user());
-        return StatementView.of(service.take(sheetId, personId, request.user()));
+        return StatementView.of(service.take(sheetId, personId, request.asOf(), request.user()));
     }
 
     /** Cancel a person's last statement: a steward only. */

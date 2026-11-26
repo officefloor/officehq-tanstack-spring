@@ -2,14 +2,19 @@ package net.officefloor.hq.app.statement;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import net.officefloor.hq.app.history.SheetHistoryService;
+import net.officefloor.hq.app.history.SheetState;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -24,18 +29,19 @@ public class StatementService {
     private final StatementRepository statements;
     private final PersonRepository people;
     private final ClaimRepository claims;
-    private final RateRepository rates;
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
+    private final SheetHistoryService history;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
-            RateRepository rates, SheetService sheets, ApplicationEventPublisher events, RollupService rollup) {
+            SheetService sheets, ApplicationEventPublisher events, RollupService rollup,
+            SheetHistoryService history) {
+        this.history = history;
         this.rollup = rollup;
         this.statements = statements;
         this.people = people;
         this.claims = claims;
-        this.rates = rates;
         this.sheets = sheets;
         this.events = events;
     }
@@ -53,44 +59,90 @@ public class StatementService {
      */
     @Transactional
     public Statement take(String sheetId, Long personId, String user) {
+        return take(sheetId, personId, null, user);
+    }
+
+    /**
+     * Take a statement for the person as of a date on or before the sheet's today (null: now). Their claims that
+     * counted at the end of that date are bound to their figures as they stood then — every change made while the
+     * sheet's today was on or before it counts, every later one does not, and the date stands in for the sheet's
+     * today in every figure — and every other claim of theirs is unbound. The statement records that date and that
+     * day's due-total (held to the cap in force then). Refused (422) for a date after the sheet's today, and (409)
+     * when the person was not yet on the sheet then.
+     */
+    @Transactional
+    public Statement take(String sheetId, Long personId, LocalDate asOf, String user) {
         return rollup.tracking(sheetId, user, () -> {
             LocalDate today = sheets.today(sheetId);
-            Person person = people.lockByIdAndSheetId(personId, sheetId)
+            if (asOf != null && asOf.isAfter(today)) {
+                throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "A statement cannot be taken as of a date after the sheet's today");
+            }
+            Person live = people.lockByIdAndSheetId(personId, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
             List<Claim> mine = claims.findBySheetIdAndPersonId(sheetId, personId);
+            LocalDate day = asOf == null ? today : asOf;
+            RollupService.Book book;
+            Person person;
+            Map<Long, Claim> then;
+            if (day.isBefore(today)) {
+                SheetState.View view = history.asOf(sheetId, day).orElseThrow(StatementService::notYetOnSheet);
+                person = view.person(personId).orElseThrow(StatementService::notYetOnSheet);
+                book = view;
+                then = view.claimsOf(personId);
+            } else {
+                person = live;
+                book = rollup.live(sheetId);
+                then = new LinkedHashMap<>();
+                mine.forEach(c -> then.put(c.getId(), c));
+            }
             boolean anyFixed = false;
             BigDecimal total = BigDecimal.ZERO.setScale(2);
-            int counted = 0;
-            for (Claim c : mine) {
-                if (!RollupService.counts(person, c, today)) {
-                    c.bind(false, null);
+            Map<Long, BigDecimal> bound = new HashMap<>();
+            for (Map.Entry<Long, Claim> e : then.entrySet()) {
+                Claim c = e.getValue();
+                if (!RollupService.counts(person, c, day)) {
                     continue;
                 }
-                counted++;
-                BigDecimal figure = figure(sheetId, person, c);
-                // The total is the dues as shown now, late charges included; the claim is bound to the
+                BigDecimal figure = figure(book, person, c);
+                // The total is the dues as shown on the day, late charges included; the claim is bound to the
                 // rate figure under its charge and floor, which keep following the sheet's today.
-                BigDecimal shown = rollup.due(sheetId, person, c);
+                BigDecimal shown = rollup.due(book, person, c);
                 if (shown != null) {
                     total = total.add(shown);
                 }
                 if (c.getSettledDue() != null || (c.isBound() && c.getStatedDue() != null)
-                        || (shown != null && !c.getDate().isAfter(today))) {
-                    // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
+                        || (shown != null && !c.getDate().isAfter(day))) {
+                    // A fixed figure, or a figure at a grade the person had up to the day, keeps the total.
                     anyFixed = true;
                 }
-                c.bind(true, figure);
+                bound.put(e.getKey(), figure);
+            }
+            for (Claim c : mine) {
+                if (bound.containsKey(c.getId())) {
+                    c.bind(true, bound.get(c.getId()));
+                } else {
+                    c.bind(false, null);
+                }
             }
             claims.saveAll(mine);
-            // As the screen shows it: n/a when the grade in force today has no rate in force today and no
-            // counting claim keeps a fixed figure or has one dated up to today.
-            boolean rateToday = rates.findInForce(sheetId, person.gradeOn(today), today).isPresent();
-            String dueTotal = !rateToday && !anyFixed ? "n/a" : sheets.get(sheetId).capped(total).toPlainString();
-            Statement saved = statements.save(new Statement(sheetId, personId, today, dueTotal, counted));
-            events.publishEvent(new AuditEvent("STATEMENT", sheetId, user.strip(),
-                    "name=" + person.getName(), "due-total=" + dueTotal, "claims=" + counted));
+            // As the screen shows it: n/a when the grade in force on the day has no rate in force then and no
+            // counting claim keeps a fixed figure or has one dated up to the day.
+            boolean rateThen = book.rateInForce(person.gradeOn(day), day).isPresent();
+            String dueTotal = !rateThen && !anyFixed ? "n/a" : book.sheet().capped(total).toPlainString();
+            Statement saved = statements.save(new Statement(sheetId, personId, day, dueTotal, bound.size()));
+            List<String> fields = new ArrayList<>(List.of(
+                    "name=" + live.getName(), "due-total=" + dueTotal, "claims=" + bound.size()));
+            if (asOf != null) {
+                fields.add("asof=" + asOf);
+            }
+            events.publishEvent(new AuditEvent("STATEMENT", sheetId, user.strip(), fields.toArray(String[]::new)));
             return saved;
         });
+    }
+
+    private static ResponseStatusException notYetOnSheet() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "The person was not on the sheet on that date");
     }
 
     /**
@@ -120,13 +172,13 @@ public class StatementService {
     }
 
     /** The figure a claim shows now: its settled due, else its bound figure, else its rate figure — no floor, no late charge (null: n/a). */
-    private BigDecimal figure(String sheetId, Person person, Claim c) {
+    private BigDecimal figure(RollupService.Book book, Person person, Claim c) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
         if (c.isBound()) {
             return c.getStatedDue();
         }
-        return rollup.rateFigure(sheetId, person, c);
+        return rollup.rateFigure(book, person, c);
     }
 }

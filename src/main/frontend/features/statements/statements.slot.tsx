@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
@@ -11,20 +12,23 @@ function StatementsHead() {
   return <th>Statements</th>;
 }
 
-// A person's statements: how many were taken, the last one's due-total and date, and the button
-// that takes one (binding their counting claims to the figures they show now).
+// A person's statements: how many were taken, the last one's due-total and date, and the date and button
+// that take one (binding their counting claims to the figures they show now, or — with a date on or before
+// the sheet's today — to the figures they had at the end of that date; a blank date takes it now).
 function PersonStatements({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const statements = useStatements(sheetId);
   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
   const last = mine[mine.length - 1];
   const queryClient = useQueryClient();
+  const [asOf, setAsOf] = useState('');
 
   const take = useSingleFlightMutation({
-    mutationFn: () =>
+    mutationFn: (date: string) =>
       postJson<StatementView>(
         `/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/statements`,
-        { user },
+        { user, asOf: date || null },
       ),
+    onSuccess: () => setAsOf(''),
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: statementsKey(sheetId) }),
@@ -56,6 +60,16 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
       <span data-testid="person-statement-count">{mine.length}</span>{' '}
       <span data-testid="person-stated-total">{last?.dueTotal ?? ''}</span>{' '}
       <span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}
+      <input
+        type="date"
+        data-testid="person-statement-asof"
+        aria-label="Statement as of"
+        value={asOf}
+        onChange={(e) => {
+          setAsOf(e.target.value);
+          resetAll();
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-statement"
@@ -63,7 +77,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         onClick={() => {
           announce();
           resetAll();
-          take.mutate();
+          take.mutate(asOf.trim());
         }}
       >
         Statement
