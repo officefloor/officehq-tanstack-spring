@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Changes the sheet's today: records one SNAPSHOT line per person (in list order) with the
- * due-total as it stood on the day being left (kept on the person as a snapshot line), then sets it, then closes the periods the grace days have run out on
+ * due-total as it stood on the day being left (preceded, while the score log is on, by one SCORE line per person with their score then) (kept on the person as a snapshot line), then sets it, then closes the periods the grace days have run out on
  * (see {@link PeriodService#autoClose}), then records the figures the change moved. A new today
  * releases every claim lock on the sheet: the editors opened before it no longer hold their claims.
  */
@@ -52,6 +52,12 @@ public class TodayService {
             // Each is kept on the person too, with the day being left (none before a today was first set).
             LocalDate leaving = sheets.today(id);
             String prefix = " sheet=" + id + " by=" + user.strip();
+            // While the score log is on, one SCORE line per person first, in list order, with the score of the day being left.
+            if (sheets.get(id).isScoreLog()) {
+                for (RollupService.Figures f : before.people().values()) {
+                    audit.recordOnCommit("SCORE" + prefix + " name=" + f.name() + " score=" + f.score());
+                }
+            }
             for (var e : before.people().entrySet()) {
                 RollupService.Figures f = e.getValue();
                 audit.recordOnCommit("SNAPSHOT" + prefix + " name=" + f.name() + " due-total=" + f.dueTotal());

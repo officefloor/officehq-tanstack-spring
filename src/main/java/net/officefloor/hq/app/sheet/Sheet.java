@@ -120,6 +120,10 @@ public class Sheet {
     @Column(name = "score_high")
     private Integer scoreHigh;
 
+    /** The score log switch: while on, a change of today records each person's score on the day being left. Not dated. */
+    @Column(name = "score_log", nullable = false)
+    private boolean scoreLog;
+
     /** The review SLA in days (none: off): a REVIEW claim whose review day plus it is before today is review-late. Not dated. */
     @Column(name = "review_sla")
     private Integer reviewSla;
@@ -237,6 +241,10 @@ public class Sheet {
     public void setEscalateAfter(Integer escalateAfter) { this.escalateAfter = escalateAfter; }
 
     public Integer getScoreMid() { return scoreMid; }
+
+    public boolean isScoreLog() { return scoreLog; }
+
+    public void setScoreLog(boolean scoreLog) { this.scoreLog = scoreLog; }
 
     public void setScoreMid(Integer scoreMid) { this.scoreMid = scoreMid; }
 

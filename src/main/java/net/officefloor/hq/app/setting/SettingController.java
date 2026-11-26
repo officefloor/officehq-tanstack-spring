@@ -54,6 +54,8 @@ public class SettingController {
     static final String SCORE_MID = "score-mid";
     /** The high score threshold: a whole number (blank: none); not dated. */
     static final String SCORE_HIGH = "score-high";
+    /** The score log switch: on (blank: off); not dated. */
+    static final String SCORE_LOG = "score-log";
     /** The review SLA: a whole number of days (blank: none); not dated. */
     static final String REVIEW_SLA = "review-sla";
     /** The entry date: a date (blank: off); not dated. */
@@ -143,6 +145,7 @@ public class SettingController {
             @DecimalMin("0.00") @Digits(integer = 12, fraction = 2) BigDecimal clerkLimitC,
             @Min(-1000000000) @Max(1000000000) Integer scoreMid,
             @Min(-1000000000) @Max(1000000000) Integer scoreHigh,
+            @Size(max = 10) String scoreLog,
             Set<@NotBlank String> keys,
             Map<String, LocalDate> from,
             Map<String, String> permissions,
@@ -152,11 +155,11 @@ public class SettingController {
             return keys == null ? Set.of(CLERK_LIMIT) : keys;
         }
 
-        @AssertTrue(message = "only clerk-limit, clerk-limit-<grade>, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold, review-sla, score-mid, score-high, proof-kinds and default-grade can be saved")
+        @AssertTrue(message = "only clerk-limit, clerk-limit-<grade>, floor, terms, terms-<grade>, late-pct, policy-date, period-numbering-from, cap, proof-threshold, note-threshold, grace-days, escalate-after, grace-<grade>, proof-threshold-<grade>, entry-date, pot, parent, fiscal-start-month, alert-threshold, rounding, review-threshold, review-sla, score-mid, score-high, score-log, proof-kinds and default-grade can be saved")
         public boolean isKnownKeys() {
             Set<String> known = new java.util.HashSet<>(Set.of(CLERK_LIMIT, FLOOR, TERMS, LATE_PCT, POLICY_DATE,
                     PERIOD_NUMBERING_FROM, TERMS_A, TERMS_B, TERMS_C, CAP, PROOF_THRESHOLD, NOTE_THRESHOLD, GRACE_DAYS, ESCALATE_AFTER, ENTRY_DATE, GRACE_A, GRACE_B, GRACE_C,
-                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA, PROOF_KINDS, DEFAULT_GRADE, CLERK_LIMIT_A, CLERK_LIMIT_B, CLERK_LIMIT_C, SCORE_MID, SCORE_HIGH));
+                    PROOF_THRESHOLD_A, PROOF_THRESHOLD_B, PROOF_THRESHOLD_C, POT, PARENT, FISCAL_START_MONTH, ALERT_THRESHOLD, ROUNDING, REVIEW_THRESHOLD, REVIEW_SLA, PROOF_KINDS, DEFAULT_GRADE, CLERK_LIMIT_A, CLERK_LIMIT_B, CLERK_LIMIT_C, SCORE_MID, SCORE_HIGH, SCORE_LOG));
             Sheet.PERMISSION_ACTIONS.forEach(a -> known.add(PERM + a));
             return known.containsAll(saved());
         }
@@ -244,6 +247,16 @@ public class SettingController {
             return !saved().contains(DEFAULT_GRADE) || v == null || GRADES.contains(v);
         }
 
+        /** The score log switch as given: on; blank: off. */
+        boolean scoreLogValue() {
+            return scoreLog != null && !scoreLog.isBlank();
+        }
+
+        @AssertTrue(message = "the score log is blank or on")
+        public boolean isScoreLogValid() {
+            return !saved().contains(SCORE_LOG) || scoreLog == null || scoreLog.isBlank() || "on".equals(scoreLog.strip());
+        }
+
         @AssertTrue(message = "a saved late percent needs a value")
         public boolean isLatePctGiven() {
             return !saved().contains(LATE_PCT) || latePct != null;
@@ -274,7 +287,8 @@ public class SettingController {
                                Map<String, String> permissions, Integer graceDays, LocalDate entryDate,
                                String pot, String parent, int fiscalStartMonth, String alertThreshold,
                                String reviewThreshold, Integer escalateAfter, Integer reviewSla,
-                               String proofKinds, String defaultGrade, Integer scoreMid, Integer scoreHigh) {
+                               String proofKinds, String defaultGrade, Integer scoreMid, Integer scoreHigh,
+                               boolean scoreLog) {
         static SettingsView of(Sheet sheet) {
             return new SettingsView(
                     sheet.getClerkLimit() == null ? null : sheet.getClerkLimit().toPlainString(),
@@ -301,7 +315,8 @@ public class SettingController {
                     sheet.getProofKinds(),
                     sheet.getDefaultGrade(),
                     sheet.getScoreMid(),
-                    sheet.getScoreHigh());
+                    sheet.getScoreHigh(),
+                    sheet.isScoreLog());
         }
 
         private static Map<String, List<DatedValue>> datedOf(Sheet sheet) {
@@ -364,7 +379,8 @@ public class SettingController {
                 keys.contains(DEFAULT_GRADE), form.defaultGradeValue(),
                 gradeClerkLimit(keys, form),
                 keys.contains(SCORE_MID), form.scoreMid(),
-                keys.contains(SCORE_HIGH), form.scoreHigh())));
+                keys.contains(SCORE_HIGH), form.scoreHigh(),
+                keys.contains(SCORE_LOG), form.scoreLogValue())));
     }
 
     /** The grades whose grace days the save names, each with its value (null: none). */

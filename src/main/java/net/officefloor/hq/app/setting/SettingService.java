@@ -133,6 +133,10 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=score-high value="
                     + (change.scoreHighValue() == null ? "" : change.scoreHighValue()));
         }
+        if (change.scoreLog()) {
+            sheet.setScoreLog(change.scoreLogValue());
+            audit.recordOnCommit(prefix + " key=score-log value=" + (change.scoreLogValue() ? "on" : ""));
+        }
         if (change.reviewSla()) {
             sheet.setReviewSla(change.reviewSlaValue());
             audit.recordOnCommit(prefix + " key=review-sla value="
@@ -250,5 +254,6 @@ public class SettingService {
                                  boolean defaultGrade, String defaultGradeValue,
                                  Map<String, BigDecimal> gradeClerkLimit,
                                  boolean scoreMid, Integer scoreMidValue,
-                                 boolean scoreHigh, Integer scoreHighValue) {}
+                                 boolean scoreHigh, Integer scoreHighValue,
+                                 boolean scoreLog, boolean scoreLogValue) {}
 }

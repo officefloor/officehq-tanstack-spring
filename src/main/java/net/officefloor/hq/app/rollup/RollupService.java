@@ -12,6 +12,7 @@ import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.claim.LateCharge;
 import net.officefloor.hq.app.claim.Rounding;
 import net.officefloor.hq.app.person.Person;
@@ -37,8 +38,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class RollupService {
 
-    /** A person's figures, as shown: two decimals, a due-total of none shown as n/a, held to the sheet's cap. */
-    public record Figures(String name, String claimed, String dueTotal, String overdueTotal) {}
+    /**
+     * A person's figures, as shown: two decimals, a due-total of none shown as n/a, held to the sheet's cap;
+     * and their score (see {@link #scoreOf}).
+     */
+    public record Figures(String name, String claimed, String dueTotal, String overdueTotal, String score) {}
 
     /** Everyone's figures (by person id, in the order they were added) and the sheet's totals. */
     public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {}
@@ -139,7 +143,9 @@ public class RollupService {
                 claimed = claimed.add(c.getAmount());
             }
             BigDecimal[] overdue = {money(BigDecimal.ZERO)};
-            BigDecimal due = dueTotalOf(sheetId, person, counting, today, sheet, overdue);
+            BigDecimal[] settled = {money(BigDecimal.ZERO)};
+            int[] overdueCount = {0};
+            BigDecimal due = dueTotalOf(sheetId, person, counting, today, sheet, overdue, settled, overdueCount);
             if (sheet != null) {
                 due = sheet.capped(due);
             }
@@ -149,7 +155,7 @@ public class RollupService {
             }
             overdues.add(overdue[0]);
             figures.put(person.getId(), new Figures(person.getName(), show(claimed),
-                    due == null ? "n/a" : show(due), show(overdue[0])));
+                    due == null ? "n/a" : show(due), show(overdue[0]), scoreOf(settled[0], overdueCount[0])));
         }
         return new Snapshot(figures, show(claimedTotal), show(trimmedSum(dues)), show(trimmedSum(overdues)));
     }
@@ -176,13 +182,16 @@ public class RollupService {
      * has no rate today and no counting claim has a figure. Not yet held to the sheet's cap.
      */
     private BigDecimal dueTotalOf(String sheetId, Person person, List<Claim> counting, LocalDate today,
-                                  Sheet sheet, BigDecimal[] overdue) {
+                                  Sheet sheet, BigDecimal[] overdue, BigDecimal[] settled, int[] overdueCount) {
         boolean rateToday = today != null && rates.inForce(sheetId, person.gradeOn(today), today).isPresent();
         boolean anyFixed = counting.stream().anyMatch(c -> c.getSettledDue() != null
                 || (c.isBound() && c.getStatedDue() != null));
         BigDecimal sum = money(BigDecimal.ZERO);
         boolean anyFigure = false;
         for (Claim c : counting) {
+            if (LateCharge.isOverdue(c, sheet, person.gradeOn(c.getDate()), today)) {
+                overdueCount[0]++;
+            }
             BigDecimal figure;
             if (c.getSettledDue() != null) {
                 figure = c.getSettledDue();
@@ -198,6 +207,9 @@ public class RollupService {
                 anyFigure = true;
                 BigDecimal withCharge = LateCharge.withCharge(c, figure, sheet, person.gradeOn(c.getDate()));
                 sum = sum.add(withCharge);
+                if (c.getStatus() == ClaimStatus.SETTLED) {
+                    settled[0] = settled[0].add(withCharge);
+                }
                 if (LateCharge.isOverdue(c, sheet, person.gradeOn(c.getDate()), today)) {
                     overdue[0] = overdue[0].add(withCharge);
                 }
@@ -206,6 +218,15 @@ public class RollupService {
         return rateToday || anyFixed || anyFigure ? sum : null;
     }
 
+
+    /**
+     * A person's score: their settled figures (the dues of their counting SETTLED claims) divided by 100,
+     * minus 5 for every counting overdue claim, rounded half to even to a whole number.
+     */
+    static String scoreOf(BigDecimal settled, int overdueCount) {
+        return settled.movePointLeft(2).subtract(BigDecimal.valueOf(5L * overdueCount))
+                .setScale(0, RoundingMode.HALF_EVEN).toPlainString();
+    }
 
     /** Whether a shown due-total (n/a: none) is above the threshold. */
     private static boolean above(String dueTotal, BigDecimal threshold) {

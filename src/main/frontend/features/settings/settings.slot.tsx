@@ -13,14 +13,14 @@ import type { DatedKey, PermAction, Settings } from './useSettings';
 
 type GradeKey = 'terms-A' | 'terms-B' | 'terms-C';
 type PermKey = `perm-${PermAction}`;
-type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'escalate-after' | 'review-sla' | 'score-mid' | 'score-high' | 'entry-date' | 'pot' | 'parent' | 'fiscal-start-month' | 'alert-threshold' | 'proof-kinds' | 'default-grade' | PermKey;
+type Key = DatedKey | 'policy-date' | 'period-numbering-from' | 'grace-days' | 'escalate-after' | 'review-sla' | 'score-mid' | 'score-high' | 'score-log' | 'entry-date' | 'pot' | 'parent' | 'fiscal-start-month' | 'alert-threshold' | 'proof-kinds' | 'default-grade' | PermKey;
 
 const isPerm = (key: Key): key is PermKey => key.startsWith('perm-');
 const actionOf = (key: PermKey) => key.slice('perm-'.length) as PermAction;
 
 /** Whether a key's value is dated (saved from a from-date); the policy date, period numbering from and the permissions are not. */
 const isDated = (key: Key): key is DatedKey =>
-  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'escalate-after' && key !== 'review-sla' && key !== 'score-mid' && key !== 'score-high' && key !== 'entry-date' && key !== 'pot' && key !== 'parent' && key !== 'fiscal-start-month' && key !== 'alert-threshold' && key !== 'proof-kinds' && key !== 'default-grade' && !isPerm(key);
+  key !== 'policy-date' && key !== 'period-numbering-from' && key !== 'grace-days' && key !== 'escalate-after' && key !== 'review-sla' && key !== 'score-mid' && key !== 'score-high' && key !== 'score-log' && key !== 'entry-date' && key !== 'pot' && key !== 'parent' && key !== 'fiscal-start-month' && key !== 'alert-threshold' && key !== 'proof-kinds' && key !== 'default-grade' && !isPerm(key);
 
 /** Who may take each action while its permission entry is blank. */
 const STANDING: Record<PermAction, string> = {
@@ -51,7 +51,7 @@ const GRADE_CLERK: { key: 'clerk-limit-A' | 'clerk-limit-B' | 'clerk-limit-C'; g
 type SaveBody = {
   clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null;
   policyDate: string | null; periodNumberingFrom: string | null;
-  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null;
+  termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; scoreMid: string | null; scoreHigh: string | null; scoreLog: string | null; entryDate: string | null; pot: string | null; parent: string | null; fiscalStartMonth: string | null; alertThreshold: string | null; proofKinds: string | null; defaultGrade: string | null;
   graceA: string | null; graceB: string | null; graceC: string | null;
   proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; rounding: string | null; reviewThreshold: string | null;
   clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; keys: Key[];
@@ -206,6 +206,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     reviewSla: d['review-sla']?.trim() || null,
     scoreMid: d['score-mid']?.trim() || null,
     scoreHigh: d['score-high']?.trim() || null,
+    scoreLog: d['score-log']?.trim() || null,
     entryDate: d['entry-date']?.trim() || null,
     pot: d.pot?.trim() || null,
     parent: d.parent?.trim() || null,
@@ -254,6 +255,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
     'review-sla': settings.data?.reviewSla == null ? '' : String(settings.data.reviewSla),
     'score-mid': settings.data?.scoreMid == null ? '' : String(settings.data.scoreMid),
     'score-high': settings.data?.scoreHigh == null ? '' : String(settings.data.scoreHigh),
+    'score-log': settings.data?.scoreLog ? 'on' : '',
     'entry-date': settings.data?.entryDate ?? '',
     pot: settings.data?.pot ?? '',
     parent: settings.data?.parent ?? '',
@@ -380,6 +382,8 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
         {field('score-mid', 'None', 'numeric')}{' '}
         Score high threshold: <strong data-testid="setting-score-high-current">{current['score-high']}</strong>{' '}
         {field('score-high', 'None', 'numeric')}{' '}
+        Score log: <strong data-testid="setting-score-log-current">{current['score-log']}</strong>{' '}
+        {field('score-log', 'Off (on)', 'text')}{' '}
         {GRADE_GRACE.map(({ key, grade }) => (
           <span key={key}>
             Grace days grade {grade}: <strong data-testid={`setting-${key}-current`}>{fig(current[key])}</strong>{' '}
@@ -414,7 +418,7 @@ function SheetSettings({ sheetId, user }: { sheetId: string; user: string }) {
           <p role="alert" data-testid="settings-error">
             The clerk limit is blank (no limit) or an amount of 0.00 or more; the floor and the late
             percent are amounts of 0.00 or more; each with at most two decimals. A from-date is blank (the sheet's today) or a date, yyyy-mm-dd. The terms are a whole number of days, 0
-            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold, the note threshold and the review threshold (blank: none). The grace days, the escalation gap, the review SLA, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The score thresholds are blank (none) or whole numbers. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. The rounding mode is blank (none: the policy date decides), half-up or half-even. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward. The proof kinds are blank (none) or a comma separated list of the kinds receipt and photo. The default grade is blank (A), A, B or C.
+            or more; a grade's terms are blank (the sheet's terms) or a whole number of days, 0 or more. The policy date is blank (the sheet's today) or a date, yyyy-mm-dd; period numbering from is blank (off) or a date, yyyy-mm-dd. The cap is blank (no cap) or an amount of 0.00 or more, with at most two decimals; so are the proof threshold, a grade's proof threshold, the note threshold and the review threshold (blank: none). The grace days, the escalation gap, the review SLA, and a grade's grace days, are blank (off) or a whole number of days, 0 or more. The score thresholds are blank (none) or whole numbers. The score log is blank (off) or on. The entry date is blank (off) or a date, yyyy-mm-dd. The pot is blank (none) or an amount of 0.00 or more, with at most two decimals; so is the alert threshold (blank: off). The parent sheet is blank (none) or the id of a sheet that has been loaded, not this sheet nor one that has this sheet as a parent (or further up). The fiscal year start month is blank (1) or a whole number from 1 to 12. The rounding mode is blank (none: the policy date decides), half-up or half-even. A permission is blank (the standing rule) or a comma separated list of the roles clerk and steward. The proof kinds are blank (none) or a comma separated list of the kinds receipt and photo. The default grade is blank (A), A, B or C.
           </p>
         )}
       </form>
@@ -435,6 +439,7 @@ function sent(body: SaveBody, key: Key): string {
     'review-sla': body.reviewSla,
     'score-mid': body.scoreMid,
     'score-high': body.scoreHigh,
+    'score-log': body.scoreLog,
     'entry-date': body.entryDate,
     pot: body.pot,
     parent: body.parent,

@@ -43,6 +43,8 @@ export type Settings = {
   scoreMid?: number | null;
   /** The high score threshold, a whole number; null: none (no band). */
   scoreHigh?: number | null;
+  /** The score log switch: while on, a change of today records each person's score on the day being left. */
+  scoreLog?: boolean;
   /** The entry date (yyyy-mm-dd): while set, a new claim's default date in place of the sheet's today; null: off. */
   entryDate: string | null;
   /** The pot, a two-decimal string, shared out over each balanced pool as its members' cuts; null: none. */
