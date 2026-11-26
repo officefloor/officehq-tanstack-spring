@@ -49,6 +49,8 @@ export type ClaimView = {
   lateEntry: boolean;
   /** The user whose open editor locks the claim for everyone else; null while no editor holds it. */
   lockedBy: string | null;
+  /** The user who last edited it (its form or its amount entry); null while never edited. */
+  editedBy: string | null;
   /** The claim's external reference, unique on the sheet without regard to case; null when none. */
   ref?: string | null;
   /** The claim's tags, sorted and comma and space separated (`a, b`); empty when none. */

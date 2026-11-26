@@ -883,6 +883,8 @@ function ClaimRow({
             ? 'A settled claim can be voided only within 7 days of its settlement.'
             : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
             ? 'The user who opened a claim cannot approve it.'
+            : status.variables === 'approve' && c.status === 'PENDING' && c.editedBy === user
+            ? 'The user who last edited a claim cannot approve it.'
             : status.variables === 'open' && status.error instanceof HttpError && status.error.status === 422
             ? 'A claim whose due is above the note threshold cannot be opened without a note.'
             : status.error instanceof HttpError && status.error.status === 428
@@ -893,6 +895,8 @@ function ClaimRow({
             ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
             ? 'The user who opened a claim cannot settle it.'
+            : status.variables === 'settle' && c.status === 'OPEN' && c.editedBy === user
+            ? 'The user who last edited a claim cannot settle it.'
             : status.variables === 'settle' && c.deferred
             ? `A claim deferred until ${c.deferredUntil} cannot be settled.`
             : <>A {c.status} claim cannot be {DONE[status.variables ?? 'open']}.</>}

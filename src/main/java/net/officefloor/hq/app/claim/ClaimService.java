@@ -170,6 +170,8 @@ public class ClaimService {
             claim.setCorrects(amount.signum() < 0 ? corrects : null);
             claim.setDate(day);
             claim.setNote(clean(note));
+            // Four eyes: whoever last edited a claim cannot also settle or approve it.
+            claim.setEditedBy(user.strip());
             // A save closes the editor, so its lock goes with it.
             claim.setLockedBy(null);
             Claim saved = claims.save(claim);
@@ -273,6 +275,9 @@ public class ClaimService {
             if (next == ClaimStatus.SETTLED && user.strip().equals(claim.getOpenedBy())) {
                 // Four eyes: whoever opened a claim cannot also settle it.
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
+            }
+            if (next == ClaimStatus.SETTLED && user.strip().equals(claim.getEditedBy())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot settle it");
             }
             if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -380,6 +385,9 @@ public class ClaimService {
             access.requireSteward(sheetId, user);
             if (user.strip().equals(claim.getOpenedBy())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot approve it");
+            }
+            if (user.strip().equals(claim.getEditedBy())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot approve it");
             }
             Person person = person(sheetId, claim);
             BigDecimal due = rollup.due(sheetId, person, claim);
