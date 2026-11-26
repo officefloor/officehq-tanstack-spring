@@ -1,0 +1,231 @@
+diff --git a/src/main/frontend/features/people/import.slot.tsx b/src/main/frontend/features/people/import.slot.tsx
+new file mode 100644
+index 00000000..4745d8d9
+--- /dev/null
++++ b/src/main/frontend/features/people/import.slot.tsx
+@@ -0,0 +1,68 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
++import { SheetBody } from '../../slots/defs/sheetBody';
++
++type ImportResult = { added: number };
++
++// The import box: lines of `name,grade,terms,contact` each add a person, in order, as the person
++// form would (terms and contact may be absent or blank). The server checks every line by the person
++// form's rules first, and a name or contact repeated within the paste: one refused line refuses the
++// import, and nothing is added. The count of people added shows once it is done, and goes while the
++// next import runs.
++function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
++  const [text, setText] = useState('');
++  const queryClient = useQueryClient();
++  const run = useSingleFlightMutation({
++    mutationFn: (t: string) =>
++      postJson<ImportResult>(`/api/sheets/${encodeURIComponent(sheetId)}/import-people`, { text: t, user }),
++    onSuccess: () => setText(''),
++    // Not awaited: the count shows as soon as the import answers.
++    onSettled: () => {
++      void queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
++    },
++  });
++
++  return (
++    <section data-testid="import-box">
++      <h2>Import people</h2>
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          run.reset();
++          run.mutate(text);
++        }}
++      >
++        <textarea
++          data-testid="import-people"
++          aria-label="People to import"
++          placeholder="name,grade,terms,contact — one person per line"
++          rows={4}
++          cols={50}
++          value={text}
++          onChange={(e) => {
++            setText(e.target.value);
++            run.reset();
++          }}
++        />{' '}
++        <button type="submit" data-testid="import-submit" disabled={run.isPending}>
++          Import
++        </button>
++      </form>
++      {run.isSuccess && (
++        <p>
++          Added <span data-testid="import-added">{run.data.added}</span>.
++        </p>
++      )}
++      {run.isError && (
++        <p role="alert" data-testid="import-error">
++          Nothing was imported: every line needs a name not already in use (nor repeated in the paste), a grade
++          of A, B or C, terms (if any) as a whole number of days, and a contact (if any) not already in use.
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 11.2, Component: ImportPeople });
+diff --git a/src/main/java/net/officefloor/hq/app/peopleimport/PeopleImportController.java b/src/main/java/net/officefloor/hq/app/peopleimport/PeopleImportController.java
+new file mode 100644
+index 00000000..75d3604c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/peopleimport/PeopleImportController.java
+@@ -0,0 +1,39 @@
++package net.officefloor.hq.app.peopleimport;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Size;
++import net.officefloor.hq.app.access.AccessService;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/import-people")
++public class PeopleImportController {
++
++    /** The pasted lines of {@code name,grade,terms,contact}, and who imports them. */
++    public record ImportRequest(@NotNull @Size(max = 1_000_000) String text, @NotBlank @Size(max = 200) String user) {
++    }
++
++    /** How many people the import added. */
++    public record ImportView(int added) {
++    }
++
++    private final PeopleImportService service;
++    private final AccessService access;
++
++    public PeopleImportController(PeopleImportService service, AccessService access) {
++        this.service = service;
++        this.access = access;
++    }
++
++    @PostMapping
++    public ImportView importPeople(@PathVariable String sheetId, @Valid @RequestBody ImportRequest request) {
++        access.requireEditor(sheetId, request.user());
++        return new ImportView(service.importPeople(sheetId, request.text(), request.user()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/peopleimport/PeopleImportService.java b/src/main/java/net/officefloor/hq/app/peopleimport/PeopleImportService.java
+new file mode 100644
+index 00000000..567d018d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/peopleimport/PeopleImportService.java
+@@ -0,0 +1,106 @@
++package net.officefloor.hq.app.peopleimport;
++
++import java.util.ArrayList;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Locale;
++import java.util.Set;
++import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Import people: lines of {@code name,grade,terms,contact} (terms and contact may be absent or blank),
++ * blank lines skipped. Every line is checked first by the person form's rules, and a name (ignoring case)
++ * or contact repeated within the paste refuses it; then each person is added in order, as the person form
++ * adds them, in one transaction: if any line is refused nothing is added and nothing is audited.
++ */
++@Service
++public class PeopleImportService {
++
++    private static final int MAX_TEXT = 200;
++    private static final int MAX_TERMS = 36500;
++
++    /** One parsed line. */
++    record Line(String name, String grade, Integer terms, String contact) {
++    }
++
++    private final PersonService people;
++    private final SheetService sheets;
++
++    public PeopleImportService(PersonService people, SheetService sheets) {
++        this.people = people;
++        this.sheets = sheets;
++    }
++
++    /** Adds a person per line; returns how many were added. */
++    @Transactional
++    public int importPeople(String sheetId, String text, String user) {
++        sheets.get(sheetId);
++        List<Line> lines = parse(text);
++        for (Line l : lines) {
++            try {
++                people.add(sheetId, l.name(), l.grade(), l.terms(), l.contact(), user);
++            } catch (ResponseStatusException e) {
++                throw refused("Line for " + l.name() + " refused: " + e.getReason());
++            }
++        }
++        return lines.size();
++    }
++
++    private List<Line> parse(String text) {
++        List<Line> lines = new ArrayList<>();
++        Set<String> names = new HashSet<>();
++        Set<String> contacts = new HashSet<>();
++        for (String raw : (text == null ? "" : text).split("\\r?\\n|\\r")) {
++            if (raw.isBlank()) {
++                continue;
++            }
++            String[] f = raw.split(",", -1);
++            if (f.length < 2 || f.length > 4) {
++                throw refused("A line needs a name and a grade, then optional terms and contact");
++            }
++            String name = f[0].strip();
++            if (name.isEmpty() || f[0].length() > MAX_TEXT) {
++                throw refused("Invalid name");
++            }
++            String grade = f[1].strip();
++            if (!grade.matches("[ABC]")) {
++                throw refused("Invalid grade: " + grade);
++            }
++            Integer terms = null;
++            if (f.length > 2 && !f[2].isBlank()) {
++                String t = f[2].strip();
++                if (!t.matches("\\d{1,9}") || Integer.parseInt(t) > MAX_TERMS) {
++                    throw refused("Invalid terms: " + t);
++                }
++                terms = Integer.parseInt(t);
++            }
++            String contact = null;
++            if (f.length > 3 && !f[3].isBlank()) {
++                if (f[3].length() > MAX_TEXT) {
++                    throw refused("Contact too long");
++                }
++                contact = f[3].strip();
++                if (!contacts.add(contact.toLowerCase(Locale.ROOT))) {
++                    throw refused("The contact " + contact + " is repeated in the paste");
++                }
++            }
++            if (!names.add(name.toLowerCase(Locale.ROOT))) {
++                throw refused("The name " + name + " is repeated in the paste");
++            }
++            lines.add(new Line(name, grade, terms, contact));
++        }
++        if (lines.isEmpty()) {
++            throw refused("Nothing to import");
++        }
++        return lines;
++    }
++
++    private static ResponseStatusException refused(String why) {
++        return new ResponseStatusException(HttpStatus.BAD_REQUEST, why);
++    }
++}
