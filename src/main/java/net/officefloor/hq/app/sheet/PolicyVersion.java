@@ -12,7 +12,7 @@ import java.time.LocalDate;
 
 /**
  * One version of the sheet's policy: a change to one of the policy settings (the rounding mode, the
- * floor, the cap, the terms, the late percent, the clerk limit), numbered from 1 in the order made.
+ * floor, the cap, the terms, the late percent, the clerk limit) to a value, numbered from 1 in the order made.
  * It is in force on a date when its from-date is on or before it; one with no from-date always is.
  */
 @Entity
@@ -36,10 +36,15 @@ public class PolicyVersion {
     @Column(name = "from_date")
     private LocalDate from;
 
+    /** The value the change set (null: the setting was cleared). */
+    @Column(name = "setting_value")
+    private String value;
+
     protected PolicyVersion() {}
 
-    PolicyVersion(Sheet sheet, int number, String key, LocalDate from) {
+    PolicyVersion(Sheet sheet, int number, String key, LocalDate from, String value) {
         this.sheet = sheet;
+        this.value = value;
         this.number = number;
         this.key = key;
         this.from = from;
@@ -50,6 +55,8 @@ public class PolicyVersion {
     public String getKey() { return key; }
 
     public LocalDate getFrom() { return from; }
+
+    public String getValue() { return value; }
 
     /** Whether the version counts on a date: its from-date is on or before it, or it has none. */
     public boolean countsOn(LocalDate date) {

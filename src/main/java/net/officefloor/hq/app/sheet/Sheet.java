@@ -408,11 +408,11 @@ public class Sheet {
 
     /**
      * Notes a change to a setting: one to a policy setting ({@link #POLICY_KEYS}) is the next policy
-     * version, in force from its from-date (none: on every date); any other key is not versioned.
+     * version, setting the value, in force from its from-date (none: on every date); any other key is not versioned.
      */
-    public void notePolicyChange(String key, LocalDate from) {
+    public void notePolicyChange(String key, LocalDate from, String value) {
         if (POLICY_KEYS.contains(key)) {
-            policyVersions.add(new PolicyVersion(this, getPolicyVersion() + 1, key, from));
+            policyVersions.add(new PolicyVersion(this, getPolicyVersion() + 1, key, from, value));
         }
     }
 

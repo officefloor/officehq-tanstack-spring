@@ -200,7 +200,7 @@ public class SettingService {
         LocalDate given = change.from().get(key);
         LocalDate from = given != null ? given : sheet.getToday();
         sheet.record(key, from, value);
-        sheet.notePolicyChange(key, from);
+        sheet.notePolicyChange(key, from, value);
         audit.recordOnCommit(prefix + " key=" + key + " value=" + (value == null ? "" : value)
                 + (given != null ? " from=" + given : ""));
     }
