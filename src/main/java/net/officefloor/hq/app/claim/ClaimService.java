@@ -336,6 +336,65 @@ public class ClaimService {
     }
 
     /**
+     * Delete a DRAFT claim: it becomes DELETED, counts nowhere and can no longer be edited, opened or
+     * voided; its log gains a DELETED line and CLAIM_DELETED is written. Refused for any other status
+     * and for a claim in a closed period.
+     */
+    @Transactional
+    public Claim delete(String sheetId, Long id, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDueBy());
+            if (claim.getStatus() != ClaimStatus.DRAFT) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot be deleted");
+            }
+            requireNotLockedByOther(claim, user);
+            Person person = person(sheetId, claim);
+            claim.setStatus(ClaimStatus.DELETED);
+            claim.setLockedBy(null);
+            Claim saved = claims.save(claim);
+            log(sheetId, user, person, saved);
+            audit("CLAIM_DELETED", sheetId, user, person, saved);
+            return saved;
+        });
+    }
+
+    /**
+     * Restore a DELETED claim to DRAFT, on the same sheet-today it was deleted (its log's last DELETED
+     * line); its log gains a DRAFT line and CLAIM_RESTORED is written. Refused for any other status, on a
+     * later day, and for a claim in a closed period.
+     */
+    @Transactional
+    public Claim restore(String sheetId, Long id, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDueBy());
+            if (claim.getStatus() != ClaimStatus.DELETED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot be restored");
+            }
+            LocalDate deletedOn = logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId()).stream()
+                    .filter(l -> l.getStatus() == ClaimStatus.DELETED)
+                    .map(ClaimLog::getDate)
+                    .reduce((a, b) -> b)
+                    .orElse(null);
+            if (deletedOn == null || !deletedOn.equals(sheets.today(sheetId))) {
+                throw new ResponseStatusException(HttpStatus.GONE,
+                        "A deleted claim can be restored only on the day it was deleted");
+            }
+            Person person = person(sheetId, claim);
+            claim.setStatus(ClaimStatus.DRAFT);
+            Claim saved = claims.save(claim);
+            log(sheetId, user, person, saved);
+            audit("CLAIM_RESTORED", sheetId, user, person, saved);
+            return saved;
+        });
+    }
+
+    /**
      * Settle a claim as part of a bulk settle, by exactly the rules of settling one (PENDING counts),
      * and mark it with the batch: {@code batch}, or, when null (the first claim the bulk settle
      * settles), the sheet's next batch number. In one transaction, so a refused settle gives no number out.
@@ -609,7 +668,8 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
             periods.requireOpen(sheetId, claim.getDueBy());
-            if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+            if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                    || claim.getStatus() == ClaimStatus.DELETED) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A " + claim.getStatus() + " claim cannot take a proof");
             }

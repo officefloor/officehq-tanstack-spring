@@ -68,6 +68,7 @@ public class HolidayService {
             now.add(saved.getDate());
             for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
                 if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID
+                        || c.getStatus() == ClaimStatus.DELETED
                         || c.getDueBy() == null || c.getDueBy().isBefore(saved.getDate())) {
                     continue;
                 }

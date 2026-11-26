@@ -357,6 +357,22 @@ public class ClaimController {
         return view(sheetId, service.remind(sheetId, id, request.user()));
     }
 
+    /** Delete a DRAFT claim: it becomes DELETED and counts nowhere. */
+    @PostMapping("/claims/{id}/delete")
+    public ClaimView delete(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.delete(sheetId, id, request.user()));
+    }
+
+    /** Restore a DELETED claim to DRAFT, on the same sheet-today it was deleted. */
+    @PostMapping("/claims/{id}/restore")
+    public ClaimView restore(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.restore(sheetId, id, request.user()));
+    }
+
     /** Raise a claim's proofs count by one (not on a SETTLED or VOID claim). */
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable long id,

@@ -6,7 +6,9 @@ package net.officefloor.hq.app.claim;
  * rejection (back to OPEN); in every other way it is handled like an OPEN one.
  */
 public enum ClaimStatus {
-    DRAFT, OPEN, PENDING, SETTLED, VOID;
+    DRAFT, OPEN, PENDING, SETTLED, VOID,
+    /** A deleted draft: counts nowhere and cannot be edited, opened or voided; restored to DRAFT on the day it was deleted. */
+    DELETED;
 
     /** Whether a claim in this status is open: OPEN, or PENDING approval. */
     public boolean isOpen() {
@@ -19,7 +21,7 @@ public enum ClaimStatus {
             case OPEN -> this == DRAFT;
             case SETTLED, PENDING -> this == OPEN;
             case VOID -> this == DRAFT || isOpen();
-            case DRAFT -> false;
+            case DRAFT, DELETED -> false;
         };
     }
 }

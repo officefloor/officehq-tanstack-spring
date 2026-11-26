@@ -294,10 +294,11 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   );
 }
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore';
 
 const DONE: Record<StatusAction, string> = {
   open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', resettle: 're-settled',
+  delete: 'deleted', restore: 'restored',
 };
 
 // One claim: its fields, its status, and the buttons that edit it or change its status. A clerk's
@@ -639,7 +640,9 @@ function ClaimRow({
             comment.reset();
             lock.reset();
             const me = user.trim();
-            const refusal = c.status !== 'DRAFT'
+            const refusal = c.status === 'DELETED'
+              ? 'A DELETED claim cannot be edited; restore it first.'
+              : c.status !== 'DRAFT'
               ? `A ${c.status} claim cannot be edited; void it and add a new one.`
               : roles.data?.some((r) => r.name === me && r.role === 'viewer')
                   // A delegation in force on the sheet's today makes the user act as a steward.
@@ -702,6 +705,12 @@ function ClaimRow({
       )}
       <button type="button" data-testid="claim-void" disabled={status.isPending} onClick={() => act('void')}>
         Void
+      </button>{' '}
+      <button type="button" data-testid="claim-delete" disabled={status.isPending} onClick={() => act('delete')}>
+        Delete
+      </button>{' '}
+      <button type="button" data-testid="claim-restore" disabled={status.isPending} onClick={() => act('restore')}>
+        Restore
       </button>{' '}
       <button type="button" data-testid="claim-approve" disabled={status.isPending} onClick={() => act('approve')}>
         Approve
@@ -960,6 +969,12 @@ function ClaimRow({
             ? `Your role may not ${status.variables ?? 'change'} a claim on this sheet.`
             : periodOf(periods.data, c.dueBy)?.closed
             ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
+            : status.variables === 'delete' && c.status !== 'DRAFT'
+            ? `Only a DRAFT claim can be deleted; this one is ${c.status}.`
+            : status.variables === 'restore' && c.status === 'DELETED'
+            ? 'A deleted claim can be restored only on the day it was deleted.'
+            : status.variables === 'restore'
+            ? `Only a DELETED claim can be restored; this one is ${c.status}.`
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
             ? 'The user who opened a claim cannot settle it.'
             : status.variables === 'settle' && c.status === 'OPEN' && c.editedBy === user
