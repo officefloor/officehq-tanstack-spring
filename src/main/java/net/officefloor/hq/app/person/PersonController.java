@@ -64,6 +64,10 @@ public class PersonController {
     public record AliasRequest(@Size(max = 200) String alias, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Merge the person into another person on the sheet (by id). */
+    public record MergeRequest(@NotNull Long intoId, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Start ({@code on}) or stop watching the person as the signed-in user. */
     public record WatchRequest(boolean on, @NotBlank @Size(max = 200) String user) {
     }
@@ -100,8 +104,11 @@ public class PersonController {
     private final PersonService service;
     private final BulkGradeService bulk;
     private final AccessService access;
+    private final PersonMergeService merges;
 
-    public PersonController(PersonService service, BulkGradeService bulk, AccessService access) {
+    public PersonController(PersonService service, BulkGradeService bulk, AccessService access,
+            PersonMergeService merges) {
+        this.merges = merges;
         this.service = service;
         this.bulk = bulk;
         this.access = access;
@@ -166,6 +173,15 @@ public class PersonController {
             @Valid @RequestBody AliasRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.addAlias(sheetId, id, request.alias(), request.user()));
+    }
+
+    /** A steward merges the person into another; the merged person leaves the sheet. Returns the other. */
+    @PostMapping("/{id}/merge")
+    public PersonView merge(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody MergeRequest request) {
+        access.requireEditor(sheetId, request.user());
+        access.requireSteward(sheetId, request.user(), "Only a steward can merge people");
+        return view(sheetId, merges.merge(sheetId, id, request.intoId(), request.user()));
     }
 
     @PostMapping("/{id}/watch")
