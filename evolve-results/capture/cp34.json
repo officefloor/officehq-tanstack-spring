@@ -1,0 +1,64 @@
+{
+  "checkpoint": 34,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp34_bulk-open",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Claims can be selected (a checkbox on each) and opened together with one button. Each selected\nclaim that can be opened is opened and numbered in list order (the list order of people, newest\nclaim first within a person); each that cannot is left as it is. Show how many were opened and\nhow many were refused.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClaims can be selected (a checkbox on each) and opened together with one button. Each selected\nclaim that can be opened is opened and numbered in list order (the list order of people, newest\nclaim first within a person); each that cannot is left as it is. Show how many were opened and\nhow many were refused.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0e26d8625ef6de4609bac153caa253e71d90cb15",
+  "reset_sha": "",
+  "preagent_sha": "b201a72ca340ac12238d3851e521ef62ac916d5a",
+  "prev_sha": "b201a72ca340ac12238d3851e521ef62ac916d5a",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7167166,
+    "input_tokens": 32,
+    "output_tokens": 7565,
+    "cache_read_tokens": 601243,
+    "cache_creation_tokens": 55630,
+    "num_turns": 17,
+    "duration_ms": 204500,
+    "duration_api_ms": 71565,
+    "model": "claude-opus-5-5",
+    "session_id": "787dedb1-3b61-4a2b-b568-cf6b924e4c18",
+    "stop_reason": "success",
+    "result_text": "Each claim now has a checkbox, and one button opens all the selected claims together. `bin/e2e` passes all 4 tests: the bulk-open test and the three other scenarios in the spec.\n\n**How it behaves:**\n- Selected claims are opened in list order: people in the order they were added, newest claim first within each person. Numbers are handed out in that order.\n- Each claim goes through the same open step as the row's own Open button, one at a time. A claim that can't be opened (already open, dated in a closed period, and so on) is left as it is and adds nothing to the audit file. The others still go through.\n- After the button is pressed, the screen shows how many claims were opened and how many were refused. The old counts disappear while it runs. The selection is cleared once the open succeeds.\n- In the test, two claims open as numbers 2 and 3 (Ada's newer claim first) and two are refused: one already open, one dated inside the closed period. The audit lines match what the test expects.\n\n**What changed:**\n- **Server:** a new endpoint, `POST /api/sheets/{sheetId}/claims/bulk-open`, which takes the claim ids and the user and returns the two counts. The work is in a new `claim/BulkClaimService.java`, with the endpoint added in `ClaimController.java`. No database changes were needed.\n- **Front end:**\n  - A `claim-select` checkbox on each claim row in `claims.slot.tsx`.\n  - A shared per-sheet selection store in `useClaimSelection.ts`.\n  - A new panel in `bulk.slot.tsx` with the `bulk-open` button and the `bulk-opened` / `bulk-refused` counts. It also has a `bulk-open-error` message, which the test doesn't use, for when the whole request fails.\n\nThe selection lives only on the screen and isn't stored. It stays after re-loading the same sheet and is cleared only by a successful bulk open.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7167166,
+        "num_turns": 17,
+        "duration_ms": 204500,
+        "duration_api_ms": 71565,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp34.agent.jsonl",
+  "agent_diff_file": "cp34.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

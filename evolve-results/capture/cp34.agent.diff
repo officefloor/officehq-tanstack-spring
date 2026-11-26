@@ -1,0 +1,242 @@
+diff --git a/src/main/frontend/features/claims/bulk.slot.tsx b/src/main/frontend/features/claims/bulk.slot.tsx
+new file mode 100644
+index 00000000..b7cf4333
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulk.slot.tsx
+@@ -0,0 +1,55 @@
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { claimsKey } from './useClaims';
++import { useClaimSelection } from './useClaimSelection';
++
++type BulkOpenResult = { opened: number; refused: number };
++
++// Bulk actions on the claims ticked in the list. Open opens each ticked claim that can be opened,
++// numbered in list order (people in order, newest claim first within a person), leaves the rest as
++// they are, and shows how many were opened and how many refused. The counts go while it runs.
++function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const { selected, clear } = useClaimSelection(sheetId);
++  const open = useSingleFlightMutation({
++    mutationFn: (ids: number[]) =>
++      postJson<BulkOpenResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-open`, { ids, user }),
++    onSuccess: () => clear(),
++    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
++  });
++
++  return (
++    <section data-testid="bulk-claims">
++      <h2>Selected claims</h2>
++      <p>
++        {selected.size} selected{' '}
++        <button
++          type="button"
++          data-testid="bulk-open"
++          disabled={open.isPending}
++          onClick={() => {
++            open.reset();
++            open.mutate([...selected]);
++          }}
++        >
++          Open selected
++        </button>
++      </p>
++      {open.isSuccess && (
++        <p>
++          Opened <span data-testid="bulk-opened">{open.data.opened}</span>, refused{' '}
++          <span data-testid="bulk-refused">{open.data.refused}</span>.
++        </p>
++      )}
++      {open.isError && (
++        <p role="alert" data-testid="bulk-open-error">
++          The selected claims could not be opened.
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 12, Component: BulkClaims });
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 91d56b06..0cd1a892 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -10,6 +10,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { useSettings } from '../access/useAccess';
+ import { DEFAULT_TERMS, dueBy, isOverdue } from './overdue';
++import { useClaimSelection } from './useClaimSelection';
+ 
+ type Fields = { amount: string; date: string; note: string; corrects: string };
+ const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
+@@ -197,6 +198,7 @@ function ClaimRow({
+   const today = useSheetToday(sheetId);
+   const terms = settings.data?.terms ?? DEFAULT_TERMS;
+   const late = useLate(sheetId);
++  const selection = useClaimSelection(sheetId);
+   const status = useSingleFlightMutation({
+     mutationFn: (action: StatusAction) =>
+       postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
+@@ -212,6 +214,13 @@ function ClaimRow({
+ 
+   return (
+     <li data-testid={`claim-row-${c.id}`}>
++      <input
++        type="checkbox"
++        data-testid="claim-select"
++        aria-label="Select claim"
++        checked={selection.selected.has(c.id)}
++        onChange={(e) => selection.toggle(c.id, e.target.checked)}
++      />{' '}
+       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+       <span data-testid="claim-amount">{c.amount}</span>{' '}
+       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
+diff --git a/src/main/frontend/features/claims/useClaimSelection.ts b/src/main/frontend/features/claims/useClaimSelection.ts
+new file mode 100644
+index 00000000..9ce9f9eb
+--- /dev/null
++++ b/src/main/frontend/features/claims/useClaimSelection.ts
+@@ -0,0 +1,31 @@
++import { useSyncExternalStore } from 'react';
++
++// The claims ticked for a bulk action, per sheet. The selection belongs to the screen, not the
++// store: it is shared between every claim row's checkbox and the bulk actions that act on it.
++const selections = new Map<string, ReadonlySet<number>>();
++const listeners = new Set<() => void>();
++const NONE: ReadonlySet<number> = new Set();
++
++function subscribe(listener: () => void) {
++  listeners.add(listener);
++  return () => listeners.delete(listener);
++}
++
++function set(sheetId: string, next: ReadonlySet<number>) {
++  selections.set(sheetId, next);
++  listeners.forEach((l) => l());
++}
++
++export function useClaimSelection(sheetId: string) {
++  const selected = useSyncExternalStore(subscribe, () => selections.get(sheetId) ?? NONE);
++  return {
++    selected,
++    toggle: (id: number, on: boolean) => {
++      const next = new Set(selections.get(sheetId) ?? NONE);
++      if (on) next.add(id);
++      else next.delete(id);
++      set(sheetId, next);
++    },
++    clear: () => set(sheetId, NONE),
++  };
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+new file mode 100644
+index 00000000..c2c92070
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+@@ -0,0 +1,63 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.Collection;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Status changes to many claims at once. Each claim is changed in its own transaction, through
++ * {@link ClaimService}, so one that is refused changes (and audits) nothing while the others go through.
++ */
++@Service
++public class BulkClaimService {
++
++    /** How many claims a bulk action changed and how many it refused. */
++    public record Result(int done, int refused) {
++    }
++
++    private final ClaimService service;
++    private final ClaimRepository claims;
++    private final PersonRepository people;
++
++    public BulkClaimService(ClaimService service, ClaimRepository claims, PersonRepository people) {
++        this.service = service;
++        this.claims = claims;
++        this.people = people;
++    }
++
++    /**
++     * Open each of the claims that can be opened, in list order (the order of people, newest claim
++     * first within a person), so they are numbered in that order; any other is left as it is.
++     */
++    public Result open(String sheetId, Collection<Long> ids, String user) {
++        Map<Long, Integer> personOrder = new HashMap<>();
++        List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
++        for (int i = 0; i < all.size(); i++) {
++            personOrder.put(all.get(i).getId(), i);
++        }
++        List<Claim> selected = ids.stream().distinct()
++                .map(id -> claims.findByIdAndSheetId(id, sheetId).orElse(null))
++                .toList();
++        int refused = (int) selected.stream().filter(c -> c == null).count();
++        List<Claim> ordered = selected.stream().filter(c -> c != null)
++                .sorted(Comparator.<Claim>comparingInt(c -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
++                        .thenComparing(Claim::getId, Comparator.reverseOrder()))
++                .toList();
++        int opened = 0;
++        for (Claim c : ordered) {
++            try {
++                service.changeStatus(sheetId, c.getId(), ClaimStatus.OPEN, user);
++                opened++;
++            } catch (ResponseStatusException e) {
++                refused++;
++            }
++        }
++        return new Result(opened, refused);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 2d226781..c4393b31 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -65,10 +65,21 @@ public class ClaimController {
+         }
+     }
+ 
++    /** The claims (by id) a bulk action applies to, and who asks for it. */
++    public record BulkRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
++            @NotBlank @Size(max = 200) String user) {
++    }
++
++    /** How many claims a bulk open opened and how many it refused. */
++    public record BulkOpenView(int opened, int refused) {
++    }
++
+     private final ClaimService service;
++    private final BulkClaimService bulk;
+ 
+-    public ClaimController(ClaimService service) {
++    public ClaimController(ClaimService service, BulkClaimService bulk) {
+         this.service = service;
++        this.bulk = bulk;
+     }
+ 
+     /** The sheet's claims, newest first. */
+@@ -104,6 +115,13 @@ public class ClaimController {
+         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.OPEN, request.user()));
+     }
+ 
++    /** Open each of the selected claims that can be opened, numbered in list order; the rest are refused. */
++    @PostMapping("/claims/bulk-open")
++    public BulkOpenView bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
++        BulkClaimService.Result r = bulk.open(sheetId, request.ids(), request.user());
++        return new BulkOpenView(r.done(), r.refused());
++    }
++
+     /** Settle an OPEN claim; refused for the user who opened it. */
+     @PostMapping("/claims/{id}/settle")
+     public ClaimView settle(@PathVariable String sheetId, @PathVariable long id,
