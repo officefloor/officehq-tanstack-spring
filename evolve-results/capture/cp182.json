@@ -1,0 +1,64 @@
+{
+  "checkpoint": 182,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp182_claim-hold",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "An OPEN or PENDING claim can be held and released with a toggle on the claim (CLAIM_HELD and\nCLAIM_RELEASED naming the claim; any other status is refused with an error on the claim). A held\nclaim leaves every live total exactly as a held person's claims do (a figure bound by a statement\nstays in). Show held yes/no on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAn OPEN or PENDING claim can be held and released with a toggle on the claim (CLAIM_HELD and\nCLAIM_RELEASED naming the claim; any other status is refused with an error on the claim). A held\nclaim leaves every live total exactly as a held person's claims do (a figure bound by a statement\nstays in). Show held yes/no on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "96c46a3dfb7f7ec575f3603bed190de17372ab1e",
+  "reset_sha": "",
+  "preagent_sha": "80ed347f23b1614b87bf577091be3677b8053274",
+  "prev_sha": "80ed347f23b1614b87bf577091be3677b8053274",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8367082,
+    "input_tokens": 40,
+    "output_tokens": 8618,
+    "cache_read_tokens": 911861,
+    "cache_creation_tokens": 60227,
+    "num_turns": 21,
+    "duration_ms": 251317,
+    "duration_api_ms": 90101,
+    "model": "claude-opus-5-5",
+    "session_id": "cf45fe0f-d6fb-4fbb-8572-09fb1fb3488b",
+    "stop_reason": "success",
+    "result_text": "Claims can now be held and released, and all 4 tests in `bin/e2e` pass.\n\n**How it works**\n- Each claim row has a toggle button: it reads \"Hold\" when the claim isn't held and \"Release\" when it is. Next to it, `claim-held` shows yes/no.\n- Only OPEN or PENDING claims can be held or released. Pressing the toggle on any other status shows the error on the claim and changes nothing.\n- Holding writes a `CLAIM_HELD` audit line and releasing writes `CLAIM_RELEASED`, both naming the claim. Totals are re-checked as for other claim actions, so a ROLLUP line follows only if a total actually changed.\n- A held claim is left out of the live totals by the same rule as a held person's claims. It drops out only while it is OPEN or PENDING and no statement has fixed its figure; a claim with a statement figure stays in. I changed this rule on the server and in the front end.\n- A held claim stays marked held after it is settled. A settled claim counts as normal, and it can't be released because only OPEN or PENDING claims can be toggled.\n- Any signed-in user who can edit the sheet can hold or release a claim. The request didn't restrict it, so I didn't limit it to stewards the way waiving a late charge is.\n\n**What changed**\n- **Stored data:** a new migration, `V102__claim_held.sql`, adds a `held` column to claims, defaulting to false.\n- **Server:**\n  - `Claim.java`: stores the flag, copies it when a claim is copied to another sheet, and applies it in the counting rule.\n  - `ClaimService.toggleHold`: does the hold and release.\n  - `ClaimController`: adds the endpoint `POST /claims/{id}/hold` and puts `held` in the claim data it returns.\n  - `HoldClaimException.java`: new, for the refusal.\n  - `HistoryService` / `SheetState`: keep the flag in saved past states so older views of the sheet count correctly.\n- **Front end:** in `useClaims.ts`, `counts()` now leaves held claims out, and `ClaimRow.tsx` has the yes/no display and the toggle.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8367082,
+        "num_turns": 21,
+        "duration_ms": 251317,
+        "duration_api_ms": 90101,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp182.agent.jsonl",
+  "agent_diff_file": "cp182.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
