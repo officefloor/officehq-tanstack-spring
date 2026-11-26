@@ -83,8 +83,9 @@ type SaveBody = {
  * - period numbering from (blank: off): while it is a date and the sheet's today is on or after it,
  *   a claim opened is numbered within the period containing its date (<period>-<n>; X-<n> when none
  *   does). Claims opened before keep their sheet-wide numbers (FY<yyyy>-<n>), which continue if it is cleared.
- * - the cap (blank: none): a person's due-total is at most it; what their figures add up to above
- *   it shows as their excess. Everything that adds up due-totals uses the capped figure.
+ * - the cap (blank: none): it covers a person's due-total plus their cut total, so their due-total
+ *   is at most the cap less their cut total (not below 0.00); what their figures add up to above
+ *   that shows as their excess. Everything that adds up due-totals uses the capped figure.
  * - the proof threshold (blank: none): a claim whose due is above the one in force on its date
  *   cannot be settled or approved while it has no proof.
  * - the proof threshold of each grade (blank: none; dated): for a claim whose person has that grade

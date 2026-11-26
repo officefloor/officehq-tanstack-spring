@@ -19,9 +19,11 @@ import net.officefloor.hq.app.claim.LateCharge;
 import net.officefloor.hq.app.claim.Rounding;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolService;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,7 +43,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class RollupService {
 
     /**
-     * A person's figures, as shown: two decimals, a due-total of none shown as n/a, held to the sheet's cap;
+     * A person's figures, as shown: two decimals, a due-total of none shown as n/a, held to the sheet's cap
+     * less their cut total (not below 0.00);
      * and their score (see {@link #scoreOf}).
      */
     public record Figures(String name, String claimed, String dueTotal, String overdueTotal, String score) {}
@@ -55,10 +58,14 @@ public class RollupService {
     private final SheetRepository sheets;
     private final Audit audit;
     private final ClaimShareRepository shares;
+    /** The pools, for each person's cut total (the cap covers it with their due-total); late-bound, as the pools read the sheet. */
+    private final ObjectProvider<PoolService> pools;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-                         SheetRepository sheets, Audit audit, ClaimShareRepository shares) {
+                         SheetRepository sheets, Audit audit, ClaimShareRepository shares,
+                         ObjectProvider<PoolService> pools) {
         this.shares = shares;
+        this.pools = pools;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
@@ -121,6 +128,15 @@ public class RollupService {
         return take(sheetId).people();
     }
 
+    /**
+     * Each person's cut total now (by person id; none: left out), which the cap covers with their
+     * due-total; empty when the sheet has no cap in force today (nothing then depends on it).
+     */
+    public Map<Long, BigDecimal> cutTotals(String sheetId, Sheet sheet) {
+        if (sheet == null || sheet.getCap() == null) return Map.of();
+        return pools.getObject().cutTotals(sheetId);
+    }
+
     private Snapshot take(String sheetId) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
         Sheet sheet = sheets.findById(sheetId).orElse(null);
@@ -136,6 +152,7 @@ public class RollupService {
             sharesOf.computeIfAbsent(s.getClaimId(), k -> new ArrayList<>()).add(s);
         }
         List<Person> everyone = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        Map<Long, BigDecimal> cuts = cutTotals(sheetId, sheet);
         Map<Long, BigDecimal> dueOfClaim = new LinkedHashMap<>();
         Map<Long, Object[]> own = new LinkedHashMap<>();
         for (Person person : everyone) {
@@ -180,7 +197,7 @@ public class RollupService {
                 due = (due == null ? money(BigDecimal.ZERO) : due).add(part);
             }
             if (sheet != null) {
-                due = sheet.capped(due);
+                due = sheet.capped(due, cuts.get(person.getId()));
             }
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {

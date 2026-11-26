@@ -10,6 +10,7 @@ import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,9 +34,11 @@ public class CrewService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public CrewService(CrewRepository crews, PoolRepository pools, PersonRepository people, SheetService sheets,
-                       Audit audit) {
+                       Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.crews = crews;
         this.pools = pools;
         this.people = people;
@@ -65,6 +68,7 @@ public class CrewService {
     @Transactional
     public CrewLine add(String sheetId, String user, String name, Long leadId) {
         sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         String key = name.strip();
         Person lead = person(sheetId, leadId);
         if (crews.existsBySheetIdAndName(sheetId, key)) {
@@ -76,6 +80,7 @@ public class CrewService {
         Crew saved = crews.saveAndFlush(new Crew(sheetId, key, leadId));
         audit.recordOnCommit("CREW_ADDED sheet=" + sheetId + " by=" + user.strip() + " name=" + key
                 + " lead=" + lead.getName());
+        rollup.recordChanges(sheetId, user, before);
         return lineOf(sheetId, saved.getId());
     }
 
@@ -83,6 +88,7 @@ public class CrewService {
     @Transactional
     public CrewLine addMember(String sheetId, String user, String crewName, Long personId) {
         sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         String key = crewName.strip();
         Crew crew = crews.findBySheetIdAndName(sheetId, key).orElseThrow(() -> new CrewNotFoundException(sheetId, key));
         Person person = person(sheetId, personId);
@@ -96,6 +102,7 @@ public class CrewService {
         Crew saved = crews.saveAndFlush(crew);
         audit.recordOnCommit("CREW_MEMBER_ADDED sheet=" + sheetId + " by=" + user.strip() + " crew=" + crew.getName()
                 + " name=" + person.getName());
+        rollup.recordChanges(sheetId, user, before);
         return lineOf(sheetId, saved.getId());
     }
 

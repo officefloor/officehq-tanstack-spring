@@ -21,6 +21,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonNotFoundException;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -74,9 +75,11 @@ public class PoolService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public PoolService(PoolRepository pools, CrewRepository crews, PersonRepository people, SheetService sheets,
-                       Audit audit) {
+                       Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.pools = pools;
         this.crews = crews;
         this.people = people;
@@ -268,6 +271,21 @@ public class PoolService {
         return out;
     }
 
+    /**
+     * Each person's cut total as it stands now (by person id): their cuts across every pool and crew
+     * they are a member of, added up; a member with no cut adds nothing, and a person with none is left out.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> cutTotals(String sheetId) {
+        Map<Long, BigDecimal> out = new HashMap<>();
+        for (PoolLine pool : lines(sheetId)) {
+            for (MemberLine m : pool.members()) {
+                if (m.personId() != null && m.cut() != null) out.merge(m.personId(), m.cut(), BigDecimal::add);
+            }
+        }
+        return out;
+    }
+
     /** Adds a pool (name trimmed); a name already on the sheet, as a pool or a crew, is refused. */
     @Transactional
     public PoolLine add(String sheetId, String user, String name) {
@@ -290,6 +308,7 @@ public class PoolService {
                               LocalDate from, LocalDate to) {
         checkDates(from, to);
         sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Pool pool = poolNamed(sheetId, poolName);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new PersonNotFoundException(sheetId, personId));
@@ -301,6 +320,7 @@ public class PoolService {
         Pool saved = pools.saveAndFlush(pool);
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user.strip() + " pool=" + pool.getName()
                 + " name=" + person.getName() + " share=" + scaled.toPlainString() + datesOf(from, to));
+        rollup.recordChanges(sheetId, user, before);
         return lineNamed(sheetId, saved.getId());
     }
 
@@ -314,6 +334,7 @@ public class PoolService {
                                   LocalDate from, LocalDate to) {
         checkDates(from, to);
         sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Pool pool = poolNamed(sheetId, poolName);
         Pool member = poolNamed(sheetId, memberName);
         Map<Long, Pool> parentOf = parents(pools.findBySheetIdOrderByIdAsc(sheetId));
@@ -338,6 +359,7 @@ public class PoolService {
         Pool saved = pools.saveAndFlush(pool);
         audit.recordOnCommit("POOL_MEMBER_ADDED sheet=" + sheetId + " by=" + user.strip() + " pool=" + pool.getName()
                 + " name=" + member.getName() + " share=" + scaled.toPlainString() + datesOf(from, to));
+        rollup.recordChanges(sheetId, user, before);
         return lineNamed(sheetId, saved.getId());
     }
 

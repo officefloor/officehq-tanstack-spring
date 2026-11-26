@@ -493,8 +493,25 @@ public class Sheet {
 
     /** A due-total held to the cap: at most the cap in force today when one is; none stays none. */
     public BigDecimal capped(BigDecimal dueTotal) {
+        return capped(dueTotal, null);
+    }
+
+    /**
+     * A due-total held to the cap, which covers the person's due-total plus their cut total: at most
+     * the cap in force today less the cut total (none: 0.00), not below 0.00, when a cap is in force;
+     * none stays none.
+     */
+    public BigDecimal capped(BigDecimal dueTotal, BigDecimal cutTotal) {
+        BigDecimal allowed = allowance(cutTotal);
+        return dueTotal == null || allowed == null ? dueTotal : dueTotal.min(allowed);
+    }
+
+    /** What the cap in force today leaves for a due-total: the cap less the cut total, not below 0.00; none: no cap. */
+    private BigDecimal allowance(BigDecimal cutTotal) {
         BigDecimal cap = getCap();
-        return dueTotal == null || cap == null ? dueTotal : dueTotal.min(cap);
+        if (cap == null) return null;
+        BigDecimal left = cutTotal == null ? cap : cap.subtract(cutTotal);
+        return left.signum() < 0 ? BigDecimal.ZERO.setScale(2) : left;
     }
 
     /** The roles set for an action (comma separated codes); none: the standing rule applies. */

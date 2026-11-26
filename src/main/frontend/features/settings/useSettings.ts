@@ -5,6 +5,7 @@ import { getJson } from '../../api/http';
 import type { FloorOn } from '../claims/figure';
 import { hundredths } from '../rates/useRates';
 import { gradeOn, usePeople } from '../people/usePeople';
+import { cutTotalOf, usePools } from '../pools/usePools';
 import type { Claim } from '../claims/useClaims';
 
 /**
@@ -161,7 +162,8 @@ export function useGrace(sheetId: string): (claim: Claim) => number {
 
 /**
  * What a claim's late charge and rounding depend on: today, the late percent by date and the
- * policy date (a claim's due-by is its own), and the rounding mode by date (it takes the policy date's place); its grade's grace days; and the cap in force today a due-total is held to.
+ * policy date (a claim's due-by is its own), and the rounding mode by date (it takes the policy date's place); its grade's grace days; and the cap in force today a due-total is held to,
+ * less each person's cut total across the pools.
  */
 export function useLate(sheetId: string, today: string | undefined) {
   const pct = useLatePct(sheetId);
@@ -169,5 +171,8 @@ export function useLate(sheetId: string, today: string | undefined) {
   const cap = useCap(sheetId, today);
   const grace = useGrace(sheetId);
   const rounding = useRounding(sheetId);
-  return useMemo(() => ({ today, pct, policyDate, cap, grace, rounding }), [today, pct, policyDate, cap, grace, rounding]);
+  const pools = usePools(sheetId).data;
+  const cutOf = useCallback((personId: number) => cutTotalOf(pools ?? [], personId), [pools]);
+  return useMemo(() => ({ today, pct, policyDate, cap, grace, rounding, cutOf }),
+    [today, pct, policyDate, cap, grace, rounding, cutOf]);
 }

@@ -45,6 +45,8 @@ export type FloorOn = (date: string) => bigint;
  */
 export type Late = {
   today: string | undefined; pct: (date: string) => bigint; policyDate: string | undefined; cap?: bigint;
+  /** A person's cut total (hundredths) across the pools; the cap covers it with their due-total. Absent: 0. */
+  cutOf?: (personId: number) => bigint;
   /** A claim's grace days (its person's grade's, in force on its date); absent: none. */
   grace?: (claim: Claim) => number;
   /** The rounding mode (half-up or half-even) in force on a date; null or absent: the policy date decides. */

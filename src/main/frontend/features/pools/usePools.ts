@@ -1,5 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { hundredths } from '../rates/useRates';
 
 /**
  * A pool's member: a person (`personId`), or another pool (`poolName`, `personId` null);
@@ -75,4 +76,19 @@ export function cutThen(pools: Pool[] | undefined, pool: Pool, member: PoolMembe
  */
 export function memberKey(pool: Pool, member: PoolMember): string {
   return `${pool.crew ? 'crew' : 'pool'}-${pool.id}-${member.poolName === null ? `p${member.personId}` : `pool-${member.poolName}`}`;
+}
+
+/**
+ * A person's cut total: their cuts across every pool they are a member of, added up. A pool that
+ * shows no cut (unbalanced, or no pot) adds nothing.
+ */
+export function cutTotalOf(pools: Pool[], personId: number | null): bigint {
+  let total = 0n;
+  for (const pool of pools) {
+    for (const m of pool.members) {
+      if (m.poolName !== null || m.cut === null) continue;
+      if (personId === null || m.personId === personId) total += hundredths(m.cut);
+    }
+  }
+  return total;
 }

@@ -40,20 +40,35 @@ export function sharedParts(person: Person, claims: Claim[], people: Person[], r
 }
 
 /**
+ * What a person's due-total is held to, in hundredths: the sheet's cap (`charges.cap`) less their cut
+ * total (`charges.cutOf`), not below 0; undefined when there is no cap.
+ */
+function allowanceOf(person: Person, charges: Late): bigint | undefined {
+  if (charges.cap === undefined) return undefined;
+  const left = charges.cap - (charges.cutOf?.(person.id) ?? 0n);
+  return left < 0n ? 0n : left;
+}
+
+/**
  * A person's due-total in hundredths, as shown and added up: their figures' sum ({@link sumOfFigures})
- * held to the sheet's cap (`charges.cap`) when one is set. Undefined ("n/a") is not capped.
+ * held to the sheet's cap less their cut total ({@link allowanceOf}) when a cap is set. Undefined ("n/a") is not capped.
  */
 export function dueTotalOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                            floor: FloorOn, charges: Late, people: Person[]): bigint | undefined {
   const sum = sumOfFigures(person, claims, rates, today, floor, charges, people);
-  return sum === undefined || charges.cap === undefined || sum <= charges.cap ? sum : charges.cap;
+  const allowed = allowanceOf(person, charges);
+  return sum === undefined || allowed === undefined || sum <= allowed ? sum : allowed;
 }
 
-/** How far a person's figures' sum is above the sheet's cap, in hundredths; 0 when not above it, no cap, or n/a. */
+/**
+ * How far a person's figures' sum is above what the cap leaves them (the cap less their cut total, not
+ * below 0), in hundredths; 0 when not above it, no cap, or n/a.
+ */
 export function excessOf(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                          floor: FloorOn, charges: Late, people: Person[]): bigint {
   const sum = sumOfFigures(person, claims, rates, today, floor, charges, people);
-  return sum === undefined || charges.cap === undefined || sum <= charges.cap ? 0n : sum - charges.cap;
+  const allowed = allowanceOf(person, charges);
+  return sum === undefined || allowed === undefined || sum <= allowed ? 0n : sum - allowed;
 }
 
 /**

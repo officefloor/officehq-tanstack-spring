@@ -148,8 +148,10 @@ public class StatementService {
         }
         // As the screen shows it: n/a when the grade in force today has no rate today and no claim has a figure.
         boolean noRate = rates.inForce(sheetId, person.gradeOn(today), today).isEmpty();
-        // Held to the sheet's cap, as the screen shows it.
-        BigDecimal dueTotal = sheets.get(sheetId).capped(noRate && !anyFixed ? null : total);
+        // Held to the sheet's cap less the person's cut total, as the screen shows it.
+        Sheet sheet = sheets.get(sheetId);
+        BigDecimal dueTotal = sheet.capped(noRate && !anyFixed ? null : total,
+                rollup.cutTotals(sheetId, sheet).get(personId));
         claims.flush();
         Statement statement = statements.saveAndFlush(
                 new Statement(sheetId, personId, dueTotal, today, user.strip()));
@@ -211,7 +213,9 @@ public class StatementService {
             }
         }
         boolean noRate = state.rateInForce(then.gradeOn(asOf), asOf).isEmpty();
-        BigDecimal dueTotal = sheetThen.capped(noRate && !anyFixed ? null : total);
+        // Held to the cap then less the person's cut total (the pools as they stand).
+        BigDecimal dueTotal = sheetThen.capped(noRate && !anyFixed ? null : total,
+                rollup.cutTotals(sheetId, sheetThen).get(personId));
         claims.flush();
         Statement statement = statements.saveAndFlush(
                 new Statement(sheetId, personId, dueTotal, asOf, today, user.strip()));

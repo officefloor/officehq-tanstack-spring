@@ -2,24 +2,8 @@ import { useFigure } from '../locale/useLocale';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import type { Person } from '../people/usePeople';
-import { hundredths, showHundredths } from '../rates/useRates';
-import type { Pool } from './usePools';
-import { usePools } from './usePools';
-
-/**
- * A person's cut total: their cuts across every pool they are a member of, added up. A pool that
- * shows no cut (unbalanced, or no pot) adds nothing.
- */
-export function cutTotalOf(pools: Pool[], personId: number | null): bigint {
-  let total = 0n;
-  for (const pool of pools) {
-    for (const m of pool.members) {
-      if (m.poolName !== null || m.cut === null) continue;
-      if (personId === null || m.personId === personId) total += hundredths(m.cut);
-    }
-  }
-  return total;
-}
+import { showHundredths } from '../rates/useRates';
+import { cutTotalOf, usePools } from './usePools';
 
 function PersonCutTotal({ sheetId, person }: { sheetId: string; person: Person }) {
   const fig = useFigure();
