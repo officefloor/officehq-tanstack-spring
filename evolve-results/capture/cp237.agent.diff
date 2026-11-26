@@ -1,0 +1,79 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 7affcb71..e9364f9f 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -25,7 +25,7 @@ const isDated = (key: Key): key is DatedKey =>
+ /** Who may take each action while its permission entry is blank. */
+ const STANDING: Record<PermAction, string> = {
+   open: 'clerk,steward', settle: 'clerk,steward', void: 'clerk,steward', close: 'clerk,steward',
+-  reassign: 'steward', reopen: 'steward',
++  reassign: 'steward', reopen: 'steward', today: 'clerk,steward',
+ };
+ 
+ /** The grades that may have terms of their own. */
+@@ -119,7 +119,7 @@ type SaveBody = {
+  *   The sheet itself, a sheet never loaded, or one that has this sheet as an ancestor is refused.
+  * - the fiscal year start month (1 to 12; blank: 1; not dated): a fiscal year runs twelve months
+  *   from the first of it, and is named FY<yyyy> by the calendar year its first day falls in.
+- * - the permission matrix: for each of open, settle, void, reassign, close and reopen, the roles
++ * - the permission matrix: for each of open, settle, void, reassign, close, reopen and today, the roles
+  *   that may take it, comma separated (clerk, steward). Blank keeps the standing rule: open, settle,
+  *   void and close by clerk and steward; reassign and reopen by steward. Not dated. An action a role
+  *   is not allowed is refused with its usual error.
+diff --git a/src/main/frontend/features/settings/useSettings.ts b/src/main/frontend/features/settings/useSettings.ts
+index 65b9da4f..c9466cbf 100644
+--- a/src/main/frontend/features/settings/useSettings.ts
++++ b/src/main/frontend/features/settings/useSettings.ts
+@@ -76,7 +76,7 @@ export function fiscalYearOf(date: string, startMonth: number): string {
+ }
+ 
+ /** The actions the permission matrix covers, in the order they are shown. */
+-export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
++export const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
+ export type PermAction = (typeof PERM_ACTIONS)[number];
+ 
+ export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingService.java b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+index 7139b5fd..02404549 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
+  * cannot be opened with an empty note) and its rounding mode (none: the policy date decides; half-up
+  * or half-even: a claim with it in force on its date rounds its live figures that way).
+  * It also keeps the permission matrix (not dated): for each of open, settle, void, reassign, close
+- * and reopen, the roles that may take it (none: the standing rule, see {@link Sheet#STANDING_PERMISSIONS}).
++ * reopen and today, the roles that may take it (none: the standing rule, see {@link Sheet#STANDING_PERMISSIONS}).
+  */
+ @Service
+ public class SettingService {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index a6cde046..39b024a6 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -163,9 +163,12 @@ public class Sheet {
+     private Map<String, String> permissions = new HashMap<>();
+ 
+     /** The actions the permission matrix covers, in the order they are shown. */
+-    public static final List<String> PERMISSION_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
++    public static final List<String> PERMISSION_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
+ 
+-    /** The standing rule for each action, while the matrix has no entry for it. */
++    /**
++     * The standing rule for each action, while the matrix has no entry for it. An action with none
++     * (today) is open to anyone but a viewer, whom every change refuses anyway.
++     */
+     public static final Map<String, String> STANDING_PERMISSIONS = Map.of(
+             "open", "clerk,steward", "settle", "clerk,steward", "void", "clerk,steward",
+             "close", "clerk,steward", "reassign", "steward", "reopen", "steward");
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index b39fb492..5536fc50 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -85,6 +85,7 @@ public class SheetController {
+     @PutMapping("/{id}/today")
+     public SheetView setToday(@PathVariable String id, @Valid @RequestBody SetToday request) {
+         roles.requireEditor(id, request.user());
++        roles.requireAllowed(id, request.user(), "today");
+         return SheetView.of(todayService.setToday(id, request.user().trim(), request.today()));
+     }
+ 
