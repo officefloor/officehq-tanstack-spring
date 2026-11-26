@@ -1,0 +1,83 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 5be680a0..fe2167f0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -317,14 +317,8 @@ public class ClaimService {
+             }
+             String number = claim.getNumber();
+             if (next == ClaimStatus.OPEN) {
+-                if (sheets.get(sheetId).numbersByPeriod()) {
+-                    // Numbered within its period (X: in none), counting from 1 in each; the sheet is
+-                    // locked (requireOpen above), so two claims opened at once take places one after the other.
+-                    String series = periods.containing(sheetId, claim.getDueBy()).map(p -> p.getName()).orElse("X");
+-                    claim.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
+-                } else {
+-                    claim.setNumber(sheets.nextClaimNumber(sheetId));
+-                }
++                // The sheet is locked (requireOpen above), so two claims opened at once take places one after the other.
++                assignNextNumber(sheetId, claim);
+                 claim.setOpenedBy(user.strip());
+                 number = claim.getNumber();
+             }
+@@ -535,12 +529,7 @@ public class ClaimService {
+             part.setLateEntry(periods.containing(sheetId, part.getDueBy()).filter(p -> p.isSoftClosed()).isPresent());
+             part.setListSeq(claims.nextListSeq());
+             part.setStatus(ClaimStatus.OPEN);
+-            if (sheets.get(sheetId).numbersByPeriod()) {
+-                String series = periods.containing(sheetId, part.getDueBy()).map(p -> p.getName()).orElse("X");
+-                part.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
+-            } else {
+-                part.setNumber(sheets.nextClaimNumber(sheetId));
+-            }
++            assignNextNumber(sheetId, part);
+             part.setOpenedBy(user.strip());
+             part.setSplitFrom(original.getNumber());
+             // A claim split off another carries the original's tags.
+@@ -648,8 +637,9 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its number
+-     * and date, loses any figure a statement bound it to (it is live until its new person's next
++     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It takes the next
++     * number of the sequence it is numbered in (a draft, having none, gets none), its old number retired
++     * and never given out again; it keeps its date, loses any figure a statement bound it to (it is live until its new person's next
+      * statement), and is listed as its new person's newest claim. Refused for a SETTLED or VOID claim, a
+      * user whose role may not reassign (the permission matrix), the claim's own person, a person retired before its date, a claim in a
+      * closed period, and a correction (which names a settled claim of its own person).
+@@ -682,7 +672,15 @@ public class ClaimService {
+             }
+             requireNotRetired(to, claim.getDate());
+             requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects());
++            boolean moved = !to.getId().equals(from.getId());
+             claim.moveTo(to.getId(), claims.nextListSeq());
++            if (moved && claim.getNumber() != null) {
++                // A moved claim takes the next number of its sequence; its old number is retired, never given out again.
++                if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
++                    claims.retireNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq());
++                }
++                assignNextNumber(sheetId, claim);
++            }
+             claim.bind(false, null);
+             Claim saved = claims.save(claim);
+             audit("CLAIM_REASSIGNED", sheetId, user, to, saved, saved.getNumber(),
+@@ -691,6 +689,19 @@ public class ClaimService {
+         });
+     }
+ 
++    /**
++     * Give the claim the next number of the sequence it is numbered in: when per-period numbering is on,
++     * its period's (the one its due-by falls in; X in none), counting from 1 in each; else the sheet's.
++     */
++    private void assignNextNumber(String sheetId, Claim claim) {
++        if (sheets.get(sheetId).numbersByPeriod()) {
++            String series = periods.containing(sheetId, claim.getDueBy()).map(p -> p.getName()).orElse("X");
++            claim.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
++        } else {
++            claim.setNumber(sheets.nextClaimNumber(sheetId));
++        }
++    }
++
+     /** Settle the claim with this due fixed in, and audit it as {@code event} with the due at the end. */
+     private Claim settle(String sheetId, String user, Person person, Claim claim, BigDecimal due, String event) {
+         claim.setStatus(ClaimStatus.SETTLED);
