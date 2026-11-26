@@ -758,14 +758,17 @@ public class ClaimService {
 
     /**
      * Give the claim the next number of the sequence it is numbered in: when per-period numbering is on,
-     * its period's (the one its due-by falls in; X in none), counting from 1 in each; else the sheet's.
+     * its period's (the one its due-by falls in; X in none), counting from 1 in each; else the sheet tree's
+     * within the fiscal year its due-by falls in, {@code <FY>-<n>}, counting from 1 in each fiscal year.
      */
     public void assignNextNumber(String sheetId, Claim claim) {
-        if (sheets.get(sheetId).numbersByPeriod()) {
+        var sheet = sheets.get(sheetId);
+        if (sheet.numbersByPeriod()) {
             String series = periods.containing(sheetId, claim.getDueBy()).map(p -> p.getName()).orElse("X");
             claim.setSeriesNumber(series, claims.lastSeq(sheetId, series) + 1);
         } else {
-            claim.setNumber(sheets.nextClaimNumber(sheetId));
+            String fy = sheet.fiscalYearOf(claim.getDueBy() != null ? claim.getDueBy() : claim.getDate());
+            claim.setNumber(fy + "-" + sheets.nextFiscalClaimNumber(sheetId, fy));
         }
     }
 

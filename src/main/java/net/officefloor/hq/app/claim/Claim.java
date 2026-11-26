@@ -232,6 +232,13 @@ public class Claim {
         this.numberSeq = null;
     }
 
+    /** Give the claim a sheet-wide number in its fiscal year: {@code <FY>-<n>}. */
+    public void setNumber(String number) {
+        this.number = number;
+        this.numberSeries = null;
+        this.numberSeq = null;
+    }
+
     /** Give the claim its number within a series: {@code <series>-<seq>}. */
     public void setSeriesNumber(String series, long seq) {
         this.number = series + "-" + seq;

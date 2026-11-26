@@ -17,7 +17,7 @@ import { useTemplates } from '../templates/useTemplates';
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
 const AMOUNT = /^-?\d+(\.\d{1,2})?$/;
-// A claim number: sheet-wide (a whole number of 1 or more) or within a period (`P1-2`, `X-1`).
+// A claim number: sheet-wide, within its fiscal year (`FY2026-3`; an older one a whole number of 1 or more), or within a period (`P1-2`, `X-1`).
 const NUMBER = /^(0*[1-9]\d*|\S+-\d+)$/;
 
 /** Why the server refused a claim for its correction, or undefined when that is not why: a

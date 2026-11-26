@@ -128,7 +128,7 @@ public class SheetCloneService {
         }, sheetId);
 
         // Claims, numbered afresh.
-        Map<Object, CloneNumber> numbers = renumber(sheetId, source.getToday(), own.get("PERIOD_NUMBERING_FROM"),
+        Map<Object, CloneNumber> numbers = renumber(sheetId, source, own.get("PERIOD_NUMBERING_FROM"),
                 periodRows);
         Map<Object, Long> listSeqs = new HashMap<>();
         for (Map<String, Object> c : jdbc.queryForList(
@@ -159,8 +159,15 @@ public class SheetCloneService {
                 r.put("SPLIT_FROM", byOldNumber.getOrDefault(r.get("SPLIT_FROM"), (String) r.get("SPLIT_FROM")));
             }
         }, sheetId);
-        long lastNumber = numbers.values().stream().filter(n -> n.series() == null).count();
-        jdbc.update("UPDATE sheet SET last_claim_number = ? WHERE id = ?", lastNumber, toId);
+        // The clone's last number in each fiscal year, so its next one counts on from there.
+        Map<String, Long> lastByYear = new HashMap<>();
+        numbers.values().stream().filter(n -> n.series() == null).forEach(n -> {
+            int dash = n.number().lastIndexOf('-');
+            lastByYear.merge(n.number().substring(0, dash), Long.parseLong(n.number().substring(dash + 1)), Math::max);
+        });
+        lastByYear.forEach((fy, last) -> jdbc.update(
+                "MERGE INTO sheet_fy_claim_number (sheet_id, fiscal_year, last_number) KEY (sheet_id, fiscal_year)"
+                        + " VALUES (?, ?, ?)", toId, fy, last));
         copy("CLAIM_LOG", "SELECT * FROM claim_log WHERE sheet_id = ? ORDER BY id", r -> {
             r.put("SHEET_ID", toId);
             r.put("CLAIM_ID", claims.get(r.get("CLAIM_ID")));
@@ -189,8 +196,9 @@ public class SheetCloneService {
      * claims were opened — by the sheet's today when each was opened, then by the order they were added
      * (people in list order, each one's claims as added) — by the clone's own numbering.
      */
-    private Map<Object, CloneNumber> renumber(String sheetId, LocalDate today, Object numberingFrom,
+    private Map<Object, CloneNumber> renumber(String sheetId, Sheet source, Object numberingFrom,
             List<Map<String, Object>> periods) {
+        LocalDate today = source.getToday();
         record Numbered(Object id, LocalDate opened, int order, LocalDate dueBy) {
         }
         List<Numbered> list = new ArrayList<>();
@@ -206,7 +214,6 @@ public class SheetCloneService {
         boolean byPeriod = numberingFrom != null && !today.isBefore(toDate(numberingFrom));
         Map<Object, CloneNumber> numbers = new LinkedHashMap<>();
         Map<String, Long> seqs = new HashMap<>();
-        long next = 0;
         for (Numbered n : list) {
             if (byPeriod) {
                 String series = periods.stream()
@@ -217,7 +224,10 @@ public class SheetCloneService {
                 long seq = seqs.merge(series, 1L, Long::sum);
                 numbers.put(n.id(), new CloneNumber(series + "-" + seq, series, seq));
             } else {
-                numbers.put(n.id(), new CloneNumber(Long.toString(++next), null, null));
+                // Sheet-wide numbers count from 1 in each fiscal year of the due-by.
+                String fy = source.fiscalYearOf(n.dueBy());
+                long seq = seqs.merge("\u0000" + fy, 1L, Long::sum);
+                numbers.put(n.id(), new CloneNumber(fy + "-" + seq, null, null));
             }
         }
         return numbers;

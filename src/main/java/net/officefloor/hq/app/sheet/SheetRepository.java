@@ -35,6 +35,17 @@ public interface SheetRepository extends JpaRepository<Sheet, String> {
     @Query(value = "UPDATE sheet SET last_claim_number = :number WHERE id = :id", nativeQuery = true)
     int setLastClaimNumber(@Param("id") String id, @Param("number") long number);
 
+    /** The last claim number given out in the fiscal year on any of these sheets (0 when none). */
+    @Query(value = "SELECT COALESCE(MAX(last_number), 0) FROM sheet_fy_claim_number"
+            + " WHERE sheet_id IN (:ids) AND fiscal_year = :fy", nativeQuery = true)
+    long lastFiscalClaimNumberOf(@Param("ids") java.util.Collection<String> ids, @Param("fy") String fy);
+
+    /** Record the last claim number the sheet gave out in the fiscal year. */
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query(value = "MERGE INTO sheet_fy_claim_number (sheet_id, fiscal_year, last_number) KEY (sheet_id, fiscal_year)"
+            + " VALUES (:id, :fy, :number)", nativeQuery = true)
+    int setLastFiscalClaimNumber(@Param("id") String id, @Param("fy") String fy, @Param("number") long number);
+
     /** Advance the sheet's last settle batch number by one, locking the sheet's row until the transaction ends. */
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query(value = "UPDATE sheet SET last_settle_batch = last_settle_batch + 1 WHERE id = :id", nativeQuery = true)

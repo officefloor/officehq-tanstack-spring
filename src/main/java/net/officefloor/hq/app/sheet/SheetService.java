@@ -122,6 +122,22 @@ public class SheetService {
         return next;
     }
 
+    /**
+     * Give out the next claim number of the sheet's tree within a fiscal year ({@code FY<yyyy>}): the
+     * tree shares one sequence per fiscal year, counting from 1 in each. Runs in the caller's
+     * transaction, so a change that is refused and rolled back gives no number out.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public long nextFiscalClaimNumber(String id, String fiscalYear) {
+        java.util.SortedSet<String> tree = tree(id);
+        if (sheets.lockClaimNumbers(tree) < 1 || sheets.findById(id).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No such sheet");
+        }
+        long next = sheets.lastFiscalClaimNumberOf(tree, fiscalYear) + 1;
+        sheets.setLastFiscalClaimNumber(id, fiscalYear, next);
+        return next;
+    }
+
     /** The sheets of the sheet's tree: its topmost ancestor and every descendant of that one. */
     private java.util.SortedSet<String> tree(String id) {
         String root = id;
