@@ -157,8 +157,8 @@ public class PersonTransferService {
         // The person, their claims, logs and comments move to the other sheet.
         // They join the other sheet's list at the end.
         long last = people.maxPosition(target);
-        entityManager.createNativeQuery("UPDATE person SET sheet_id = :t, position = :pos WHERE id = :p")
-                .setParameter("t", target).setParameter("pos", last + 1).setParameter("p", pid).executeUpdate();
+        entityManager.createNativeQuery("UPDATE person SET sheet_id = :t, origin_sheet = :o, position = :pos WHERE id = :p")
+                .setParameter("t", target).setParameter("o", sheetId).setParameter("pos", last + 1).setParameter("p", pid).executeUpdate();
         native_("UPDATE claim_log SET sheet_id = :t WHERE claim_id IN (SELECT id FROM claim WHERE person_id = :p)",
                 pid, target);
         native_("UPDATE claim_comment SET sheet_id = :t WHERE claim_id IN (SELECT id FROM claim WHERE person_id = :p)",

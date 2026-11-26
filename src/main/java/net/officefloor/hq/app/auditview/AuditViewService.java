@@ -1,13 +1,15 @@
 package net.officefloor.hq.app.auditview;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Reads a sheet's lines back from the audit file, as the file holds them. It is a view of the file,
@@ -19,33 +21,90 @@ public class AuditViewService {
     /** A {@code name=} or {@code person=} field: its value runs to the next {@code key=} field or the end. */
     private static final Pattern PERSON_FIELD = Pattern.compile("(?:^|\\s)(?:name|person)=(.*?)(?=\\s[^\\s=]+=|$)");
 
-    private final Audit audit;
+    private static final String TRANSFERRED = "PERSON_TRANSFERRED";
 
-    public AuditViewService(Audit audit) {
+    private final Audit audit;
+    private final PersonRepository people;
+
+    public AuditViewService(Audit audit, PersonRepository people) {
         this.audit = audit;
+        this.people = people;
     }
 
     /**
      * The sheet's audit lines, newest first. A blank filter lists them all; otherwise only the lines
      * carrying {@code name=<filter>} or {@code person=<filter>}, names compared ignoring case and
-     * surrounding spaces.
+     * surrounding spaces. When the filter names a person of this sheet who was transferred here, the
+     * lines about them from the sheet they came from follow (newest first, up to their transfer here),
+     * and so on back through each sheet they were transferred from before.
      */
+    @Transactional(readOnly = true)
     public List<String> lines(String sheetId, String filter) {
-        String sheetField = "sheet=" + sheetId;
         String who = filter == null ? "" : normalise(filter);
-        List<String> out = new ArrayList<>();
-        for (String line : audit.lines()) {
-            String[] parts = line.split(" ", 3);
-            if (parts.length < 2 || !parts[1].equals(sheetField)) {
-                continue;
-            }
-            if (!who.isEmpty() && !about(line, who)) {
-                continue;
-            }
-            out.add(line);
+        List<String> all = audit.lines();
+        List<String> out = new ArrayList<>(segment(all, sheetId, who, all.size() - 1));
+        if (who.isEmpty()) {
+            return out;
         }
-        Collections.reverse(out);
+        String origin = people.findBySheetIdAndNameIgnoreCase(sheetId, filter.strip()).stream()
+                .map(Person::getOriginSheet).filter(o -> o != null && !o.isBlank()).findFirst().orElse(null);
+        String into = sheetId;
+        int before = all.size() - 1;
+        while (origin != null) {
+            // Their history on the origin ends with the latest transfer of them from there to here.
+            int cut = -1;
+            for (int i = before; i >= 0; i--) {
+                String line = all.get(i);
+                if (isTransfer(line, origin, who) && into.equals(field(line, "to"))) {
+                    cut = i;
+                    break;
+                }
+            }
+            if (cut < 0) {
+                break;
+            }
+            out.addAll(segment(all, origin, who, cut));
+            // Follow them back to the sheet they came to the origin from, if they were transferred there.
+            String from = null;
+            for (int i = cut; i >= 0; i--) {
+                String line = all.get(i);
+                if (isTransfer(line, origin, who) && field(line, "from") != null) {
+                    from = field(line, "from");
+                    before = i;
+                    break;
+                }
+            }
+            into = origin;
+            origin = from;
+        }
         return out;
+    }
+
+    /** The sheet's lines (about {@code who}, unless blank) at or before index {@code last}, newest first. */
+    private static List<String> segment(List<String> all, String sheetId, String who, int last) {
+        List<String> out = new ArrayList<>();
+        for (int i = last; i >= 0; i--) {
+            String line = all.get(i);
+            if (onSheet(line, sheetId) && (who.isEmpty() || about(line, who))) {
+                out.add(line);
+            }
+        }
+        return out;
+    }
+
+    private static boolean onSheet(String line, String sheetId) {
+        String[] parts = line.split(" ", 3);
+        return parts.length >= 2 && parts[1].equals("sheet=" + sheetId);
+    }
+
+    private static boolean isTransfer(String line, String sheetId, String who) {
+        return line.startsWith(TRANSFERRED + " ") && onSheet(line, sheetId) && about(line, who);
+    }
+
+    /** The value of the line's {@code key=} field, or null when it has none. */
+    private static String field(String line, String key) {
+        Matcher m = Pattern.compile("(?:^|\\s)" + Pattern.quote(key) + "=(.*?)(?=\\s[^\\s=]+=|$)").matcher(line);
+        return m.find() ? m.group(1) : null;
     }
 
     private static boolean about(String line, String who) {

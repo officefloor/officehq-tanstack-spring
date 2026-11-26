@@ -81,17 +81,17 @@ public class PersonController {
     public record WatchRequest(boolean on, @NotBlank @Size(max = 200) String user) {
     }
 
-    /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
+    /** {@code grade} is the one in force on the sheet's today; {@code origin} is the sheet a transferred person came from (else null); {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
-            Integer terms, String contact, List<String> aliases, boolean clashing) {
+            Integer terms, String contact, List<String> aliases, boolean clashing, String origin) {
         static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean clashing) {
             List<GradeView> grades = p.grades().entrySet().stream()
                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
-                    p.getTerms(), p.getContact(), p.getAliases(), clashing);
+                    p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet());
         }
     }
 

@@ -35,6 +35,8 @@ export type PersonView = {
   terms: number | null;
   /** The person's contact, trimmed and lower-cased, or null when they have none. */
   contact: string | null;
+  /** The sheet a transferred person came from, or null when they were never transferred. */
+  origin: string | null;
   /** The person's aliases, sorted as names are compared (ignoring case). */
   aliases: string[];
   /** Whether the person's name or an alias is also a name or alias on another sheet of the sheet's tree. */

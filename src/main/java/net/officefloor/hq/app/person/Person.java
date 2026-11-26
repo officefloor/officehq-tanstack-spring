@@ -66,6 +66,10 @@ public class Person {
     @Column(name = "position", nullable = false)
     private long position;
 
+    /** The sheet the person was transferred from, or null when they were never transferred. */
+    @Column(name = "origin_sheet")
+    private String originSheet;
+
     /** Raised on each save; a save against an older version is refused (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -130,6 +134,10 @@ public class Person {
 
     public void setPosition(long position) {
         this.position = position;
+    }
+
+    public String getOriginSheet() {
+        return originSheet;
     }
 
     public long getVersion() {
