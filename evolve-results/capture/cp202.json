@@ -1,0 +1,64 @@
+{
+  "checkpoint": 202,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp202_snapshot-comparison",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Two snapshot dates can be compared: a from-date, a to-date and a button list, per person in list\norder, <name> <then> <now>: `then` is the due-total of the SNAPSHOT written when the sheet's today\nwas changed away from the from-date (empty when there is none), `now` is likewise the snapshot for\nthe to-date, or the person's due-total now when the to-date is blank. Each line is shown trimmed: an\nempty figure leaves no trailing space.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nTwo snapshot dates can be compared: a from-date, a to-date and a button list, per person in list\norder, <name> <then> <now>: `then` is the due-total of the SNAPSHOT written when the sheet's today\nwas changed away from the from-date (empty when there is none), `now` is likewise the snapshot for\nthe to-date, or the person's due-total now when the to-date is blank. Each line is shown trimmed: an\nempty figure leaves no trailing space.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "49257f6fefa48bf76fa7900f68a4a310b49bbb81",
+  "reset_sha": "",
+  "preagent_sha": "73a6e1ce867fbb5927a4061cdb9424edd8a7e28e",
+  "prev_sha": "73a6e1ce867fbb5927a4061cdb9424edd8a7e28e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7100397999999999,
+    "input_tokens": 36,
+    "output_tokens": 7007,
+    "cache_read_tokens": 768539,
+    "cache_creation_tokens": 52006,
+    "num_turns": 19,
+    "duration_ms": 202615,
+    "duration_api_ms": 71077,
+    "model": "claude-opus-5-5",
+    "session_id": "53bdd890-fcf8-466b-bdc4-944033258b33",
+    "stop_reason": "success",
+    "result_text": "The snapshot comparison is in place, and `bin/e2e` passes all 4 tests: the new comparison test and the three existing scenarios.\n\n**How it works:** the screen has a new \"Compare snapshots\" form with a from-date (`snapshot-from`), a to-date (`snapshot-to`) and a Compare button (`snapshot-compare`). It shows one line per person (`snapshot-line`), in list order, as `<name> <then> <now>`:\n- **then** is the due-total from the snapshot written when the sheet's today was moved off the from-date, or empty if there isn't one.\n- **now** is the same for the to-date, or the person's current due-total if the to-date is blank.\n- Each line is trimmed, so a missing figure at the end leaves no trailing space.\n\n**What changed:**\n- **Server:** a new read-only endpoint, `GET /api/sheets/{sheetId}/snapshot-compare?from=&to=`, in `person/SnapshotCompareController.java`. It uses the snapshots already stored and takes current due-totals from a new read-only `RollupService.current()`, so it reuses the existing totals logic and doesn't lock the sheet. No database change was needed.\n- **Front end:** the form is a new panel in `features/people/snapshotCompare.slot.tsx`. Changing either date clears the old results, and a failed request shows `snapshot-compare-error`.\n\n**Choices the spec didn't cover:**\n- **Same day snapshotted twice:** if today was moved off the same date more than once, the comparison uses the latest snapshot for that date.\n- **Retired people:** they are included, because the snapshots are written for everyone on the sheet.\n- **Missing \"then\" with a \"now\":** the line keeps the empty middle position, so it reads `Ada  2.00` with two spaces. The test doesn't cover this case. If you'd rather drop the empty figure and show `Ada 2.00`, it's a one-line change.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7100397999999999,
+        "num_turns": 19,
+        "duration_ms": 202615,
+        "duration_api_ms": 71077,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp202.agent.jsonl",
+  "agent_diff_file": "cp202.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

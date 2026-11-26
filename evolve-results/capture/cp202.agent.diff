@@ -1,0 +1,141 @@
+diff --git a/src/main/frontend/features/people/snapshotCompare.slot.tsx b/src/main/frontend/features/people/snapshotCompare.slot.tsx
+new file mode 100644
+index 00000000..3e460c91
+--- /dev/null
++++ b/src/main/frontend/features/people/snapshotCompare.slot.tsx
+@@ -0,0 +1,58 @@
++import { useState } from 'react';
++import { getJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { useFigure } from '../locale/useLocale';
++
++type CompareLine = { name: string; then: string; now: string };
++
++/**
++ * Compares two snapshot dates: one line per person, in list order, as `<name> <then> <now>`. `then` is
++ * the due-total of the SNAPSHOT written when the sheet's today was changed away from the from-date
++ * (empty when there is none); `now` likewise for the to-date, or the person's due-total now when the
++ * to-date is blank. Each line is trimmed, so an empty figure leaves no trailing space.
++ */
++function SnapshotCompare({ sheetId }: { sheetId: string; user: string }) {
++  const fig = useFigure();
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const [run, submit] = useSubmitOnce({
++    mutationFn: (q: { from: string; to: string }) => {
++      const params = new URLSearchParams();
++      if (q.from.trim()) params.set('from', q.from.trim());
++      if (q.to.trim()) params.set('to', q.to.trim());
++      return getJson<CompareLine[]>(`/api/sheets/${encodeURIComponent(sheetId)}/snapshot-compare?${params}`, { live: true });
++    },
++  });
++
++  return (
++    <form
++      data-testid="snapshot-compare-box"
++      onSubmit={(e) => {
++        e.preventDefault();
++        submit({ from, to });
++      }}
++    >
++      <h3>Compare snapshots</h3>
++      From{' '}
++      <input data-testid="snapshot-from" type="date" value={from}
++             onChange={(e) => { setFrom(e.target.value); run.reset(); }} />{' '}
++      To{' '}
++      <input data-testid="snapshot-to" type="date" value={to}
++             onChange={(e) => { setTo(e.target.value); run.reset(); }} />{' '}
++      <button type="submit" data-testid="snapshot-compare" disabled={run.isPending}>
++        Compare
++      </button>
++      {run.isSuccess && (
++        <ul>
++          {run.data.map((l, i) => (
++            <li key={i} data-testid="snapshot-line">{[l.name, fig(l.then), fig(l.now)].join(' ').trim()}</li>
++          ))}
++        </ul>
++      )}
++      {run.isError && <p role="alert" data-testid="snapshot-compare-error">The snapshots could not be compared.</p>}
++    </form>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 14, Component: SnapshotCompare });
+diff --git a/src/main/java/net/officefloor/hq/app/person/SnapshotCompareController.java b/src/main/java/net/officefloor/hq/app/person/SnapshotCompareController.java
+new file mode 100644
+index 00000000..4e1c5ac8
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/SnapshotCompareController.java
+@@ -0,0 +1,54 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.rollup.RollupService;
++import org.springframework.format.annotation.DateTimeFormat;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++/**
++ * Compares two snapshot dates: per person, in list order, the due-total of the SNAPSHOT written when
++ * the sheet's today was changed away from the from-date ({@code then}, empty when there is none) and
++ * likewise for the to-date ({@code now}), or the person's due-total now when no to-date is given.
++ */
++@RestController
++public class SnapshotCompareController {
++
++    /** One person's line: their name, the due-total then and the due-total now (either may be empty). */
++    public record CompareLine(String name, String then, String now) {}
++
++    private final RollupService rollup;
++    private final PersonSnapshotRepository snapshots;
++
++    public SnapshotCompareController(RollupService rollup, PersonSnapshotRepository snapshots) {
++        this.rollup = rollup;
++        this.snapshots = snapshots;
++    }
++
++    @GetMapping("/api/sheets/{sheetId}/snapshot-compare")
++    @Transactional(readOnly = true)
++    public List<CompareLine> compare(@PathVariable String sheetId,
++                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
++                                     @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
++        // The last snapshot written for each person on each day (oldest first, so later ones win).
++        Map<Long, Map<LocalDate, String>> byPerson = new HashMap<>();
++        for (PersonSnapshot s : snapshots.findBySheetIdOrderByIdAsc(sheetId)) {
++            byPerson.computeIfAbsent(s.getPersonId(), k -> new HashMap<>()).put(s.getDay(), s.getDueTotal());
++        }
++        List<CompareLine> lines = new ArrayList<>();
++        for (var e : rollup.current(sheetId).people().entrySet()) {
++            Map<LocalDate, String> days = byPerson.getOrDefault(e.getKey(), Map.of());
++            String then = from == null ? "" : days.getOrDefault(from, "");
++            String now = to == null ? e.getValue().dueTotal() : days.getOrDefault(to, "");
++            lines.add(new CompareLine(e.getValue().name(), then, now));
++        }
++        return lines;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index b3d36b66..6ddf9f03 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -68,6 +68,12 @@ public class RollupService {
+         return take(sheetId);
+     }
+ 
++    /** Everyone's figures as they stand now, without locking the sheet: for reading only. */
++    @Transactional(readOnly = true)
++    public Snapshot current(String sheetId) {
++        return take(sheetId);
++    }
++
+     /** Records the figures the change moved since {@code before}, after the change's own lines. */
+     @Transactional(propagation = Propagation.MANDATORY)
+     public void recordChanges(String sheetId, String user, Snapshot before) {
