@@ -574,6 +574,36 @@ public class ClaimService {
     }
 
     /**
+     * A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever
+     * its overdue state (CLAIM_WAIVED). Refused (403) to anyone but a steward, and (409) for any other
+     * status or a claim already waived.
+     */
+    @Transactional
+    public Claim waive(String sheetId, String user, Long id) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.strip();
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ApprovalException(by + " is not a steward: only a steward can waive a late charge");
+        }
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new WaiveException("A " + claim.getStatus() + " claim's late charge cannot be waived: only an OPEN or PENDING one's can");
+        }
+        if (claim.isWaived()) {
+            throw new WaiveException("Claim " + id + "'s late charge is already waived");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        claim.setWaived(true);
+        claims.flush();
+        audit.recordOnCommit(record("CLAIM_WAIVED", sheetId, user, person, claim));
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
+    /**
      * A steward re-settles a SETTLED claim: its due is frozen again at the figure it would have
      * today as an open claim bound by no statement (today's rates, grades, floor and late charge).
      * Refused (403) to anyone but a steward, and (409) for any other status or a claim dated in a

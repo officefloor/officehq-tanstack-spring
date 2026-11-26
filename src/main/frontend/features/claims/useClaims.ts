@@ -79,6 +79,8 @@ export type Claim = {
   proofs: number;
   /** The number of the claim it was split off; null unless it was split from another. */
   splitFrom: string | null;
+  /** Whether a steward waived its late charge: it bears none from then on. */
+  waived?: boolean;
   /** Whether it was added while its period was soft-closed. */
   lateEntry: boolean;
   /** The number of the settle batch (bulk settle) that settled it; null when settled one at a time or not settled. */

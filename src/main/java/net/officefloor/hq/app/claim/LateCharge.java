@@ -11,7 +11,7 @@ import net.officefloor.hq.app.sheet.Sheet;
  * plus the grace, plus 30, 60, 90 ... days) of the claim's figure plus the charges of the boundaries before it (compounding), rounded to two decimals like a due (see {@link Rounding}), the
  * charges added up; a boundary whose percent is 0.00 adds nothing. It is never bound by a statement (it
  * keeps following the sheet's today); settling freezes it into the settled figure. A correction
- * (a negative amount) never carries one, nor does a claim while it is deferred.
+ * (a negative amount) never carries one, nor does a claim while it is deferred, nor one whose charge a steward waived.
  */
 public final class LateCharge {
 
@@ -45,7 +45,7 @@ public final class LateCharge {
     /** The charge {@code claim} would carry today were it OPEN, whatever its status. */
     public static BigDecimal ofAsOpen(Claim claim, BigDecimal figure, Sheet sheet, String grade) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (figure == null || sheet == null || claim.isCorrection() || sheet.getToday() == null) {
+        if (figure == null || sheet == null || claim.isCorrection() || claim.isWaived() || sheet.getToday() == null) {
             return zero;
         }
         LocalDate dueBy = graceDueBy(claim, sheet, grade);

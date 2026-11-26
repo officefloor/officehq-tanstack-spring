@@ -144,6 +144,10 @@ public class Claim {
     @Column(name = "void_reason", length = 200)
     private String voidReason;
 
+    /** Whether a steward waived its late charge: it bears none from then on. */
+    @Column(name = "waived", nullable = false)
+    private boolean waived;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -179,6 +183,7 @@ public class Claim {
         c.lateEntry = lateEntry;
         c.tags = tags;
         c.voidReason = voidReason;
+        c.waived = waived;
         return c;
     }
 
@@ -366,6 +371,10 @@ public class Claim {
     public String getVoidReason() { return voidReason; }
 
     public void setVoidReason(String voidReason) { this.voidReason = voidReason; }
+
+    public boolean isWaived() { return waived; }
+
+    public void setWaived(boolean waived) { this.waived = waived; }
 
     public String getLockedBy() { return lockedBy; }
 
