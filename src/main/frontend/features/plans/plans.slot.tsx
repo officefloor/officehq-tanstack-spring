@@ -37,7 +37,8 @@ function PlanItem({ sheetId, user, personId, plan: p }: { sheetId: string; user:
     mutationFn: (body: { amount: string; user: string }) =>
       postJson(`/api/sheets/${encodeURIComponent(sheetId)}/plans/${p.id}/amount`, body),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
+      // Its DRAFT claims took the new amount too.
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
       setAmount('');
     },
   });

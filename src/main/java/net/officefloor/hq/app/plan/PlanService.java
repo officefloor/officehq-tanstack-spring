@@ -164,7 +164,9 @@ public class PlanService {
 
     /**
      * Changes the plan's amount as of the sheet's today: the claims generated from then on have the
-     * new amount, those already generated keep theirs. Refused while the sheet has no today.
+     * new amount, and those already generated that are still DRAFT are edited to it (as the claim
+     * form would, writing CLAIM_EDITED); the others keep theirs. Refused while the sheet has no today,
+     * or when the claim form refuses one of those edits.
      */
     @Transactional
     public PlanWithCount changeAmount(String sheetId, String user, Long planId, BigDecimal amount) {
@@ -184,6 +186,10 @@ public class PlanService {
                 + " name=" + person.getName()
                 + " start=" + plan.getStart()
                 + " amount=" + scaled.toPlainString());
+        // Its claims still DRAFT take the new amount, oldest made first; a refused edit refuses it all.
+        made.findByPlanIdIn(List.of(planId)).stream()
+                .sorted(java.util.Comparator.comparing(PlanClaim::getId))
+                .forEach(c -> claims.changeDraftAmount(user, c.getClaimId(), scaled));
         List<PlanPause> its = pauses.findByPlanId(planId);
         long count = made.findByPlanIdIn(List.of(planId)).size();
         return new PlanWithCount(plan, count, nextDates(plan, today, its), its.stream().anyMatch(PlanPause::isOpen),

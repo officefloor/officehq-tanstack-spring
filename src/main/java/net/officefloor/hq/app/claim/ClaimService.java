@@ -217,6 +217,22 @@ public class ClaimService {
     }
 
     /**
+     * Gives a plan's claim a new amount: a DRAFT one is edited exactly as the claim form would save it
+     * with only its amount changed (its date, note, correction, reference and tags kept), writing
+     * CLAIM_EDITED; a claim in any other status, or one no longer kept, is left as it is. A refused
+     * edit throws, refusing the whole change.
+     */
+    @Transactional
+    public void changeDraftAmount(String user, Long id, BigDecimal amount) {
+        Claim claim = claims.findById(id).orElse(null);
+        if (claim == null || claim.getStatus() != ClaimStatus.DRAFT) {
+            return;
+        }
+        edit(claim.getSheetId(), user, claim.getId(), amount, claim.getDate(), claim.getNote(),
+                claim.getCorrects(), claim.getRef(), null, false);
+    }
+
+    /**
      * Opens a claim's editor for {@code user}: locks the claim against everyone else's edits until
      * they save or cancel it, or the sheet's today changes. Refused (409) for a claim that is not a
      * DRAFT or is dated in a closed period, and (423) while another user has its editor open; a
