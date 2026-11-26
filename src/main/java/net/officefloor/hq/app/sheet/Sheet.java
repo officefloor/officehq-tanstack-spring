@@ -170,6 +170,16 @@ public class Sheet {
         return GRACE + "-" + grade;
     }
 
+    /** The key of a grade's own proof threshold (proof-threshold-A, -B, -C). */
+    public static String gradeProofThresholdKey(String grade) {
+        return PROOF_THRESHOLD + "-" + grade;
+    }
+
+    /** The grade's own proof threshold in force on the date; null when it has none (it uses the sheet's). */
+    public java.math.BigDecimal gradeProofThresholdOn(String grade, LocalDate date) {
+        return grade == null ? null : settingOn(gradeProofThresholdKey(grade), date);
+    }
+
     /** The key of a grade's own terms. */
     public static String gradeTermsKey(String grade) {
         return TERMS + "-" + grade;
@@ -222,11 +232,15 @@ public class Sheet {
     }
 
     /**
-     * Whether a claim of this date and due needs a proof before it is settled or approved: its due is
-     * above the proof threshold in force on its date (none in force, or a due of n/a, needs none).
+     * Whether a claim of this date and due, of a person of this grade, needs a proof before it is settled
+     * or approved: its due is above the proof threshold in force on its date — the grade's own when one is
+     * in force, else the sheet's (none in force, or a due of n/a, needs none).
      */
-    public boolean needsProof(LocalDate date, java.math.BigDecimal due) {
-        java.math.BigDecimal threshold = settingOn(PROOF_THRESHOLD, date);
+    public boolean needsProof(String grade, LocalDate date, java.math.BigDecimal due) {
+        java.math.BigDecimal threshold = gradeProofThresholdOn(grade, date);
+        if (threshold == null) {
+            threshold = settingOn(PROOF_THRESHOLD, date);
+        }
         return threshold != null && due != null && due.compareTo(threshold) > 0;
     }
 

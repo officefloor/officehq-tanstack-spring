@@ -614,11 +614,11 @@ public class ClaimService {
     }
 
     /**
-     * Refuses settling or approving a claim with no proofs whose due is above the sheet's proof threshold
-     * in force on the claim's date.
+     * Refuses settling or approving a claim with no proofs whose due is above the proof threshold in force
+     * on the claim's date: that of its person's grade on that date when one is set, else the sheet's.
      */
     private void requireProof(String sheetId, Claim claim, BigDecimal due, String verb) {
-        if (claim.getProofs() == 0 && sheets.get(sheetId).needsProof(claim.getDate(), due)) {
+        if (claim.getProofs() == 0 && sheets.get(sheetId).needsProof(person(sheetId, claim).gradeOn(claim.getDate()), claim.getDate(), due)) {
             throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
                     "A claim whose due is above the proof threshold cannot be " + verb + " without a proof");
         }
