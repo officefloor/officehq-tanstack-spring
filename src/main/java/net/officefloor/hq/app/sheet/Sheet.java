@@ -57,6 +57,9 @@ public class Sheet {
     @Column(name = "grace_days")
     private Integer graceDays;
 
+    @Column(name = "escalate_after")
+    private Integer escalateAfter;
+
     /** The sheet's pot (not dated, two decimals): shared out as the cuts of each balanced pool; null: none. */
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
@@ -122,6 +125,14 @@ public class Sheet {
     /** The policy date in force: the one set, else the sheet's today. */
     public LocalDate effectivePolicyDate() {
         return policyDate != null ? policyDate : today;
+    }
+
+    public Integer getEscalateAfter() {
+        return escalateAfter;
+    }
+
+    public void setEscalateAfter(Integer escalateAfter) {
+        this.escalateAfter = escalateAfter;
     }
 
     public Integer getGraceDays() {
