@@ -7,7 +7,7 @@ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { useSheetToday } from '../sheet/useSheet';
-import { personDueTotal, personExcess, rateOn, ratesKey, sumSkippingNa, useLate, useRates, type RateView } from './useRates';
+import { personDueTotal, personExcess, rateOn, ratesKey, sumTrimmed, useLate, useRates, type RateView } from './useRates';
 import { useSettings } from '../access/useAccess';
 
 const PCT = /^\d{1,5}(\.\d{1,2})?$/;
@@ -183,7 +183,7 @@ function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; pe
   );
 }
 
-/** The sheet's due-total: everyone's (capped) due-total added up, skipping those with no rate. */
+/** The sheet's due-total: everyone's (capped) due-total added up, skipping those with no rate, trimmed (see sumTrimmed). */
 export function useSheetDueTotal(sheetId: string): string {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
@@ -195,7 +195,7 @@ export function useSheetDueTotal(sheetId: string): string {
   const totals = (people.data ?? []).map((p) =>
     personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap),
   );
-  return sumSkippingNa(totals);
+  return sumTrimmed(totals);
 }
 
 function DueTotal({ sheetId }: { sheetId: string; user: string }) {

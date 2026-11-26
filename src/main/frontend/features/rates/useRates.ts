@@ -79,6 +79,16 @@ export function sumSkippingNa(values: string[]): string {
   return format(values.filter((v) => v !== 'n/a').reduce((s, v) => s + hundredths(v), 0n));
 }
 
+/**
+ * A sheet's due-total or overdue-total: the figures added up, skipping n/a, leaving out the single
+ * highest and the single lowest when there are three or more figures.
+ */
+export function sumTrimmed(values: string[]): string {
+  const figures = values.filter((v) => v !== 'n/a').map(hundredths).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const kept = figures.length >= 3 ? figures.slice(1, -1) : figures;
+  return format(kept.reduce((s, v) => s + v, 0n));
+}
+
 /** The due raised to the floor when below it; 'n/a' stays 'n/a', and no floor (undefined) leaves it. */
 export function atLeast(value: string, floor: string | undefined): string {
   if (value === 'n/a' || floor === undefined) return value;

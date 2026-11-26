@@ -83,8 +83,8 @@ public class RollupService {
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = zero();
-        BigDecimal dueTotal = zero();
-        BigDecimal overdueTotal = zero();
+        List<BigDecimal> dueFigures = new java.util.ArrayList<>();
+        List<BigDecimal> overdueFigures = new java.util.ArrayList<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             BigDecimal claimed = zero();
             BigDecimal due = zero();
@@ -115,15 +115,25 @@ public class RollupService {
             }
             String dueText = !rateToday && !anyFixed ? "n/a" : due.setScale(2).toPlainString();
             if (!"n/a".equals(dueText)) {
-                dueTotal = dueTotal.add(due);
+                dueFigures.add(due);
             }
             claimedTotal = claimedTotal.add(claimed);
-            overdueTotal = overdueTotal.add(overdue);
+            overdueFigures.add(overdue);
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2).toPlainString(), dueText,
                     overdue.setScale(2).toPlainString()));
         }
-        return new Snapshot(figures, claimedTotal.setScale(2).toPlainString(), dueTotal.setScale(2).toPlainString(),
-                overdueTotal.setScale(2).toPlainString());
+        return new Snapshot(figures, claimedTotal.setScale(2).toPlainString(), trimmedSum(dueFigures).toPlainString(),
+                trimmedSum(overdueFigures).toPlainString());
+    }
+
+    /**
+     * A sheet's due-total or overdue-total: the people's figures added up, leaving out the single
+     * highest and the single lowest when there are three or more figures.
+     */
+    static BigDecimal trimmedSum(List<BigDecimal> figures) {
+        List<BigDecimal> sorted = figures.stream().sorted().toList();
+        List<BigDecimal> kept = sorted.size() >= 3 ? sorted.subList(1, sorted.size() - 1) : sorted;
+        return kept.stream().reduce(zero(), BigDecimal::add).setScale(2);
     }
 
     /**

@@ -2,7 +2,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { gradeOn, holdsOf, usePeople, type PersonView } from '../people/usePeople';
 import { counts, useClaims, type ClaimView } from './useClaims';
-import { claimDue, sumSkippingNa, useLate, useRates, type Late, type RateView } from '../rates/useRates';
+import { claimDue, sumSkippingNa, sumTrimmed, useLate, useRates, type Late, type RateView } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
 import { isOverdue } from './overdue';
@@ -59,14 +59,14 @@ function PersonOverdue({ sheetId, person }: { sheetId: string; user: string; per
   );
 }
 
-/** The sheet's overdue count and overdue-total: everyone's added up. */
+/** The sheet's overdue count and overdue-total: everyone's added up (the total trimmed, see sumTrimmed). */
 export function useSheetOverdue(sheetId: string): { count: number; total: string } {
   const people = usePeople(sheetId);
   const { claims, rates, today, floor, late } = useOverdueInputs(sheetId);
   const each = (people.data ?? []).map((p) =>
     overdueOf(p, claims.filter((c) => c.personId === p.id), rates, today, floor, late),
   );
-  return { count: each.reduce((n, o) => n + o.count, 0), total: sumSkippingNa(each.map((o) => o.total)) };
+  return { count: each.reduce((n, o) => n + o.count, 0), total: sumTrimmed(each.map((o) => o.total)) };
 }
 
 function OverdueTotal({ sheetId }: { sheetId: string; user: string }) {
