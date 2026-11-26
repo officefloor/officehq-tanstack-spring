@@ -1,5 +1,6 @@
 import type { Person } from '../people/usePeople';
-import { usePeople } from '../people/usePeople';
+import type { Grade } from '../people/usePeople';
+import { GRADES, gradeOn, usePeople } from '../people/usePeople';
 import type { Rate } from '../rates/useRates';
 import { useRates } from '../rates/useRates';
 import { useFloor, useLate } from '../settings/useSettings';
@@ -25,6 +26,18 @@ export function statusCounts(claims: Claim[]): Record<Status, number> {
 /** The sheet's claims counted per status. */
 export function useStatusCounts(sheetId: string): Record<Status, number> {
   return statusCounts(useClaims(sheetId).data ?? []);
+}
+
+/**
+ * Per grade, the due-totals of the people on it on the sheet's today (retired people left out) added up,
+ * in hundredths (an n/a due-total adds nothing): the sheet summary's per-grade due-total.
+ */
+export function gradeDueTotals(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+                               floor: FloorOn, charges: Late): Record<Grade, bigint> {
+  const current = people.filter((p) => !p.retired);
+  return Object.fromEntries(GRADES.map((grade) => [grade, current
+    .filter((p) => gradeOn(p, today) === grade)
+    .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges) ?? 0n), 0n)])) as Record<Grade, bigint>;
 }
 
 /**
