@@ -88,11 +88,13 @@ public class RollupService {
                 if (figure != null) {
                     due = due.add(figure);
                 }
-                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)) {
+                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)
+                        || (figure != null && today != null && !c.getDate().isAfter(today))) {
+                    // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
                     anyFixed = true;
                 }
             }
-            boolean rateToday = today != null && rates.findInForce(sheetId, p.getGrade(), today).isPresent();
+            boolean rateToday = today != null && rates.findInForce(sheetId, p.gradeOn(today), today).isPresent();
             String dueText = !rateToday && !anyFixed ? "n/a" : due.setScale(2).toPlainString();
             if (!"n/a".equals(dueText)) {
                 dueTotal = dueTotal.add(due);
@@ -189,13 +191,13 @@ public class RollupService {
     }
 
     /**
-     * A claim's live due: its amount at its person's grade rate in force on its date, but at least the
+     * A claim's live due: its amount at the rate in force on its date for its person's grade in force on that date, but at least the
      * sheet's floor; null (n/a) when no rate is in force. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
     public BigDecimal liveDue(String sheetId, Person person, Claim c) {
         BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(null);
-        return rates.findInForce(sheetId, person.getGrade(), c.getDate())
+        return rates.findInForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
                 .map(Rate::getPct)
                 .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
                 .map(due -> floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due)

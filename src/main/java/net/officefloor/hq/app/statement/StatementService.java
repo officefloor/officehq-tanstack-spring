@@ -74,15 +74,17 @@ public class StatementService {
                 if (shown != null) {
                     total = total.add(shown);
                 }
-                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)) {
+                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)
+                        || (shown != null && !c.getDate().isAfter(today))) {
+                    // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
                     anyFixed = true;
                 }
                 c.bind(true, figure);
             }
             claims.saveAll(mine);
-            // As the screen shows it: n/a when the grade has no rate in force today and no counting claim
-            // keeps a fixed figure.
-            boolean rateToday = rates.findInForce(sheetId, person.getGrade(), today).isPresent();
+            // As the screen shows it: n/a when the grade in force today has no rate in force today and no
+            // counting claim keeps a fixed figure or has one dated up to today.
+            boolean rateToday = rates.findInForce(sheetId, person.gradeOn(today), today).isPresent();
             String dueTotal = !rateToday && !anyFixed ? "n/a" : total.toPlainString();
             Statement saved = statements.save(new Statement(sheetId, personId, today, dueTotal, counted));
             events.publishEvent(new AuditEvent("STATEMENT", sheetId, user.strip(),

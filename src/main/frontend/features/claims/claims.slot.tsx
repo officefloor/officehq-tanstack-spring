@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
-import type { Grade, PersonView } from '../people/usePeople';
+import { gradeOn, type Grade, type PersonView } from '../people/usePeople';
 import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
@@ -126,7 +126,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               user={user}
               claim={c}
               rates={rates.data}
-              grade={person.grade}
+              grade={gradeOn(person, c.date)}
               editing={editing === c.id}
               onEdit={() => openEditor(c)}
               onCancel={cancel}

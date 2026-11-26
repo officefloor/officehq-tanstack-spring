@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.person;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,8 +13,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import java.util.Map;
+import java.util.TreeMap;
 
-/** A person kept on a sheet, with a name and a grade (A, B or C). */
+/**
+ * A person kept on a sheet, with a name and a dated grade (A, B or C): the first grade they were given
+ * applies from the beginning of time, each later one from its from-date until the next.
+ */
 @Entity
 @Table(name = "person")
 public class Person {
@@ -24,8 +34,16 @@ public class Person {
     @Column(name = "name", nullable = false)
     private String name;
 
+    /** The first grade the person was given, in force from the beginning of time. */
     @Column(name = "grade", nullable = false)
     private String grade;
+
+    /** The grades recorded since, by the date each is in force from. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_grade", joinColumns = @JoinColumn(name = "person_id"))
+    @MapKeyColumn(name = "from_date")
+    @Column(name = "grade", nullable = false)
+    private Map<LocalDate, String> gradesFrom = new TreeMap<>();
 
     /** Raised on each save; a save against an older version is refused (optimistic locking). */
     @Version
@@ -69,12 +87,33 @@ public class Person {
         this.name = name;
     }
 
-    public String getGrade() {
-        return grade;
+    /** The grade in force on the day: the latest recorded on or before it, else the first one. */
+    public String gradeOn(LocalDate day) {
+        String in = grade;
+        LocalDate at = null;
+        if (day == null) {
+            return in;
+        }
+        for (Map.Entry<LocalDate, String> e : gradesFrom.entrySet()) {
+            if (!e.getKey().isAfter(day) && (at == null || e.getKey().isAfter(at))) {
+                at = e.getKey();
+                in = e.getValue();
+            }
+        }
+        return in;
     }
 
-    public void setGrade(String grade) {
-        this.grade = grade;
+    /** Every grade recorded, by the date it is in force from (null: the first, from the beginning of time). */
+    public Map<LocalDate, String> grades() {
+        Map<LocalDate, String> all = new java.util.LinkedHashMap<>();
+        all.put(null, grade);
+        new TreeMap<>(gradesFrom).forEach(all::put);
+        return all;
+    }
+
+    /** Record the grade from the date, replacing the one recorded from that same date. */
+    public void setGradeFrom(LocalDate from, String grade) {
+        gradesFrom.put(from, grade);
     }
 
     public LocalDate getRetiredFrom() {

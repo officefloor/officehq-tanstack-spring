@@ -52,7 +52,8 @@ public class PersonService {
     }
 
     @Transactional
-    public Person update(String sheetId, Long id, String name, String grade, String user, Long version) {
+    public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, String user,
+            Long version) {
         return rollup.tracking(sheetId, user, () -> {
             Person person = people.findByIdAndSheetId(id, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -62,7 +63,11 @@ public class PersonService {
             String trimmed = name.strip();
             requireUnique(sheetId, trimmed, person.getId());
             person.setName(trimmed);
-            person.setGrade(grade);
+            // A blank from-date takes the sheet's today, but then a grade left as the row shows it is not recorded.
+            LocalDate today = sheets.today(sheetId);
+            if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+                person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
+            }
             // Flushed here so a save that raced another one is refused before it is audited.
             Person saved = people.saveAndFlush(person);
             audit("PERSON_EDITED", sheetId, user, saved);
@@ -136,10 +141,22 @@ public class PersonService {
         return person;
     }
 
+    /** The sheet's today, which decides the grade the list shows. */
+    @Transactional(readOnly = true)
+    public LocalDate today(String sheetId) {
+        return sheets.today(sheetId);
+    }
+
+    /** The person's grade in force on the sheet's today, as the list shows it. */
+    @Transactional(readOnly = true)
+    public String gradeToday(String sheetId, Person p) {
+        return p.gradeOn(sheets.today(sheetId));
+    }
+
     /** Records the change; it is written to the audit file only if the transaction commits. */
     private void audit(String event, String sheetId, String user, Person p) {
         events.publishEvent(new AuditEvent(event, sheetId, user.strip(),
-                "name=" + p.getName(), "grade=" + p.getGrade()));
+                "name=" + p.getName(), "grade=" + gradeToday(sheetId, p)));
     }
 
     /** Refuses a name already used by another person on the sheet (ignoring case). */

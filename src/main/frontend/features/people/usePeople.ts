@@ -5,10 +5,13 @@ export type Grade = 'A' | 'B' | 'C';
 export const GRADES: Grade[] = ['A', 'B', 'C'];
 // `version` is raised each time the person is saved; an editor sends back the one it loaded.
 // `retired` is true as soon as a retirement date (`retiredFrom`) is set, whatever the date.
+// `grade` is the grade in force on the sheet's today; `grades` is every grade recorded, each in
+// force from its `from` (null: the beginning of time) until the next.
 export type PersonView = {
   id: number;
   name: string;
   grade: Grade;
+  grades: { from: string | null; grade: Grade }[];
   version: number;
   retired: boolean;
   retiredFrom: string | null;
@@ -17,6 +20,16 @@ export type PersonView = {
   /** The ids of the people this person has named as patrons, in the order they were named. */
   patronIds: number[];
 };
+
+/** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */
+export function gradeOn(person: PersonView, date: string): Grade {
+  let best: { from: string | null; grade: Grade } | undefined;
+  for (const g of person.grades) {
+    if (g.from !== null && g.from > date) continue;
+    if (!best || (g.from !== null && (best.from === null || g.from > best.from))) best = g;
+  }
+  return best?.grade ?? person.grade;
+}
 
 /** The ids of the people on hold, for deciding which claims count. */
 export function heldIds(people: PersonView[] | undefined): ReadonlySet<number> {

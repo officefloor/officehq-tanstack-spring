@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
-import type { Grade, PersonView } from '../people/usePeople';
+import { gradeOn, type Grade, type PersonView } from '../people/usePeople';
 import { counts, type ClaimView } from '../claims/useClaims';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
@@ -106,8 +106,8 @@ export function lateCharge(c: ClaimView, figure: string, late: Late | undefined)
 
 /**
  * A claim's due: the one fixed when it was settled (any late charge frozen in), or else its figure —
- * the one its person's last statement bound it to, or else its live due at the grade's rate on its
- * date, but at least the sheet's floor — plus its late charge, which no statement binds.
+ * the one its person's last statement bound it to, or else its live due at the rate in force on its
+ * date for the grade its person had on that date, but at least the sheet's floor — plus its late charge, which no statement binds.
  */
 export function claimDue(
   c: ClaimView,
@@ -125,12 +125,17 @@ export function claimDue(
 /**
  * A person's due-total: the sum of the figures of their claims that count (each already rounded:
  * a settled claim's frozen due, a stated claim's bound figure, or else its live due). 'n/a' when their
- * grade has no rate in force on the sheet's today, unless a counting claim keeps a fixed figure.
+ * grade in force on the sheet's today has no rate in force then, unless a counting claim keeps a fixed
+ * figure or has a figure and is dated up to today.
  */
 export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
   const held = person.held ? new Set([person.id]) : undefined;
   const counted = mine.filter((c) => counts(c, held));
-  const rateToday = today ? rateOn(rates, person.grade, today) : undefined;
-  if (rateToday === undefined && !counted.some((c) => c.settledDue !== null || (c.stated && c.statedDue !== null))) return 'n/a';
-  return sumSkippingNa(counted.map((c) => claimDue(c, rates, person.grade, floor, late)));
+  const rateToday = today ? rateOn(rates, gradeOn(person, today), today) : undefined;
+  const dues = counted.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late));
+  // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
+  const kept = counted.some((c, i) => c.settledDue !== null || (c.stated && c.statedDue !== null)
+    || (dues[i] !== 'n/a' && !!today && c.date <= today));
+  if (rateToday === undefined && !kept) return 'n/a';
+  return sumSkippingNa(dues);
 }

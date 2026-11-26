@@ -27,11 +27,13 @@ public class PersonController {
     /**
      * A person's fields as the form sends them. The name is stored without surrounding spaces; a blank one is
      * refused. On an edit, {@code version} is the version of the person the editor loaded: a save made after
-     * someone else saved the person is refused.
+     * someone else saved the person is refused. {@code gradeFrom} is the date an edit records the grade from
+     * (blank: the sheet's today); a person's first grade applies from the beginning of time.
      */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
+            LocalDate gradeFrom,
             @NotBlank @Size(max = 200) String user,
             Long version) {
     }
@@ -48,13 +50,19 @@ public class PersonController {
     public record PatronRequest(@NotNull Long patronId, @NotBlank @Size(max = 200) String user) {
     }
 
-    /** {@code retiredFrom} is the date the person is retired from, or null when not retired. */
-    public record PersonView(long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom, boolean held, List<Long> patronIds) {
-        static PersonView of(Person p, List<Long> patronIds) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
+    /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
+    public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
+            boolean retired, LocalDate retiredFrom, boolean held, List<Long> patronIds) {
+        static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
+            List<GradeView> grades = p.grades().entrySet().stream()
+                    .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
+            return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(), patronIds);
         }
+    }
+
+    /** A grade recorded for a person, in force from {@code from} (null: the beginning of time). */
+    public record GradeView(LocalDate from, String grade) {
     }
 
     private final PersonService service;
@@ -67,8 +75,9 @@ public class PersonController {
     @GetMapping
     public List<PersonView> list(@PathVariable String sheetId) {
         Map<Long, List<Long>> patrons = service.patrons(sheetId);
+        LocalDate today = service.today(sheetId);
         return service.list(sheetId).stream()
-                .map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of())))
+                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of())))
                 .toList();
     }
 
@@ -81,7 +90,7 @@ public class PersonController {
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
-        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.user(),
+        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.user(),
                 request.version()));
     }
 
@@ -104,7 +113,7 @@ public class PersonController {
     }
 
     private PersonView view(String sheetId, Person p) {
-        return PersonView.of(p, service.patrons(sheetId).getOrDefault(p.getId(), List.of()));
+        return PersonView.of(p, service.today(sheetId), service.patrons(sheetId).getOrDefault(p.getId(), List.of()));
     }
 
     /** Someone else saved the person after the editor loaded it (also raised by a race at commit). */

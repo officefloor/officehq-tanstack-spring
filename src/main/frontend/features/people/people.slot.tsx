@@ -8,8 +8,9 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
 import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
 import { QuickAdd } from './QuickAdd';
 
-type Fields = { name: string; grade: Grade };
-const EMPTY: Fields = { name: '', grade: 'A' };
+// `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
+type Fields = { name: string; grade: Grade; gradeFrom: string };
+const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '' };
 
 // The people on the sheet: a form that adds a person, or edits one whose editor is open (the
 // `editPerson` search param), and the list of everyone in the order they were added. The editor
@@ -29,8 +30,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   const save = useSingleFlightMutation({
     mutationFn: ({ id, f, v }: { id: number | undefined; f: Fields; v: number | undefined }) =>
       id === undefined
-        ? postJson<PersonView>(base, { ...f, user })
-        : putJson<PersonView>(`${base}/${id}`, { ...f, user, version: v }),
+        ? postJson<PersonView>(base, { ...f, gradeFrom: f.gradeFrom || null, user })
+        : putJson<PersonView>(`${base}/${id}`, { ...f, gradeFrom: f.gradeFrom || null, user, version: v }),
     onSuccess: async () => {
       setFields(EMPTY);
       setVersion(undefined);
@@ -66,7 +67,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   };
 
   const fill = (p: PersonView) => {
-    setFields({ name: p.name, grade: p.grade });
+    setFields({ name: p.name, grade: p.grade, gradeFrom: '' });
     setVersion(p.version);
     setFilledFor(p.id);
   };
@@ -118,6 +119,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
               </option>
             ))}
           </select>
+        </label>{' '}
+        <label>
+          From{' '}
+          <input
+            type="date"
+            data-testid="person-form-grade-from"
+            value={fields.gradeFrom}
+            onChange={(e) => change({ gradeFrom: e.target.value })}
+          />
         </label>{' '}
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editing === undefined ? 'Add person' : 'Save person'}
