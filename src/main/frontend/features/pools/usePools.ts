@@ -1,9 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** A member of a pool: a person of the sheet with a share percent (two decimals), and their cut of the sheet's
- *  pot (two decimals; null when the pool is not balanced or the sheet has no pot). */
-export type PoolMemberView = { id: number; personId: number; name: string; share: string; retired: boolean; cut: string | null };
+/** A member of a pool: a person of the sheet (personId) or another pool (memberPool, its name), with a share
+ *  percent (two decimals), and its cut of the pool's pot (two decimals; null when the pool is not balanced or has
+ *  no pot). A pool's pot is the sheet's pot, or, for a pool that is a member of another, its cut there. */
+export type PoolMemberView = {
+  id: number;
+  personId: number | null;
+  memberPool: string | null;
+  name: string;
+  share: string;
+  retired: boolean;
+  cut: string | null;
+};
 
 /** One of the sheet's pools: a trimmed name (once per sheet), its members in the order they were added, the
  *  total share (a retired member's counting as 0.00) and whether that total is exactly 100.00. */

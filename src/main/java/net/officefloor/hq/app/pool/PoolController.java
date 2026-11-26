@@ -25,8 +25,11 @@ public class PoolController {
     public record PoolRequest(@NotNull @Size(max = 200) String name, @NotBlank @Size(max = 200) String user) {
     }
 
-    /** A member as the pool's row sends it: a person of the sheet and a share percent (two decimals at most). */
-    public record MemberRequest(@NotNull Long personId,
+    /**
+     * A member as the pool's row sends it: a person of the sheet (personId) or another pool of the sheet
+     * (memberPool, its name), and a share percent (two decimals at most).
+     */
+    public record MemberRequest(Long personId, @Size(max = 200) String memberPool,
             @NotNull @Pattern(regexp = "\\s*\\d{1,3}(\\.\\d{1,2})?\\s*") String share,
             @NotBlank @Size(max = 200) String user) {
 
@@ -35,20 +38,27 @@ public class PoolController {
         }
     }
 
-    /** A member as the screen shows it: the share always carries two decimals; the cut of the pot (two decimals) is null when none. */
-    public record MemberView(long id, long personId, String name, String share, boolean retired, String cut) {
+    /**
+     * A member as the screen shows it: a person (personId) or a pool (memberPool, its name); the share always
+     * carries two decimals; the cut of its pool's pot (two decimals) is null when none.
+     */
+    public record MemberView(long id, Long personId, String memberPool, String name, String share, boolean retired,
+            String cut) {
         static MemberView of(PoolMember m, Map<Long, BigDecimal> cuts) {
             BigDecimal cut = cuts.get(m.getId());
-            return new MemberView(m.getId(), m.getPerson().getId(), m.getPerson().getName(),
-                    m.getShare().setScale(2).toPlainString(), m.getPerson().isRetired(),
+            return new MemberView(m.getId(), m.getPerson() == null ? null : m.getPerson().getId(),
+                    m.getMemberPool() == null ? null : m.getMemberPool().getName(), m.getName(),
+                    m.getShare().setScale(2).toPlainString(), m.isRetired(),
                     cut == null ? null : cut.setScale(2).toPlainString());
         }
     }
 
-    /** A pool as the screen shows it: its members with their cuts of the sheet's pot, total share (a retired member's as 0.00) and whether balanced. */
+    /**
+     * A pool as the screen shows it: its members with their cuts of its pot (the sheet's pot, or its cut in the
+     * pool it is a member of), total share (a retired member's as 0.00) and whether balanced.
+     */
     public record PoolView(long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
-        static PoolView of(Pool p, BigDecimal pot) {
-            Map<Long, BigDecimal> cuts = PoolService.cuts(p, pot);
+        static PoolView of(Pool p, Map<Long, BigDecimal> cuts) {
             return new PoolView(p.getId(), p.getName(), p.getMembers().stream().map(m -> MemberView.of(m, cuts)).toList(),
                     PoolService.totalShare(p).toPlainString(), PoolService.balanced(p));
         }
@@ -66,8 +76,8 @@ public class PoolController {
     @GetMapping
     public List<PoolView> list(@PathVariable String sheetId) {
         List<Pool> pools = service.list(sheetId);
-        BigDecimal pot = service.pot(sheetId);
-        return pools.stream().map(p -> PoolView.of(p, pot)).toList();
+        Map<Long, BigDecimal> cuts = PoolService.allCuts(pools, service.pot(sheetId));
+        return pools.stream().map(p -> PoolView.of(p, cuts)).toList();
     }
 
     /** Add a pool to the sheet. */
@@ -75,16 +85,22 @@ public class PoolController {
     @ResponseStatus(HttpStatus.CREATED)
     public PoolView add(@PathVariable String sheetId, @Valid @RequestBody PoolRequest request) {
         access.requireEditor(sheetId, request.user());
-        return PoolView.of(service.add(sheetId, request.name(), request.user()), service.pot(sheetId));
+        return view(sheetId, service.add(sheetId, request.name(), request.user()).getId());
     }
 
-    /** Add a member to the named pool. */
+    /** Add a member (a person or another pool) to the named pool. */
     @PostMapping("/{pool}/members")
     @ResponseStatus(HttpStatus.CREATED)
     public PoolView addMember(@PathVariable String sheetId, @PathVariable String pool,
             @Valid @RequestBody MemberRequest request) {
         access.requireEditor(sheetId, request.user());
-        return PoolView.of(service.addMember(sheetId, pool, request.personId(), request.shareValue(), request.user()),
-                service.pot(sheetId));
+        Pool saved = service.addMember(sheetId, pool, request.personId(), request.memberPool(),
+                request.shareValue(), request.user());
+        return view(sheetId, saved.getId());
+    }
+
+    /** One pool as it stands now, its cuts worked out across the sheet's pools. */
+    private PoolView view(String sheetId, long poolId) {
+        return list(sheetId).stream().filter(v -> v.id() == poolId).findFirst().orElseThrow();
     }
 }

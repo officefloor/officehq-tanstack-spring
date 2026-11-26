@@ -10,25 +10,42 @@ import { poolsKey, usePools, type PoolView } from './usePools';
 const SHARE = /^\d{1,3}(\.\d{1,2})?$/;
 const validShare = (s: string) => SHARE.test(s) && Number(s) > 0 && Number(s) <= 100;
 
-type MemberFields = { personId: string; share: string };
-const EMPTY_MEMBER: MemberFields = { personId: '', share: '' };
+// The chosen member: a person's id, or 'pool:<name>' for another pool.
+type MemberFields = { member: string; share: string };
+const EMPTY_MEMBER: MemberFields = { member: '', share: '' };
+const POOL_PREFIX = 'pool:';
 
 // One pool's row: its members (each with their share and cut of the sheet's pot), total share and balanced yes/no, and an entry
-// that adds a member. A person already in the pool, or a bad share, is refused, shown on the pool.
-function PoolRow({ sheetId, user, pool, people }: { sheetId: string; user: string; pool: PoolView; people: PersonView[] }) {
+// that adds a member: a person, or another pool (chosen as pool:<name>). A person already in the pool, a pool
+// that is already a member of one, would contain itself or make a chain more than three deep, or a bad share,
+// is refused, shown on the pool.
+function PoolRow({
+  sheetId,
+  user,
+  pool,
+  people,
+  pools,
+}: {
+  sheetId: string;
+  user: string;
+  pool: PoolView;
+  people: PersonView[];
+  pools: PoolView[];
+}) {
   const [fields, setFields] = useState<MemberFields>(EMPTY_MEMBER);
   const queryClient = useQueryClient();
 
   const add = useSingleFlightMutation({
     mutationFn: (f: MemberFields) => {
       const share = f.share.trim();
-      if (f.personId === '') return Promise.reject(new Error('no person'));
+      if (f.member === '') return Promise.reject(new Error('no member'));
       if (!validShare(share)) return Promise.reject(new Error('invalid share'));
-      if (pool.members.some((m) => String(m.personId) === f.personId)) return Promise.reject(new Error('already in pool'));
-      return postJson<PoolView>(
-        `/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`,
-        { personId: Number(f.personId), share, user },
-      );
+      const url = `/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`;
+      if (f.member.startsWith(POOL_PREFIX)) {
+        return postJson<PoolView>(url, { memberPool: f.member.slice(POOL_PREFIX.length), share, user });
+      }
+      if (pool.members.some((m) => String(m.personId) === f.member)) return Promise.reject(new Error('already in pool'));
+      return postJson<PoolView>(url, { personId: Number(f.member), share, user });
     },
     onSuccess: async () => {
       setFields(EMPTY_MEMBER);
@@ -47,8 +64,13 @@ function PoolRow({ sheetId, user, pool, people }: { sheetId: string; user: strin
       <td>
         <ul>
           {pool.members.map((m) => (
-            <li key={m.id} data-testid={`pool-member-${pool.name}-${m.personId}`}>
-              <span data-testid="pool-member-name">{m.name}</span>
+            <li
+              key={m.id}
+              data-testid={`pool-member-${pool.name}-${m.memberPool !== null ? `pool-${m.memberPool}` : m.personId}`}
+            >
+              <span data-testid="pool-member-name">
+                {m.memberPool !== null ? `${POOL_PREFIX}${m.name}` : m.name}
+              </span>
               {m.retired ? ' (retired)' : ''}: <span data-testid="pool-share">{m.share}</span>%{' '}
               cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
             </li>
@@ -64,13 +86,18 @@ function PoolRow({ sheetId, user, pool, people }: { sheetId: string; user: strin
           <select
             data-testid="pool-member-select"
             aria-label={`Member to add to ${pool.name}`}
-            value={fields.personId}
-            onChange={(e) => change({ personId: e.target.value })}
+            value={fields.member}
+            onChange={(e) => change({ member: e.target.value })}
           >
-            <option value="">Choose a person</option>
+            <option value="">Choose a person or pool</option>
             {people.map((p) => (
               <option key={p.id} value={String(p.id)}>
                 {p.name}
+              </option>
+            ))}
+            {pools.map((p) => (
+              <option key={`pool-${p.id}`} value={`${POOL_PREFIX}${p.name}`}>
+                {`${POOL_PREFIX}${p.name}`}
               </option>
             ))}
           </select>{' '}
@@ -87,8 +114,9 @@ function PoolRow({ sheetId, user, pool, people }: { sheetId: string; user: strin
           </button>
           {add.isError && (
             <span role="alert" data-testid="pool-error">
-              {' '}A member is a person not already in the pool, with a share above 0.00 and at most 100.00 (two
-              decimals).
+              {' '}A member is a person not already in the pool, or a pool that is not a member of one, does not
+              contain this pool and keeps a chain of pools at most three deep; with a share above 0.00 and at most
+              100.00 (two decimals).
             </span>
           )}
         </form>
@@ -100,7 +128,7 @@ function PoolRow({ sheetId, user, pool, people }: { sheetId: string; user: strin
 }
 
 // The sheet's pools and a form that adds one. A blank name, or one the sheet already has (after trimming),
-// is refused, shown beside the form. A person can be in several pools.
+// is refused, shown beside the form. A person can be in several pools; a pool in at most one.
 function Pools({ sheetId, user }: { sheetId: string; user: string }) {
   const pools = usePools(sheetId);
   const people = usePeople(sheetId);
@@ -133,7 +161,14 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
         </thead>
         <tbody>
           {(pools.data ?? []).map((p) => (
-            <PoolRow key={p.id} sheetId={sheetId} user={user} pool={p} people={people.data ?? []} />
+            <PoolRow
+              key={p.id}
+              sheetId={sheetId}
+              user={user}
+              pool={p}
+              people={people.data ?? []}
+              pools={pools.data ?? []}
+            />
           ))}
         </tbody>
       </table>

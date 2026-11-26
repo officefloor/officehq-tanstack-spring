@@ -134,6 +134,7 @@ public class SheetTables {
         // Writable columns (not computed), whether each is nullable or has a default.
         Map<String, List<String>> columns = new LinkedHashMap<>();
         Set<String> resettable = new LinkedHashSet<>();
+        Set<String> nullable = new LinkedHashSet<>();
         try (var st = con.prepareStatement("SELECT TABLE_NAME, COLUMN_NAME, IS_GENERATED, IS_NULLABLE, COLUMN_DEFAULT"
                 + " FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME, ORDINAL_POSITION")) {
             st.setString(1, schemaName);
@@ -145,6 +146,9 @@ public class SheetTables {
                         continue; // computed from the others
                     }
                     columns.computeIfAbsent(table, k -> new ArrayList<>()).add(column);
+                    if ("YES".equalsIgnoreCase(rs.getString(4))) {
+                        nullable.add(table + "." + column);
+                    }
                     if (SHEET.equals(table) && ("YES".equalsIgnoreCase(rs.getString(4)) || rs.getString(5) != null)) {
                         resettable.add(column);
                     }
@@ -171,6 +175,8 @@ public class SheetTables {
                             rs.getString("PKCOLUMN_NAME").toUpperCase(Locale.ROOT) });
                 }
             }
+            // A required (not null) key first: a row is picked by it whichever of its optional keys is set.
+            refs.sort((a, b) -> Boolean.compare(nullable.contains(t + "." + a[0]), nullable.contains(t + "." + b[0])));
             parents.put(t, refs);
         }
         // How each table's rows are picked for one sheet.

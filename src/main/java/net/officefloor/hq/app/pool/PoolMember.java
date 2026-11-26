@@ -12,7 +12,10 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import net.officefloor.hq.app.person.Person;
 
-/** A member of a pool: a person of the sheet (at most once per pool) with a share percent. */
+/**
+ * A member of a pool with a share percent: either a person of the sheet (at most once per pool) or another
+ * pool of the sheet (a member of at most one pool).
+ */
 @Entity
 @Table(name = "pool_member")
 public class PoolMember {
@@ -25,9 +28,13 @@ public class PoolMember {
     @JoinColumn(name = "pool_id", nullable = false, updatable = false)
     private Pool pool;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "person_id", nullable = false, updatable = false)
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", updatable = false)
     private Person person;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "member_pool_id", updatable = false)
+    private Pool memberPool;
 
     @Column(name = "share", nullable = false, precision = 5, scale = 2)
     private BigDecimal share;
@@ -38,6 +45,12 @@ public class PoolMember {
     public PoolMember(Pool pool, Person person, BigDecimal share) {
         this.pool = pool;
         this.person = person;
+        this.share = share;
+    }
+
+    public PoolMember(Pool pool, Pool memberPool, BigDecimal share) {
+        this.pool = pool;
+        this.memberPool = memberPool;
         this.share = share;
     }
 
@@ -53,12 +66,27 @@ public class PoolMember {
         return person;
     }
 
+    /** The pool that is this member, or null when the member is a person. */
+    public Pool getMemberPool() {
+        return memberPool;
+    }
+
+    /** The member's name: the person's, or the member pool's. */
+    public String getName() {
+        return person != null ? person.getName() : memberPool.getName();
+    }
+
+    /** Whether the member is a retired person (a pool never is). */
+    public boolean isRetired() {
+        return person != null && person.isRetired();
+    }
+
     public BigDecimal getShare() {
         return share;
     }
 
-    /** The share counted toward the pool's total: a retired member's (a retirement date set) counts as none. */
+    /** The share counted toward the pool's total: a retired person's (a retirement date set) counts as none. */
     public BigDecimal getCountedShare() {
-        return person.isRetired() ? BigDecimal.ZERO.setScale(2) : share;
+        return isRetired() ? BigDecimal.ZERO.setScale(2) : share;
     }
 }
