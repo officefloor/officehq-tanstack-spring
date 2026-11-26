@@ -63,6 +63,32 @@ public class ClaimService {
         return saved;
     }
 
+    /**
+     * Move a claim to a new status: DRAFT to OPEN, OPEN to SETTLED, DRAFT or OPEN to VOID. Any other
+     * move is refused and changes nothing.
+     */
+    @Transactional
+    public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        if (!claim.getStatus().canMoveTo(next)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A " + claim.getStatus() + " claim cannot become " + next);
+        }
+        claim.setStatus(next);
+        Claim saved = claims.save(claim);
+        Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String event = switch (next) {
+            case OPEN -> "CLAIM_OPENED";
+            case SETTLED -> "CLAIM_SETTLED";
+            case VOID -> "CLAIM_VOIDED";
+            case DRAFT -> throw new IllegalStateException();
+        };
+        audit(event, sheetId, user, person, saved);
+        return saved;
+    }
+
     /** Records the change; it is written to the audit file only if the transaction commits. */
     private void audit(String event, String sheetId, String user, Person person, Claim c) {
         events.publishEvent(new AuditEvent(event, sheetId, user.strip(),

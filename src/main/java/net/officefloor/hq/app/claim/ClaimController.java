@@ -37,11 +37,15 @@ public class ClaimController {
         }
     }
 
+    /** Who asks for a claim's status change. */
+    public record StatusRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
     /** A claim as the screen shows it; the amount always carries two decimals. */
-    public record ClaimView(long id, long personId, String amount, LocalDate date, String note) {
+    public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
-                    c.getDate(), c.getNote());
+                    c.getDate(), c.getNote(), c.getStatus());
         }
     }
 
@@ -70,5 +74,26 @@ public class ClaimController {
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
         return ClaimView.of(service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.user()));
+    }
+
+    /** Open a DRAFT claim. */
+    @PostMapping("/claims/{id}/open")
+    public ClaimView open(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheetId, id, ClaimStatus.OPEN, request.user()));
+    }
+
+    /** Settle an OPEN claim. */
+    @PostMapping("/claims/{id}/settle")
+    public ClaimView settle(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheetId, id, ClaimStatus.SETTLED, request.user()));
+    }
+
+    /** Void a DRAFT or OPEN claim. */
+    @PostMapping("/claims/{id}/void")
+    public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        return ClaimView.of(service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user()));
     }
 }

@@ -109,25 +109,94 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
         </form>
         <ul data-testid="claim-list">
           {mine.map((c) => (
-            <li key={c.id} data-testid={`claim-row-${c.id}`}>
-              <span data-testid="claim-amount">{c.amount}</span>{' '}
-              <span data-testid="claim-date">{c.date}</span>{' '}
-              <span data-testid="claim-note">{c.note}</span>{' '}
-              <span data-testid="claim-due">{due(c.amount, pct)}</span>{' '}
-              {editing === c.id ? (
-                <button type="button" data-testid="claim-cancel" onClick={cancel}>
-                  Cancel
-                </button>
-              ) : (
-                <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
-                  Edit
-                </button>
-              )}
-            </li>
+            <ClaimRow
+              key={c.id}
+              sheetId={sheetId}
+              user={user}
+              claim={c}
+              pct={pct}
+              editing={editing === c.id}
+              onEdit={() => openEditor(c)}
+              onCancel={cancel}
+            />
           ))}
         </ul>
       </td>
     </>
+  );
+}
+
+type StatusAction = 'open' | 'settle' | 'void';
+
+// One claim: its fields, its status, and the buttons that edit it or change its status. A status
+// change the claim's status does not allow is refused by the server and shown as the row's error,
+// which goes as soon as the next action on the row is taken.
+function ClaimRow({
+  sheetId,
+  user,
+  claim: c,
+  pct,
+  editing,
+  onEdit,
+  onCancel,
+}: {
+  sheetId: string;
+  user: string;
+  claim: ClaimView;
+  pct: string | undefined;
+  editing: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const status = useMutation({
+    mutationFn: (action: StatusAction) =>
+      postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
+  const act = (action: StatusAction) => {
+    status.reset();
+    status.mutate(action);
+  };
+
+  return (
+    <li data-testid={`claim-row-${c.id}`}>
+      <span data-testid="claim-amount">{c.amount}</span>{' '}
+      <span data-testid="claim-date">{c.date}</span>{' '}
+      <span data-testid="claim-note">{c.note}</span>{' '}
+      <span data-testid="claim-due">{due(c.amount, pct)}</span>{' '}
+      <span data-testid="claim-status">{c.status}</span>{' '}
+      {editing ? (
+        <button type="button" data-testid="claim-cancel" onClick={onCancel}>
+          Cancel
+        </button>
+      ) : (
+        <button
+          type="button"
+          data-testid="claim-edit"
+          onClick={() => {
+            status.reset();
+            onEdit();
+          }}
+        >
+          Edit
+        </button>
+      )}{' '}
+      <button type="button" data-testid="claim-open" disabled={status.isPending} onClick={() => act('open')}>
+        Open
+      </button>{' '}
+      <button type="button" data-testid="claim-settle" disabled={status.isPending} onClick={() => act('settle')}>
+        Settle
+      </button>{' '}
+      <button type="button" data-testid="claim-void" disabled={status.isPending} onClick={() => act('void')}>
+        Void
+      </button>
+      {status.isError && (
+        <p role="alert" data-testid="claim-error">
+          A {c.status} claim cannot be {status.variables === 'void' ? 'voided' : status.variables === 'settle' ? 'settled' : 'opened'}.
+        </p>
+      )}
+    </li>
   );
 }
 
