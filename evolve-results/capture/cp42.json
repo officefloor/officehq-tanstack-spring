@@ -1,0 +1,64 @@
+{
+  "checkpoint": 42,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp42_rate-end-dates",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A rate may carry a to-date as well as a from-date (RATE_SET gains to=<date> at the end when one\nwas given; a to-date before the from-date is refused). A rate applies through its to-date; a claim\ndated after the to-date of the rate that would apply to it, with no later rate in force on the\nclaim's date, has due n/a, and everything that reads due follows (a total skips it, a statement\nbinds n/a, the late charge has nothing to add to).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA rate may carry a to-date as well as a from-date (RATE_SET gains to=<date> at the end when one\nwas given; a to-date before the from-date is refused). A rate applies through its to-date; a claim\ndated after the to-date of the rate that would apply to it, with no later rate in force on the\nclaim's date, has due n/a, and everything that reads due follows (a total skips it, a statement\nbinds n/a, the late charge has nothing to add to).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "26d881455272760899da747f6e3015b9d3cbaeef",
+  "reset_sha": "",
+  "preagent_sha": "b2d3b0c60f369d7f6cb099a9401eda7d6dd1a146",
+  "prev_sha": "b2d3b0c60f369d7f6cb099a9401eda7d6dd1a146",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5770103999999999,
+    "input_tokens": 26,
+    "output_tokens": 6681,
+    "cache_read_tokens": 426752,
+    "cache_creation_tokens": 44742,
+    "num_turns": 13,
+    "duration_ms": 199315,
+    "duration_api_ms": 61210,
+    "model": "claude-opus-5-5",
+    "session_id": "bbe14c7f-be71-4900-bd3c-c6a722297683",
+    "stop_reason": "success",
+    "result_text": "Rates can now have an optional to-date, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it behaves**\n- **Which rate applies:** a claim still takes the rate whose from-date is the latest on or before the claim's date. If that rate's to-date is before the claim's date, the claim's due is `n/a`. An earlier rate does not take over again; only a later rate can give it a figure.\n- **What follows from that:** totals skip the `n/a` claims, a statement binds `n/a`, there is no late charge on them, and the current rate for that grade shows `n/a` once its to-date has passed.\n- **Refusal:** a to-date before the from-date is refused with `rate-form-error`, and nothing is written to the store or the audit file. A rate with no from-date runs from the beginning of time, so any to-date is accepted for it.\n- **Audit:** `RATE_SET` gets `to=<date>` at the end of the line, only when a to-date was given.\n\n**Changes**\n- **Database:** a new migration, `V31__rate_to.sql`, adds a nullable `to_date` column to the `rate` table.\n- **Server:**\n  - `Rate.java` stores the to-date.\n  - `RateRepository.findInForce` applies the to-date check. The rollup and statement code already go through it, so their totals follow the new rule.\n  - `RateService` and `RateController` take the to-date, check it against the from-date, show it, and add it to the audit line.\n- **Front end:**\n  - `rateOn` in `useRates.ts` applies the same check, so claim dues, person and sheet totals, the export and periods all use it.\n  - `rates.slot.tsx` adds a To field to the form (`rate-form-to`) and a To column to the rate list (`rate-to`).\n\n**Your call:** setting a rate again with the same grade and from-date replaces its to-date with whatever you enter this time. Leaving the field blank clears the old end date. The tests don't cover this case.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5770103999999999,
+        "num_turns": 13,
+        "duration_ms": 199315,
+        "duration_api_ms": 61210,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp42.agent.jsonl",
+  "agent_diff_file": "cp42.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
