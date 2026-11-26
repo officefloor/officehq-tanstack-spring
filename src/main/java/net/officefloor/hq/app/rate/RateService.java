@@ -8,6 +8,7 @@ import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -16,8 +17,11 @@ public class RateService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
+    private final RollupService rollup;
 
-    public RateService(RateRepository rates, SheetService sheets, ApplicationEventPublisher events) {
+    public RateService(RateRepository rates, SheetService sheets, ApplicationEventPublisher events,
+            RollupService rollup) {
+        this.rollup = rollup;
         this.rates = rates;
         this.sheets = sheets;
         this.events = events;
@@ -35,16 +39,18 @@ public class RateService {
      */
     @Transactional
     public Rate set(String sheetId, String grade, LocalDate from, BigDecimal pct, String user) {
-        sheets.get(sheetId);
-        Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, pct));
-        rate.setPct(pct);
-        Rate saved = rates.save(rate);
-        List<String> fields = new ArrayList<>(List.of(
-                "grade=" + saved.getGrade(), "rate=" + saved.getPct().setScale(2).toPlainString()));
-        if (from != null) {
-            fields.add("from=" + from);
-        }
-        events.publishEvent(new AuditEvent("RATE_SET", sheetId, user.strip(), fields.toArray(String[]::new)));
-        return saved;
+        return rollup.tracking(sheetId, user, () -> {
+            sheets.get(sheetId);
+            Rate rate = rates.findExact(sheetId, grade, from).orElseGet(() -> new Rate(sheetId, grade, from, pct));
+            rate.setPct(pct);
+            Rate saved = rates.save(rate);
+            List<String> fields = new ArrayList<>(List.of(
+                    "grade=" + saved.getGrade(), "rate=" + saved.getPct().setScale(2).toPlainString()));
+            if (from != null) {
+                fields.add("from=" + from);
+            }
+            events.publishEvent(new AuditEvent("RATE_SET", sheetId, user.strip(), fields.toArray(String[]::new)));
+            return saved;
+        });
     }
 }

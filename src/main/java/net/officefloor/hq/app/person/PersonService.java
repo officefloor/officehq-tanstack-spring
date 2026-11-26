@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -16,8 +17,11 @@ public class PersonService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
+    private final RollupService rollup;
 
-    public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events) {
+    public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events,
+            RollupService rollup) {
+        this.rollup = rollup;
         this.people = people;
         this.sheets = sheets;
         this.events = events;
@@ -31,29 +35,33 @@ public class PersonService {
 
     @Transactional
     public Person add(String sheetId, String name, String grade, String user) {
-        sheets.get(sheetId);
-        String trimmed = name.strip();
-        requireUnique(sheetId, trimmed, null);
-        Person saved = people.save(new Person(sheetId, trimmed, grade));
-        audit("PERSON_ADDED", sheetId, user, saved);
-        return saved;
+        return rollup.tracking(sheetId, user, () -> {
+            sheets.get(sheetId);
+            String trimmed = name.strip();
+            requireUnique(sheetId, trimmed, null);
+            Person saved = people.save(new Person(sheetId, trimmed, grade));
+            audit("PERSON_ADDED", sheetId, user, saved);
+            return saved;
+        });
     }
 
     @Transactional
     public Person update(String sheetId, Long id, String name, String grade, String user, Long version) {
-        Person person = people.findByIdAndSheetId(id, sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        if (version != null && version != person.getVersion()) {
-            throw new ObjectOptimisticLockingFailureException(Person.class, id);
-        }
-        String trimmed = name.strip();
-        requireUnique(sheetId, trimmed, person.getId());
-        person.setName(trimmed);
-        person.setGrade(grade);
-        // Flushed here so a save that raced another one is refused before it is audited.
-        Person saved = people.saveAndFlush(person);
-        audit("PERSON_EDITED", sheetId, user, saved);
-        return saved;
+        return rollup.tracking(sheetId, user, () -> {
+            Person person = people.findByIdAndSheetId(id, sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+            if (version != null && version != person.getVersion()) {
+                throw new ObjectOptimisticLockingFailureException(Person.class, id);
+            }
+            String trimmed = name.strip();
+            requireUnique(sheetId, trimmed, person.getId());
+            person.setName(trimmed);
+            person.setGrade(grade);
+            // Flushed here so a save that raced another one is refused before it is audited.
+            Person saved = people.saveAndFlush(person);
+            audit("PERSON_EDITED", sheetId, user, saved);
+            return saved;
+        });
     }
 
     /** Records the change; it is written to the audit file only if the transaction commits. */

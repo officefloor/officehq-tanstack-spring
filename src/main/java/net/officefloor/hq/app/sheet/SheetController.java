@@ -52,6 +52,6 @@ public class SheetController {
     /** Change the sheet's today. */
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
-        return SheetView.of(service.setToday(id, request.today()));
+        return SheetView.of(service.setToday(id, request.today(), request.user()));
     }
 }

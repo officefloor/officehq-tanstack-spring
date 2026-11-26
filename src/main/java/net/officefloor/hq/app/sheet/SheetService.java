@@ -6,15 +6,18 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SheetService {
 
     private final SheetRepository sheets;
+    private final RollupService rollup;
 
-    public SheetService(SheetRepository sheets) {
+    public SheetService(SheetRepository sheets, RollupService rollup) {
         this.sheets = sheets;
+        this.rollup = rollup;
     }
 
     /** Load a sheet by id; one never loaded before starts empty (and is created now). */
@@ -44,10 +47,12 @@ public class SheetService {
 
     /** Change the sheet's today. */
     @Transactional
-    public Sheet setToday(String id, LocalDate today) {
+    public Sheet setToday(String id, LocalDate today, String user) {
         Sheet sheet = get(id);
-        sheet.setToday(today);
-        return sheets.save(sheet);
+        return rollup.tracking(id, user, () -> {
+            sheet.setToday(today);
+            return sheets.save(sheet);
+        });
     }
 
     /**

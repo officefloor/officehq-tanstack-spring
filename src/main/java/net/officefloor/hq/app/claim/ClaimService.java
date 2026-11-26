@@ -13,6 +13,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -24,9 +25,11 @@ public class ClaimService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
+    private final RollupService rollup;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, RollupService rollup) {
+        this.rollup = rollup;
         this.claims = claims;
         this.people = people;
         this.rates = rates;
@@ -44,28 +47,32 @@ public class ClaimService {
     /** Add a claim to a person on the sheet; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String user) {
-        LocalDate today = sheets.today(sheetId);
-        Person person = people.findByIdAndSheetId(personId, sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        Claim saved = claims.save(new Claim(sheetId, personId, amount, date != null ? date : today, clean(note)));
-        audit("CLAIM_ADDED", sheetId, user, person, saved);
-        return saved;
+        return rollup.tracking(sheetId, user, () -> {
+            LocalDate today = sheets.today(sheetId);
+            Person person = people.findByIdAndSheetId(personId, sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+            Claim saved = claims.save(new Claim(sheetId, personId, amount, date != null ? date : today, clean(note)));
+            audit("CLAIM_ADDED", sheetId, user, person, saved);
+            return saved;
+        });
     }
 
     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
     @Transactional
     public Claim update(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String user) {
-        LocalDate today = sheets.today(sheetId);
-        Claim claim = claims.findByIdAndSheetId(id, sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
-        claim.setAmount(amount);
-        claim.setDate(date != null ? date : today);
-        claim.setNote(clean(note));
-        Claim saved = claims.save(claim);
-        Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        audit("CLAIM_EDITED", sheetId, user, person, saved);
-        return saved;
+        return rollup.tracking(sheetId, user, () -> {
+            LocalDate today = sheets.today(sheetId);
+            Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+            claim.setAmount(amount);
+            claim.setDate(date != null ? date : today);
+            claim.setNote(clean(note));
+            Claim saved = claims.save(claim);
+            Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+            audit("CLAIM_EDITED", sheetId, user, person, saved);
+            return saved;
+        });
     }
 
     /**
@@ -74,47 +81,50 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user) {
+        // Locked first, so the figures before the change are read after any racing change commits.
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
-        if (!claim.getStatus().canMoveTo(next)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "A " + claim.getStatus() + " claim cannot become " + next);
-        }
-        if (next == ClaimStatus.SETTLED && user.strip().equals(claim.getOpenedBy())) {
-            // Four eyes: whoever opened a claim cannot also settle it.
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
-        }
-        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        claim.setStatus(next);
-        String settledDue = null;
-        if (next == ClaimStatus.SETTLED) {
-            // The due is fixed now, at the person's grade rate in force on the claim's date; with no
-            // such rate there is nothing to fix.
-            claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
-                    .map(Rate::getPct)
-                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                    .orElse(null));
-            settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
-        }
-        Long number = claim.getNumber();
-        if (next == ClaimStatus.OPEN) {
-            claim.setNumber(sheets.nextClaimNumber(sheetId));
-            claim.setOpenedBy(user.strip());
-            number = claim.getNumber();
-        } else if (next == ClaimStatus.VOID) {
-            // The number is cleared, and never given to another claim; the audit line keeps it.
-            claim.setNumber(null);
-        }
-        Claim saved = claims.save(claim);
-        String event = switch (next) {
-            case OPEN -> "CLAIM_OPENED";
-            case SETTLED -> "CLAIM_SETTLED";
-            case VOID -> "CLAIM_VOIDED";
-            case DRAFT -> throw new IllegalStateException();
-        };
-        audit(event, sheetId, user, person, saved, number, settledDue);
-        return saved;
+        return rollup.tracking(sheetId, user, () -> {
+            if (!claim.getStatus().canMoveTo(next)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot become " + next);
+            }
+            if (next == ClaimStatus.SETTLED && user.strip().equals(claim.getOpenedBy())) {
+                // Four eyes: whoever opened a claim cannot also settle it.
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
+            }
+            Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+            claim.setStatus(next);
+            String settledDue = null;
+            if (next == ClaimStatus.SETTLED) {
+                // The due is fixed now, at the person's grade rate in force on the claim's date; with no
+                // such rate there is nothing to fix.
+                claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
+                        .map(Rate::getPct)
+                        .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                        .orElse(null));
+                settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
+            }
+            Long number = claim.getNumber();
+            if (next == ClaimStatus.OPEN) {
+                claim.setNumber(sheets.nextClaimNumber(sheetId));
+                claim.setOpenedBy(user.strip());
+                number = claim.getNumber();
+            } else if (next == ClaimStatus.VOID) {
+                // The number is cleared, and never given to another claim; the audit line keeps it.
+                claim.setNumber(null);
+            }
+            Claim saved = claims.save(claim);
+            String event = switch (next) {
+                case OPEN -> "CLAIM_OPENED";
+                case SETTLED -> "CLAIM_SETTLED";
+                case VOID -> "CLAIM_VOIDED";
+                case DRAFT -> throw new IllegalStateException();
+            };
+            audit(event, sheetId, user, person, saved, number, settledDue);
+            return saved;
+        });
     }
 
     /** Records the change; it is written to the audit file only if the transaction commits. */
