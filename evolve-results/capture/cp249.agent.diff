@@ -1,0 +1,218 @@
+diff --git a/src/main/frontend/features/policy/policy.slot.tsx b/src/main/frontend/features/policy/policy.slot.tsx
+new file mode 100644
+index 00000000..0d7494e6
+--- /dev/null
++++ b/src/main/frontend/features/policy/policy.slot.tsx
+@@ -0,0 +1,46 @@
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { SheetBody } from '../../slots/defs/sheetBody';
++
++/**
++ * The sheet's policy versions: on "Show", one line per version, oldest first,
++ * `<version> <from or start> <key>=<value> <count of claims whose policy version it is>`.
++ * It reads the store; it records nothing.
++ */
++function PolicyVersions({ sheetId }: { sheetId: string; user: string }) {
++  const show = useMutation({
++    mutationFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/policy-versions`),
++  });
++
++  return (
++    <section>
++      <h2>Policy versions</h2>
++      <button
++        type="button"
++        data-testid="policy-show"
++        disabled={show.isPending}
++        onClick={() => {
++          show.reset();
++          show.mutate();
++        }}
++      >
++        Show
++      </button>
++      {show.isError && (
++        <span role="alert" data-testid="policy-error">
++          {' '}
++          The policy versions could not be read.
++        </span>
++      )}
++      <ol>
++        {(show.data ?? []).map((line) => (
++          <li key={line} data-testid="policy-line">
++            {line}
++          </li>
++        ))}
++      </ol>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 93, Component: PolicyVersions });
+diff --git a/src/main/java/net/officefloor/hq/app/policy/PolicyVersionsController.java b/src/main/java/net/officefloor/hq/app/policy/PolicyVersionsController.java
+new file mode 100644
+index 00000000..faf38e12
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/policy/PolicyVersionsController.java
+@@ -0,0 +1,25 @@
++package net.officefloor.hq.app.policy;
++
++import java.util.List;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The sheet's policy versions report. */
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/policy-versions")
++public class PolicyVersionsController {
++
++    private final PolicyVersionsService versions;
++
++    public PolicyVersionsController(PolicyVersionsService versions) {
++        this.versions = versions;
++    }
++
++    /** One line {@code <version> <from or start> <key>=<value> <claims>} per policy version, oldest first. */
++    @GetMapping
++    public List<String> list(@PathVariable String sheetId) {
++        return versions.lines(sheetId);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/policy/PolicyVersionsService.java b/src/main/java/net/officefloor/hq/app/policy/PolicyVersionsService.java
+new file mode 100644
+index 00000000..dfcd0172
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/policy/PolicyVersionsService.java
+@@ -0,0 +1,46 @@
++package net.officefloor.hq.app.policy;
++
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.claim.ClaimStatus;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The sheet's policy versions: one line per version, oldest first,
++ * {@code <version> <from or start> <key>=<value> <claims>}, where {@code start} stands for a version
++ * with no from-date (it counts on every date), the value is blank when the change cleared the
++ * setting, and {@code claims} counts the claims (DELETED ones left out) whose policy version it is
++ * (the version in force on the claim's date). It only reads; it records nothing.
++ */
++@Service
++public class PolicyVersionsService {
++
++    private final SheetService sheets;
++    private final ClaimRepository claims;
++
++    public PolicyVersionsService(SheetService sheets, ClaimRepository claims) {
++        this.sheets = sheets;
++        this.claims = claims;
++    }
++
++    @Transactional(readOnly = true)
++    public List<String> lines(String sheetId) {
++        Sheet sheet = sheets.get(sheetId);
++        Map<Integer, Integer> counts = new HashMap<>();
++        for (Claim c : claims.findBySheetIdOrderByListedDescIdDesc(sheetId)) {
++            if (c.getStatus() == ClaimStatus.DELETED || c.getDate() == null) continue;
++            counts.merge(sheet.policyVersionOn(c.getDate()), 1, Integer::sum);
++        }
++        return sheet.getPolicyVersions().stream()
++                .map(v -> v.getNumber() + " " + (v.getFrom() == null ? "start" : v.getFrom().toString())
++                        + " " + v.getKey() + "=" + (v.getValue() == null ? "" : v.getValue())
++                        + " " + counts.getOrDefault(v.getNumber(), 0))
++                .toList();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/setting/SettingService.java b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+index 0b71017a..87dcc531 100644
+--- a/src/main/java/net/officefloor/hq/app/setting/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/setting/SettingService.java
+@@ -200,7 +200,7 @@ public class SettingService {
+         LocalDate given = change.from().get(key);
+         LocalDate from = given != null ? given : sheet.getToday();
+         sheet.record(key, from, value);
+-        sheet.notePolicyChange(key, from);
++        sheet.notePolicyChange(key, from, value);
+         audit.recordOnCommit(prefix + " key=" + key + " value=" + (value == null ? "" : value)
+                 + (given != null ? " from=" + given : ""));
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersion.java b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersion.java
+index 2912ac8c..a8813c3e 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersion.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersion.java
+@@ -12,7 +12,7 @@ import java.time.LocalDate;
+ 
+ /**
+  * One version of the sheet's policy: a change to one of the policy settings (the rounding mode, the
+- * floor, the cap, the terms, the late percent, the clerk limit), numbered from 1 in the order made.
++ * floor, the cap, the terms, the late percent, the clerk limit) to a value, numbered from 1 in the order made.
+  * It is in force on a date when its from-date is on or before it; one with no from-date always is.
+  */
+ @Entity
+@@ -36,10 +36,15 @@ public class PolicyVersion {
+     @Column(name = "from_date")
+     private LocalDate from;
+ 
++    /** The value the change set (null: the setting was cleared). */
++    @Column(name = "setting_value")
++    private String value;
++
+     protected PolicyVersion() {}
+ 
+-    PolicyVersion(Sheet sheet, int number, String key, LocalDate from) {
++    PolicyVersion(Sheet sheet, int number, String key, LocalDate from, String value) {
+         this.sheet = sheet;
++        this.value = value;
+         this.number = number;
+         this.key = key;
+         this.from = from;
+@@ -51,6 +56,8 @@ public class PolicyVersion {
+ 
+     public LocalDate getFrom() { return from; }
+ 
++    public String getValue() { return value; }
++
+     /** Whether the version counts on a date: its from-date is on or before it, or it has none. */
+     public boolean countsOn(LocalDate date) {
+         return from == null || (date != null && !from.isAfter(date));
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 16ae7267..12b497ee 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -408,11 +408,11 @@ public class Sheet {
+ 
+     /**
+      * Notes a change to a setting: one to a policy setting ({@link #POLICY_KEYS}) is the next policy
+-     * version, in force from its from-date (none: on every date); any other key is not versioned.
++     * version, setting the value, in force from its from-date (none: on every date); any other key is not versioned.
+      */
+-    public void notePolicyChange(String key, LocalDate from) {
++    public void notePolicyChange(String key, LocalDate from, String value) {
+         if (POLICY_KEYS.contains(key)) {
+-            policyVersions.add(new PolicyVersion(this, getPolicyVersion() + 1, key, from));
++            policyVersions.add(new PolicyVersion(this, getPolicyVersion() + 1, key, from, value));
+         }
+     }
+ 
+diff --git a/src/main/resources/db/migration/V124__policy_version_value.sql b/src/main/resources/db/migration/V124__policy_version_value.sql
+new file mode 100644
+index 00000000..670b9306
+--- /dev/null
++++ b/src/main/resources/db/migration/V124__policy_version_value.sql
+@@ -0,0 +1,6 @@
++-- A policy version keeps the value its change set (none: the setting was cleared). Versions made
++-- before values were kept take the value recorded for their key and from-date.
++ALTER TABLE policy_version ADD COLUMN setting_value VARCHAR(40);
++UPDATE policy_version pv SET setting_value = (
++    SELECT sv.setting_value FROM setting_value sv
++    WHERE sv.sheet_id = pv.sheet_id AND sv.setting_key = pv.setting_key AND sv.from_date = pv.from_date);
