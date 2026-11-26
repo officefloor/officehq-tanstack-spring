@@ -1,0 +1,89 @@
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 2f588247..3f4d8459 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -32,12 +32,15 @@ import org.springframework.transaction.annotation.Transactional;
+ @Service
+ public class RollupService {
+ 
+-    /** One person's figures: claimed (two decimals) and due-total (two decimals or n/a). */
+-    public record Figures(String name, String claimed, String dueTotal) {
++    /**
++     * One person's figures: claimed (two decimals), due-total (two decimals or n/a) and overdue-total
++     * (two decimals: the dues of their counting overdue claims, skipping n/a).
++     */
++    public record Figures(String name, String claimed, String dueTotal, String overdueTotal) {
+     }
+ 
+     /** Every person's figures, in the order they were added, and the sheet's totals. */
+-    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {
++    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {
+     }
+ 
+     private final PersonRepository people;
+@@ -77,9 +80,11 @@ public class RollupService {
+         Map<Long, Figures> figures = new LinkedHashMap<>();
+         BigDecimal claimedTotal = zero();
+         BigDecimal dueTotal = zero();
++        BigDecimal overdueTotal = zero();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             BigDecimal claimed = zero();
+             BigDecimal due = zero();
++            BigDecimal overdue = zero();
+             boolean anyFixed = false;
+             for (Claim c : all) {
+                 if (!c.getPersonId().equals(p.getId()) || !counts(p, c)) {
+@@ -89,6 +94,9 @@ public class RollupService {
+                 BigDecimal figure = due(sheetId, p, c);
+                 if (figure != null) {
+                     due = due.add(figure);
++                    if (overdue(c, today)) {
++                        overdue = overdue.add(figure);
++                    }
+                 }
+                 if (c.getSettledDue() != null || (c.isBound() && c.getStatedDue() != null)
+                         || (figure != null && today != null && !c.getDate().isAfter(today))) {
+@@ -106,9 +114,17 @@ public class RollupService {
+                 dueTotal = dueTotal.add(due);
+             }
+             claimedTotal = claimedTotal.add(claimed);
+-            figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2).toPlainString(), dueText));
++            overdueTotal = overdueTotal.add(overdue);
++            figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2).toPlainString(), dueText,
++                    overdue.setScale(2).toPlainString()));
+         }
+-        return new Snapshot(figures, claimedTotal.setScale(2).toPlainString(), dueTotal.setScale(2).toPlainString());
++        return new Snapshot(figures, claimedTotal.setScale(2).toPlainString(), dueTotal.setScale(2).toPlainString(),
++                overdueTotal.setScale(2).toPlainString());
++    }
++
++    /** A claim is overdue when it is open (OPEN or PENDING) and its due-by is before the sheet's today. */
++    private static boolean overdue(Claim c, LocalDate today) {
++        return today != null && c.getStatus().isOpen() && c.getDueBy() != null && c.getDueBy().isBefore(today);
+     }
+ 
+     /**
+@@ -139,15 +155,19 @@ public class RollupService {
+         String by = user.strip();
+         after.people().forEach((id, now) -> {
+             Figures then = before.people().get(id);
+-            if (then == null || !then.claimed().equals(now.claimed()) || !then.dueTotal().equals(now.dueTotal())) {
++            if (then == null || !then.claimed().equals(now.claimed()) || !then.dueTotal().equals(now.dueTotal())
++                    || !then.overdueTotal().equals(now.overdueTotal())) {
+                 events.publishEvent(new AuditEvent("ROLLUP", sheetId, by,
+-                        "person=" + now.name(), "claimed=" + now.claimed(), "due-total=" + now.dueTotal()));
++                        "person=" + now.name(), "claimed=" + now.claimed(), "due-total=" + now.dueTotal(),
++                        "overdue-total=" + now.overdueTotal()));
+             }
+         });
+         if (!Objects.equals(before.claimedTotal(), after.claimedTotal())
+-                || !Objects.equals(before.dueTotal(), after.dueTotal())) {
++                || !Objects.equals(before.dueTotal(), after.dueTotal())
++                || !Objects.equals(before.overdueTotal(), after.overdueTotal())) {
+             events.publishEvent(new AuditEvent("TOTALS", sheetId, by,
+-                    "claimed-total=" + after.claimedTotal(), "due-total=" + after.dueTotal()));
++                    "claimed-total=" + after.claimedTotal(), "due-total=" + after.dueTotal(),
++                    "overdue-total=" + after.overdueTotal()));
+         }
+     }
+ 
