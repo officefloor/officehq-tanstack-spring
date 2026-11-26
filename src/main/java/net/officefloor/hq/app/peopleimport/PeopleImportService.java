@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
+import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -14,9 +16,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Import people: lines of {@code name,grade,terms,contact} (terms and contact may be absent or blank),
- * blank lines skipped. Every line is checked first by the person form's rules, and a name (ignoring case)
- * or contact repeated within the paste refuses it; then each person is added in order, as the person form
- * adds them, in one transaction: if any line is refused nothing is added and nothing is audited.
+ * blank lines skipped. Every line is checked first by the form's rules, and a name (ignoring case) or
+ * contact repeated within the paste refuses it; then, in order, a line naming a person on the sheet (by
+ * name or alias) updates them as the person form edits them, and any other line adds a person as the
+ * form adds them, in one transaction: if any line is refused nothing is imported and nothing is audited.
  */
 @Service
 public class PeopleImportService {
@@ -36,19 +39,43 @@ public class PeopleImportService {
         this.sheets = sheets;
     }
 
-    /** Adds a person per line; returns how many were added. */
+    /** How many people an import added, and how many it updated. */
+    public record Result(int added, int updated) {
+    }
+
+    /**
+     * Adds a person per line, or updates the person on the sheet whose name or alias the line's name is
+     * (ignoring case): their grade recorded from the sheet's today as the person form would, and their
+     * terms and contact set when the line gives them. Returns how many were added and updated.
+     */
     @Transactional
-    public int importPeople(String sheetId, String text, String user) {
+    public Result importPeople(String sheetId, String text, String user) {
         sheets.get(sheetId);
         List<Line> lines = parse(text);
+        int added = 0;
+        int updated = 0;
+        Set<Long> touched = new HashSet<>();
         for (Line l : lines) {
             try {
-                people.add(sheetId, l.name(), l.grade(), l.terms(), l.contact(), user);
+                Optional<Person> match = people.findByNameOrAlias(sheetId, l.name());
+                if (match.isPresent()) {
+                    Person p = match.get();
+                    if (!touched.add(p.getId())) {
+                        throw refused("The person " + p.getName() + " is named twice in the paste");
+                    }
+                    people.update(sheetId, p.getId(), p.getName(), l.grade(), null,
+                            l.terms() != null ? l.terms() : p.getTerms(),
+                            l.contact() != null ? l.contact() : p.getContact(), user, null);
+                    updated++;
+                } else {
+                    people.add(sheetId, l.name(), l.grade(), l.terms(), l.contact(), user);
+                    added++;
+                }
             } catch (ResponseStatusException e) {
                 throw refused("Line for " + l.name() + " refused: " + e.getReason());
             }
         }
-        return lines.size();
+        return new Result(added, updated);
     }
 
     private List<Line> parse(String text) {

@@ -19,8 +19,8 @@ public class PeopleImportController {
     public record ImportRequest(@NotNull @Size(max = 1_000_000) String text, @NotBlank @Size(max = 200) String user) {
     }
 
-    /** How many people the import added. */
-    public record ImportView(int added) {
+    /** How many people the import added, and how many it updated. */
+    public record ImportView(int added, int updated) {
     }
 
     private final PeopleImportService service;
@@ -34,6 +34,7 @@ public class PeopleImportController {
     @PostMapping
     public ImportView importPeople(@PathVariable String sheetId, @Valid @RequestBody ImportRequest request) {
         access.requireEditor(sheetId, request.user());
-        return new ImportView(service.importPeople(sheetId, request.text(), request.user()));
+        PeopleImportService.Result result = service.importPeople(sheetId, request.text(), request.user());
+        return new ImportView(result.added(), result.updated());
     }
 }

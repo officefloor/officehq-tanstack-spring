@@ -4,12 +4,13 @@ import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 
-type ImportResult = { added: number };
+type ImportResult = { added: number; updated: number };
 
 // The import box: lines of `name,grade,terms,contact` each add a person, in order, as the person
-// form would (terms and contact may be absent or blank). The server checks every line by the person
+// form would (terms and contact may be absent or blank); a line naming someone on the sheet (by name
+// or alias) updates them instead, as the person form's edit would. The server checks every line by the person
 // form's rules first, and a name or contact repeated within the paste: one refused line refuses the
-// import, and nothing is added. The count of people added shows once it is done, and goes while the
+// import, and nothing is added. The counts of people added and updated show once it is done, and goes while the
 // next import runs.
 function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
   const [text, setText] = useState('');
@@ -52,12 +53,13 @@ function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
       </form>
       {run.isSuccess && (
         <p>
-          Added <span data-testid="import-added">{run.data.added}</span>.
+          Added <span data-testid="import-added">{run.data.added}</span>, updated{' '}
+          <span data-testid="import-updated">{run.data.updated}</span>.
         </p>
       )}
       {run.isError && (
         <p role="alert" data-testid="import-error">
-          Nothing was imported: every line needs a name not already in use (nor repeated in the paste), a grade
+          Nothing was imported: every line needs a name not repeated in the paste, a grade
           of A, B or C, terms (if any) as a whole number of days, and a contact (if any) not already in use.
         </p>
       )}
