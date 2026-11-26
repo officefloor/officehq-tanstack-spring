@@ -1,0 +1,125 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+new file mode 100644
+index 00000000..8bdfa81a
+--- /dev/null
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -0,0 +1,64 @@
++import { useCallback, useEffect, useState } from 'react';
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { usePeople } from '../people/usePeople';
++import { useSheetDueTotal } from '../rates/rates.slot';
++import { useSheetOverdue } from '../claims/overdue.slot';
++import { format, hundredths } from '../rates/useRates';
++
++/** The ids of the sheet's descendants: the sheets naming it as their parent, theirs, and so on. */
++function useDescendants(sheetId: string) {
++  return useQuery({
++    queryKey: ['sheet', sheetId, 'descendants'],
++    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheetId)}/descendants`),
++  });
++}
++
++type Figures = { people: number; due: string; overdue: string };
++
++// One sheet's own figures, worked out by the same hooks as its header shows them; renders nothing,
++// only reports them to the consolidated panel.
++function SheetFigures({ sheetId, onFigures }: { sheetId: string; onFigures: (id: string, f: Figures | null) => void }) {
++  const people = usePeople(sheetId);
++  const due = useSheetDueTotal(sheetId);
++  const overdue = useSheetOverdue(sheetId).total;
++  const count = people.data?.length;
++  useEffect(() => {
++    onFigures(sheetId, count === undefined ? null : { people: count, due, overdue });
++  }, [sheetId, count, due, overdue, onFigures]);
++  useEffect(() => () => onFigures(sheetId, null), [sheetId, onFigures]);
++  return null;
++}
++
++// Consolidated figures over the sheet and all its descendants: the number of people, and each
++// sheet's due-total and overdue-total (as that sheet shows them) added up. A sheet with no children
++// shows its own figures.
++function Consolidated({ sheetId }: { sheetId: string; user: string }) {
++  const descendants = useDescendants(sheetId);
++  const ids = [sheetId, ...(descendants.data ?? [])];
++  const [figures, setFigures] = useState<Record<string, Figures | null>>({});
++  const onFigures = useCallback((id: string, f: Figures | null) => {
++    setFigures((prev) => (prev[id] === f || JSON.stringify(prev[id]) === JSON.stringify(f) ? prev : { ...prev, [id]: f }));
++  }, []);
++  const each = ids.map((id) => figures[id]);
++  const ready = descendants.data !== undefined && each.every((f) => f != null);
++  const all = each.filter((f): f is Figures => f != null);
++  const sum = (pick: (f: Figures) => string) => format(all.reduce((s, f) => s + hundredths(pick(f)), 0n));
++  return (
++    <section data-testid="consolidated">
++      {ids.map((id) => (
++        <SheetFigures key={id} sheetId={id} onFigures={onFigures} />
++      ))}
++      <p>
++        Consolidated people: <strong data-testid="consolidated-people-count">{ready ? all.reduce((n, f) => n + f.people, 0) : ''}</strong>
++        {' · '}
++        Due total: <strong data-testid="consolidated-due-total">{ready ? sum((f) => f.due) : ''}</strong>
++        {' · '}
++        Overdue total: <strong data-testid="consolidated-overdue-total">{ready ? sum((f) => f.overdue) : ''}</strong>
++      </p>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: -90, Component: Consolidated });
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 412f8841..8545c7e4 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -39,10 +39,18 @@ public class SheetController {
+ 
+     private final SheetService service;
+     private final AccessService access;
++    private final SheetParentRepository parents;
+ 
+-    public SheetController(SheetService service, AccessService access) {
++    public SheetController(SheetService service, AccessService access, SheetParentRepository parents) {
+         this.service = service;
+         this.access = access;
++        this.parents = parents;
++    }
++
++    /** The ids of the sheet's descendants: the sheets naming it as their parent, theirs, and so on. */
++    @GetMapping("/{id}/descendants")
++    public java.util.List<String> descendants(@PathVariable String id) {
++        return parents.descendants(id);
+     }
+ 
+     /** Load (and, on first use, start) a sheet. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetParentRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetParentRepository.java
+index ced2c50f..741b60b5 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetParentRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetParentRepository.java
+@@ -14,6 +14,26 @@ public interface SheetParentRepository extends JpaRepository<SheetParent, String
+         return findById(sheetId).map(SheetParent::getParentSheet).orElse(null);
+     }
+ 
++    /** The links naming {@code parentSheet} as their parent: the sheet's children. */
++    List<SheetParent> findByParentSheet(String parentSheet);
++
++    /** The sheet's descendants (its children, their children, and so on), each once, nearest first. */
++    default List<String> descendants(String sheetId) {
++        List<String> out = new ArrayList<>();
++        java.util.Set<String> seen = new java.util.HashSet<>(List.of(sheetId));
++        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(List.of(sheetId));
++        while (!queue.isEmpty()) {
++            for (SheetParent link : findByParentSheet(queue.poll())) {
++                String child = link.getChildSheet();
++                if (seen.add(child)) {
++                    out.add(child);
++                    queue.add(child);
++                }
++            }
++        }
++        return out;
++    }
++
+     /** The sheet's ancestors, nearest first, at most {@code levels} of them (stopping at a repeat). */
+     default List<String> ancestors(String sheetId, int levels) {
+         List<String> out = new ArrayList<>();
