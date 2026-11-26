@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { useSheetToday } from '../sheet/useSheet';
-import { GRADES, gradeOn, peopleKey } from './usePeople';
+import { gradeOn, peopleKey, useGrades } from './usePeople';
 import type { Grade, Person } from './usePeople';
 
 /**
@@ -26,6 +26,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
 }) {
   const [name, setName] = useState(editing?.name ?? '');
   const today = useSheetToday(sheetId);
+  const grades = useGrades(sheetId);
   // An editor opens on the grade the row shows: the one in force on the sheet's today.
   const [grade, setGrade] = useState<Grade>(editing ? gradeOn(editing, today) : 'A');
   // The date the grade is recorded from; blank takes the sheet's today. A save leaving the grade as
@@ -124,7 +125,7 @@ export function PersonForm({ sheetId, user, editing, onDone, onRefused, refusal,
             onClearRefusal?.();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

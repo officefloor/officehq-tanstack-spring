@@ -399,6 +399,9 @@ public class PersonService {
 
     /** Refuses (409) a retired grade being chosen for a person. */
     private void requireChoosable(String sheetId, String grade) {
+        if (!sheets.get(sheetId).hasGrade(grade)) {
+            throw new net.officefloor.hq.app.grade.UnknownGradeException("No grade " + grade);
+        }
         if (sheets.get(sheetId).isGradeRetired(grade)) {
             throw new RetiredGradeException("Grade " + grade + " is retired");
         }

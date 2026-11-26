@@ -4,7 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { GRADES } from './usePeople';
+import { useGrades } from './usePeople';
 import type { Grade, Person } from './usePeople';
 import { clearPersonSelection, setPersonSelected, usePersonSelection } from './usePersonSelection';
 
@@ -35,6 +35,7 @@ function PersonSelect({ sheetId, person }: { sheetId: string; person: Person }) 
 function BulkGrade({ sheetId, user }: { sheetId: string; user: string }) {
   const selection = usePersonSelection(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
+  const grades = useGrades(sheetId);
   const [from, setFrom] = useState('');
   const queryClient = useQueryClient();
   const [apply, submit] = useSubmitOnce({
@@ -60,7 +61,7 @@ function BulkGrade({ sheetId, user }: { sheetId: string; user: string }) {
             apply.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

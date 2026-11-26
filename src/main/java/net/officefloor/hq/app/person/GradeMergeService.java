@@ -50,8 +50,8 @@ public class GradeMergeService {
         }
         String f = from == null ? "" : from.strip();
         String i = into == null ? "" : into.strip();
-        if (!GradeService.GRADES.contains(f)) throw new UnknownGradeException("No grade " + f);
-        if (!GradeService.GRADES.contains(i)) throw new UnknownGradeException("No grade " + i);
+        if (!sheets.get(sheetId).hasGrade(f)) throw new UnknownGradeException("No grade " + f);
+        if (!sheets.get(sheetId).hasGrade(i)) throw new UnknownGradeException("No grade " + i);
         if (f.equals(i)) throw new UnknownGradeException("A grade may not be merged into itself");
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         LocalDate today = sheets.today(sheetId);

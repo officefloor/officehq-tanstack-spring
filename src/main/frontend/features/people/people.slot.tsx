@@ -7,7 +7,7 @@ import { QuickAdd } from './QuickAdd';
 import { ExportPeople } from './ExportPeople';
 import { useSheetToday } from '../sheet/useSheet';
 import type { Person } from './usePeople';
-import { GRADES, gradeOn, nameWithGrade, usePeople } from './usePeople';
+import { gradeOn, nameWithGrade, useGrades, usePeople } from './usePeople';
 import { useClaims } from '../claims/useClaims';
 import { dueTotalOf } from '../claims/dueTotal';
 import { useRates } from '../rates/useRates';
@@ -33,6 +33,7 @@ function useSortedPeople(sheetId: string, people: Person[], sortBy: SortKey, tod
   const rates = useRates(sheetId).data;
   const floor = useFloor(sheetId);
   const charges = useLate(sheetId, today);
+  const grades = useGrades(sheetId);
   if (sortBy === 'added') return people;
   let compare: (a: Person, b: Person) => number;
   if (sortBy === 'name') {
@@ -41,7 +42,7 @@ function useSortedPeople(sheetId: string, people: Person[], sortBy: SortKey, tod
       return ka < kb ? -1 : ka > kb ? 1 : 0;
     };
   } else if (sortBy === 'grade') {
-    compare = (a, b) => GRADES.indexOf(gradeOn(a, today)) - GRADES.indexOf(gradeOn(b, today));
+    compare = (a, b) => grades.indexOf(gradeOn(a, today)) - grades.indexOf(gradeOn(b, today));
   } else {
     // Lowest due-total first; n/a last.
     const due = new Map(people.map((p) => [p.id, dueTotalOf(p, claims, rates, today, floor, charges, people)]));

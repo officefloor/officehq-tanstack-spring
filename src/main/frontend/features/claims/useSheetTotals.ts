@@ -29,13 +29,14 @@ export function useStatusCounts(sheetId: string): Record<Status, number> {
 }
 
 /**
- * Per grade, the due-totals of the people on it on the sheet's today (retired people left out) added up,
+ * Per grade (each of `grades`, then any other grade someone is on), the due-totals of the people on it on the sheet's today (retired people left out) added up,
  * in hundredths (an n/a due-total adds nothing): the sheet summary's per-grade due-total.
  */
 export function gradeDueTotals(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                               floor: FloorOn, charges: Late): Record<Grade, bigint> {
+                               floor: FloorOn, charges: Late, grades: Grade[] = GRADES): Record<Grade, bigint> {
   const current = people.filter((p) => !p.retired);
-  return Object.fromEntries(GRADES.map((grade) => [grade, current
+  const all = [...new Set([...grades, ...current.map((p) => gradeOn(p, today))])];
+  return Object.fromEntries(all.map((grade) => [grade, current
     .filter((p) => gradeOn(p, today) === grade)
     .reduce((sum, p) => sum + (dueTotalOf(p, claims, rates, today, floor, charges, people) ?? 0n), 0n)])) as Record<Grade, bigint>;
 }

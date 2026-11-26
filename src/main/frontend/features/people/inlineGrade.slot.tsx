@@ -4,7 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import { useRowAction } from './useRowAction';
-import { GRADES } from './usePeople';
+import { useGrades } from './usePeople';
 import type { Grade, Person } from './usePeople';
 
 /**
@@ -15,6 +15,7 @@ import type { Grade, Person } from './usePeople';
  */
 function PersonInlineGrade({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
   const [grade, setGrade] = useState<Grade>(person.grade);
+  const grades = useGrades(sheetId);
   const queryClient = useQueryClient();
   const [save, submit] = useSubmitOnce({
     mutationFn: (body: { grade: Grade; version: number; user: string }) =>
@@ -37,7 +38,7 @@ function PersonInlineGrade({ sheetId, user, person }: { sheetId: string; user: s
           save.reset();
         }}
       >
-        {GRADES.map((g) => (
+        {grades.map((g) => (
           <option key={g} value={g}>
             {g}
           </option>

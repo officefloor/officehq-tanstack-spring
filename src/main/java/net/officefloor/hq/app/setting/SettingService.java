@@ -152,6 +152,9 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=proof-kinds value="
                     + (change.proofKindsValue() == null ? "" : change.proofKindsValue()));
         }
+        if (change.defaultGrade() && change.defaultGradeValue() != null && !sheet.hasGrade(change.defaultGradeValue())) {
+            throw new net.officefloor.hq.app.grade.UnknownGradeException("No grade " + change.defaultGradeValue());
+        }
         if (change.defaultGrade()) {
             sheet.setDefaultGrade(change.defaultGradeValue());
             audit.recordOnCommit(prefix + " key=default-grade value="

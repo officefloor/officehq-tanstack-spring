@@ -3,7 +3,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { counts, isReviewLate, useClaims, useTags } from '../claims/useClaims';
 import { claimDue } from '../claims/figure';
 import { STATUSES, gradeDueTotals, statusCounts } from '../claims/useSheetTotals';
-import { GRADES, gradeOn, usePeople } from '../people/usePeople';
+import { gradeOn, useGrades, usePeople } from '../people/usePeople';
 import { periodDueHundredths, usePeriods } from '../periods/usePeriods';
 import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate, useSettings } from '../settings/useSettings';
@@ -35,10 +35,11 @@ function Summary({ sheetId }: { sheetId: string }) {
   const reviewSla = useSettings(sheetId).data?.reviewSla;
   const reviewLateCount = claims.filter((c) => isReviewLate(c, reviewSla, today)).length;
   const current = people.filter((p) => !p.retired);
-  const gradeDues = gradeDueTotals(people, claims, rates, today, floor, late);
-  const grades = GRADES.map((grade) => {
+  const sheetGrades = useGrades(sheetId);
+  const gradeDues = gradeDueTotals(people, claims, rates, today, floor, late, sheetGrades);
+  const grades = sheetGrades.map((grade) => {
     const on = current.filter((p) => gradeOn(p, today) === grade);
-    const due = gradeDues[grade];
+    const due = gradeDues[grade] ?? 0n;
     const activeCount = on.filter((p) => isActive(p, claims, today)).length;
     return { grade, count: on.length, due, active: activeCount };
   });

@@ -2,8 +2,33 @@ import { useLiveReads } from '../../api/liveReads';
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-export type Grade = 'A' | 'B' | 'C';
+/** A grade's code: one to three capital letters. Every sheet has A, B and C; more can be added. */
+export type Grade = string;
+/** The grades every sheet starts with (see {@link useGrades} for a sheet's own). */
 export const GRADES: Grade[] = ['A', 'B', 'C'];
+
+/** One of the sheet's grades, and whether it is retired. */
+export type GradeEntry = { grade: Grade; retired: boolean };
+
+export const gradesKey = (sheetId: string) => ['sheet', sheetId, 'grades'] as const;
+
+/**
+ * The sheet's grades with whether each is retired: A, B and C, then those added, in the order added.
+ * The grades are what the sheet has now, whatever the screen's as-of date: a grade added since is
+ * still listed (with nothing on it then).
+ */
+export function useGradeEntries(sheetId: string) {
+  return useQuery({
+    queryKey: [...gradesKey(sheetId), 'live'],
+    queryFn: () => getJson<GradeEntry[]>(`/api/sheets/${encodeURIComponent(sheetId)}/grades`, { live: true }),
+  });
+}
+
+/** The sheet's grade codes, in order (A, B and C until they are read). */
+export function useGrades(sheetId: string): Grade[] {
+  const entries = useGradeEntries(sheetId);
+  return entries.data ? entries.data.map((e) => e.grade) : GRADES;
+}
 
 /** One of a person's grades, in force from `from` (null: the beginning of time) until the next. */
 export type DatedGrade = { from: string | null; grade: Grade };

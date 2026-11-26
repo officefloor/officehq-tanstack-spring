@@ -5,7 +5,7 @@ import { useFigure } from '../locale/useLocale';
 import { gradeDueTotals } from '../claims/useSheetTotals';
 import { useClaims } from '../claims/useClaims';
 import type { Grade } from '../people/usePeople';
-import { GRADES, usePeople } from '../people/usePeople';
+import { useGradeEntries, useGrades, usePeople } from '../people/usePeople';
 import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate, useSettings } from '../settings/useSettings';
 import { useSheet, useSheetToday } from '../sheet/useSheet';
@@ -23,10 +23,11 @@ function useGradeDues(sheetId: string): { exists: boolean; dues: Record<Grade, b
   const today = useSheetToday(sheetId);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, today);
+  const grades = useGradeEntries(sheetId).data;
   if (sheet.isError) return { exists: false, dues: undefined };
   const ready = sheet.data !== undefined && people !== undefined && claims !== undefined && rates !== undefined
-    && settings !== undefined;
-  return { exists: true, dues: ready ? gradeDueTotals(people, claims, rates, today, floor, late) : undefined };
+    && settings !== undefined && grades !== undefined;
+  return { exists: true, dues: ready ? gradeDueTotals(people, claims, rates, today, floor, late, grades.map((g) => g.grade)) : undefined };
 }
 
 /** The comparison lines, `<grade> <this sheet's due-total> <the other's>`, once the other sheet is read afresh. */
@@ -34,13 +35,14 @@ function CompareLines({ sheetId, other }: { sheetId: string; other: string }) {
   const fig = useFigure();
   const mine = useGradeDues(sheetId);
   const theirs = useGradeDues(other);
+  const grades = useGrades(sheetId);
   const fetching = useIsFetching({ queryKey: ['sheet', other] }) > 0;
   if (fetching || !theirs.exists || theirs.dues === undefined || mine.dues === undefined) return null;
   return (
     <ul>
-      {GRADES.map((g) => (
+      {grades.map((g) => (
         <li key={g} data-testid="compare-line">
-          {`${g} ${fig(showHundredths(mine.dues![g]))} ${fig(showHundredths(theirs.dues![g] ?? 0n))}`}
+          {`${g} ${fig(showHundredths(mine.dues![g] ?? 0n))} ${fig(showHundredths(theirs.dues![g] ?? 0n))}`}
         </li>
       ))}
     </ul>

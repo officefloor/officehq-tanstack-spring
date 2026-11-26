@@ -137,11 +137,15 @@ public class Sheet {
     private String proofKinds;
 
     /** The default grade (none: A; not dated): a quick-added person's grade, and a blank import grade's. */
-    @Column(name = "default_grade", length = 1)
+    @Column(name = "default_grade", length = 3)
     private String defaultGrade;
 
+    /** The grades added to the sheet after A, B and C, comma separated, in the order added; none: none added. */
+    @Column(name = "added_grades", length = 1000)
+    private String addedGrades;
+
     /** The retired grades, comma separated; none: none retired. */
-    @Column(name = "retired_grades", length = 20)
+    @Column(name = "retired_grades", length = 1000)
     private String retiredGrades;
 
     /**
@@ -292,6 +296,27 @@ public class Sheet {
     /** The retired grades, in the order they were retired. */
     public List<String> retiredGradeList() {
         return retiredGrades == null || retiredGrades.isBlank() ? List.of() : List.of(retiredGrades.split(","));
+    }
+
+    /** The grades every sheet starts with. */
+    public static final List<String> BASE_GRADES = List.of("A", "B", "C");
+
+    /** The sheet's grades: A, B and C, then those added, in the order they were added. */
+    public List<String> gradeList() {
+        List<String> all = new ArrayList<>(BASE_GRADES);
+        if (addedGrades != null && !addedGrades.isBlank()) all.addAll(List.of(addedGrades.split(",")));
+        return all;
+    }
+
+    /** Whether the grade is one of the sheet's grades. */
+    public boolean hasGrade(String grade) {
+        return grade != null && gradeList().contains(grade);
+    }
+
+    /** Adds a grade (kept once). */
+    public void addGrade(String grade) {
+        if (hasGrade(grade)) return;
+        addedGrades = addedGrades == null || addedGrades.isBlank() ? grade : addedGrades + "," + grade;
     }
 
     /** Whether the grade has been retired. */

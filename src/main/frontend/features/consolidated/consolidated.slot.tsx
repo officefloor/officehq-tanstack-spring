@@ -4,7 +4,7 @@ import type { Status } from '../claims/useSheetTotals';
 import { STATUSES, gradeDueTotals, statusCounts, trimmedSum, useSheetTotals } from '../claims/useSheetTotals';
 import { useClaims } from '../claims/useClaims';
 import type { Grade } from '../people/usePeople';
-import { GRADES, usePeople } from '../people/usePeople';
+import { GRADES, useGradeEntries, usePeople } from '../people/usePeople';
 import { showHundredths, useRates } from '../rates/useRates';
 import { useFloor, useLate, useSettings } from '../settings/useSettings';
 import { useSheet, useSheetToday } from '../sheet/useSheet';
@@ -30,7 +30,8 @@ const sameList = <T,>(a: T[], b: T[]) => a.length === b.length && a.every((x, i)
 function same(a: Figures, b: Figures): boolean {
   return sameList(a.dueFigures, b.dueFigures) && sameList(a.overdueFigures, b.overdueFigures)
     && a.names.length === b.names.length && a.names.every((n, i) => sameList(n, b.names[i]))
-    && GRADES.every((g) => a.grades[g] === b.grades[g]) && STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
+    && sameList(Object.keys(a.grades), Object.keys(b.grades))
+    && Object.keys(a.grades).every((g) => a.grades[g] === b.grades[g]) && STATUSES.every((st) => a.statuses[st] === b.statuses[st]);
 }
 
 /**
@@ -58,8 +59,9 @@ function useOwnFigures(sheetId: string): Figures | undefined {
   const rates = useRates(sheetId).data;
   const settings = useSettings(sheetId).data;
   const sheet = useSheet(sheetId).data;
+  const grades = useGradeEntries(sheetId).data;
   const ready = people.data !== undefined && claims !== undefined && rates !== undefined
-    && settings !== undefined && sheet !== undefined;
+    && settings !== undefined && sheet !== undefined && grades !== undefined;
   const today = useSheetToday(sheetId);
   const floor = useFloor(sheetId);
   const late = useLate(sheetId, today);
@@ -68,7 +70,7 @@ function useOwnFigures(sheetId: string): Figures | undefined {
   return {
     names: people.data!.map((p) => [...new Set([p.name, ...(p.aliases ?? [])].map(nameKey))]),
     dueFigures, overdueFigures,
-    grades: gradeDueTotals(people.data!, claims!, rates, today, floor, late),
+    grades: gradeDueTotals(people.data!, claims!, rates, today, floor, late, grades!.map((g) => g.grade)),
     statuses: statusCounts(claims!),
   };
 }
@@ -110,11 +112,12 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
     ? (all as Figures[]).reduce((s, f) => ({
       names: [...s.names, ...f.names],
       dueFigures: [...s.dueFigures, ...f.dueFigures], overdueFigures: [...s.overdueFigures, ...f.overdueFigures],
-      grades: Object.fromEntries(GRADES.map((g) => [g, s.grades[g] + f.grades[g]])) as Record<Grade, bigint>,
+      grades: Object.fromEntries([...new Set([...Object.keys(s.grades), ...Object.keys(f.grades)])]
+        .map((g) => [g, (s.grades[g] ?? 0n) + (f.grades[g] ?? 0n)])) as Record<Grade, bigint>,
       statuses: Object.fromEntries(STATUSES.map((st) => [st, s.statuses[st] + f.statuses[st]])) as Record<Status, number>,
     }), {
       names: [], dueFigures: [], overdueFigures: [],
-      grades: Object.fromEntries(GRADES.map((g) => [g, 0n])) as Record<Grade, bigint>,
+      grades: {} as Record<Grade, bigint>,
       statuses: Object.fromEntries(STATUSES.map((st) => [st, 0])) as Record<Status, number>,
     })
     : undefined;
@@ -132,7 +135,7 @@ function ConsolidatedFigures({ sheetId }: { sheetId: string }) {
       <strong data-testid="consolidated-due-total">{fig(totals ? showHundredths(totals.dueTotal) : '')}</strong>{' '}
       Consolidated overdue total:{' '}
       <strong data-testid="consolidated-overdue-total">{fig(totals ? showHundredths(totals.overdueTotal) : '')}</strong>
-      {GRADES.map((g) => (
+      {(sum ? Object.keys(sum.grades) : (own ? Object.keys(own.grades) : GRADES)).map((g) => (
         <span key={g}>
           {' '}Consolidated grade {g} due total:{' '}
           <strong data-testid={`consolidated-grade-${g}-due-total`}>{fig(sum ? showHundredths(sum.grades[g]) : '')}</strong>

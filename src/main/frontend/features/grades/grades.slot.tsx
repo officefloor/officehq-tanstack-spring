@@ -1,15 +1,13 @@
 import { useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getJson, postJson } from '../../api/http';
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { GRADES } from '../people/usePeople';
-import type { Grade } from '../people/usePeople';
+import { gradesKey, useGradeEntries } from '../people/usePeople';
+import type { Grade, GradeEntry } from '../people/usePeople';
 
-/** One of the sheet's grades, and whether it is retired. */
-export type GradeEntry = { grade: Grade; retired: boolean };
-
-export const gradesKey = (sheetId: string) => ['sheet', sheetId, 'grades'] as const;
+export { gradesKey };
+export type { GradeEntry };
 
 /**
  * The sheet's grades (one row each, showing whether it is retired) and the select and button that
@@ -17,12 +15,14 @@ export const gradesKey = (sheetId: string) => ['sheet', sheetId, 'grades'] as co
  * keep it. Retiring a grade already retired is refused with the error beside the button, which goes
  * as soon as the select is changed or the button pressed again. A steward may also merge one grade
  * into another (two selects and a button), showing how many people were given the other grade.
+ * A grade can be added (an entry and a button): a code of one to three capital letters not yet a
+ * grade; anything else is refused with the same error, which goes as soon as the entry is changed
+ * or the button pressed again. A new grade is in every grade select, the summary and the rates.
  */
 function Grades({ sheetId, user }: { sheetId: string; user: string }) {
-  const list = useQuery({
-    queryKey: gradesKey(sheetId),
-    queryFn: () => getJson<GradeEntry[]>(`/api/sheets/${encodeURIComponent(sheetId)}/grades`),
-  });
+  const list = useGradeEntries(sheetId);
+  const grades = (list.data ?? []).map((g) => g.grade);
+  const [code, setCode] = useState('');
   const [grade, setGrade] = useState<Grade>('A');
   const queryClient = useQueryClient();
   const [mergeFrom, setMergeFrom] = useState<Grade>('A');
@@ -31,6 +31,15 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
     mutationFn: (body: { grade: Grade; user: string }) =>
       postJson<GradeEntry>(`/api/sheets/${encodeURIComponent(sheetId)}/grades/retire`, body),
     onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: gradesKey(sheetId) });
+    },
+  });
+
+  const [add, submitAdd] = useSubmitOnce({
+    mutationFn: (body: { grade: string; user: string }) =>
+      postJson<GradeEntry>(`/api/sheets/${encodeURIComponent(sheetId)}/grades`, body),
+    onSuccess: async () => {
+      setCode('');
       await queryClient.invalidateQueries({ queryKey: gradesKey(sheetId) });
     },
   });
@@ -57,7 +66,38 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          save.reset();
           merge.reset();
+          submitAdd({ grade: code, user });
+        }}
+      >
+        <input
+          data-testid="grade-add-code"
+          aria-label="New grade"
+          placeholder="Grade code"
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value);
+            add.reset();
+            save.reset();
+            merge.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="grade-add" disabled={add.isPending}>
+          Add grade
+        </button>
+        {add.isError && (
+          <span role="alert" data-testid="grade-error">
+            {' '}
+            The grade could not be added.
+          </span>
+        )}
+      </form>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          merge.reset();
+          add.reset();
           submit({ grade, user });
         }}
       >
@@ -68,9 +108,10 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
             setGrade(e.target.value as Grade);
             save.reset();
             merge.reset();
+            add.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -90,6 +131,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           save.reset();
+          add.reset();
           submitMerge({ from: mergeFrom, into: mergeInto, user });
         }}
       >
@@ -102,9 +144,10 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
             setMergeFrom(e.target.value as Grade);
             merge.reset();
             save.reset();
+            add.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -119,9 +162,10 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
             setMergeInto(e.target.value as Grade);
             merge.reset();
             save.reset();
+            add.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

@@ -33,11 +33,11 @@ public class RateImportService {
     /** Sets every line's rate; returns how many were set. */
     @Transactional
     public int importRates(String sheetId, String user, String text) {
-        sheets.get(sheetId);
+        List<String> grades = sheets.get(sheetId).gradeList();
         List<Line> lines = new ArrayList<>();
         for (String raw : text.split("\\R")) {
             if (!raw.isBlank()) {
-                lines.add(parse(raw));
+                lines.add(parse(raw, grades));
             }
         }
         if (lines.isEmpty()) {
@@ -49,13 +49,13 @@ public class RateImportService {
         return lines.size();
     }
 
-    private static Line parse(String raw) {
+    private static Line parse(String raw, List<String> grades) {
         String[] parts = raw.split(",", -1);
         if (parts.length < 2 || parts.length > 4) {
             throw new BadRateImportException("A line is grade,rate,from,to: " + raw);
         }
         String grade = parts[0].strip();
-        if (!grade.matches("[ABC]")) {
+        if (!grades.contains(grade)) {
             throw new BadRateImportException("No grade " + grade);
         }
         BigDecimal pct;

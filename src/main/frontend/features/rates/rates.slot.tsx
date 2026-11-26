@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { getJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { GRADES } from '../people/usePeople';
+import { useGrades } from '../people/usePeople';
 import type { Grade } from '../people/usePeople';
 import { useSheetToday } from '../sheet/useSheet';
 import { rateOn, ratesKey, useRates } from './useRates';
@@ -21,6 +21,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
   const fig = useFigure();
   const rates = useRates(sheetId);
   const today = useSheetToday(sheetId);
+  const grades = useGrades(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
   const [pct, setPct] = useState('');
   const [from, setFrom] = useState('');
@@ -59,7 +60,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             save.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>{g}</option>
           ))}
         </select>{' '}
@@ -111,7 +112,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`rate-current-${g}`}>{fig(rateOn(rates.data, g, today) ?? 'n/a')}</td>
@@ -129,7 +130,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               {calendarMonths(today).map((m) => (
@@ -182,6 +183,7 @@ type Preview = { count: number; diff: string };
  */
 function RatePreview({ sheetId }: { sheetId: string }) {
   const fig = useFigure();
+  const grades = useGrades(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
   const [pct, setPct] = useState('');
   const [result, setResult] = useState<Preview | null>(null);
@@ -221,7 +223,7 @@ function RatePreview({ sheetId }: { sheetId: string }) {
           setResult(null);
         }}
       >
-        {GRADES.map((g) => (
+        {grades.map((g) => (
           <option key={g} value={g}>{g}</option>
         ))}
       </select>{' '}

@@ -72,10 +72,8 @@ public class SettingController {
     static final String PROOF_KINDS = "proof-kinds";
     /** The kinds a proof-kinds list may name. */
     static final Set<String> KINDS = Set.copyOf(net.officefloor.hq.app.claim.ProofKind.ALL);
-    /** The default grade: A, B or C (blank: A); not dated. */
+    /** The default grade: one of the sheet's grades (blank: A); not dated. */
     static final String DEFAULT_GRADE = "default-grade";
-    /** The grades a default grade may name. */
-    static final Set<String> GRADES = Set.of("A", "B", "C");
     /** The parent sheet: a sheet id (blank: none); not dated. */
     static final String PARENT = "parent";
     /** A grade's own terms: {@code terms-<grade>}. */
@@ -244,10 +242,10 @@ public class SettingController {
             return defaultGrade == null || defaultGrade.isBlank() ? null : defaultGrade.strip();
         }
 
-        @AssertTrue(message = "a default grade is blank, A, B or C")
+        @AssertTrue(message = "a default grade is blank or a grade code (the sheet's grades are checked on save)")
         public boolean isDefaultGradeValid() {
             String v = defaultGradeValue();
-            return !saved().contains(DEFAULT_GRADE) || v == null || GRADES.contains(v);
+            return !saved().contains(DEFAULT_GRADE) || v == null || v.matches("[A-Z]{1,3}");
         }
 
         /** The score log switch as given: on; blank: off. */
@@ -333,7 +331,7 @@ public class SettingController {
 
         private static Map<String, Integer> gradeTermsOf(Sheet sheet) {
             Map<String, Integer> out = new LinkedHashMap<>();
-            for (String grade : List.of("A", "B", "C")) {
+            for (String grade : sheet.gradeList()) {
                 out.put(grade, sheet.getGradeTerms(grade));
             }
             return out;

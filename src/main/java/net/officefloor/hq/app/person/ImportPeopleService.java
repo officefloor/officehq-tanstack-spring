@@ -43,12 +43,13 @@ public class ImportPeopleService {
     @Transactional
     public Outcome importPeople(String sheetId, String user, String text) {
         String defaultGrade = sheets.get(sheetId).defaultGradeOrA();
+        List<String> grades = sheets.get(sheetId).gradeList();
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
         for (String raw : text.split("\\R")) {
             if (raw.isBlank()) continue;
-            Line line = parse(raw, defaultGrade);
+            Line line = parse(raw, defaultGrade, grades);
             if (!names.add(line.name().toLowerCase(Locale.ROOT))) {
                 throw new BadImportException("A name is repeated in the import: " + line.name());
             }
@@ -83,7 +84,7 @@ public class ImportPeopleService {
         return new Outcome(added, updated);
     }
 
-    private static Line parse(String raw, String defaultGrade) {
+    private static Line parse(String raw, String defaultGrade, List<String> grades) {
         String[] parts = raw.split(",", -1);
         if (parts.length < 2 || parts.length > 4) {
             throw new BadImportException("A line needs name,grade[,terms[,contact]]: " + raw);
@@ -93,8 +94,8 @@ public class ImportPeopleService {
             throw new BadImportException("A line has no name, or one that is too long: " + raw);
         }
         String grade = parts[1].isBlank() ? defaultGrade : parts[1].strip();
-        if (!grade.matches("[ABC]")) {
-            throw new BadImportException("A grade must be A, B or C: " + raw);
+        if (!grades.contains(grade)) {
+            throw new BadImportException("A grade must be one of the sheet's grades: " + raw);
         }
         Integer terms = null;
         if (parts.length > 2 && !parts[2].isBlank()) {

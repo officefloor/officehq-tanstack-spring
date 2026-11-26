@@ -13,12 +13,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The sheet's grades: list them with whether each is retired, retire one, and merge one into another. */
+/** The sheet's grades: list them with whether each is retired, add one, retire one, and merge one into another. */
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/grades")
 public class GradeController {
 
     public record RetireForm(@NotBlank @Size(max = 10) String grade, @NotBlank @Size(max = 100) String user) {}
+
+    /** A grade to add: its code (checked by the service, so a bad one is refused as the request says). */
+    public record AddForm(@Size(max = 100) String grade, @NotBlank @Size(max = 100) String user) {}
 
     /** A grade to merge into another. */
     public record MergeForm(@NotBlank @Size(max = 10) String from, @NotBlank @Size(max = 10) String into,
@@ -37,6 +40,13 @@ public class GradeController {
     @GetMapping
     public List<GradeService.GradeState> list(@PathVariable String sheetId) {
         return service.list(sheetId);
+    }
+
+    /** Adds a grade: one to three capital letters, not yet a grade (else 400 / 409). */
+    @PostMapping
+    public GradeService.GradeState add(@PathVariable String sheetId, @Valid @RequestBody AddForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return service.add(sheetId, form.user(), form.grade());
     }
 
     @PostMapping("/retire")

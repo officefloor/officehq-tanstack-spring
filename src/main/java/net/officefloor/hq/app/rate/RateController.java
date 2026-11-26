@@ -69,9 +69,13 @@ public class RateController {
 
     private final RoleService roles;
 
+    private final net.officefloor.hq.app.sheet.SheetService sheets;
+
     private final ClaimService claims;
 
-    public RateController(RateService service, RoleService roles, ClaimService claims) {
+    public RateController(RateService service, RoleService roles, ClaimService claims,
+                          net.officefloor.hq.app.sheet.SheetService sheets) {
+        this.sheets = sheets;
         this.claims = claims;
         this.roles = roles;
         this.service = service;
@@ -96,7 +100,7 @@ public class RateController {
                         @PathVariable String grade,
                         @Valid @RequestBody RateForm form) {
         roles.requireEditor(sheetId, form.user());
-        if (!grade.matches("[ABC]")) {
+        if (!sheets.get(sheetId).hasGrade(grade)) {
             throw new UnknownGradeException(grade);
         }
         Rate rate = service.set(sheetId, form.user(), grade, form.from(), form.to(), form.pct());
@@ -112,7 +116,7 @@ public class RateController {
      */
     @GetMapping("/{grade}/preview")
     public PreviewView preview(@PathVariable String sheetId, @PathVariable String grade, @RequestParam String pct) {
-        if (!grade.matches("[ABC]")) {
+        if (!sheets.get(sheetId).hasGrade(grade)) {
             throw new UnknownGradeException(grade);
         }
         BigDecimal candidate;

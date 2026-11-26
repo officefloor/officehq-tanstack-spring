@@ -40,7 +40,7 @@ public class PersonController {
      */
     public record PersonForm(
             @NotBlank @Size(max = 100) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
             LocalDate termsFrom,
@@ -167,7 +167,7 @@ public class PersonController {
     }
 
     /** A grade to give the selected people together, from {@code from} (none: the sheet's today). */
-    public record BulkGradeForm(@NotNull List<Long> ids, @NotNull @Pattern(regexp = "[ABC]") String grade,
+    public record BulkGradeForm(@NotNull List<Long> ids, @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
                                 LocalDate from, @NotBlank @Size(max = 100) String user) {}
 
     /** Gives the selected people, in list order, the grade as the person form would: how many changed. */
@@ -178,7 +178,7 @@ public class PersonController {
     }
 
     /** A grade to give one person from the sheet's today; {@code version} is the version the row shows. */
-    public record GradeForm(@NotNull @Pattern(regexp = "[ABC]") String grade, Long version,
+    public record GradeForm(@NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade, Long version,
                             @NotBlank @Size(max = 100) String user) {}
 
     /**
