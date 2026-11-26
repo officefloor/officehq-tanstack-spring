@@ -1,0 +1,142 @@
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index 1e0d971b..1a3e5163 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -5,6 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { usePersonRowAction } from './usePersonRowAction';
+ import { peopleKey, type PersonView } from './usePeople';
++import { poolsKey } from '../pools/usePools';
+ 
+ function HoldHead() {
+   return <th>Hold</th>;
+@@ -30,6 +31,8 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string;
+       setFrom('');
+       setTo('');
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++      // A hold in force on today moves the person's pool cuts to the other members.
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+     },
+   });
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index ab35f533..6f84595a 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -76,7 +76,7 @@ public class PoolController {
+     @GetMapping
+     public List<PoolView> list(@PathVariable String sheetId) {
+         List<Pool> pools = service.list(sheetId);
+-        Map<Long, BigDecimal> cuts = PoolService.allCuts(pools, service.pot(sheetId));
++        Map<Long, BigDecimal> cuts = PoolService.allCuts(pools, service.pot(sheetId), service.today(sheetId));
+         return pools.stream().map(p -> PoolView.of(p, cuts)).toList();
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index b9c2d81b..1ab64dc8 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -47,6 +47,12 @@ public class PoolService {
+         return all;
+     }
+ 
++    /** The sheet's today: a person with a hold covering it gets no cut. */
++    @Transactional(readOnly = true)
++    public java.time.LocalDate today(String sheetId) {
++        return sheets.get(sheetId).getToday();
++    }
++
+     /** The sheet's pot (two decimals), or null when it has none. */
+     @Transactional(readOnly = true)
+     public BigDecimal pot(String sheetId) {
+@@ -174,28 +180,29 @@ public class PoolService {
+     /**
+      * Every member's cut, by member id, across the sheet's pools: a pool that is a member of none shares out
+      * the sheet's pot; a pool that is a member of another shares out its cut there as its pot (none when the
+-     * pool above gives no cuts).
++     * pool above gives no cuts). A person with a hold covering the sheet's today gets no cut.
+      */
+-    public static Map<Long, BigDecimal> allCuts(List<Pool> all, BigDecimal sheetPot) {
++    public static Map<Long, BigDecimal> allCuts(List<Pool> all, BigDecimal sheetPot, java.time.LocalDate today) {
+         Map<Long, Pool> parents = parents(all);
+         Map<Long, BigDecimal> out = new HashMap<>();
+         for (Pool p : all) {
+             if (!parents.containsKey(p.getId())) {
+-                shareOut(p, sheetPot, out, 0);
++                shareOut(p, sheetPot, today, out, 0);
+             }
+         }
+         return out;
+     }
+ 
+-    private static void shareOut(Pool pool, BigDecimal pot, Map<Long, BigDecimal> out, int depth) {
+-        Map<Long, BigDecimal> cuts = cuts(pool, pot);
++    private static void shareOut(Pool pool, BigDecimal pot, java.time.LocalDate today, Map<Long, BigDecimal> out,
++            int depth) {
++        Map<Long, BigDecimal> cuts = cuts(pool, pot, today);
+         out.putAll(cuts);
+         if (depth >= MAX_DEPTH) {
+             return;
+         }
+         for (PoolMember m : pool.getMembers()) {
+             if (m.getMemberPool() != null) {
+-                shareOut(m.getMemberPool(), cuts.get(m.getId()), out, depth + 1);
++                shareOut(m.getMemberPool(), cuts.get(m.getId()), today, out, depth + 1);
+             }
+         }
+     }
+@@ -208,19 +215,33 @@ public class PoolService {
+ 
+     /**
+      * Each member's cut of the pot, by member id; empty when the pool is not balanced or there is no pot.
+-     * A cut is the pot times the counted share (a retired member's none) over 100, rounded half to even to
+-     * two decimals; the remainder (the pot less the cuts added up) goes to the member with the largest
+-     * counted share, the earliest added on a tie, so the cuts total exactly the pot.
++     * A member with a cut is one with a counted share (a retired member's is none) who is not a person with a
++     * hold covering {@code today}; every other member's cut is 0.00. A cut is the pot times the member's
++     * counted share over the counted shares of the members with a cut added up, rounded half to even to two
++     * decimals; the remainder (the pot less the cuts added up) goes to the member with a cut with the largest
++     * counted share, the earliest added on a tie, so the cuts total exactly the pot. With no member left with
++     * a cut, every cut is 0.00.
+      */
+-    public static Map<Long, BigDecimal> cuts(Pool pool, BigDecimal pot) {
++    public static Map<Long, BigDecimal> cuts(Pool pool, BigDecimal pot, java.time.LocalDate today) {
+         Map<Long, BigDecimal> out = new HashMap<>();
+         if (pot == null || !balanced(pool)) {
+             return out;
+         }
+-        BigDecimal total = BigDecimal.ZERO.setScale(2);
++        BigDecimal zero = BigDecimal.ZERO.setScale(2);
++        BigDecimal base = BigDecimal.ZERO;
++        for (PoolMember m : pool.getMembers()) {
++            if (hasCut(m, today)) {
++                base = base.add(m.getCountedShare());
++            }
++        }
++        BigDecimal total = zero;
+         PoolMember largest = null;
+         for (PoolMember m : pool.getMembers()) {
+-            BigDecimal cut = pot.multiply(m.getCountedShare()).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
++            if (!hasCut(m, today)) {
++                out.put(m.getId(), zero);
++                continue;
++            }
++            BigDecimal cut = pot.multiply(m.getCountedShare()).divide(base, 2, RoundingMode.HALF_EVEN);
+             out.put(m.getId(), cut);
+             total = total.add(cut);
+             if (largest == null || m.getCountedShare().compareTo(largest.getCountedShare()) > 0) {
+@@ -233,6 +254,14 @@ public class PoolService {
+         return out;
+     }
+ 
++    /** Whether the member gets a cut: a counted share, and not a person with a hold covering today. */
++    private static boolean hasCut(PoolMember m, java.time.LocalDate today) {
++        if (m.getCountedShare().signum() <= 0) {
++            return false;
++        }
++        return m.getPerson() == null || !m.getPerson().heldOn(today);
++    }
++
+     /** Whether the counted shares total exactly 100.00. */
+     public static boolean balanced(Pool pool) {
+         return totalShare(pool).compareTo(HUNDRED) == 0;
