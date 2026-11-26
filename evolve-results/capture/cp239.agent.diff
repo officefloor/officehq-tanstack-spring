@@ -1,0 +1,46 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 2b46b00c..d7bbf2a4 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -9,7 +9,7 @@ import { usePeople } from '../people/usePeople';
+ import { useRates } from '../rates/useRates';
+ import { fiscalYearOf, useFloor, useLate, useSettings } from '../settings/useSettings';
+ import { useSheetToday } from '../sheet/useSheet';
+-import { periodDueTotal, periodsKey, usePeriods } from './usePeriods';
++import { periodClaimsCount, periodDueTotal, periodsKey, usePeriods } from './usePeriods';
+ import type { Period } from './usePeriods';
+ import { ExportPeriods } from './ExportPeriods';
+ 
+@@ -120,6 +120,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+             <th>Due total</th>
+             <th>Fiscal year</th>
+             <th>Cap</th>
++            <th>Claims</th>
+             <th>Closed</th>
+             <th>Locked</th>
+             <th />
+@@ -134,6 +135,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+               <td data-testid="period-due-total">{fig(dueTotal(p))}</td>
+               <td data-testid="period-fy">{fiscalYearOf(p.from, fiscalStart)}</td>
+               <td data-testid="period-cap">{fig(p.cap ?? '')}</td>
++              <td data-testid="period-claims-count">{periodClaimsCount(p, claims)}</td>
+               <PeriodClose sheetId={sheetId} user={user} period={p} />
+             </tr>
+           ))}
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index 59f05b2d..2eec0c29 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -87,6 +87,12 @@ export function periodDueHundredths(period: Period, claims: Claim[], people: Per
+   return people.reduce((sum, p) => sum + personPeriodDue(period, p, claims, rates, floor, late), 0n);
+ }
+ 
++/** How many claims belong to a period (their due-by falls in it), VOID and DELETED claims left out. */
++export function periodClaimsCount(period: Period, claims: Claim[]): number {
++  return claims.filter((c) => c.status !== 'VOID' && c.status !== 'DELETED'
++    && period.from <= c.dueBy && c.dueBy <= period.to).length;
++}
++
+ /** A period's due-total, as shown: the sum of everyone's due-total for it. */
+ export function periodDueTotal(period: Period, claims: Claim[], people: Person[], rates: Rate[] | undefined,
+                                floor: FloorOn, late: Late): string {
