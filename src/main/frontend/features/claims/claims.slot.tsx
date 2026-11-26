@@ -4,6 +4,7 @@ import { postJson, putJson } from '../../api/http';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import type { PersonView } from '../people/usePeople';
 import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
+import { due, rateFor, useRates } from '../rates/useRates';
 
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
@@ -23,6 +24,8 @@ function ClaimsHead() {
 function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const all = useClaims(sheetId);
   const mine = (all.data ?? []).filter((c) => c.personId === person.id);
+  const rates = useRates(sheetId);
+  const pct = rateFor(rates.data, person.grade);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [editing, setEditing] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
@@ -110,6 +113,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
               <span data-testid="claim-amount">{c.amount}</span>{' '}
               <span data-testid="claim-date">{c.date}</span>{' '}
               <span data-testid="claim-note">{c.note}</span>{' '}
+              <span data-testid="claim-due">{due(c.amount, pct)}</span>{' '}
               {editing === c.id ? (
                 <button type="button" data-testid="claim-cancel" onClick={cancel}>
                   Cancel
