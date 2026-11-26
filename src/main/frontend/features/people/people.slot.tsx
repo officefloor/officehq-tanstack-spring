@@ -7,7 +7,7 @@ import { QuickAdd } from './QuickAdd';
 import { ExportPeople } from './ExportPeople';
 import { useSheetToday } from '../sheet/useSheet';
 import type { Person } from './usePeople';
-import { GRADES, gradeOn, usePeople } from './usePeople';
+import { GRADES, gradeOn, nameWithGrade, usePeople } from './usePeople';
 import { useClaims } from '../claims/useClaims';
 import { dueTotalOf } from '../claims/dueTotal';
 import { useRates } from '../rates/useRates';
@@ -132,7 +132,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
         <tbody>
           {shownPeople.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
-              <td data-testid="person-name">{p.name}</td>
+              <td data-testid="person-name">{nameWithGrade(p, today)}</td>
               <td data-testid="person-grade">{gradeOn(p, today)}</td>
               {shown('terms') && <td data-testid="person-terms">{p.terms ?? ''}</td>}
               {shown('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}

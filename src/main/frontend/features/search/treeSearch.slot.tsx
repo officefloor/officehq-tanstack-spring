@@ -3,11 +3,12 @@ import { getJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
 
-type Found = { sheetId: string; name: string; dueTotal: string };
+type Found = { sheetId: string; name: string; dueTotal: string; grade: string };
 
 /**
  * The tree search: everyone on this sheet and every other sheet of its tree whose name or an alias
- * contains the typed text (case ignored), one line per person as `<sheet id> <name> <due-total>`:
+ * contains the typed text (case ignored), one line per person as `<sheet id> <name> (<grade>) <due-total>`
+ * (the grade in force on that sheet's today):
  * this sheet's people first in list order, then the other sheets' by sheet id. Shows how many were
  * found; the count goes while the next press runs.
  */
@@ -44,7 +45,7 @@ function TreeSearch({ sheetId }: { sheetId: string; user: string }) {
           {' '}Found: <strong data-testid="search-count">{run.data.length}</strong>
           <ul>
             {run.data.map((f, i) => (
-              <li key={i} data-testid="search-line">{`${f.sheetId} ${f.name} ${f.dueTotal}`}</li>
+              <li key={i} data-testid="search-line">{`${f.sheetId} ${f.name} (${f.grade}) ${f.dueTotal}`}</li>
             ))}
           </ul>
         </>

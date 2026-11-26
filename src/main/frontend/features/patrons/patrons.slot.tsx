@@ -8,13 +8,13 @@ import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
 import type { Claim } from '../claims/useClaims';
 import { useClaims } from '../claims/useClaims';
 import type { Person } from '../people/usePeople';
-import { usePeople } from '../people/usePeople';
+import { nameWithGrade, usePeople } from '../people/usePeople';
 import { hundredths, showHundredths } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
 import { patronsKey, usePatrons } from './usePatrons';
 
 /**
- * A person's patrons, each with their share (<name> <share>, sorted by name, comma and space
+ * A person's patrons, each with their share (<name> (<grade today>) <share>, sorted by name, comma and space
  * separated), and their backing: over the patrons, each patron's figure (their SETTLED claims dated
  * within the 90 days up to and including the sheet's today, each at its frozen figure) times their
  * share divided by 100, added up and rounded half to even (0.00 with none). Shares split 100.00
@@ -71,14 +71,14 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
   const people = usePeople(sheetId).data ?? [];
   const patronIds = (usePatrons(sheetId).data ?? []).filter((p) => p.personId === person.id).map((p) => p.patronId);
   const shares = sharesOf(patronIds.length);
+  const today = useSheetToday(sheetId);
   const patronNames = patronIds
-    .map((id, i) => ({ name: people.find((p) => p.id === id)?.name, share: shares[i] }))
-    .filter((p): p is { name: string; share: bigint } => p.name !== undefined)
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-    .map((p) => `${p.name} ${showHundredths(p.share)}`);
+    .map((id, i) => ({ person: people.find((p) => p.id === id), share: shares[i] }))
+    .filter((p): p is { person: Person; share: bigint } => p.person !== undefined)
+    .sort((a, b) => (a.person.name < b.person.name ? -1 : a.person.name > b.person.name ? 1 : 0))
+    .map((p) => `${nameWithGrade(p.person, today)} ${showHundredths(p.share)}`);
 
   const claims = useClaims(sheetId).data ?? [];
-  const today = useSheetToday(sheetId);
   const backing = backingOf(patronIds, shares, claims, today);
 
   const queryClient = useQueryClient();

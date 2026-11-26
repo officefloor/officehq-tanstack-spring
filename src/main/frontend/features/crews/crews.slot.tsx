@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { usePeople } from '../people/usePeople';
+import { nameWithGrade, usePeople } from '../people/usePeople';
 import { poolsKey } from '../pools/usePools';
 import { crewDueTotalOf } from './crewDueTotal';
 import { useClaims } from '../claims/useClaims';
@@ -34,6 +34,9 @@ function CrewRow({ sheetId, user, crew }: { sheetId: string; user: string; crew:
   const fig = useFigure();
   const people = usePeople(sheetId).data ?? [];
   const dueTotal = useCrewDueTotal(sheetId, crew);
+  const today = useSheetToday(sheetId);
+  const leadPerson = people.find((p) => p.id === crew.lead.id);
+  const leadShown = leadPerson ? nameWithGrade(leadPerson, today) : crew.lead.name;
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState('');
   const [add, submit] = useSubmitOnce({
@@ -51,7 +54,7 @@ function CrewRow({ sheetId, user, crew }: { sheetId: string; user: string; crew:
   return (
     <tr data-testid={`crew-row-${crew.name}`}>
       <td data-testid="crew-name">{crew.name}</td>
-      <td data-testid="crew-lead">{crew.lead.name}</td>
+      <td data-testid="crew-lead">{leadShown}</td>
       <td>
         <ul>
           {crew.members.map((m) => (

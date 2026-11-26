@@ -49,6 +49,11 @@ export function gradeOn(person: Person, date: string | undefined): Grade {
   return best?.grade ?? person.grade;
 }
 
+/** A person's name as the screen shows it: `<name> (<grade in force on date>)`. */
+export function nameWithGrade(person: Person, date: string | undefined): string {
+  return `${person.name} (${gradeOn(person, date)})`;
+}
+
 export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as const;
 
 /** The people on the sheet, in list order (each person's position in the list; new people at the end). */
