@@ -110,18 +110,30 @@ public class PersonController {
     public record BulkGradeView(int changed, int refused) {
     }
 
+    /** The people (by id) to retire from {@code date} (missing: the sheet's today), and who asks. */
+    public record BulkRetireRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            LocalDate date,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** How many people a bulk retire retired and how many it refused. */
+    public record BulkRetireView(int retired, int refused) {
+    }
+
     private final PersonService service;
     private final BulkGradeService bulk;
+    private final BulkRetireService bulkRetire;
     private final AccessService access;
     private final PersonMergeService merges;
     private final PersonTransferService transfers;
 
-    public PersonController(PersonService service, BulkGradeService bulk, AccessService access,
+    public PersonController(PersonService service, BulkGradeService bulk, BulkRetireService bulkRetire, AccessService access,
             PersonMergeService merges, PersonTransferService transfers) {
         this.transfers = transfers;
         this.merges = merges;
         this.service = service;
         this.bulk = bulk;
+        this.bulkRetire = bulkRetire;
         this.access = access;
     }
 
@@ -131,6 +143,13 @@ public class PersonController {
         // Each person a user who may change nothing would grade is refused, as the person form refuses them.
         BulkGradeService.Result r = bulk.grade(sheetId, request.ids(), request.grade(), request.from(), request.user());
         return new BulkGradeView(r.changed(), r.refused());
+    }
+
+    /** Retire each selected person from the date, in list order, as the row's retire would. */
+    @PostMapping("/bulk-retire")
+    public BulkRetireView bulkRetire(@PathVariable String sheetId, @Valid @RequestBody BulkRetireRequest request) {
+        BulkRetireService.Result r = bulkRetire.retire(sheetId, request.ids(), request.date(), request.user());
+        return new BulkRetireView(r.retired(), r.refused());
     }
 
     /** The sheet's people, in list order (by their positions). */
