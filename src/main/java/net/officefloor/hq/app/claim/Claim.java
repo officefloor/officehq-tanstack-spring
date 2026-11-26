@@ -80,6 +80,10 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The terms (business days) its due-by was fixed with; none for a claim restored without them. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** The claim's place in the list (newest first): given when added, and again when moved to another person. */
     @Column(name = "list_seq", nullable = false)
     private long listSeq;
@@ -179,6 +183,14 @@ public class Claim {
 
     public void setDueBy(LocalDate dueBy) {
         this.dueBy = dueBy;
+    }
+
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
     }
 
     public String getNote() {

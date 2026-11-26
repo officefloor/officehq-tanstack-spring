@@ -43,7 +43,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
 
     public record ClaimState(long id, long personId, BigDecimal amount, LocalDate date, String note,
             ClaimStatus status, String number, BigDecimal settledDue, boolean stated, BigDecimal statedDue,
-            String corrects, LocalDate dueBy, LocalDate deferredUntil) {
+            String corrects, LocalDate dueBy, LocalDate deferredUntil, Integer terms) {
     }
 
     /** The state of the sheet as the entities given hold it. */
@@ -72,7 +72,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
         List<ClaimState> claimStates = claims.stream()
                 .map(c -> new ClaimState(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(), c.getNote(),
                         c.getStatus(), c.getNumber(), c.getSettledDue(), c.isStated(), c.getStatedDue(),
-                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil()))
+                        c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getTerms()))
                 .toList();
         return new SheetState(sheet.getId(), sheet.getPolicyDate(), settings, rateStates, personStates, claimStates);
     }
@@ -117,6 +117,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                 c.bind(cs.stated(), cs.statedDue());
                 c.setCorrects(cs.corrects());
                 c.setDueBy(cs.dueBy());
+                c.setTerms(cs.terms());
                 c.setDeferredUntil(cs.deferredUntil());
                 claims.put(cs.id(), c);
                 numbers.put(c, cs.number());
