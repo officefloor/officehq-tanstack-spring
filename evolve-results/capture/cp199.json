@@ -1,0 +1,64 @@
+{
+  "checkpoint": 199,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp199_approvers",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person may have an approver: a user name on the row (an entry and a button; APPROVER_SET\nname=<name> user=<user>). That user may approve or reject the person's PENDING claims as a steward\nmay (the opener and the last editor still may not approve their own).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person may have an approver: a user name on the row (an entry and a button; APPROVER_SET\nname=<name> user=<user>). That user may approve or reject the person's PENDING claims as a steward\nmay (the opener and the last editor still may not approve their own).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "346fa857a1f918ff3f602bf097d77252c57777fa",
+  "reset_sha": "",
+  "preagent_sha": "d10d372c2bc1dc4e87086a3e00948241bfedd6f9",
+  "prev_sha": "d10d372c2bc1dc4e87086a3e00948241bfedd6f9",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6684595999999999,
+    "input_tokens": 36,
+    "output_tokens": 7180,
+    "cache_read_tokens": 720338,
+    "cache_creation_tokens": 47581,
+    "num_turns": 19,
+    "duration_ms": 271623,
+    "duration_api_ms": 68539,
+    "model": "claude-opus-5-5",
+    "session_id": "a219edc5-1ff4-4159-a6d1-77c6f811ffcd",
+    "stop_reason": "success",
+    "result_text": "I added approvers to people, and all 4 acceptance tests pass in `bin/e2e`.\n\n**Who can approve:** if the user who approves or rejects a PENDING claim is that person's approver, they don't need to be a steward. Everything else still applies: the opener and the last editor can't approve their own claim, the claim must be PENDING and its period open, the proof rules hold, and the user must still be allowed to edit the sheet.\n\n**What changed:**\n- **Stored data:** a new nullable `approver` column on `person`, added by migration `V106__person_approver.sql`.\n- **Setting an approver:** a new endpoint, `POST /api/sheets/{sheetId}/people/{id}/approver`, saves it and writes `APPROVER_SET sheet=\u2026 by=\u2026 name=<person> user=<approver>` to the audit file. The approver also comes back with each person, as an empty string when there isn't one.\n- **Approval rule:** the approve and reject actions in `ClaimService` now look up the person before the steward check and let their approver through.\n- **Screen:** a new `features/people/approver.slot.tsx` adds an Approver column to each row. It shows the current approver (`person-approver`) and has an entry (`person-approver-input`) and a button (`person-approver-save`). A refusal shows the row's `person-error`. I also updated the claim-row error message so it mentions the approver.\n\n**Choices I made that the request didn't cover:**\n- Saving a blank name clears the approver and still writes an audit line, ending `user=` with nothing after it.\n- Anyone who can edit the sheet can set an approver, not only stewards. That's needed because `uma` sets one in the tests without being made a steward. Say if you want it limited to stewards.\n- Cloning a sheet, transferring a person or merging two people doesn't carry the approver over. Those features don't copy the flag either, so I left them alone.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6684595999999999,
+        "num_turns": 19,
+        "duration_ms": 271623,
+        "duration_api_ms": 68539,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp199.agent.jsonl",
+  "agent_diff_file": "cp199.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

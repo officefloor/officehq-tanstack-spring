@@ -1,0 +1,243 @@
+diff --git a/src/main/frontend/features/claims/ClaimRow.tsx b/src/main/frontend/features/claims/ClaimRow.tsx
+index f443b23b..ddd15582 100644
+--- a/src/main/frontend/features/claims/ClaimRow.tsx
++++ b/src/main/frontend/features/claims/ClaimRow.tsx
+@@ -553,7 +553,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
+               ? 'Only a steward can re-settle a claim.'
+               : change.variables === 'review'
+               ? 'Only a steward can review a claim.'
+-              : 'Only a steward can approve or reject a pending claim, and not one they opened.')
++              : 'Only a steward or the person\'s approver can approve or reject a pending claim, and not one they opened.')
+             : change.variables === 'void' && change.error instanceof HttpError && change.error.status === 422
+             ? 'A void needs a reason chosen from the sheet\'s void reasons.'
+             : change.variables === 'delete'
+diff --git a/src/main/frontend/features/people/approver.slot.tsx b/src/main/frontend/features/people/approver.slot.tsx
+new file mode 100644
+index 00000000..3aa6f735
+--- /dev/null
++++ b/src/main/frontend/features/people/approver.slot.tsx
+@@ -0,0 +1,60 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { PersonCells, PersonColumns } from '../../slots/defs/personRow';
++import { peopleKey } from './usePeople';
++import { useRowAction } from './useRowAction';
++import type { Person } from './usePeople';
++
++/**
++ * A person's approver: the user who may approve or reject their PENDING claims as a steward may
++ * (not one they opened or last edited), and the entry and button an editor sets it with (blank:
++ * none). A refusal shows the person's error, which goes as soon as the entry is changed or the next
++ * action on the row is taken.
++ */
++function PersonApprover({ sheetId, user, person }: { sheetId: string; user: string; person: Person }) {
++  const [approver, setApprover] = useState('');
++  const queryClient = useQueryClient();
++  const [save, submit] = useSubmitOnce({
++    mutationFn: (body: { approver: string; user: string }) =>
++      postJson<Person>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/approver`, body),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++      setApprover('');
++    },
++  });
++  const taken = useRowAction(person.id, save.reset);
++
++  return (
++    <td>
++      <span data-testid="person-approver">{person.approver ?? ''}</span>{' '}
++      <input
++        data-testid="person-approver-input"
++        aria-label="Approver"
++        value={approver}
++        onChange={(e) => {
++          setApprover(e.target.value);
++          save.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="person-approver-save"
++        disabled={save.isPending}
++        onClick={() => {
++          taken();
++          submit({ approver, user });
++        }}
++      >
++        Set approver
++      </button>
++      {save.isError && <span role="alert" data-testid="person-error"> The approver could not be set.</span>}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumns.fill({ order: 43, Component: () => <th>Approver</th> }),
++  PersonCells.fill({ order: 43, Component: PersonApprover }),
++];
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index e6455dd6..d534b840 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -18,7 +18,7 @@ export type DatedGrade = { from: string | null; grade: Grade };
+ /** One of a person's own terms (null: none), in force from `from` (null: the beginning of time). */
+ export type DatedTerms = { from: string | null; terms: number | null };
+ 
+-export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; firstTerms?: number | null; termsHistory?: DatedTerms[]; contact: string | null; tags?: string[]; aliases: string[]; clashing?: boolean; originSheetId?: string | null; retirements?: Retirement[]; snapshots?: PersonSnapshot[]; flagReason?: string | null; flagUntil?: string | null; flagShown?: string };
++export type Person = { id: number; name: string; grade: Grade; grades: DatedGrade[]; version: number; retired: boolean; retiredFrom: string | null; held: boolean; holds: Hold[]; terms: number | null; firstTerms?: number | null; termsHistory?: DatedTerms[]; contact: string | null; tags?: string[]; aliases: string[]; clashing?: boolean; originSheetId?: string | null; retirements?: Retirement[]; snapshots?: PersonSnapshot[]; flagReason?: string | null; flagUntil?: string | null; flagShown?: string; approver?: string };
+ 
+ /** One SNAPSHOT written for a person when the sheet's today changed: the day being left and their due-total then. */
+ export type PersonSnapshot = { day: string; dueTotal: string };
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index afdee0b3..33051dd3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -519,15 +519,15 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = pending(sheetId, id, ClaimStatus.SETTLED);
+         String by = user.strip();
+-        requireSteward(sheetId, by, "approve");
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        requireSteward(sheetId, by, person, "approve");
+         if (by.equals(claim.getOpenedBy())) {
+             throw new ApprovalException("Claim " + id + " was opened by " + by + ", who cannot also approve it");
+         }
+         if (by.equals(claim.getEditedBy())) {
+             throw new ApprovalException("Claim " + id + " was last edited by " + by + ", who cannot also approve it");
+         }
+-        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+-                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+         requireProof(sheetId, claim, person, "approved");
+         BigDecimal settledDue = due(claim, person);
+         claim.setStatus(ClaimStatus.SETTLED);
+@@ -589,9 +589,9 @@ public class ClaimService {
+         sheets.lock(sheetId);
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = pending(sheetId, id, ClaimStatus.OPEN);
+-        requireSteward(sheetId, user.strip(), "reject");
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
++        requireSteward(sheetId, user.strip(), person, "reject");
+         claim.setStatus(ClaimStatus.OPEN);
+         claims.flush();
+         logStatus(claim, user, person);
+@@ -1116,7 +1116,11 @@ public class ClaimService {
+         return claim;
+     }
+ 
+-    private void requireSteward(String sheetId, String user, String action) {
++    /** A steward, or the person's approver, may decide on their PENDING claim. */
++    private void requireSteward(String sheetId, String user, Person person, String action) {
++        if (user.equals(person.getApprover())) {
++            return;
++        }
+         if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+             throw new ApprovalException(user + " is not a steward: only a steward can " + action + " a pending claim");
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 10f12b8c..5437a458 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -112,6 +112,10 @@ public class Person {
+     @Column(name = "flag_until")
+     private LocalDate flagUntil;
+ 
++    /** The user who may approve or reject the person's PENDING claims as a steward may; null when none. */
++    @Column(name = "approver", length = 100)
++    private String approver;
++
+     /** The person's place in the sheet's list, lowest first: only the order matters, not the value. */
+     // Moving a person in the list is not an edit of them: an editor open on them may still save.
+     @org.hibernate.annotations.OptimisticLock(excluded = true)
+@@ -264,6 +268,11 @@ public class Person {
+ 
+     public LocalDate getFlagUntil() { return flagUntil; }
+ 
++    public String getApprover() { return approver; }
++
++    /** Sets (null: clears) the person's approver. */
++    public void setApprover(String approver) { this.approver = approver; }
++
+     /** Flags the person with a reason until a date, replacing any flag they had. */
+     public void flag(String reason, LocalDate until) {
+         this.flagReason = reason;
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index e0505b96..8cb4d2b4 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -77,7 +77,7 @@ public class PersonController {
+                              boolean retired, LocalDate retiredFrom, boolean held, List<HoldView> holds,
+                              Integer terms, Integer firstTerms, List<TermsView> termsHistory, String contact, List<String> tags, List<String> aliases, boolean clashing,
+                              String originSheetId, List<RetirementView> retirements, List<SnapshotView> snapshots,
+-                             String flagReason, LocalDate flagUntil, String flagShown) {
++                             String flagReason, LocalDate flagUntil, String flagShown, String approver) {
+         static PersonView of(Person p, LocalDate today, Set<String> treeNames, List<PersonSnapshot> snapshots) {
+             List<GradeView> grades = new ArrayList<>();
+             grades.add(new GradeView(null, p.getFirstGrade()));
+@@ -93,7 +93,8 @@ public class PersonController {
+                     p.getOriginSheetId(),
+                     p.getRetirements().stream().map(r -> new RetirementView(r.getFrom(), r.getTo())).toList(),
+                     snapshots.stream().map(s -> new SnapshotView(s.getDay(), s.getDueTotal())).toList(),
+-                    p.getFlagReason(), p.getFlagUntil(), p.isFlaggedOn(today) ? p.getFlagReason() : "");
++                    p.getFlagReason(), p.getFlagUntil(), p.isFlaggedOn(today) ? p.getFlagReason() : "",
++                    p.getApprover() == null ? "" : p.getApprover());
+         }
+     }
+ 
+@@ -225,6 +226,17 @@ public class PersonController {
+         return view(sheetId, service.flag(sheetId, form.user(), id, form.reason(), form.until()));
+     }
+ 
++    /** An approver to give a person: a user name (blank: none). */
++    public record ApproverForm(@Size(max = 100) String approver, @NotBlank @Size(max = 100) String user) {}
++
++    /** An editor sets the person's approver (see {@link PersonService#setApprover}). */
++    @PostMapping("/{id}/approver")
++    public PersonView approver(@PathVariable String sheetId, @PathVariable Long id,
++                               @Valid @RequestBody ApproverForm form) {
++        roles.requireEditor(sheetId, form.user());
++        return view(sheetId, service.setApprover(sheetId, form.user(), id, form.approver()));
++    }
++
+     /** Move a person one place up or down the list. */
+     public record MoveForm(@NotNull @Pattern(regexp = "up|down") String direction,
+                            @NotBlank @Size(max = 100) String user) {}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 54d9c030..a898d910 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -291,6 +291,23 @@ public class PersonService {
+         return person;
+     }
+ 
++    /**
++     * Sets a person's approver: a user who may approve or reject their PENDING claims as a steward may
++     * (but not one they opened or last edited). A blank name clears it (APPROVER_SET).
++     */
++    @Transactional
++    public Person setApprover(String sheetId, String user, Long id, String approver) {
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new PersonNotFoundException(sheetId, id));
++        String by = user.strip();
++        String name = approver == null ? "" : approver.strip();
++        person.setApprover(name.isEmpty() ? null : name);
++        people.flush();
++        audit.recordOnCommit("APPROVER_SET sheet=" + sheetId + " by=" + by
++                + " name=" + person.getName() + " user=" + name);
++        return person;
++    }
++
+     /**
+      * Moves a person one place up or down the list, swapping them with the person above or below. The
+      * top person may not move up, nor the bottom one down: refused (409), changing nothing.
+diff --git a/src/main/resources/db/migration/V106__person_approver.sql b/src/main/resources/db/migration/V106__person_approver.sql
+new file mode 100644
+index 00000000..9839cb74
+--- /dev/null
++++ b/src/main/resources/db/migration/V106__person_approver.sql
+@@ -0,0 +1,2 @@
++-- A person's approver: a user who may approve or reject their PENDING claims as a steward may; null when none.
++ALTER TABLE person ADD COLUMN approver VARCHAR(100);
