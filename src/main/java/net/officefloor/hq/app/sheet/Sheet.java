@@ -140,6 +140,10 @@ public class Sheet {
     @Column(name = "default_grade", length = 1)
     private String defaultGrade;
 
+    /** The retired grades, comma separated; none: none retired. */
+    @Column(name = "retired_grades", length = 20)
+    private String retiredGrades;
+
     /**
      * The permission matrix: for an action, the roles (codes, comma separated) that may take it. An
      * action not in it keeps the standing rule ({@link #STANDING_PERMISSIONS}).
@@ -277,8 +281,31 @@ public class Sheet {
     /** The default grade as saved; none: blank (A). */
     public String getDefaultGrade() { return defaultGrade; }
 
-    /** The grade a new person takes when none is given: the default grade, else A. */
-    public String defaultGradeOrA() { return defaultGrade == null || defaultGrade.isBlank() ? "A" : defaultGrade; }
+    /**
+     * The grade a new person takes when none is given: the default grade, else A; A also when the
+     * default grade has been retired.
+     */
+    public String defaultGradeOrA() {
+        return defaultGrade == null || defaultGrade.isBlank() || isGradeRetired(defaultGrade) ? "A" : defaultGrade;
+    }
+
+    /** The retired grades, in the order they were retired. */
+    public List<String> retiredGradeList() {
+        return retiredGrades == null || retiredGrades.isBlank() ? List.of() : List.of(retiredGrades.split(","));
+    }
+
+    /** Whether the grade has been retired. */
+    public boolean isGradeRetired(String grade) {
+        return grade != null && retiredGradeList().contains(grade);
+    }
+
+    /** Retires the grade (kept once). */
+    public void retireGrade(String grade) {
+        if (isGradeRetired(grade)) return;
+        List<String> all = new ArrayList<>(retiredGradeList());
+        all.add(grade);
+        retiredGrades = String.join(",", all);
+    }
 
     public void setDefaultGrade(String defaultGrade) { this.defaultGrade = defaultGrade; }
 

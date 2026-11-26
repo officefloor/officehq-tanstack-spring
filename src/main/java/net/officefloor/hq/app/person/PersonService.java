@@ -7,6 +7,7 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.SheetTag;
 import net.officefloor.hq.app.claim.SheetTagRepository;
+import net.officefloor.hq.app.grade.RetiredGradeException;
 import net.officefloor.hq.app.role.PermissionDeniedException;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
@@ -84,6 +85,7 @@ public class PersonService {
         sheets.get(sheetId);
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = name.strip();
+        requireChoosable(sheetId, grade);
         requireUnique(sheetId, null, trimmed);
         String contactValue = normalContact(contact);
         requireUniqueContact(sheetId, null, contactValue);
@@ -186,9 +188,15 @@ public class PersonService {
         }
         String contactValue = normalContact(contact);
         requireUniqueContact(sheetId, id, contactValue);
-        person.setName(trimmed);
         LocalDate today = sheets.today(sheetId);
-        if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+        // Leaving the grade as it is in force today, with no from-date, is not a choice of it: a
+        // person on a retired grade keeps it.
+        boolean gradeChosen = gradeFrom != null || !grade.equals(person.gradeOn(today));
+        if (gradeChosen) {
+            requireChoosable(sheetId, grade);
+        }
+        person.setName(trimmed);
+        if (gradeChosen) {
             person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
         }
         // The person's own terms: recorded (and audited, as those in force on the sheet's today)
@@ -387,6 +395,13 @@ public class PersonService {
     private static String record(String event, String sheetId, String user, String name, String grade) {
         return event + " sheet=" + sheetId + " by=" + user.strip()
                 + " name=" + name + " grade=" + grade;
+    }
+
+    /** Refuses (409) a retired grade being chosen for a person. */
+    private void requireChoosable(String sheetId, String grade) {
+        if (sheets.get(sheetId).isGradeRetired(grade)) {
+            throw new RetiredGradeException("Grade " + grade + " is retired");
+        }
     }
 
     /** Keeps every tag in {@code tags} among those ever used on the sheet. */
