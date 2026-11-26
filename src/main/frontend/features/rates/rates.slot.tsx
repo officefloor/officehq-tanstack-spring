@@ -153,8 +153,8 @@ function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; pe
   return <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late)}</td>;
 }
 
-// The sheet's due-total: everyone's due-total added up, skipping those with no rate.
-function DueTotal({ sheetId }: { sheetId: string; user: string }) {
+/** The sheet's due-total: everyone's due-total added up, skipping those with no rate. */
+export function useSheetDueTotal(sheetId: string): string {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
   const rates = useRates(sheetId);
@@ -164,10 +164,15 @@ function DueTotal({ sheetId }: { sheetId: string; user: string }) {
   const totals = (people.data ?? []).map((p) =>
     personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late),
   );
+  return sumSkippingNa(totals);
+}
+
+function DueTotal({ sheetId }: { sheetId: string; user: string }) {
+  const total = useSheetDueTotal(sheetId);
   return (
     <section data-testid="due-rollup">
       <p>
-        Due total: <strong data-testid="rollup-due-total">{sumSkippingNa(totals)}</strong>
+        Due total: <strong data-testid="rollup-due-total">{total}</strong>
       </p>
     </section>
   );

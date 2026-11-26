@@ -7,7 +7,13 @@ import { useSheetToday } from '../sheet/useSheet';
 import { periodDueTotal, usePeriods } from '../periods/usePeriods';
 
 /** Every claim status the summary counts, in the order it shows them. */
-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+
+/** How many of the sheet's claims have each status, in the order of STATUSES. */
+export function useStatusCounts(sheetId: string): { status: (typeof STATUSES)[number]; count: number }[] {
+  const all = useClaims(sheetId).data ?? [];
+  return STATUSES.map((s) => ({ status: s, count: all.filter((c) => c.status === s).length }));
+}
 
 // The sheet at a glance, worked out with the very functions the lists use so every figure agrees
 // with them. Per grade: the people on it today (retired people left out) and their due-totals
@@ -21,6 +27,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
   const floor = useSettings(sheetId).data?.floor;
   const late = useLate(sheetId);
   const allClaims = claims.data ?? [];
+  const statusCounts = useStatusCounts(sheetId);
 
   const current = (people.data ?? []).filter((p) => !p.retired);
   const grades = GRADES.map((g) => {
@@ -78,10 +85,10 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {STATUSES.map((s) => (
+          {statusCounts.map(({ status: s, count }) => (
             <tr key={s} data-testid={`summary-status-${s}`}>
               <td>{s}</td>
-              <td data-testid={`summary-status-${s}-count`}>{allClaims.filter((c) => c.status === s).length}</td>
+              <td data-testid={`summary-status-${s}-count`}>{count}</td>
             </tr>
           ))}
         </tbody>

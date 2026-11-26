@@ -59,19 +59,24 @@ function PersonOverdue({ sheetId, person }: { sheetId: string; user: string; per
   );
 }
 
-// The sheet's overdue count and overdue-total: everyone's added up.
-function OverdueTotal({ sheetId }: { sheetId: string; user: string }) {
+/** The sheet's overdue count and overdue-total: everyone's added up. */
+export function useSheetOverdue(sheetId: string): { count: number; total: string } {
   const people = usePeople(sheetId);
   const { claims, rates, today, floor, late } = useOverdueInputs(sheetId);
   const each = (people.data ?? []).map((p) =>
     overdueOf(p, claims.filter((c) => c.personId === p.id), rates, today, floor, late),
   );
+  return { count: each.reduce((n, o) => n + o.count, 0), total: sumSkippingNa(each.map((o) => o.total)) };
+}
+
+function OverdueTotal({ sheetId }: { sheetId: string; user: string }) {
+  const { count, total } = useSheetOverdue(sheetId);
   return (
     <section data-testid="overdue-rollup">
       <p>
-        Overdue: <strong data-testid="rollup-overdue-count">{each.reduce((n, o) => n + o.count, 0)}</strong>
+        Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>
         {' · '}
-        Overdue total: <strong data-testid="rollup-overdue-total">{sumSkippingNa(each.map((o) => o.total))}</strong>
+        Overdue total: <strong data-testid="rollup-overdue-total">{total}</strong>
       </p>
     </section>
   );
