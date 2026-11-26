@@ -1,0 +1,486 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 93845b53..9a8f9fbb 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
+ import { HttpError, postJson, putJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+-import type { Grade, PersonView } from '../people/usePeople';
++import { gradeOn, type Grade, type PersonView } from '../people/usePeople';
+ import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
+ import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+@@ -126,7 +126,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+               user={user}
+               claim={c}
+               rates={rates.data}
+-              grade={person.grade}
++              grade={gradeOn(person, c.date)}
+               editing={editing === c.id}
+               onEdit={() => openEditor(c)}
+               onCancel={cancel}
+diff --git a/src/main/frontend/features/claims/overdue.slot.tsx b/src/main/frontend/features/claims/overdue.slot.tsx
+index 6a26f6ef..5aeb2765 100644
+--- a/src/main/frontend/features/claims/overdue.slot.tsx
++++ b/src/main/frontend/features/claims/overdue.slot.tsx
+@@ -1,6 +1,6 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+-import { usePeople, type PersonView } from '../people/usePeople';
++import { gradeOn, usePeople, type PersonView } from '../people/usePeople';
+ import { counts, useClaims, type ClaimView } from './useClaims';
+ import { claimDue, sumSkippingNa, useLate, useRates, type Late, type RateView } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+@@ -22,7 +22,7 @@ function overdueOf(
+ ): { count: number; total: string } {
+   const held = person.held ? new Set([person.id]) : undefined;
+   const overdue = mine.filter((c) => counts(c, held) && isOverdue(c, terms, today));
+-  return { count: overdue.length, total: sumSkippingNa(overdue.map((c) => claimDue(c, rates, person.grade, floor, late))) };
++  return { count: overdue.length, total: sumSkippingNa(overdue.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late))) };
+ }
+ 
+ function useOverdueInputs(sheetId: string) {
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 238639b7..a53ad050 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -8,8 +8,9 @@ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+ import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
+ import { QuickAdd } from './QuickAdd';
+ 
+-type Fields = { name: string; grade: Grade };
+-const EMPTY: Fields = { name: '', grade: 'A' };
++// `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
++type Fields = { name: string; grade: Grade; gradeFrom: string };
++const EMPTY: Fields = { name: '', grade: 'A', gradeFrom: '' };
+ 
+ // The people on the sheet: a form that adds a person, or edits one whose editor is open (the
+ // `editPerson` search param), and the list of everyone in the order they were added. The editor
+@@ -29,8 +30,8 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+   const save = useSingleFlightMutation({
+     mutationFn: ({ id, f, v }: { id: number | undefined; f: Fields; v: number | undefined }) =>
+       id === undefined
+-        ? postJson<PersonView>(base, { ...f, user })
+-        : putJson<PersonView>(`${base}/${id}`, { ...f, user, version: v }),
++        ? postJson<PersonView>(base, { ...f, gradeFrom: f.gradeFrom || null, user })
++        : putJson<PersonView>(`${base}/${id}`, { ...f, gradeFrom: f.gradeFrom || null, user, version: v }),
+     onSuccess: async () => {
+       setFields(EMPTY);
+       setVersion(undefined);
+@@ -66,7 +67,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+   };
+ 
+   const fill = (p: PersonView) => {
+-    setFields({ name: p.name, grade: p.grade });
++    setFields({ name: p.name, grade: p.grade, gradeFrom: '' });
+     setVersion(p.version);
+     setFilledFor(p.id);
+   };
+@@ -119,6 +120,15 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+             ))}
+           </select>
+         </label>{' '}
++        <label>
++          From{' '}
++          <input
++            type="date"
++            data-testid="person-form-grade-from"
++            value={fields.gradeFrom}
++            onChange={(e) => change({ gradeFrom: e.target.value })}
++          />
++        </label>{' '}
+         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
+           {editing === undefined ? 'Add person' : 'Save person'}
+         </button>
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 19b18f59..ed16d9f0 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -5,10 +5,13 @@ export type Grade = 'A' | 'B' | 'C';
+ export const GRADES: Grade[] = ['A', 'B', 'C'];
+ // `version` is raised each time the person is saved; an editor sends back the one it loaded.
+ // `retired` is true as soon as a retirement date (`retiredFrom`) is set, whatever the date.
++// `grade` is the grade in force on the sheet's today; `grades` is every grade recorded, each in
++// force from its `from` (null: the beginning of time) until the next.
+ export type PersonView = {
+   id: number;
+   name: string;
+   grade: Grade;
++  grades: { from: string | null; grade: Grade }[];
+   version: number;
+   retired: boolean;
+   retiredFrom: string | null;
+@@ -18,6 +21,16 @@ export type PersonView = {
+   patronIds: number[];
+ };
+ 
++/** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */
++export function gradeOn(person: PersonView, date: string): Grade {
++  let best: { from: string | null; grade: Grade } | undefined;
++  for (const g of person.grades) {
++    if (g.from !== null && g.from > date) continue;
++    if (!best || (g.from !== null && (best.from === null || g.from > best.from))) best = g;
++  }
++  return best?.grade ?? person.grade;
++}
++
+ /** The ids of the people on hold, for deciding which claims count. */
+ export function heldIds(people: PersonView[] | undefined): ReadonlySet<number> {
+   return new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 06c1a56d..b10c1c17 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { heldIds, usePeople } from '../people/usePeople';
++import { gradeOn, heldIds, usePeople } from '../people/usePeople';
+ import { counts, useClaims } from '../claims/useClaims';
+ import { claimDue, sumSkippingNa, useLate, useRates } from '../rates/useRates';
+ import { useSettings } from '../access/useAccess';
+@@ -58,7 +58,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+     for (const person of people.data ?? []) {
+       for (const c of claims.data ?? []) {
+         if (c.personId !== person.id || !counts(c, held) || c.date < p.from || c.date > p.to) continue;
+-        dues.push(claimDue(c, rates.data, person.grade, floor, late));
++        dues.push(claimDue(c, rates.data, gradeOn(person, c.date), floor, late));
+       }
+     }
+     return sumSkippingNa(dues);
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index afd037c0..17af0a8a 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -1,6 +1,6 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+-import type { Grade, PersonView } from '../people/usePeople';
++import { gradeOn, type Grade, type PersonView } from '../people/usePeople';
+ import { counts, type ClaimView } from '../claims/useClaims';
+ import { useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+@@ -106,8 +106,8 @@ export function lateCharge(c: ClaimView, figure: string, late: Late | undefined)
+ 
+ /**
+  * A claim's due: the one fixed when it was settled (any late charge frozen in), or else its figure —
+- * the one its person's last statement bound it to, or else its live due at the grade's rate on its
+- * date, but at least the sheet's floor — plus its late charge, which no statement binds.
++ * the one its person's last statement bound it to, or else its live due at the rate in force on its
++ * date for the grade its person had on that date, but at least the sheet's floor — plus its late charge, which no statement binds.
+  */
+ export function claimDue(
+   c: ClaimView,
+@@ -125,12 +125,17 @@ export function claimDue(
+ /**
+  * A person's due-total: the sum of the figures of their claims that count (each already rounded:
+  * a settled claim's frozen due, a stated claim's bound figure, or else its live due). 'n/a' when their
+- * grade has no rate in force on the sheet's today, unless a counting claim keeps a fixed figure.
++ * grade in force on the sheet's today has no rate in force then, unless a counting claim keeps a fixed
++ * figure or has a figure and is dated up to today.
+  */
+ export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
+   const held = person.held ? new Set([person.id]) : undefined;
+   const counted = mine.filter((c) => counts(c, held));
+-  const rateToday = today ? rateOn(rates, person.grade, today) : undefined;
+-  if (rateToday === undefined && !counted.some((c) => c.settledDue !== null || (c.stated && c.statedDue !== null))) return 'n/a';
+-  return sumSkippingNa(counted.map((c) => claimDue(c, rates, person.grade, floor, late)));
++  const rateToday = today ? rateOn(rates, gradeOn(person, today), today) : undefined;
++  const dues = counted.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late));
++  // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
++  const kept = counted.some((c, i) => c.settledDue !== null || (c.stated && c.statedDue !== null)
++    || (dues[i] !== 'n/a' && !!today && c.date <= today));
++  if (rateToday === undefined && !kept) return 'n/a';
++  return sumSkippingNa(dues);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 853afed6..c5fca445 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -1,6 +1,11 @@
+ package net.officefloor.hq.app.person;
+ 
++import jakarta.persistence.CollectionTable;
+ import jakarta.persistence.Column;
++import jakarta.persistence.ElementCollection;
++import jakarta.persistence.FetchType;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.MapKeyColumn;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+@@ -8,8 +13,13 @@ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ import jakarta.persistence.Version;
+ import java.time.LocalDate;
++import java.util.Map;
++import java.util.TreeMap;
+ 
+-/** A person kept on a sheet, with a name and a grade (A, B or C). */
++/**
++ * A person kept on a sheet, with a name and a dated grade (A, B or C): the first grade they were given
++ * applies from the beginning of time, each later one from its from-date until the next.
++ */
+ @Entity
+ @Table(name = "person")
+ public class Person {
+@@ -24,9 +34,17 @@ public class Person {
+     @Column(name = "name", nullable = false)
+     private String name;
+ 
++    /** The first grade the person was given, in force from the beginning of time. */
+     @Column(name = "grade", nullable = false)
+     private String grade;
+ 
++    /** The grades recorded since, by the date each is in force from. */
++    @ElementCollection(fetch = FetchType.EAGER)
++    @CollectionTable(name = "person_grade", joinColumns = @JoinColumn(name = "person_id"))
++    @MapKeyColumn(name = "from_date")
++    @Column(name = "grade", nullable = false)
++    private Map<LocalDate, String> gradesFrom = new TreeMap<>();
++
+     /** Raised on each save; a save against an older version is refused (optimistic locking). */
+     @Version
+     @Column(name = "version", nullable = false)
+@@ -69,12 +87,33 @@ public class Person {
+         this.name = name;
+     }
+ 
+-    public String getGrade() {
+-        return grade;
++    /** The grade in force on the day: the latest recorded on or before it, else the first one. */
++    public String gradeOn(LocalDate day) {
++        String in = grade;
++        LocalDate at = null;
++        if (day == null) {
++            return in;
++        }
++        for (Map.Entry<LocalDate, String> e : gradesFrom.entrySet()) {
++            if (!e.getKey().isAfter(day) && (at == null || e.getKey().isAfter(at))) {
++                at = e.getKey();
++                in = e.getValue();
++            }
++        }
++        return in;
+     }
+ 
+-    public void setGrade(String grade) {
+-        this.grade = grade;
++    /** Every grade recorded, by the date it is in force from (null: the first, from the beginning of time). */
++    public Map<LocalDate, String> grades() {
++        Map<LocalDate, String> all = new java.util.LinkedHashMap<>();
++        all.put(null, grade);
++        new TreeMap<>(gradesFrom).forEach(all::put);
++        return all;
++    }
++
++    /** Record the grade from the date, replacing the one recorded from that same date. */
++    public void setGradeFrom(LocalDate from, String grade) {
++        gradesFrom.put(from, grade);
+     }
+ 
+     public LocalDate getRetiredFrom() {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 79bcb541..42c6de41 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -27,11 +27,13 @@ public class PersonController {
+     /**
+      * A person's fields as the form sends them. The name is stored without surrounding spaces; a blank one is
+      * refused. On an edit, {@code version} is the version of the person the editor loaded: a save made after
+-     * someone else saved the person is refused.
++     * someone else saved the person is refused. {@code gradeFrom} is the date an edit records the grade from
++     * (blank: the sheet's today); a person's first grade applies from the beginning of time.
+      */
+     public record PersonRequest(
+             @NotBlank @Size(max = 200) String name,
+             @NotNull @Pattern(regexp = "[ABC]") String grade,
++            LocalDate gradeFrom,
+             @NotBlank @Size(max = 200) String user,
+             Long version) {
+     }
+@@ -48,15 +50,21 @@ public class PersonController {
+     public record PatronRequest(@NotNull Long patronId, @NotBlank @Size(max = 200) String user) {
+     }
+ 
+-    /** {@code retiredFrom} is the date the person is retired from, or null when not retired. */
+-    public record PersonView(long id, String name, String grade, long version, boolean retired,
+-            LocalDate retiredFrom, boolean held, List<Long> patronIds) {
+-        static PersonView of(Person p, List<Long> patronIds) {
+-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
++    /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
++    public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
++            boolean retired, LocalDate retiredFrom, boolean held, List<Long> patronIds) {
++        static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
++            List<GradeView> grades = p.grades().entrySet().stream()
++                    .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
++            return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.isHeld(), patronIds);
+         }
+     }
+ 
++    /** A grade recorded for a person, in force from {@code from} (null: the beginning of time). */
++    public record GradeView(LocalDate from, String grade) {
++    }
++
+     private final PersonService service;
+ 
+     public PersonController(PersonService service) {
+@@ -67,8 +75,9 @@ public class PersonController {
+     @GetMapping
+     public List<PersonView> list(@PathVariable String sheetId) {
+         Map<Long, List<Long>> patrons = service.patrons(sheetId);
++        LocalDate today = service.today(sheetId);
+         return service.list(sheetId).stream()
+-                .map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of())))
++                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of())))
+                 .toList();
+     }
+ 
+@@ -81,7 +90,7 @@ public class PersonController {
+     @PutMapping("/{id}")
+     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody PersonRequest request) {
+-        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.user(),
++        return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.user(),
+                 request.version()));
+     }
+ 
+@@ -104,7 +113,7 @@ public class PersonController {
+     }
+ 
+     private PersonView view(String sheetId, Person p) {
+-        return PersonView.of(p, service.patrons(sheetId).getOrDefault(p.getId(), List.of()));
++        return PersonView.of(p, service.today(sheetId), service.patrons(sheetId).getOrDefault(p.getId(), List.of()));
+     }
+ 
+     /** Someone else saved the person after the editor loaded it (also raised by a race at commit). */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index abfbe192..cce1501e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -52,7 +52,8 @@ public class PersonService {
+     }
+ 
+     @Transactional
+-    public Person update(String sheetId, Long id, String name, String grade, String user, Long version) {
++    public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, String user,
++            Long version) {
+         return rollup.tracking(sheetId, user, () -> {
+             Person person = people.findByIdAndSheetId(id, sheetId)
+                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+@@ -62,7 +63,11 @@ public class PersonService {
+             String trimmed = name.strip();
+             requireUnique(sheetId, trimmed, person.getId());
+             person.setName(trimmed);
+-            person.setGrade(grade);
++            // A blank from-date takes the sheet's today, but then a grade left as the row shows it is not recorded.
++            LocalDate today = sheets.today(sheetId);
++            if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
++                person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
++            }
+             // Flushed here so a save that raced another one is refused before it is audited.
+             Person saved = people.saveAndFlush(person);
+             audit("PERSON_EDITED", sheetId, user, saved);
+@@ -136,10 +141,22 @@ public class PersonService {
+         return person;
+     }
+ 
++    /** The sheet's today, which decides the grade the list shows. */
++    @Transactional(readOnly = true)
++    public LocalDate today(String sheetId) {
++        return sheets.today(sheetId);
++    }
++
++    /** The person's grade in force on the sheet's today, as the list shows it. */
++    @Transactional(readOnly = true)
++    public String gradeToday(String sheetId, Person p) {
++        return p.gradeOn(sheets.today(sheetId));
++    }
++
+     /** Records the change; it is written to the audit file only if the transaction commits. */
+     private void audit(String event, String sheetId, String user, Person p) {
+         events.publishEvent(new AuditEvent(event, sheetId, user.strip(),
+-                "name=" + p.getName(), "grade=" + p.getGrade()));
++                "name=" + p.getName(), "grade=" + gradeToday(sheetId, p)));
+     }
+ 
+     /** Refuses a name already used by another person on the sheet (ignoring case). */
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 5b476700..fd82baef 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -88,11 +88,13 @@ public class RollupService {
+                 if (figure != null) {
+                     due = due.add(figure);
+                 }
+-                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)) {
++                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)
++                        || (figure != null && today != null && !c.getDate().isAfter(today))) {
++                    // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
+                     anyFixed = true;
+                 }
+             }
+-            boolean rateToday = today != null && rates.findInForce(sheetId, p.getGrade(), today).isPresent();
++            boolean rateToday = today != null && rates.findInForce(sheetId, p.gradeOn(today), today).isPresent();
+             String dueText = !rateToday && !anyFixed ? "n/a" : due.setScale(2).toPlainString();
+             if (!"n/a".equals(dueText)) {
+                 dueTotal = dueTotal.add(due);
+@@ -189,13 +191,13 @@ public class RollupService {
+     }
+ 
+     /**
+-     * A claim's live due: its amount at its person's grade rate in force on its date, but at least the
++     * A claim's live due: its amount at the rate in force on its date for its person's grade in force on that date, but at least the
+      * sheet's floor; null (n/a) when no rate is in force. Runs in the caller's transaction.
+      */
+     @Transactional(readOnly = true)
+     public BigDecimal liveDue(String sheetId, Person person, Claim c) {
+         BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(null);
+-        return rates.findInForce(sheetId, person.getGrade(), c.getDate())
++        return rates.findInForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
+                 .map(Rate::getPct)
+                 .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                 .map(due -> floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due)
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index e6d96fee..7f256b1a 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -74,15 +74,17 @@ public class StatementService {
+                 if (shown != null) {
+                     total = total.add(shown);
+                 }
+-                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)) {
++                if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)
++                        || (shown != null && !c.getDate().isAfter(today))) {
++                    // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
+                     anyFixed = true;
+                 }
+                 c.bind(true, figure);
+             }
+             claims.saveAll(mine);
+-            // As the screen shows it: n/a when the grade has no rate in force today and no counting claim
+-            // keeps a fixed figure.
+-            boolean rateToday = rates.findInForce(sheetId, person.getGrade(), today).isPresent();
++            // As the screen shows it: n/a when the grade in force today has no rate in force today and no
++            // counting claim keeps a fixed figure or has one dated up to today.
++            boolean rateToday = rates.findInForce(sheetId, person.gradeOn(today), today).isPresent();
+             String dueTotal = !rateToday && !anyFixed ? "n/a" : total.toPlainString();
+             Statement saved = statements.save(new Statement(sheetId, personId, today, dueTotal, counted));
+             events.publishEvent(new AuditEvent("STATEMENT", sheetId, user.strip(),
+diff --git a/src/main/resources/db/migration/V23__person_grade_from.sql b/src/main/resources/db/migration/V23__person_grade_from.sql
+new file mode 100644
+index 00000000..06540a77
+--- /dev/null
++++ b/src/main/resources/db/migration/V23__person_grade_from.sql
+@@ -0,0 +1,8 @@
++-- A person's grade is dated: person.grade is the first grade they were given, in force from the
++-- beginning of time; each later grade is kept here, in force from its from-date until the next one.
++CREATE TABLE person_grade (
++    person_id BIGINT     NOT NULL REFERENCES person (id),
++    from_date DATE       NOT NULL,
++    grade     VARCHAR(1) NOT NULL,
++    PRIMARY KEY (person_id, from_date)
++);
