@@ -146,17 +146,21 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
  * to-date's month, each named yyyy-mm (months already named or overlapping a period are left out;
  * a blank date is the sheet's today; a to-date before the from-date is refused), and a fiscal
  * year's twelve monthly periods (from the first of the sheet's fiscal start month in the year
- * typed), made exactly the same way (a year that is not a whole number is refused). Shows how many
+ * typed), made exactly the same way (a year that is not a whole number is refused), and a calendar
+ * year's four quarters, named yyyy-Q1 to yyyy-Q4, each as the period form would add it (a quarter
+ * already named or overlapping a period is left out; a year that is not a whole number is refused). Shows how many
  * the last press made (gone while the next press runs), or its error.
  */
 type GenerateRequest =
   | { path: 'generate'; body: { from: string | null; to: string | null; user: string } }
-  | { path: 'generate-fy'; body: { year: string; user: string } };
+  | { path: 'generate-fy'; body: { year: string; user: string } }
+  | { path: 'generate-quarters'; body: { year: string; user: string } };
 
 function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [year, setYear] = useState('');
+  const [qYear, setQYear] = useState('');
   const queryClient = useQueryClient();
   const [gen, submit] = useSubmitOnce({
     mutationFn: (req: GenerateRequest) =>
@@ -220,6 +224,29 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
           Generate year
         </button>
       </form>
+      <form
+        data-testid="period-generate-quarters-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit({ path: 'generate-quarters', body: { year: qYear.trim(), user } });
+        }}
+      >
+        Generate quarters of year:{' '}
+        <input
+          data-testid="period-generate-quarters-year"
+          aria-label="Calendar year"
+          placeholder="yyyy"
+          inputMode="numeric"
+          value={qYear}
+          onChange={(e) => {
+            setQYear(e.target.value);
+            gen.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="period-generate-quarters" disabled={gen.isPending}>
+          Generate quarters
+        </button>
+      </form>
       {gen.isSuccess && (
         <p>
           Made: <strong data-testid="period-generated">{gen.data.made}</strong>
@@ -229,6 +256,8 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
         <p role="alert" data-testid="period-generate-error">
           {gen.variables?.path === 'generate-fy'
             ? 'The fiscal year could not be generated: the year must be a whole number, yyyy.'
+            : gen.variables?.path === 'generate-quarters'
+            ? 'The quarters could not be generated: the year must be a whole number, yyyy.'
             : 'The periods could not be generated: the to-date must be on or after the from-date.'}
         </p>
       )}

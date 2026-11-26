@@ -115,6 +115,20 @@ public class PeriodController {
         return new GenerateResult(service.generateFiscalYear(sheetId, form.user(), form.year()).size());
     }
 
+    /** The calendar year to generate quarters for: a whole number (else 400). */
+    public record GenerateQuartersForm(@NotNull @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(9999) Integer year,
+                                       @NotBlank @Size(max = 100) String user) {}
+
+    /**
+     * Generates the year's four calendar quarters, named yyyy-Q1 to yyyy-Q4, leaving out any
+     * already named or overlapping a period.
+     */
+    @PostMapping("/generate-quarters")
+    public GenerateResult generateQuarters(@PathVariable String sheetId, @Valid @RequestBody GenerateQuartersForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return new GenerateResult(service.generateQuarters(sheetId, form.user(), form.year()).size());
+    }
+
     /** Closes a period, fixing its due-total; closing a closed one is refused (409). */
     @PostMapping("/{id}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody CloseForm form) {

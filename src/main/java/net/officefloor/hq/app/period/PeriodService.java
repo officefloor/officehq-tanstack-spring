@@ -316,6 +316,33 @@ public class PeriodService {
         return generate(sheetId, user, first.atDay(1), first.plusMonths(11).atEndOfMonth());
     }
 
+    /**
+     * Generates the four calendar quarters of the year, named yyyy-Q1 to yyyy-Q4, each as the period
+     * form would add it: a quarter whose name is already a period, or whose days overlap a period on
+     * the sheet, is left out.
+     *
+     * @return the periods made, earliest first
+     */
+    @Transactional
+    public List<Period> generateQuarters(String sheetId, String user, int year) {
+        sheets.lock(sheetId);
+        List<Period> made = new java.util.ArrayList<>();
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromAsc(sheetId));
+        for (int q = 1; q <= 4; q++) {
+            String name = String.format("%04d-Q%d", year, q);
+            YearMonth start = YearMonth.of(year, 3 * q - 2);
+            LocalDate first = start.atDay(1);
+            LocalDate last = start.plusMonths(2).atEndOfMonth();
+            boolean taken = existing.stream().anyMatch(p -> p.getName().strip().equalsIgnoreCase(name)
+                    || p.overlaps(first, last));
+            if (taken) continue;
+            Period period = save(sheetId, user, name, first, last, null);
+            existing.add(period);
+            made.add(period);
+        }
+        return made;
+    }
+
     /** Stores a checked period and records it. */
     private Period save(String sheetId, String user, String name, LocalDate from, LocalDate to, Integer cap) {
         Period period = periods.saveAndFlush(new Period(sheetId, name, from, to, cap));
