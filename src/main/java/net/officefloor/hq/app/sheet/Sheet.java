@@ -112,6 +112,10 @@ public class Sheet {
     @Column(name = "escalate_after")
     private Integer escalateAfter;
 
+    /** The maximum of open (OPEN or PENDING) claims per person (none: no maximum). Not dated. */
+    @Column(name = "max_open")
+    private Integer maxOpen;
+
     /** The mid score threshold (none: off): a person scoring at or above it is MID while both thresholds are set. Not dated. */
     @Column(name = "score_mid")
     private Integer scoreMid;
@@ -239,6 +243,10 @@ public class Sheet {
     public Integer getEscalateAfter() { return escalateAfter; }
 
     public void setEscalateAfter(Integer escalateAfter) { this.escalateAfter = escalateAfter; }
+
+    public Integer getMaxOpen() { return maxOpen; }
+
+    public void setMaxOpen(Integer maxOpen) { this.maxOpen = maxOpen; }
 
     public Integer getScoreMid() { return scoreMid; }
 

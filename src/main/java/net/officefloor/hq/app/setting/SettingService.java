@@ -123,6 +123,11 @@ public class SettingService {
             audit.recordOnCommit(prefix + " key=escalate-after value="
                     + (change.escalateAfterValue() == null ? "" : change.escalateAfterValue()));
         }
+        if (change.maxOpen()) {
+            sheet.setMaxOpen(change.maxOpenValue());
+            audit.recordOnCommit(prefix + " key=max-open value="
+                    + (change.maxOpenValue() == null ? "" : change.maxOpenValue()));
+        }
         if (change.scoreMid()) {
             sheet.setScoreMid(change.scoreMidValue());
             audit.recordOnCommit(prefix + " key=score-mid value="
@@ -255,5 +260,6 @@ public class SettingService {
                                  Map<String, BigDecimal> gradeClerkLimit,
                                  boolean scoreMid, Integer scoreMidValue,
                                  boolean scoreHigh, Integer scoreHighValue,
-                                 boolean scoreLog, boolean scoreLogValue) {}
+                                 boolean scoreLog, boolean scoreLogValue,
+                                 boolean maxOpen, Integer maxOpenValue) {}
 }

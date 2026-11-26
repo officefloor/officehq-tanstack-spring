@@ -37,6 +37,8 @@ export type Settings = {
   graceDays: number | null;
   /** Escalation gap in days: reminding a claim whose previous reminder was at least this many days before today escalates it (once); null: off. */
   escalateAfter: number | null;
+  /** The maximum of OPEN or PENDING claims per person: opening one more is refused; null: none. */
+  maxOpen?: number | null;
   /** Review SLA in days: a REVIEW claim whose review day plus it is before today is review-late; null: none. */
   reviewSla?: number | null;
   /** The mid score threshold, a whole number; null: none (no band). */
