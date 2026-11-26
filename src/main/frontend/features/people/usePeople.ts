@@ -46,6 +46,20 @@ export type PersonView = {
   clashing: boolean;
 };
 
+/**
+ * The person whose name, else whose alias, is the given one, compared as names are (ignoring case and
+ * surrounding spaces); undefined when there is none.
+ */
+export function findByNameOrAlias(people: PersonView[] | undefined, name: string): PersonView | undefined {
+  const key = name.trim().toLowerCase();
+  if (!key) return undefined;
+  const list = people ?? [];
+  return (
+    list.find((p) => p.name.trim().toLowerCase() === key) ??
+    list.find((p) => p.aliases.some((a) => a.trim().toLowerCase() === key))
+  );
+}
+
 /** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */
 export function gradeOn(person: PersonView, date: string): Grade {
   let best: { from: string | null; grade: Grade } | undefined;

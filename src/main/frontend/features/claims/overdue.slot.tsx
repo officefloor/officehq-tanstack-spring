@@ -59,6 +59,13 @@ function PersonOverdue({ sheetId, person }: { sheetId: string; user: string; per
   );
 }
 
+/** One person's overdue-total, as their row shows it; undefined when there is no person. */
+export function usePersonOverdueTotal(sheetId: string, person: PersonView | undefined): string | undefined {
+  const { claims, rates, today, floor, late } = useOverdueInputs(sheetId);
+  if (!person) return undefined;
+  return overdueOf(person, claims.filter((c) => c.personId === person.id), rates, today, floor, late).total;
+}
+
 /** The sheet's overdue count and overdue-total: everyone's added up (the total trimmed, see sumTrimmed). */
 export function useSheetOverdue(sheetId: string): { count: number; total: string } {
   const people = usePeople(sheetId);

@@ -316,6 +316,19 @@ function PersonDueTotal({ sheetId, person }: { sheetId: string; user: string; pe
   );
 }
 
+/** One person's (capped) due-total, as their row shows it; undefined when there is no person. */
+export function usePersonDueTotal(sheetId: string, person: PersonView | undefined): string | undefined {
+  const claims = useClaims(sheetId);
+  const rates = useRates(sheetId);
+  const today = useSheetToday(sheetId);
+  const floor = useSettings(sheetId).data?.floor;
+  const late = useLate(sheetId);
+  const cap = useSettings(sheetId).data?.cap;
+  if (!person) return undefined;
+  const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+  return personDueTotal(person, mine, rates.data, today, floor, late, cap);
+}
+
 /** The sheet's due-total: everyone's (capped) due-total added up, skipping those with no rate, trimmed (see sumTrimmed). */
 export function useSheetDueTotal(sheetId: string): string {
   const people = usePeople(sheetId);
