@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.rate;
 
+import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -45,9 +46,11 @@ public class RateController {
     }
 
     private final RateService service;
+    private final AccessService access;
 
-    public RateController(RateService service) {
+    public RateController(RateService service, AccessService access) {
         this.service = service;
+        this.access = access;
     }
 
     /** The sheet's rates, by grade then from-date; a grade without one is left out. */
@@ -60,6 +63,7 @@ public class RateController {
     @PutMapping("/{grade:[ABC]}")
     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
             @Valid @RequestBody RateRequest request) {
+        access.requireEditor(sheetId, request.user());
         return RateView.of(service.set(sheetId, grade, request.from(), request.to(), request.pctValue(), request.user()));
     }
 }

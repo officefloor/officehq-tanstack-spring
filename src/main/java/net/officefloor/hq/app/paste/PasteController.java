@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.paste;
 
+import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,13 +24,16 @@ public class PasteController {
     }
 
     private final PasteService service;
+    private final AccessService access;
 
-    public PasteController(PasteService service) {
+    public PasteController(PasteService service, AccessService access) {
         this.service = service;
+        this.access = access;
     }
 
     @PostMapping
     public PasteView paste(@PathVariable String sheetId, @Valid @RequestBody PasteRequest request) {
+        access.requireEditor(sheetId, request.user());
         return new PasteView(service.paste(sheetId, request.text(), request.user()));
     }
 }

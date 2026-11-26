@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { usePersonRowAction } from './usePersonRowAction';
 import { peopleKey, type PersonView } from './usePeople';
 
 function RetiredHead() {
@@ -28,6 +29,8 @@ function PersonRetired({ sheetId, user, person }: { sheetId: string; user: strin
     },
   });
 
+  const announce = usePersonRowAction(person.id, retire.reset);
+
   return (
     <td>
       <span data-testid="person-retired">{person.retired ? 'yes' : 'no'}</span>{' '}
@@ -47,6 +50,7 @@ function PersonRetired({ sheetId, user, person }: { sheetId: string; user: strin
         data-testid="person-retire"
         disabled={retire.isPending}
         onClick={() => {
+          announce();
           retire.reset();
           retire.mutate(date.trim());
         }}

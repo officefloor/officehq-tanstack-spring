@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.person;
 
+import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -71,9 +72,11 @@ public class PersonController {
     }
 
     private final PersonService service;
+    private final AccessService access;
 
-    public PersonController(PersonService service) {
+    public PersonController(PersonService service, AccessService access) {
         this.service = service;
+        this.access = access;
     }
 
     /** The sheet's people, in the order they were added. */
@@ -89,12 +92,14 @@ public class PersonController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PersonView add(@PathVariable String sheetId, @Valid @RequestBody PersonRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.add(sheetId, request.name(), request.grade(), request.user()));
     }
 
     @PutMapping("/{id}")
     public PersonView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PersonRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.update(sheetId, id, request.name(), request.grade(), request.gradeFrom(), request.user(),
                 request.version()));
     }
@@ -102,18 +107,21 @@ public class PersonController {
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody RetireRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.retire(sheetId, id, request.date(), request.user()));
     }
 
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody HoldRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.hold(sheetId, id, request.from(), request.to(), request.user()));
     }
 
     @PostMapping("/{id}/patrons")
     public PersonView addPatron(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody PatronRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.addPatron(sheetId, id, request.patronId(), request.user()));
     }
 

@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { usePersonRowAction } from '../people/usePersonRowAction';
 import type { PersonView } from '../people/usePeople';
 import { claimsKey } from '../claims/useClaims';
 import { statementsKey, useStatements, type StatementView } from './useStatements';
@@ -31,6 +32,8 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
       ]),
   });
 
+  const announce = usePersonRowAction(person.id, take.reset);
+
   return (
     <td>
       <span data-testid="person-statement-count">{mine.length}</span>{' '}
@@ -41,6 +44,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         data-testid="person-statement"
         disabled={take.isPending}
         onClick={() => {
+          announce();
           take.reset();
           take.mutate();
         }}

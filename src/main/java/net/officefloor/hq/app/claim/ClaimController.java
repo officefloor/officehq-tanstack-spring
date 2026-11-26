@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claim;
 
+import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -111,9 +112,11 @@ public class ClaimController {
 
     private final ClaimService service;
     private final BulkClaimService bulk;
+    private final AccessService access;
 
-    public ClaimController(ClaimService service, BulkClaimService bulk) {
+    public ClaimController(ClaimService service, BulkClaimService bulk, AccessService access) {
         this.service = service;
+        this.access = access;
         this.bulk = bulk;
     }
 
@@ -138,6 +141,7 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.user()));
     }
 
@@ -145,6 +149,7 @@ public class ClaimController {
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.correctsValue(), request.user()));
     }
 
@@ -152,6 +157,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/open")
     public ClaimView open(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.OPEN, request.user()));
     }
 
@@ -176,6 +182,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.SETTLED, request.user()));
     }
 
@@ -183,6 +190,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.approve(sheetId, id, request.user()));
     }
 
@@ -190,6 +198,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/resettle")
     public ClaimView resettle(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.resettle(sheetId, id, request.user()));
     }
 
@@ -197,6 +206,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody RejectRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.reject(sheetId, id, request.reason(), request.user()));
     }
 
@@ -204,6 +214,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/reassign")
     public ClaimView reassign(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ReassignRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.reassign(sheetId, id, request.personId(), request.user()));
     }
 
@@ -211,6 +222,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/defer")
     public ClaimView defer(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody DeferRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.defer(sheetId, id, request.until(), request.user()));
     }
 
@@ -218,6 +230,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.addProof(sheetId, id, request.user()));
     }
 
@@ -225,6 +238,7 @@ public class ClaimController {
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user()));
     }
 }

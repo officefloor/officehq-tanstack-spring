@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import org.springframework.stereotype.Service;
@@ -24,8 +25,10 @@ public class BulkClaimService {
     private final ClaimService service;
     private final ClaimRepository claims;
     private final PersonRepository people;
+    private final AccessService access;
 
-    public BulkClaimService(ClaimService service, ClaimRepository claims, PersonRepository people) {
+    public BulkClaimService(ClaimService service, ClaimRepository claims, PersonRepository people, AccessService access) {
+        this.access = access;
         this.service = service;
         this.claims = claims;
         this.people = people;
@@ -49,6 +52,10 @@ public class BulkClaimService {
 
     /** Move each claim to {@code next} in list order, each in its own transaction. */
     private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
+        if (access.isViewer(sheetId, user)) {
+            // A viewer changes nothing: every selected claim is refused, and the action itself goes through.
+            return new Result(0, (int) ids.stream().distinct().count());
+        }
         Map<Long, Integer> personOrder = new HashMap<>();
         List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
         for (int i = 0; i < all.size(); i++) {

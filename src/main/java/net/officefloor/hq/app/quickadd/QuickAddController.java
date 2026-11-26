@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.quickadd;
 
+import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -38,14 +39,17 @@ public class QuickAddController {
     }
 
     private final QuickAddService service;
+    private final AccessService access;
 
-    public QuickAddController(QuickAddService service) {
+    public QuickAddController(QuickAddService service, AccessService access) {
         this.service = service;
+        this.access = access;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public QuickAddView add(@PathVariable String sheetId, @Valid @RequestBody QuickAddRequest request) {
+        access.requireEditor(sheetId, request.user());
         return QuickAddView.of(service.quickAdd(sheetId, request.name(), request.amountValue(), request.user()));
     }
 }

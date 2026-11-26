@@ -138,6 +138,20 @@ public class AccessService {
         return allowed(sheets.get(sheetId), action).contains(roleOf(sheetId, user));
     }
 
+    /** Whether the user is a viewer on the sheet, who may change nothing. */
+    @Transactional(readOnly = true)
+    public boolean isViewer(String sheetId, String user) {
+        return user != null && roleOf(sheetId, user) == Role.viewer;
+    }
+
+    /** Refuse (403) any change asked for by a viewer on the sheet. */
+    @Transactional(readOnly = true)
+    public void requireEditor(String sheetId, String user) {
+        if (isViewer(sheetId, user)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "A viewer may change nothing here");
+        }
+    }
+
     /** Refuse (403), unless the user's role may take the action on the sheet. */
     @Transactional(readOnly = true)
     public void require(String sheetId, String user, String action) {

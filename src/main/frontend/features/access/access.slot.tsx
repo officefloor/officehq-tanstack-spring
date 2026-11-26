@@ -6,7 +6,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/usePeople';
 import { rolesKey, settingsKey, useRoles, useSettings, type RoleView, type SettingsView } from './useAccess';
 
-const ROLES = ['clerk', 'steward'];
+const ROLES = ['clerk', 'steward', 'viewer'];
 const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 
 // The sheet's settings: its clerk limit (two decimals; blank for no limit) — a clerk settles a claim
@@ -41,7 +41,7 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
   { key: 'permClose', action: 'close', standing: 'clerk,steward' },
   { key: 'permReopen', action: 'reopen', standing: 'steward' },
 ];
-const PERM_ROLES = /^\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*$/;
+const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
 type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
@@ -377,7 +377,7 @@ function Roles({ sheetId, user }: { sheetId: string; user: string }) {
         </button>
         {save.isError && (
           <p role="alert" data-testid="role-form-error">
-            A role needs a user name and is either clerk or steward.
+            A role needs a user name and is clerk, steward or viewer; a viewer may set no role.
           </p>
         )}
       </form>

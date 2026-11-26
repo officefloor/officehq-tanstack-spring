@@ -199,6 +199,7 @@ public class AccessController {
 
     @PostMapping("/roles")
     public RoleView setRole(@PathVariable String sheetId, @Valid @RequestBody RoleRequest request) {
+        service.requireEditor(sheetId, request.user());
         return RoleView.of(service.setRole(sheetId, request.name(), request.role(), request.user()));
     }
 
@@ -209,6 +210,7 @@ public class AccessController {
 
     @PostMapping("/settings")
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
+        service.requireEditor(sheetId, request.user());
         return SettingsView.of(service.saveSettings(sheetId, request.dated(),
                 request.policyDate() != null, request.policyDateValue(),
                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(), request.permissions(), request.user()));

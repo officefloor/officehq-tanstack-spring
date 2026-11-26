@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.period;
 
+import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -61,9 +62,11 @@ public class PeriodController {
     }
 
     private final PeriodService service;
+    private final AccessService access;
 
-    public PeriodController(PeriodService service) {
+    public PeriodController(PeriodService service, AccessService access) {
         this.service = service;
+        this.access = access;
     }
 
     /** The sheet's periods, by from-date. */
@@ -77,6 +80,7 @@ public class PeriodController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PeriodView add(@PathVariable String sheetId, @Valid @RequestBody PeriodRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(service.add(sheetId, request.name(), request.from(), request.to(), request.user()));
     }
 
@@ -84,6 +88,7 @@ public class PeriodController {
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable String name,
             @Valid @RequestBody CloseRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(service.close(sheetId, name, request.user()));
     }
 
@@ -91,6 +96,7 @@ public class PeriodController {
     @PostMapping("/{name}/reopen")
     public PeriodView reopen(@PathVariable String sheetId, @PathVariable String name,
             @Valid @RequestBody CloseRequest request) {
+        access.requireEditor(sheetId, request.user());
         return view(service.reopen(sheetId, name, request.user()));
     }
 }

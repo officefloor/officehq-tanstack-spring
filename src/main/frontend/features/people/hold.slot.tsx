@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+import { usePersonRowAction } from './usePersonRowAction';
 import { peopleKey, type PersonView } from './usePeople';
 
 function HoldHead() {
@@ -31,6 +32,8 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
     },
   });
+
+  const announce = usePersonRowAction(person.id, hold.reset);
 
   return (
     <td>
@@ -67,6 +70,7 @@ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; 
         data-testid="person-hold-toggle"
         disabled={hold.isPending}
         onClick={() => {
+          announce();
           hold.reset();
           hold.mutate({ from: from.trim(), to: to.trim() });
         }}

@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.statement;
 
+import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -30,9 +31,11 @@ public class StatementController {
     }
 
     private final StatementService service;
+    private final AccessService access;
 
-    public StatementController(StatementService service) {
+    public StatementController(StatementService service, AccessService access) {
         this.service = service;
+        this.access = access;
     }
 
     /** The sheet's statements, oldest first. */
@@ -46,6 +49,7 @@ public class StatementController {
     @ResponseStatus(HttpStatus.CREATED)
     public StatementView take(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody StatementRequest request) {
+        access.requireEditor(sheetId, request.user());
         return StatementView.of(service.take(sheetId, personId, request.user()));
     }
 }

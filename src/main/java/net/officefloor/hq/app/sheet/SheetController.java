@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.sheet;
 
+import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -32,9 +33,11 @@ public class SheetController {
     }
 
     private final SheetService service;
+    private final AccessService access;
 
-    public SheetController(SheetService service) {
+    public SheetController(SheetService service, AccessService access) {
         this.service = service;
+        this.access = access;
     }
 
     /** Load (and, on first use, start) a sheet. */
@@ -52,6 +55,7 @@ public class SheetController {
     /** Change the sheet's today. */
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
+        access.requireEditor(id, request.user());
         return SheetView.of(service.setToday(id, request.today(), request.user()));
     }
 }
