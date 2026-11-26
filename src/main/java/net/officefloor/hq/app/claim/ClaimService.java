@@ -120,7 +120,8 @@ public class ClaimService {
     }
 
     /**
-     * Move a claim to a new status: DRAFT to OPEN, OPEN to SETTLED, DRAFT, OPEN or PENDING to VOID. Any
+     * Move a claim to a new status: DRAFT to OPEN, OPEN to SETTLED, DRAFT, OPEN or PENDING to VOID (and SETTLED
+     * to VOID by a steward, see {@link #voidSettled}). Any
      * other move is refused and changes nothing, as is a move the user's role may not make (the sheet's
      * permission matrix for open, settle and void), and settling by the user who opened the claim. A
      * clerk's settle of a claim whose due is above the clerk limit sends it to PENDING instead, for a
@@ -133,6 +134,9 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
             periods.requireOpen(sheetId, claim.getDate());
+            if (next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED) {
+                return voidSettled(sheetId, claim, user);
+            }
             if (!claim.getStatus().canMoveTo(next)) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "A " + claim.getStatus() + " claim cannot become " + next);
@@ -195,6 +199,36 @@ public class ClaimService {
             audit(event, sheetId, user, person, saved, number, null);
             return saved;
         });
+    }
+
+    /** How many days after its settlement (the status log's last SETTLED date) a steward may still void a claim. */
+    private static final int VOID_SETTLED_DAYS = 7;
+
+    /**
+     * A steward voids a SETTLED claim within {@link #VOID_SETTLED_DAYS} days of its settlement by the
+     * sheet's today: its frozen figure leaves every total, and it keeps its number. Refused for anyone
+     * who is not a steward and on a later day (the caller has already refused a claim in a closed period).
+     */
+    private Claim voidSettled(String sheetId, Claim claim, String user) {
+        access.requireEditor(sheetId, user);
+        access.requireSteward(sheetId, user, "Only a steward can void a settled claim");
+        LocalDate today = sheets.today(sheetId);
+        LocalDate settledOn = logs.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId()).stream()
+                .filter(l -> l.getStatus() == ClaimStatus.SETTLED)
+                .map(ClaimLog::getDate)
+                .reduce((a, b) -> b)
+                .orElse(null);
+        if (settledOn == null || today.isAfter(settledOn.plusDays(VOID_SETTLED_DAYS))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A settled claim can be voided only within " + VOID_SETTLED_DAYS + " days of its settlement");
+        }
+        Person person = person(sheetId, claim);
+        BigDecimal reversed = claim.getSettledDue();
+        claim.setStatus(ClaimStatus.VOID);
+        Claim saved = claims.save(claim);
+        log(sheetId, user, person, saved);
+        audit("CLAIM_VOIDED", sheetId, user, person, saved, saved.getNumber(), "reversed=" + figure(reversed));
+        return saved;
     }
 
     /**

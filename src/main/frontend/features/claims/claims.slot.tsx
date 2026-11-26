@@ -500,6 +500,11 @@ function ClaimRow({
             : status.variables === 'resettle' && c.status === 'SETTLED'
                 && status.error instanceof HttpError && status.error.status === 403
             ? 'Only a steward can re-settle a claim.'
+            : status.variables === 'void' && c.status === 'SETTLED'
+                && status.error instanceof HttpError && status.error.status === 403
+            ? 'Only a steward can void a settled claim.'
+            : status.variables === 'void' && c.status === 'SETTLED' && !periodOf(periods.data, c.date)?.closed
+            ? 'A settled claim can be voided only within 7 days of its settlement.'
             : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
             ? 'The user who opened a claim cannot approve it.'
             : status.error instanceof HttpError && status.error.status === 428

@@ -255,7 +255,7 @@ public class ClaimController {
         return view(sheetId, service.addProof(sheetId, id, request.user()));
     }
 
-    /** Void a DRAFT, OPEN or PENDING claim. */
+    /** Void a DRAFT, OPEN or PENDING claim, or (a steward, within 7 days of its settlement) a SETTLED one. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
