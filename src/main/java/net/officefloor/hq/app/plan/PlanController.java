@@ -109,6 +109,10 @@ public class PlanController {
     /** Generate the claims every plan on the sheet is due. */
     @PostMapping("/plans/generate")
     public GenerateView generate(@PathVariable String sheetId, @Valid @RequestBody GenerateRequest request) {
+        // Nothing due: nothing would change, so there is nothing to refuse; it made none.
+        if (!service.hasDue(sheetId)) {
+            return new GenerateView(0);
+        }
         access.requireEditor(sheetId, request.user());
         return new GenerateView(service.generate(sheetId, request.user()));
     }

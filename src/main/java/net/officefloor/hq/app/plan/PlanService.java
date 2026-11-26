@@ -140,6 +140,20 @@ public class PlanService {
         return count;
     }
 
+    /** Whether any plan has a date up to the sheet's today with no claim made for it yet. */
+    @Transactional(readOnly = true)
+    public boolean hasDue(String sheetId) {
+        LocalDate today = sheets.get(sheetId).getToday();
+        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            for (LocalDate day : plan.datesUpTo(today)) {
+                if (!made.existsByPlanIdAndPlanDate(plan.getId(), day)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Make the plan's claim for the day, unless (under the plan's lock) it has one already. */
     private boolean makeOne(String sheetId, Long planId, LocalDate day, String user) {
         Plan plan = plans.findById(planId).orElse(null);
