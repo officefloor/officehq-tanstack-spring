@@ -1,0 +1,139 @@
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 73bda71b..b9052a44 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -69,6 +69,30 @@ export function counts(c: ClaimView, holds?: Holds): boolean {
+   return c.status === 'SETTLED' || (isOpen(c) && !c.deferred && (isBound(c) || !heldOn(holds?.get(c.personId), c.date)));
+ }
+ 
++/**
++ * The status the claim had at the end of the day `end` (an ISO date), as its status log records it:
++ * the status of its last log entry dated on or before it; undefined when it had none yet (added after).
++ */
++export function statusAsOf(c: ClaimView, end: string): ClaimStatus | undefined {
++  let status: ClaimStatus | undefined;
++  for (const e of c.log) {
++    if (e.date <= end) status = e.status;
++  }
++  return status;
++}
++
++/**
++ * Whether the claim counts as of the end of the day `end`: by the status it had then (see statusAsOf) —
++ * SETTLED counts, open (OPEN or PENDING) counts — and otherwise as the live rules say (not while deferred
++ * now, and an open one only while bound by a statement or dated outside every hold of its person).
++ */
++export function countsAsOf(c: ClaimView, end: string, holds?: Holds): boolean {
++  const status = statusAsOf(c, end);
++  if (status === 'SETTLED') return true;
++  if (status !== 'OPEN' && status !== 'PENDING') return false;
++  return !c.deferred && (isBound(c) || !heldOn(holds?.get(c.personId), c.date));
++}
++
+ export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
+ 
+ // Every claim on the sheet, newest first. Keyed under the sheet, so re-loading the sheet re-reads them.
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index e60b8eb3..0eccf932 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -1,7 +1,7 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
+-import { counts, type ClaimView } from '../claims/useClaims';
++import { countsAsOf, type ClaimView } from '../claims/useClaims';
+ import { claimDue, sumSkippingNa, type Late, type RateView } from '../rates/useRates';
+ 
+ /**
+@@ -36,8 +36,8 @@ export function periodOf(periods: PeriodView[] | undefined, date: string): Perio
+ 
+ /**
+  * A person's due-total for a period: for a closed period the one fixed when it was closed (0.00 for a
+- * person added since), else the due of their counting claims dated in it added up, skipping those
+- * with none (n/a).
++ * person added since), else the due (as shown now) of their claims dated in it that counted by the status
++ * they had at the end of its last day (see countsAsOf), added up, skipping those with none (n/a).
+  */
+ export function personPeriodDueTotal(
+   p: PeriodView,
+@@ -52,7 +52,7 @@ export function personPeriodDueTotal(
+   const holds = holdsOf([person]);
+   const dues: string[] = [];
+   for (const c of claims ?? []) {
+-    if (c.personId !== person.id || !counts(c, holds) || c.date < p.from || c.date > p.to) continue;
++    if (c.personId !== person.id || !countsAsOf(c, p.to, holds) || c.date < p.from || c.date > p.to) continue;
+     dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
+   }
+   return sumSkippingNa(dues);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 444c849a..a56ff783 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -10,6 +10,8 @@ import java.util.Objects;
+ import java.util.function.Supplier;
+ import net.officefloor.hq.app.AuditEvent;
+ import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimLog;
++import net.officefloor.hq.app.claim.ClaimLogRepository;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+@@ -48,9 +50,11 @@ public class RollupService {
+     private final RateRepository rates;
+     private final SheetRepository sheets;
+     private final ApplicationEventPublisher events;
++    private final ClaimLogRepository logs;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+-            SheetRepository sheets, ApplicationEventPublisher events) {
++            SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs) {
++        this.logs = logs;
+         this.people = people;
+         this.claims = claims;
+         this.rates = rates;
+@@ -141,18 +145,24 @@ public class RollupService {
+ 
+     /**
+      * Each person's due-total for from..to (inclusive), for every person on the sheet in the order
+-     * they were added: the due of their counting claims dated in it added up, skipping those with
+-     * none (n/a).
++     * they were added: the due (as shown now) of their claims dated in it that counted by the status
++     * they had at the end of {@code to} (see {@link #countsAsOf}) added up, skipping those with none (n/a).
+      */
+     @Transactional(readOnly = true)
+     public Map<Long, BigDecimal> personDueTotals(String sheetId, LocalDate from, LocalDate to) {
+         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        Map<Long, ClaimStatus> statusAtEnd = new java.util.HashMap<>();
++        for (ClaimLog l : logs.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (!l.getDate().isAfter(to)) {
++                statusAtEnd.put(l.getClaimId(), l.getStatus());
++            }
++        }
+         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             BigDecimal total = zero();
+             for (Claim c : all) {
+-                if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)
++                if (!c.getPersonId().equals(p.getId()) || !countsAsOf(p, c, statusAtEnd.get(c.getId()), today)
+                         || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
+                     continue;
+                 }
+@@ -187,6 +197,16 @@ public class RollupService {
+         }
+     }
+ 
++    /**
++     * Whether a claim counts by the status it had at some past moment ({@code status}; null: it did
++     * not exist yet): SETTLED counts; open (OPEN or PENDING) counts unless deferred now on
++     * {@code today}, or dated within a hold of its person and not bound by a statement.
++     */
++    public static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
++        return status == ClaimStatus.SETTLED
++                || (status != null && status.isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.heldOn(c.getDate())));
++    }
++
+     /**
+      * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or dated
+      * within a hold of their person and not bound by a statement.
