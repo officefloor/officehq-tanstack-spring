@@ -155,7 +155,7 @@ public class ClaimService {
             Person person = person(sheetId, claim);
             if (next == ClaimStatus.SETTLED) {
                 // The due is fixed now, as the claim shows it: its figure (the bound one if a statement binds
-                // it, else the live due) with its late charge frozen in; with no figure there is nothing to fix.
+                // it, else its rate figure) with its late charge and floor frozen in; with no figure there is nothing to fix.
                 BigDecimal due = rollup.due(sheetId, person, claim);
                 // Before the clerk limit is considered: a claim that needs a proof never goes to PENDING without one.
                 requireProof(sheetId, claim, due, "settled");

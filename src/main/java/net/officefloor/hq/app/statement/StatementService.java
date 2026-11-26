@@ -69,7 +69,7 @@ public class StatementService {
                 counted++;
                 BigDecimal figure = figure(sheetId, person, c);
                 // The total is the dues as shown now, late charges included; the claim is bound to the
-                // figure under its charge, which keeps following the sheet's today.
+                // rate figure under its charge and floor, which keep following the sheet's today.
                 BigDecimal shown = rollup.due(sheetId, person, c);
                 if (shown != null) {
                     total = total.add(shown);
@@ -93,7 +93,7 @@ public class StatementService {
         });
     }
 
-    /** The figure a claim shows now: its settled due, else its bound figure, else its live due (null: n/a). */
+    /** The figure a claim shows now: its settled due, else its bound figure, else its rate figure — no floor, no late charge (null: n/a). */
     private BigDecimal figure(String sheetId, Person person, Claim c) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
@@ -101,6 +101,6 @@ public class StatementService {
         if (c.isBound()) {
             return c.getStatedDue();
         }
-        return rollup.liveDue(sheetId, person, c);
+        return rollup.rateFigure(sheetId, person, c);
     }
 }

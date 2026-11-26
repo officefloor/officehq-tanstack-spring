@@ -229,8 +229,9 @@ public class RollupService {
     }
 
     /**
-     * The due a claim shows: its settled due (which froze any late charge in), else its figure — the
-     * bound figure if a statement binds it (never while PENDING), else its live due — plus its late charge (null: n/a).
+     * The due a claim shows: its settled due (which froze any late charge in), else the greater of the
+     * floor in force on its date and its figure — the bound figure if a statement binds it (never while
+     * PENDING), else its rate figure — plus its late charge; a correction has neither (null: n/a).
      * Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
@@ -238,9 +239,22 @@ public class RollupService {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        BigDecimal figure = c.isBound() ? c.getStatedDue() : liveDue(sheetId, person, c);
+        BigDecimal figure = c.isBound() ? c.getStatedDue() : rateFigure(sheetId, person, c);
         BigDecimal charge = lateCharge(sheetId, c, figure);
-        return figure == null || charge == null ? figure : figure.add(charge);
+        return floored(sheetId, c, figure == null || charge == null ? figure : figure.add(charge));
+    }
+
+    /**
+     * A figure with its late charge raised to the floor in force on the claim's date when below it
+     * (a correction has no floor; null stays null). The floor is applied last.
+     */
+    private BigDecimal floored(String sheetId, Claim c, BigDecimal value) {
+        if (value == null || c.isCorrection()) {
+            return value;
+        }
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        BigDecimal floor = sheet == null ? null : sheet.floorOn(c.getDate());
+        return floor != null && value.compareTo(floor) < 0 ? floor.setScale(2) : value;
     }
 
     /**
@@ -262,15 +276,15 @@ public class RollupService {
     }
 
     /**
-     * The figure a claim would show today as an OPEN claim bound by no statement: its live due at
-     * today's rates, grades and floor, plus the late charge it would carry today (null: n/a). This
+     * The figure a claim would show today as an OPEN claim bound by no statement: its rate figure at
+     * today's rates and grades plus the late charge it would carry today, but at least the floor (null: n/a). This
      * is the figure a re-settle freezes in. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
     public BigDecimal openDue(String sheetId, Person person, Claim c) {
-        BigDecimal figure = liveDue(sheetId, person, c);
+        BigDecimal figure = rateFigure(sheetId, person, c);
         BigDecimal charge = charge(sheetId, c, figure);
-        return figure == null || charge == null ? figure : figure.add(charge);
+        return floored(sheetId, c, figure == null || charge == null ? figure : figure.add(charge));
     }
 
     /** The late charge on this figure as the sheet's today makes it, whatever the claim's status. */
@@ -300,19 +314,18 @@ public class RollupService {
     }
 
     /**
-     * A claim's live due: its amount at the rate in force on its date for its person's grade in force on that date, rounded by the claim's rounding (see {@link #rounding}), but at least the
-     * floor in force on its date (a correction has no floor); null (n/a) when no rate is in force. Runs in the caller's transaction.
+     * A claim's rate figure: its amount at the rate in force on its date for its person's grade in force
+     * on that date, rounded by the claim's rounding (see {@link #rounding}); no floor and no late charge
+     * (the floor is applied last, see {@link #due}). This is the figure a statement binds. Null (n/a)
+     * when no rate is in force. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
-    public BigDecimal liveDue(String sheetId, Person person, Claim c) {
+    public BigDecimal rateFigure(String sheetId, Person person, Claim c) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        // The floor in force on the claim's date.
-        BigDecimal floor = sheet == null ? null : sheet.floorOn(c.getDate());
         RoundingMode mode = rounding(sheet, c);
         return rates.findInForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
                 .map(Rate::getPct)
                 .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, mode))
-                .map(due -> !c.isCorrection() && floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due)
                 .orElse(null);
     }
 
