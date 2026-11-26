@@ -8,6 +8,7 @@ import { claimsKey } from '../claims/useClaims';
 import type { Person } from '../people/usePeople';
 import { useRowAction } from '../people/useRowAction';
 import { statementsKey, useStatements } from './useStatements';
+import { ExportStatement } from './ExportStatement';
 
 /**
  * A person's statements: how many, the last one's due-total and date, and the button that takes
@@ -96,6 +97,7 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
         >
           Cancel statement
         </button>
+        <ExportStatement sheetId={sheetId} person={person} />
         {take.isError && (
           <span role="alert" data-testid="person-error"> The statement could not be taken.</span>
         )}
