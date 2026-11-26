@@ -44,13 +44,17 @@ function format(cents: bigint): string {
 }
 
 /**
- * An amount times a percent rate, divided by 100, rounded half up to two decimals; 'n/a' when
+ * An amount times a percent rate, divided by 100, rounded half to even to two decimals; 'n/a' when
  * there is no rate. Done in whole hundredths so the result is exact (amounts are never negative).
  */
 export function due(amount: string, pct: string | undefined): string {
   if (pct === undefined) return 'n/a';
   // amount cents x rate hundredths-of-a-percent = due in 1/10000 of a cent.
-  return format((hundredths(amount) * hundredths(pct) + 5000n) / 10000n);
+  const exact = hundredths(amount) * hundredths(pct);
+  let cents = exact / 10000n;
+  const rest = exact % 10000n;
+  if (rest > 5000n || (rest === 5000n && cents % 2n === 1n)) cents += 1n;
+  return format(cents);
 }
 
 /** Two-decimal values added up exactly, skipping 'n/a'. */

@@ -89,7 +89,7 @@ public class ClaimService {
             // such rate there is nothing to fix.
             claim.setSettledDue(rates.findInForce(sheetId, person.getGrade(), claim.getDate())
                     .map(Rate::getPct)
-                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
+                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
                     .orElse(null));
             settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
         }
