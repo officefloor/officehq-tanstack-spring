@@ -60,6 +60,10 @@ public class PersonController {
     public record PatronRequest(@NotNull Long patronId, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** An alias to give the person; a blank one is refused. */
+    public record AliasRequest(@Size(max = 200) String alias, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Start ({@code on}) or stop watching the person as the signed-in user. */
     public record WatchRequest(boolean on, @NotBlank @Size(max = 200) String user) {
     }
@@ -67,14 +71,14 @@ public class PersonController {
     /** {@code grade} is the one in force on the sheet's today; {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
-            Integer terms, String contact) {
+            Integer terms, String contact, List<String> aliases) {
         static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
             List<GradeView> grades = p.grades().entrySet().stream()
                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), grades, p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFrom(), h.getTo())).toList(), patronIds,
-                    p.getTerms(), p.getContact());
+                    p.getTerms(), p.getContact(), p.getAliases());
         }
     }
 
@@ -155,6 +159,13 @@ public class PersonController {
             @Valid @RequestBody PatronRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.addPatron(sheetId, id, request.patronId(), request.user()));
+    }
+
+    @PostMapping("/{id}/aliases")
+    public PersonView addAlias(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody AliasRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.addAlias(sheetId, id, request.alias(), request.user()));
     }
 
     @PostMapping("/{id}/watch")

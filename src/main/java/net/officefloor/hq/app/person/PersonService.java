@@ -250,12 +250,46 @@ public class PersonService {
         }
     }
 
-    /** Refuses a name already used by another person on the sheet (ignoring case). */
+    /** Refuses a name already used by another person on the sheet, or as anyone's alias (ignoring case). */
     private void requireUnique(String sheetId, String name, Long self) {
         boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream()
                 .anyMatch(p -> !p.getId().equals(self));
-        if (taken) {
+        if (taken || !people.findBySheetIdAndAliasIgnoreCase(sheetId, name).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Name already in use");
         }
+    }
+
+    /**
+     * The person on the sheet whose name, else whose alias, is the given one (ignoring case and
+     * surrounding spaces).
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Person> findByNameOrAlias(String sheetId, String name) {
+        String trimmed = name.strip();
+        return people.findBySheetIdAndNameIgnoreCase(sheetId, trimmed).stream().findFirst()
+                .or(() -> people.findBySheetIdAndAliasIgnoreCase(sheetId, trimmed).stream().findFirst());
+    }
+
+    /**
+     * Give the person an alias (stored trimmed). A blank alias, or one equal (ignoring case) to any name
+     * or alias on the sheet, is refused.
+     */
+    @Transactional
+    public Person addAlias(String sheetId, Long id, String alias, String user) {
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String trimmed = alias == null ? "" : alias.strip();
+        if (trimmed.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "An alias cannot be blank");
+        }
+        if (!people.findBySheetIdAndNameIgnoreCase(sheetId, trimmed).isEmpty()
+                || !people.findBySheetIdAndAliasIgnoreCase(sheetId, trimmed).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Name already in use");
+        }
+        person.addAlias(trimmed);
+        Person saved = people.saveAndFlush(person);
+        events.publishEvent(new AuditEvent("PERSON_ALIAS_ADDED", sheetId, user.strip(),
+                "name=" + saved.getName(), "alias=" + trimmed));
+        return saved;
     }
 }

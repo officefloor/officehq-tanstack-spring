@@ -35,6 +35,8 @@ export type PersonView = {
   terms: number | null;
   /** The person's contact, trimmed and lower-cased, or null when they have none. */
   contact: string | null;
+  /** The person's aliases, sorted as names are compared (ignoring case). */
+  aliases: string[];
 };
 
 /** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */

@@ -550,7 +550,10 @@ function ClaimRow({
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       <span data-testid="claim-overdue">{isOverdue(c, today, grade, settings.data?.history) ? 'yes' : 'no'}</span>{' '}
-      <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+      {/* Shown while the deferral date is ahead of the sheet's today, whatever the claim's status since. */}
+      <span data-testid="claim-deferred">
+        {c.deferred || (!!c.deferredUntil && !!today && today < c.deferredUntil) ? 'yes' : 'no'}
+      </span>{' '}
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}

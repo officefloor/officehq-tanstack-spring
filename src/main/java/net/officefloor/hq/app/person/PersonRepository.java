@@ -25,4 +25,8 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     /** The sheet's people with this contact (contacts are stored trimmed and lower-cased). */
     List<Person> findBySheetIdAndContact(String sheetId, String contact);
+
+    /** The sheet's people with an alias that matches, without regard to case (aliases are stored trimmed). */
+    @Query("SELECT DISTINCT p FROM Person p JOIN p.aliases a WHERE p.sheetId = :sheetId AND LOWER(a) = LOWER(:alias)")
+    List<Person> findBySheetIdAndAliasIgnoreCase(@Param("sheetId") String sheetId, @Param("alias") String alias);
 }

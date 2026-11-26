@@ -56,6 +56,12 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's aliases, stored trimmed; unique (ignoring case) among the sheet's names and aliases. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "person_alias", joinColumns = @JoinColumn(name = "person_id"))
+    @Column(name = "alias", nullable = false)
+    private java.util.Set<String> aliases = new java.util.HashSet<>();
+
     /** Raised on each save; a save against an older version is refused (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -97,6 +103,17 @@ public class Person {
 
     public void setContact(String contact) {
         this.contact = contact;
+    }
+
+    /** The person's aliases, sorted as names are compared (ignoring case). */
+    public List<String> getAliases() {
+        return aliases.stream()
+                .sorted(String.CASE_INSENSITIVE_ORDER.thenComparing(java.util.Comparator.naturalOrder()))
+                .toList();
+    }
+
+    public void addAlias(String alias) {
+        aliases.add(alias);
     }
 
     public Long getId() {

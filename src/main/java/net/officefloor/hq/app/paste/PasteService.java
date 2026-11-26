@@ -8,6 +8,7 @@ import java.util.List;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,8 +37,10 @@ public class PasteService {
     private final PersonRepository people;
     private final ClaimService claims;
     private final SheetService sheets;
+    private final PersonService personService;
 
-    public PasteService(PersonRepository people, ClaimService claims, SheetService sheets) {
+    public PasteService(PersonRepository people, ClaimService claims, SheetService sheets, PersonService personService) {
+        this.personService = personService;
         this.people = people;
         this.claims = claims;
         this.sheets = sheets;
@@ -66,7 +69,7 @@ public class PasteService {
                 throw refused("A line needs a name and an amount");
             }
             String name = f[0].strip();
-            Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, name).stream().findFirst()
+            Person person = personService.findByNameOrAlias(sheetId, name)
                     .orElseThrow(() -> refused("No such person: " + name));
             if (!f[1].matches(AMOUNT)) {
                 throw refused("Invalid amount: " + f[1].strip());

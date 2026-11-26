@@ -30,7 +30,7 @@ public class QuickAddService {
     @Transactional
     public Claim quickAdd(String sheetId, String name, BigDecimal amount, String user) {
         String trimmed = name.strip();
-        Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, trimmed).stream().findFirst()
+        Person person = personService.findByNameOrAlias(sheetId, trimmed)
                 .orElseGet(() -> personService.add(sheetId, trimmed, "A", user));
         return claimService.add(sheetId, person.getId(), amount, null, "", user);
     }
