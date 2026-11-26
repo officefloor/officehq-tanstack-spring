@@ -6,6 +6,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { asNumber, useSearchParam } from '../../url/useSearchParam';
 import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
+import { QuickAdd } from './QuickAdd';
 
 type Fields = { name: string; grade: Grade };
 const EMPTY: Fields = { name: '', grade: 'A' };
@@ -133,6 +134,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           </p>
         )}
       </form>
+      <QuickAdd sheetId={sheetId} user={user} />
       <table data-testid="people-list">
         <thead>
           <tr>
