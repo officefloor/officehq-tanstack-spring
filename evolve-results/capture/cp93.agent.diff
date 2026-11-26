@@ -1,0 +1,205 @@
+diff --git a/src/main/frontend/features/claims/bulk.slot.tsx b/src/main/frontend/features/claims/bulk.slot.tsx
+index 44309a28..51afcc29 100644
+--- a/src/main/frontend/features/claims/bulk.slot.tsx
++++ b/src/main/frontend/features/claims/bulk.slot.tsx
+@@ -1,18 +1,22 @@
+ import { useQueryClient } from '@tanstack/react-query';
++import { useState } from 'react';
+ import { postJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { SheetBody } from '../../slots/defs/sheetBody';
++import { usePeople } from '../people/usePeople';
+ import { claimsKey } from './useClaims';
+ import { useClaimSelection } from './useClaimSelection';
+ 
+ type BulkOpenResult = { opened: number; refused: number };
+ type BulkSettleResult = { settled: number; refused: number };
++type BulkReassignResult = { reassigned: number; refused: number };
+ 
+ // Bulk actions on the claims ticked in the list. Open opens each ticked claim that can be opened,
+ // numbered in list order (people in order, newest claim first within a person), leaves the rest as
+ // they are, and shows how many were opened and how many refused. Settle settles each ticked claim in
+ // list order by the rules of settling one (one sent to PENDING counts as settled), leaves the rest as
+-// they are, and shows how many were settled and how many refused. The counts go while each runs.
++// they are, and shows how many were settled and how many refused. Move moves each ticked claim to the
++// picked person in list order by the rules of moving one, leaves the rest, and shows both counts. The counts go while each runs.
+ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const { selected, clear } = useClaimSelection(sheetId);
+@@ -28,6 +32,17 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+     onSuccess: () => clear(),
+     onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
+   });
++  const people = usePeople(sheetId);
++  const [moveTo, setMoveTo] = useState('');
++  const reassign = useSingleFlightMutation({
++    mutationFn: (ids: number[]) => {
++      if (moveTo === '') return Promise.reject(new Error('no person'));
++      return postJson<BulkReassignResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-reassign`,
++        { ids, personId: Number(moveTo), user });
++    },
++    onSuccess: () => clear(),
++    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
++  });
+ 
+   return (
+     <section data-testid="bulk-claims">
+@@ -55,6 +70,33 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+           }}
+         >
+           Settle selected
++        </button>{' '}
++        <select
++          data-testid="bulk-reassign-to"
++          aria-label="Move selected claims to"
++          value={moveTo}
++          onChange={(e) => {
++            setMoveTo(e.target.value);
++            reassign.reset();
++          }}
++        >
++          <option value="">Move to…</option>
++          {(people.data ?? []).map((p) => (
++            <option key={p.id} value={String(p.id)}>
++              {p.name}
++            </option>
++          ))}
++        </select>{' '}
++        <button
++          type="button"
++          data-testid="bulk-reassign"
++          disabled={reassign.isPending}
++          onClick={() => {
++            reassign.reset();
++            reassign.mutate([...selected]);
++          }}
++        >
++          Move selected
+         </button>
+       </p>
+       {open.isSuccess && (
+@@ -69,6 +111,17 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+           <span data-testid="bulk-settle-refused">{settle.data.refused}</span>.
+         </p>
+       )}
++      {reassign.isSuccess && (
++        <p>
++          Moved <span data-testid="bulk-reassigned">{reassign.data.reassigned}</span>, refused{' '}
++          <span data-testid="bulk-reassign-refused">{reassign.data.refused}</span>.
++        </p>
++      )}
++      {reassign.isError && (
++        <p role="alert" data-testid="bulk-reassign-error">
++          The selected claims could not be moved.
++        </p>
++      )}
+       {settle.isError && (
+         <p role="alert" data-testid="bulk-settle-error">
+           The selected claims could not be settled.
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+index a71121ac..f398c6d0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+@@ -5,6 +5,7 @@ import java.util.Comparator;
+ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
++import java.util.function.Consumer;
+ import net.officefloor.hq.app.access.AccessService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+@@ -50,8 +51,22 @@ public class BulkClaimService {
+         return each(sheetId, ids, ClaimStatus.SETTLED, user);
+     }
+ 
++    /**
++     * Move each of the claims to the person, in list order, by exactly the rules of moving one claim
++     * (each in its own transaction, with its own CLAIM_REASSIGNED and rollup lines); one that cannot be
++     * moved is left as it is and refused.
++     */
++    public Result reassign(String sheetId, Collection<Long> ids, Long toPersonId, String user) {
++        return each(sheetId, ids, user, c -> service.reassign(sheetId, c.getId(), toPersonId, user, true));
++    }
++
+     /** Move each claim to {@code next} in list order, each in its own transaction. */
+     private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
++        return each(sheetId, ids, user, c -> service.changeStatus(sheetId, c.getId(), next, user));
++    }
++
++    /** Apply the action to each claim in list order; one it refuses (or that is not on the sheet) is counted refused. */
++    private Result each(String sheetId, Collection<Long> ids, String user, Consumer<Claim> action) {
+         if (access.isViewer(sheetId, user) || access.isArchived(sheetId)) {
+             // A viewer, or anyone on an archived sheet, changes nothing: every selected claim is refused, and the action itself goes through.
+             return new Result(0, (int) ids.stream().distinct().count());
+@@ -72,7 +87,7 @@ public class BulkClaimService {
+         int done = 0;
+         for (Claim c : ordered) {
+             try {
+-                service.changeStatus(sheetId, c.getId(), next, user);
++                action.accept(c);
+                 done++;
+             } catch (ResponseStatusException e) {
+                 refused++;
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 8f00cfb7..135f94d1 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -144,6 +144,15 @@ public class ClaimController {
+             @NotBlank @Size(max = 200) String user) {
+     }
+ 
++    /** The claims (by id) a bulk move applies to, the person they go to, and who asks for it. */
++    public record BulkReassignRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
++            @NotNull Long personId, @NotBlank @Size(max = 200) String user) {
++    }
++
++    /** How many claims a bulk move moved and how many it refused. */
++    public record BulkReassignView(int reassigned, int refused) {
++    }
++
+     /** How many claims a bulk open opened and how many it refused. */
+     public record BulkOpenView(int opened, int refused) {
+     }
+@@ -240,6 +249,13 @@ public class ClaimController {
+         return new BulkSettleView(r.done(), r.refused());
+     }
+ 
++    /** Move each of the selected claims to the person in list order, as a single move would; the rest are refused. */
++    @PostMapping("/claims/bulk-reassign")
++    public BulkReassignView bulkReassign(@PathVariable String sheetId, @Valid @RequestBody BulkReassignRequest request) {
++        BulkClaimService.Result r = bulk.reassign(sheetId, request.ids(), request.personId(), request.user());
++        return new BulkReassignView(r.done(), r.refused());
++    }
++
+     /**
+      * Settle an OPEN claim; refused for the user who opened it. A clerk's settle of a claim whose due is
+      * above the clerk limit sends it to PENDING instead.
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 0a89cba1..95748adb 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -637,6 +637,15 @@ public class ClaimService {
+      */
+     @Transactional
+     public Claim reassign(String sheetId, Long id, Long toPersonId, String user) {
++        return reassign(sheetId, id, toPersonId, user, false);
++    }
++
++    /**
++     * Reassign as {@link #reassign(String, Long, Long, String)}; a bulk move ({@code bulk}) also takes a
++     * claim already the person's, re-listing it as their newest, rather than refusing it.
++     */
++    @Transactional
++    public Claim reassign(String sheetId, Long id, Long toPersonId, String user, boolean bulk) {
+         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+         return rollup.tracking(sheetId, user, () -> {
+@@ -649,7 +658,7 @@ public class ClaimService {
+             Person from = person(sheetId, claim);
+             Person to = people.findByIdAndSheetId(toPersonId, sheetId)
+                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-            if (to.getId().equals(from.getId())) {
++            if (!bulk && to.getId().equals(from.getId())) {
+                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already " + to.getName() + "'s");
+             }
+             requireNotRetired(to, claim.getDate());
