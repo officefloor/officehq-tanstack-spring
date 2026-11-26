@@ -65,10 +65,21 @@ public class ClaimController {
         }
     }
 
-    private final ClaimService service;
+    /** The claims (by id) a bulk action applies to, and who asks for it. */
+    public record BulkRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            @NotBlank @Size(max = 200) String user) {
+    }
 
-    public ClaimController(ClaimService service) {
+    /** How many claims a bulk open opened and how many it refused. */
+    public record BulkOpenView(int opened, int refused) {
+    }
+
+    private final ClaimService service;
+    private final BulkClaimService bulk;
+
+    public ClaimController(ClaimService service, BulkClaimService bulk) {
         this.service = service;
+        this.bulk = bulk;
     }
 
     /** The sheet's claims, newest first. */
@@ -102,6 +113,13 @@ public class ClaimController {
     public ClaimView open(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.OPEN, request.user()));
+    }
+
+    /** Open each of the selected claims that can be opened, numbered in list order; the rest are refused. */
+    @PostMapping("/claims/bulk-open")
+    public BulkOpenView bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
+        BulkClaimService.Result r = bulk.open(sheetId, request.ids(), request.user());
+        return new BulkOpenView(r.done(), r.refused());
     }
 
     /** Settle an OPEN claim; refused for the user who opened it. */

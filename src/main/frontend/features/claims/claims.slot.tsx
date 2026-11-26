@@ -10,6 +10,7 @@ import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
 import { DEFAULT_TERMS, dueBy, isOverdue } from './overdue';
+import { useClaimSelection } from './useClaimSelection';
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
@@ -197,6 +198,7 @@ function ClaimRow({
   const today = useSheetToday(sheetId);
   const terms = settings.data?.terms ?? DEFAULT_TERMS;
   const late = useLate(sheetId);
+  const selection = useClaimSelection(sheetId);
   const status = useSingleFlightMutation({
     mutationFn: (action: StatusAction) =>
       postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`, { user }),
@@ -212,6 +214,13 @@ function ClaimRow({
 
   return (
     <li data-testid={`claim-row-${c.id}`}>
+      <input
+        type="checkbox"
+        data-testid="claim-select"
+        aria-label="Select claim"
+        checked={selection.selected.has(c.id)}
+        onChange={(e) => selection.toggle(c.id, e.target.checked)}
+      />{' '}
       <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
