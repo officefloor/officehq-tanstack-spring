@@ -1,7 +1,7 @@
 import { isOpen, type ClaimView } from './useClaims';
 
-/** A claim's due-by (YYYY-MM-DD): fixed when it was created, its date plus the terms of its person's
- *  grade then (the grade's own terms, else the sheet's). */
+/** A claim's due-by (YYYY-MM-DD): fixed when it was created, the terms-th business day after its date
+ *  (skipping Saturdays, Sundays and the sheet's holidays), by the terms of its person's grade then. */
 export function dueBy(c: ClaimView): string {
   return c.dueBy;
 }

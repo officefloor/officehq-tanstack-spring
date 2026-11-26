@@ -604,9 +604,12 @@ public class ClaimService {
      * computed now that it has that status.
      */
     /** The terms a claim dated {@code day} is due by: the person's own, else their grade's, else the sheet's. */
-    /** The due-by fixed for a claim made now on the date: the date plus the terms, moved past the sheet's holidays. */
+    /**
+     * The due-by fixed for a claim made now on the date: the terms-th business day after it, skipping
+     * Saturdays, Sundays and the sheet's holidays.
+     */
     private LocalDate dueBy(String sheetId, Person person, LocalDate day) {
-        return holidays.pastHolidays(sheetId, day.plusDays(termsFor(sheetId, person, day)));
+        return holidays.businessDaysAfter(sheetId, day, termsFor(sheetId, person, day));
     }
 
     private int termsFor(String sheetId, Person person, LocalDate day) {
