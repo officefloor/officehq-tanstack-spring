@@ -168,10 +168,10 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   );
 }
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', resettle: 're-settled',
 };
 
 // One claim: its fields, its status, and the buttons that edit it or change its status. A clerk's
@@ -300,6 +300,9 @@ function ClaimRow({
       <button type="button" data-testid="claim-approve" disabled={status.isPending} onClick={() => act('approve')}>
         Approve
       </button>{' '}
+      <button type="button" data-testid="claim-resettle" disabled={status.isPending} onClick={() => act('resettle')}>
+        Re-settle
+      </button>{' '}
       <input
         data-testid="claim-reject-reason"
         aria-label="Reason for rejecting"
@@ -366,6 +369,9 @@ function ClaimRow({
             : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING'
                 && status.error instanceof HttpError && status.error.status === 403
             ? `Only a steward can ${status.variables} a pending claim.`
+            : status.variables === 'resettle' && c.status === 'SETTLED'
+                && status.error instanceof HttpError && status.error.status === 403
+            ? 'Only a steward can re-settle a claim.'
             : status.variables === 'approve' && c.status === 'PENDING' && c.openedBy === user
             ? 'The user who opened a claim cannot approve it.'
             : status.error instanceof HttpError && status.error.status === 403

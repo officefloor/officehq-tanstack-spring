@@ -177,6 +177,13 @@ public class ClaimController {
         return view(sheetId, service.approve(sheetId, id, request.user()));
     }
 
+    /** A steward re-settles a SETTLED claim at the figure it would have today as an open, unbound claim. */
+    @PostMapping("/claims/{id}/resettle")
+    public ClaimView resettle(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        return view(sheetId, service.resettle(sheetId, id, request.user()));
+    }
+
     /** A steward rejects a PENDING claim, with a reason: it goes back to OPEN. */
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(@PathVariable String sheetId, @PathVariable long id,

@@ -200,7 +200,27 @@ public class RollupService {
      */
     @Transactional(readOnly = true)
     public BigDecimal lateCharge(String sheetId, Claim c, BigDecimal figure) {
-        if (figure == null || !c.getStatus().isOpen() || c.getSettledDue() != null || c.isCorrection()) {
+        if (figure == null || !c.getStatus().isOpen() || c.getSettledDue() != null) {
+            return null;
+        }
+        return charge(sheetId, c, figure);
+    }
+
+    /**
+     * The figure a claim would show today as an OPEN claim bound by no statement: its live due at
+     * today's rates, grades and floor, plus the late charge it would carry today (null: n/a). This
+     * is the figure a re-settle freezes in. Runs in the caller's transaction.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal openDue(String sheetId, Person person, Claim c) {
+        BigDecimal figure = liveDue(sheetId, person, c);
+        BigDecimal charge = charge(sheetId, c, figure);
+        return figure == null || charge == null ? figure : figure.add(charge);
+    }
+
+    /** The late charge on this figure as the sheet's today makes it, whatever the claim's status. */
+    private BigDecimal charge(String sheetId, Claim c, BigDecimal figure) {
+        if (figure == null || c.isCorrection()) {
             return null;
         }
         Sheet sheet = sheets.findById(sheetId).orElse(null);

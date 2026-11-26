@@ -227,6 +227,41 @@ public class ClaimService {
     }
 
     /**
+     * A steward re-settles a SETTLED claim: its due is frozen again at the figure it would have today as
+     * an OPEN claim bound by no statement (today's rates, grades, floor and late charge). Its status log
+     * gains a SETTLED line. Refused for any other claim, a user who is not a steward, and a claim in a
+     * closed period.
+     */
+    @Transactional
+    public Claim resettle(String sheetId, Long id, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDate());
+            if (claim.getStatus() != ClaimStatus.SETTLED) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot be re-settled");
+            }
+            if (!access.isSteward(sheetId, user)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can re-settle a claim");
+            }
+            Person person = person(sheetId, claim);
+            BigDecimal old = claim.getSettledDue();
+            BigDecimal now = rollup.openDue(sheetId, person, claim);
+            claim.setSettledDue(now);
+            Claim saved = claims.save(claim);
+            log(sheetId, user, person, saved);
+            audit("CLAIM_RESETTLED", sheetId, user, person, saved, saved.getNumber(),
+                    "old=" + figure(old) + " new=" + figure(now));
+            return saved;
+        });
+    }
+
+    private static String figure(BigDecimal due) {
+        return due == null ? "n/a" : due.setScale(2).toPlainString();
+    }
+
+    /**
      * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. It keeps its number
      * and date, loses any figure a statement bound it to (it is live until its new person's next
      * statement), and is listed as its new person's newest claim. Refused for a SETTLED or VOID claim, a
