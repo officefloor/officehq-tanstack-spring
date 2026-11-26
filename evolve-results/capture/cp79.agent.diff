@@ -1,0 +1,411 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index e88b5e4c..6d2345ae 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -19,6 +19,8 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
+ // one dated on or after it half to even.
+ // Its period-numbering-from date (YYYY-MM-DD; blank: off): while the sheet's today is on or after it,
+ // a claim opened is numbered within its period (<period>-<n>; X-<n> for a claim in no period).
++// Its entry date (YYYY-MM-DD; blank: off): while set, a new claim given no date (the claim form, the
++// quick-add bar, a pasted line with a blank date, a correction) is dated it instead of the sheet's today.
+ // Each grade's own terms (whole days; blank: the sheet's terms). A claim's due-by is fixed when it is
+ // created: its date plus the terms of its person's grade on its date.
+ // Its cap (two decimals; blank: none): a person's due-total is at most it, the rest shown as their excess.
+@@ -28,7 +30,7 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
+ // its date cannot be opened while its note is empty.
+ // The settings that carry a figure are dated: each is saved from a from-date (blank: the sheet's
+ // today), keeping the values recorded from other dates; the panel shows the value in force on the
+-// sheet's today. The policy date, the period-numbering-from date and the grace days are not dated.
++// sheet's today. The policy date, the period-numbering-from date, the entry date and the grace days are not dated.
+ // Its grace days (whole days; blank: off): when the sheet's today changes, each open period whose
+ // to-date plus the grace days is before the new today closes, as a close by hand would.
+ type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'noteThreshold';
+@@ -48,9 +50,9 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
+ const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
+ type FromKey = `${Dated}From`;
+ const fromKey = (k: Dated) => `${k}From` as FromKey;
+-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; graceDays: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
++type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; noteThreshold: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+ const UNTOUCHED: SettingFields = {
+-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, graceDays: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, noteThreshold: null,
++  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, noteThreshold: null,
+   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
+   clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', noteThresholdFrom: '',
+ };
+@@ -64,7 +66,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const save = useSingleFlightMutation({
+     mutationFn: (f: SettingFields) => {
+-      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'graceDays', ...PERMS.map((p) => p.key)];
++      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', ...PERMS.map((p) => p.key)];
+       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
+       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
+       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
+@@ -76,6 +78,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+       if (f.noteThreshold !== null && f.noteThreshold !== '' && !LIMIT.test(f.noteThreshold)) return Promise.reject(new Error('invalid note threshold'));
+       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
+       if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
++      if (f.entryDate !== null && f.entryDate !== '' && !DATE.test(f.entryDate)) return Promise.reject(new Error('invalid entry date'));
+       if (f.graceDays !== null && f.graceDays !== '' && !TERMS.test(f.graceDays)) return Promise.reject(new Error('invalid grace days'));
+       if (PERMS.some(({ key }) => { const v = f[key]; return v !== null && v !== '' && !PERM_ROLES.test(v); })) return Promise.reject(new Error('invalid roles'));
+       if (DATED.some((k) => f[fromKey(k)] !== '' && !DATE.test(f[fromKey(k)]))) return Promise.reject(new Error('invalid from-date'));
+@@ -129,6 +132,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             latePct: fields.latePct?.trim() ?? null,
+             policyDate: fields.policyDate?.trim() ?? null,
+             periodNumberingFrom: fields.periodNumberingFrom?.trim() ?? null,
++            entryDate: fields.entryDate?.trim() ?? null,
+             graceDays: fields.graceDays?.trim() ?? null,
+             termsA: fields.termsA?.trim() ?? null,
+             termsB: fields.termsB?.trim() ?? null,
+@@ -175,6 +179,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+           Period numbering from:{' '}
+           <strong data-testid="setting-period-numbering-from-current">{settings.data?.periodNumberingFrom ?? ''}</strong>
+           {' · '}
++          Entry date: <strong data-testid="setting-entry-date-current">{settings.data?.entryDate ?? ''}</strong>
++          {' · '}
+           Grace days: <strong data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</strong>
+           {' · '}
+           Cap: <strong data-testid="setting-cap-current">{settings.data?.cap ?? ''}</strong>
+@@ -273,6 +279,16 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             onChange={change('periodNumberingFrom')}
+           />
+         </label>{' '}
++        <label>
++          New entry date{' '}
++          <input
++            data-testid="setting-entry-date"
++            placeholder="YYYY-MM-DD; blank: off"
++            value={fields.entryDate ?? ''}
++            onFocus={touch('entryDate')}
++            onChange={change('entryDate')}
++          />
++        </label>{' '}
+         <label>
+           New grace days{' '}
+           <input
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index 05a492af..5a40d356 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -4,8 +4,8 @@ import { getJson } from '../../api/http';
+ /** A user name given a role on the sheet; any name without one is a clerk. */
+ export type RoleView = { name: string; role: 'clerk' | 'steward' | 'viewer' };
+ 
+-/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `noteThreshold` has two decimals, or is null for none. */
+-export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; noteThreshold: string | null };
++/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `entryDate` is null when blank (off: the sheet's today); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `noteThreshold` has two decimals, or is null for none. */
++export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; noteThreshold: string | null; entryDate: string | null };
+ 
+ /** One recorded value of a dated setting (floor, late-pct, terms, terms-A/B/C, clerk-limit, cap): in force from
+  *  its from-date (YYYY-MM-DD) until the key's next later one; a null value records none. */
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 0ebdaa89..e75fdd9d 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -45,14 +45,18 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+   const rates = useRates(sheetId);
+   const periods = usePeriods(sheetId);
+   const today = useSheetToday(sheetId);
++  const settings = useSettings(sheetId);
+   const [fields, setFields] = useState<Fields>(EMPTY);
+   const [editing, setEditing] = useState<number | undefined>(undefined);
+   const queryClient = useQueryClient();
+   const sheet = `/api/sheets/${encodeURIComponent(sheetId)}`;
++  // The date a blank date field stands for.
++  const blankDate = editing === undefined ? settings.data?.entryDate ?? today : today;
+ 
+   const save = useSingleFlightMutation({
+     mutationFn: ({ id, f }: { id: number | undefined; f: Fields }) => {
+-      // A blank date takes the sheet's today, decided by the server.
++      // A blank date takes the sheet's entry date (else its today) for a new claim, the sheet's today
++      // for an edit; decided by the server.
+       const corrects = f.corrects.trim();
+       const body = { amount: f.amount.trim(), date: f.date.trim() || null, note: f.note,
+         corrects: corrects === '' ? null : corrects, user };
+@@ -168,11 +172,11 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
+               {save.error instanceof HttpError && save.error.status === 423
+                 ? 'This claim is being edited by another user; cancel and try again once they have saved or cancelled.'
+                 : save.error instanceof HttpError && save.error.status === 409
+-                ? person.retiredFrom !== null && (fields.date.trim() || today) > person.retiredFrom
++                ? person.retiredFrom !== null && (fields.date.trim() || blankDate) > person.retiredFrom
+                   ? `No claim can be dated after ${person.name} retired (${person.retiredFrom}).`
+                   : editing !== undefined && mine.find((c) => c.id === editing)?.status !== 'DRAFT'
+                     ? 'Only a draft claim can be edited; void it and add a new one.'
+-                    : periodOf(periods.data, fields.date.trim() || today)?.closed
++                    : periodOf(periods.data, fields.date.trim() || blankDate)?.closed
+                         || (editing !== undefined && periodOf(periods.data, mine.find((c) => c.id === editing)?.date ?? '')?.closed)
+                       ? 'No claim dated inside a closed period can be added or edited.'
+                       : correctionRefusal(fields) ?? 'No claim dated inside a closed period can be added or edited.'
+diff --git a/src/main/frontend/features/people/QuickAdd.tsx b/src/main/frontend/features/people/QuickAdd.tsx
+index bf1e1eb4..a4586548 100644
+--- a/src/main/frontend/features/people/QuickAdd.tsx
++++ b/src/main/frontend/features/people/QuickAdd.tsx
+@@ -9,7 +9,8 @@ type Fields = { name: string; amount: string };
+ const EMPTY: Fields = { name: '', amount: '' };
+ const AMOUNT = /^\d+(\.\d{1,2})?$/;
+ 
+-// The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's today, with an
++// The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's entry date
++// (else its today), with an
+ // empty note, for the person of that name (matched ignoring case and surrounding spaces). A name
+ // not on the sheet adds that person first, with grade A. The server does it as one change: a
+ // refused claim leaves no new person behind.
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 624dce15..4efb0f09 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -63,6 +63,7 @@ public class AccessController {
+             @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String latePct,
+             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String policyDate,
+             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String periodNumberingFrom,
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String entryDate,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsA,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsB,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsC,
+@@ -93,6 +94,11 @@ public class AccessController {
+             return date(periodNumberingFrom);
+         }
+ 
++        /** The entry date sent; null when blank (off). */
++        LocalDate entryDateValue() {
++            return date(entryDate);
++        }
++
+         static LocalDate date(String value) {
+             if (value == null || value.isBlank()) {
+                 return null;
+@@ -177,10 +183,10 @@ public class AccessController {
+         }
+     }
+ 
+-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code noteThreshold} has two decimals, or is null for none. */
++    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code noteThreshold} has two decimals, or is null for none. */
+     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
+             String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold,
+-            String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String noteThreshold) {
++            String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String noteThreshold, String entryDate) {
+         static SettingsView of(Sheet sheet) {
+             java.time.LocalDate today = sheet.getToday();
+             List<DatedView> history = sheet.getSettings().stream()
+@@ -194,7 +200,8 @@ public class AccessController {
+                     money(sheet.getCap()), money(sheet.getProofThreshold()),
+                     sheet.getPermission("open"), sheet.getPermission("settle"), sheet.getPermission("void"),
+                     sheet.getPermission("reassign"), sheet.getPermission("close"), sheet.getPermission("reopen"),
+-                    sheet.getGraceDays(), money(sheet.getNoteThreshold()));
++                    sheet.getGraceDays(), money(sheet.getNoteThreshold()),
++                    sheet.getEntryDate() == null ? null : sheet.getEntryDate().toString());
+         }
+ 
+         private static String money(BigDecimal value) {
+@@ -252,6 +259,7 @@ public class AccessController {
+         return SettingsView.of(service.saveSettings(sheetId, request.dated(),
+                 request.policyDate() != null, request.policyDateValue(),
+                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
++                request.entryDate() != null, request.entryDateValue(),
+                 request.graceDays() != null, request.graceDaysValue(), request.permissions(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 7e1df269..5e8642ca 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -252,11 +252,12 @@ public class AccessService {
+      * recorded from its from-date (a value already recorded from that date is replaced; the values
+      * recorded from other dates are kept), then the policy date when {@code setPolicyDate} (null
+      * clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears
+-     * it), then the grace days when {@code setGraceDays} (null: off). Each change is followed by the rollup lines of the figures it moved.
++     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off). Each change is followed by the rollup lines of the figures it moved.
+      */
+     @Transactional
+     public Sheet saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
+-            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setGraceDays, Integer graceDays,
++            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate, LocalDate entryDate,
++            boolean setGraceDays, Integer graceDays,
+             List<Permission> permissions, String user) {
+         Sheet sheet = sheets.get(sheetId);
+         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+@@ -291,6 +292,13 @@ public class AccessService {
+             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                     "key=period-numbering-from", "value=" + (periodNumberingFrom == null ? "" : periodNumberingFrom.toString())));
+         }
++        if (setEntryDate) {
++            // Decides only the default date of claims added from now on: no figure moves.
++            sheet.setEntryDate(entryDate);
++            entityManager.flush();
++            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
++                    "key=entry-date", "value=" + (entryDate == null ? "" : entryDate.toString())));
++        }
+         if (setGraceDays) {
+             // Decides only which periods close when the sheet's today next changes: no figure moves.
+             sheet.setGraceDays(graceDays);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index ea3385cc..d52058a5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -56,24 +56,23 @@ public class ClaimService {
+         return claims.findBySheetIdOrderByListSeqDesc(sheetId);
+     }
+ 
+-    /** Add a claim to a person on the sheet; a missing date takes the sheet's today. */
++    /** Add a claim to a person on the sheet; a missing date takes the sheet's entry date, else its today. */
+     @Transactional
+     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String user) {
+         return add(sheetId, personId, amount, date, note, null, user);
+     }
+ 
+     /**
+-     * Add a claim to a person on the sheet; a missing date takes the sheet's today. A negative amount
++     * Add a claim to a person on the sheet; a missing date takes the sheet's entry date, else its today. A negative amount
+      * is a correction, allowed only when {@code corrects} names a SETTLED claim of the same person.
+      */
+     @Transactional
+     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
+             String user) {
+         return rollup.tracking(sheetId, user, () -> {
+-            LocalDate today = sheets.today(sheetId);
+             Person person = people.findByIdAndSheetId(personId, sheetId)
+                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+-            LocalDate day = date != null ? date : today;
++            LocalDate day = date != null ? date : sheets.entryDefault(sheetId);
+             requireNotRetired(person, day);
+             periods.requireOpen(sheetId, day);
+             requireCorrects(sheetId, personId, amount, corrects);
+diff --git a/src/main/java/net/officefloor/hq/app/paste/PasteService.java b/src/main/java/net/officefloor/hq/app/paste/PasteService.java
+index 43675d0b..ae8cc690 100644
+--- a/src/main/java/net/officefloor/hq/app/paste/PasteService.java
++++ b/src/main/java/net/officefloor/hq/app/paste/PasteService.java
+@@ -16,8 +16,8 @@ import org.springframework.web.server.ResponseStatusException;
+ 
+ /**
+  * Paste claims: lines of {@code name,amount,date,note} each add a DRAFT claim, in order, for the
+- * person of that name on the sheet (ignoring case and surrounding spaces). The date may be blank (the
+- * sheet's today); the note may hold commas, or be absent. Every line is checked first by the claim
++ * person of that name on the sheet (ignoring case and surrounding spaces). The date may be blank (the sheet's
++ * entry date, else its today); the note may hold commas, or be absent. Every line is checked first by the claim
+  * form's rules and all are added in one transaction: if any line is refused, nothing is added and
+  * nothing is audited.
+  */
+diff --git a/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java b/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java
+index da7ed137..37f4c7f6 100644
+--- a/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/BulkGradeService.java
+@@ -5,13 +5,15 @@ import java.util.Collection;
+ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Set;
++import net.officefloor.hq.app.access.AccessService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+ /**
+  * Gives many people a grade at once. Each selected person, in list order, is given the grade from the
+  * date exactly as saving the person form would ({@link PersonService#update}), each in its own
+- * transaction, with the same PERSON_EDITED and rollup lines; one that is refused changes nothing.
++ * transaction, with the same PERSON_EDITED and rollup lines; one that is refused changes nothing. A
++ * user who may change nothing on the sheet (a viewer, or any user of an archived sheet) has each refused.
+  */
+ @Service
+ public class BulkGradeService {
+@@ -22,10 +24,12 @@ public class BulkGradeService {
+ 
+     private final PersonService service;
+     private final PersonRepository people;
++    private final AccessService access;
+ 
+-    public BulkGradeService(PersonService service, PersonRepository people) {
++    public BulkGradeService(PersonService service, PersonRepository people, AccessService access) {
+         this.service = service;
+         this.people = people;
++        this.access = access;
+     }
+ 
+     /** {@code from} null: the sheet's today, as the person form takes a blank from-date. */
+@@ -36,6 +40,7 @@ public class BulkGradeService {
+         int refused = wanted.size() - ordered.size();
+         for (Person p : ordered) {
+             try {
++                access.requireEditor(sheetId, user);
+                 service.update(sheetId, p.getId(), p.getName(), grade, from, p.getTerms(), user, null);
+                 changed++;
+             } catch (ResponseStatusException | org.springframework.dao.OptimisticLockingFailureException e) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index c4db7265..1f7ed2f6 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -105,7 +105,7 @@ public class PersonController {
+     /** Give each selected person the grade from the date, in list order, as the person form would. */
+     @PostMapping("/bulk-grade")
+     public BulkGradeView bulkGrade(@PathVariable String sheetId, @Valid @RequestBody BulkGradeRequest request) {
+-        access.requireEditor(sheetId, request.user());
++        // Each person a user who may change nothing would grade is refused, as the person form refuses them.
+         BulkGradeService.Result r = bulk.grade(sheetId, request.ids(), request.grade(), request.from(), request.user());
+         return new BulkGradeView(r.changed(), r.refused());
+     }
+@@ -159,6 +159,7 @@ public class PersonController {
+     @PostMapping("/{id}/watch")
+     public PersonView watch(@PathVariable String sheetId, @PathVariable long id,
+             @Valid @RequestBody WatchRequest request) {
++        access.requireEditor(sheetId, request.user());
+         return view(sheetId, service.watch(sheetId, id, request.on(), request.user()));
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 3f43f643..d032b9b3 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -49,6 +49,10 @@ public class Sheet {
+     @Column(name = "period_numbering_from")
+     private LocalDate periodNumberingFrom;
+ 
++    /** The sheet's entry date (not dated): while set, a new claim with no date takes it; null: the sheet's today. */
++    @Column(name = "entry_date")
++    private LocalDate entryDate;
++
+     /** The sheet's grace days (not dated): an open period whose to-date plus them is before a new today closes; null: off. */
+     @Column(name = "grace_days")
+     private Integer graceDays;
+@@ -124,6 +128,19 @@ public class Sheet {
+         this.periodNumberingFrom = periodNumberingFrom;
+     }
+ 
++    public LocalDate getEntryDate() {
++        return entryDate;
++    }
++
++    public void setEntryDate(LocalDate entryDate) {
++        this.entryDate = entryDate;
++    }
++
++    /** The date a new claim takes when none is given: the entry date when set, else the sheet's today. */
++    public LocalDate entryDefault() {
++        return entryDate != null ? entryDate : today;
++    }
++
+     /** Whether claims opened now are numbered within their period. */
+     public boolean numbersByPeriod() {
+         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index efc9395b..4bbacd25 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -49,6 +49,12 @@ public class SheetService {
+         return get(id).getToday();
+     }
+ 
++    /** The date a new claim takes when none is given: the sheet's entry date when set, else its today. */
++    @Transactional(readOnly = true)
++    public LocalDate entryDefault(String id) {
++        return get(id).entryDefault();
++    }
++
+     @Transactional(readOnly = true)
+     public Sheet get(String id) {
+         return sheets.findById(id)
+diff --git a/src/main/resources/db/migration/V50__entry_date.sql b/src/main/resources/db/migration/V50__entry_date.sql
+new file mode 100644
+index 00000000..a02572b8
+--- /dev/null
++++ b/src/main/resources/db/migration/V50__entry_date.sql
+@@ -0,0 +1,2 @@
++-- Entry date: while set, the default date of a new claim in place of the sheet's today (null: off).
++ALTER TABLE sheet ADD COLUMN entry_date DATE;
