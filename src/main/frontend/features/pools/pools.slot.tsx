@@ -1,0 +1,169 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+import { SheetBody } from '../../slots/defs/sheetBody';
+import { usePeople, type PersonView } from '../people/usePeople';
+import { poolsKey, usePools, type PoolView } from './usePools';
+
+// A share percent: at most two decimals, more than 0.00 and at most 100.00.
+const SHARE = /^\d{1,3}(\.\d{1,2})?$/;
+const validShare = (s: string) => SHARE.test(s) && Number(s) > 0 && Number(s) <= 100;
+
+type MemberFields = { personId: string; share: string };
+const EMPTY_MEMBER: MemberFields = { personId: '', share: '' };
+
+// One pool's row: its members (each with their share), total share and balanced yes/no, and an entry
+// that adds a member. A person already in the pool, or a bad share, is refused, shown on the pool.
+function PoolRow({ sheetId, user, pool, people }: { sheetId: string; user: string; pool: PoolView; people: PersonView[] }) {
+  const [fields, setFields] = useState<MemberFields>(EMPTY_MEMBER);
+  const queryClient = useQueryClient();
+
+  const add = useSingleFlightMutation({
+    mutationFn: (f: MemberFields) => {
+      const share = f.share.trim();
+      if (f.personId === '') return Promise.reject(new Error('no person'));
+      if (!validShare(share)) return Promise.reject(new Error('invalid share'));
+      if (pool.members.some((m) => String(m.personId) === f.personId)) return Promise.reject(new Error('already in pool'));
+      return postJson<PoolView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/pools/${encodeURIComponent(pool.name)}/members`,
+        { personId: Number(f.personId), share, user },
+      );
+    },
+    onSuccess: async () => {
+      setFields(EMPTY_MEMBER);
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+    },
+  });
+
+  const change = (f: Partial<MemberFields>) => {
+    setFields((prev) => ({ ...prev, ...f }));
+    add.reset();
+  };
+
+  return (
+    <tr data-testid={`pool-row-${pool.name}`}>
+      <td data-testid="pool-name">{pool.name}</td>
+      <td>
+        <ul>
+          {pool.members.map((m) => (
+            <li key={m.id} data-testid={`pool-member-${pool.name}-${m.personId}`}>
+              <span data-testid="pool-member-name">{m.name}</span>
+              {m.retired ? ' (retired)' : ''}: <span data-testid="pool-share">{m.share}</span>%
+            </li>
+          ))}
+        </ul>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            add.reset();
+            add.mutate(fields);
+          }}
+        >
+          <select
+            data-testid="pool-member-select"
+            aria-label={`Member to add to ${pool.name}`}
+            value={fields.personId}
+            onChange={(e) => change({ personId: e.target.value })}
+          >
+            <option value="">Choose a person</option>
+            {people.map((p) => (
+              <option key={p.id} value={String(p.id)}>
+                {p.name}
+              </option>
+            ))}
+          </select>{' '}
+          <input
+            data-testid="pool-member-share"
+            aria-label={`Share in ${pool.name}`}
+            placeholder="Share %"
+            inputMode="decimal"
+            value={fields.share}
+            onChange={(e) => change({ share: e.target.value })}
+          />{' '}
+          <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
+            Add member
+          </button>
+          {add.isError && (
+            <span role="alert" data-testid="pool-error">
+              {' '}A member is a person not already in the pool, with a share above 0.00 and at most 100.00 (two
+              decimals).
+            </span>
+          )}
+        </form>
+      </td>
+      <td data-testid="pool-total-share">{pool.totalShare}</td>
+      <td data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</td>
+    </tr>
+  );
+}
+
+// The sheet's pools and a form that adds one. A blank name, or one the sheet already has (after trimming),
+// is refused, shown beside the form. A person can be in several pools.
+function Pools({ sheetId, user }: { sheetId: string; user: string }) {
+  const pools = usePools(sheetId);
+  const people = usePeople(sheetId);
+  const [name, setName] = useState('');
+  const queryClient = useQueryClient();
+
+  const add = useSingleFlightMutation({
+    mutationFn: (n: string) => {
+      const text = n.trim();
+      if (text === '') return Promise.reject(new Error('blank name'));
+      return postJson<PoolView>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`, { name: text, user });
+    },
+    onSuccess: async () => {
+      setName('');
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheetId) });
+    },
+  });
+
+  return (
+    <section data-testid="pools-panel">
+      <h2>Pools</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Members</th>
+            <th>Total share</th>
+            <th>Balanced</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(pools.data ?? []).map((p) => (
+            <PoolRow key={p.id} sheetId={sheetId} user={user} pool={p} people={people.data ?? []} />
+          ))}
+        </tbody>
+      </table>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          add.reset();
+          add.mutate(name);
+        }}
+      >
+        <input
+          data-testid="pool-form-name"
+          aria-label="Pool name"
+          placeholder="Name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            add.reset();
+          }}
+        />{' '}
+        <button type="submit" data-testid="pool-form-submit" disabled={add.isPending}>
+          Add pool
+        </button>
+        {add.isError && (
+          <span role="alert" data-testid="pool-form-error">
+            {' '}A pool needs a name the sheet does not already have.
+          </span>
+        )}
+      </form>
+    </section>
+  );
+}
+
+export const contribution = SheetBody.fill({ order: 7.8, Component: Pools });
