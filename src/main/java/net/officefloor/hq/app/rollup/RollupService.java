@@ -87,7 +87,7 @@ public class RollupService {
             BigDecimal overdue = zero();
             boolean anyFixed = false;
             for (Claim c : all) {
-                if (!c.getPersonId().equals(p.getId()) || !counts(p, c)) {
+                if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)) {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
@@ -122,9 +122,12 @@ public class RollupService {
                 overdueTotal.setScale(2).toPlainString());
     }
 
-    /** A claim is overdue when it is open (OPEN or PENDING) and its due-by is before the sheet's today. */
+    /**
+     * A claim is overdue when it is open (OPEN or PENDING), not deferred, and its due-by is before the
+     * sheet's today.
+     */
     private static boolean overdue(Claim c, LocalDate today) {
-        return today != null && c.getStatus().isOpen() && c.getDueBy() != null && c.getDueBy().isBefore(today);
+        return today != null && c.getStatus().isOpen() && !c.isDeferredOn(today) && c.getDueBy() != null && c.getDueBy().isBefore(today);
     }
 
     /**
@@ -144,11 +147,12 @@ public class RollupService {
     @Transactional(readOnly = true)
     public Map<Long, BigDecimal> personDueTotals(String sheetId, LocalDate from, LocalDate to) {
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             BigDecimal total = zero();
             for (Claim c : all) {
-                if (!c.getPersonId().equals(p.getId()) || !counts(p, c)
+                if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)
                         || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                     continue;
                 }
@@ -183,10 +187,13 @@ public class RollupService {
         }
     }
 
-    /** SETTLED claims count; open (OPEN or PENDING) ones count unless dated within a hold of their person and not bound by a statement. */
-    private static boolean counts(Person p, Claim c) {
+    /**
+     * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or dated
+     * within a hold of their person and not bound by a statement.
+     */
+    public static boolean counts(Person p, Claim c, LocalDate today) {
         return c.getStatus() == ClaimStatus.SETTLED
-                || (c.getStatus().isOpen() && (c.isBound() || !p.heldOn(c.getDate())));
+                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.heldOn(c.getDate())));
     }
 
     /**
@@ -213,6 +220,10 @@ public class RollupService {
     @Transactional(readOnly = true)
     public BigDecimal lateCharge(String sheetId, Claim c, BigDecimal figure) {
         if (figure == null || !c.getStatus().isOpen() || c.getSettledDue() != null) {
+            return null;
+        }
+        // A deferred claim is not overdue, so carries no late charge until its date is reached.
+        if (c.isDeferredOn(sheets.findById(sheetId).map(Sheet::getToday).orElse(null))) {
             return null;
         }
         return charge(sheetId, c, figure);

@@ -6,7 +6,7 @@ export function dueBy(c: ClaimView): string {
   return c.dueBy;
 }
 
-/** A claim is overdue when it is open (OPEN or PENDING) and its due-by is before the sheet's today. */
+/** A claim is overdue when it is open (OPEN or PENDING), not deferred, and its due-by is before the sheet's today. */
 export function isOverdue(c: ClaimView, today: string): boolean {
-  return isOpen(c) && today !== '' && dueBy(c) < today;
+  return isOpen(c) && !c.deferred && today !== '' && dueBy(c) < today;
 }

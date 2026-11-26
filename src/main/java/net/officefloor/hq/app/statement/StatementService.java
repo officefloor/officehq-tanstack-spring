@@ -62,7 +62,7 @@ public class StatementService {
             BigDecimal total = BigDecimal.ZERO.setScale(2);
             int counted = 0;
             for (Claim c : mine) {
-                if (!counts(person, c)) {
+                if (!RollupService.counts(person, c, today)) {
                     c.bind(false, null);
                     continue;
                 }
@@ -91,12 +91,6 @@ public class StatementService {
                     "name=" + person.getName(), "due-total=" + dueTotal, "claims=" + counted));
             return saved;
         });
-    }
-
-    /** SETTLED claims count; open (OPEN or PENDING) ones count unless dated within a hold of their person and not bound by a statement (as in the rollup). */
-    private static boolean counts(Person person, Claim c) {
-        return c.getStatus() == ClaimStatus.SETTLED
-                || (c.getStatus().isOpen() && (c.isBound() || !person.heldOn(c.getDate())));
     }
 
     /** The figure a claim shows now: its settled due, else its bound figure, else its live due (null: n/a). */

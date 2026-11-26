@@ -79,6 +79,10 @@ public class Claim {
     @Column(name = "list_seq", nullable = false)
     private long listSeq;
 
+    /** The date an OPEN claim is deferred until; none when it was never deferred. */
+    @Column(name = "deferred_until")
+    private LocalDate deferredUntil;
+
     protected Claim() {
     }
 
@@ -223,5 +227,21 @@ public class Claim {
     public void bind(boolean stated, BigDecimal statedDue) {
         this.stated = stated;
         this.statedDue = stated ? statedDue : null;
+    }
+
+    public LocalDate getDeferredUntil() {
+        return deferredUntil;
+    }
+
+    public void setDeferredUntil(LocalDate deferredUntil) {
+        this.deferredUntil = deferredUntil;
+    }
+
+    /**
+     * Whether the claim is deferred on {@code today}: it is OPEN and deferred until a date the sheet's
+     * today has not yet reached. From that day on it is an OPEN claim like any other.
+     */
+    public boolean isDeferredOn(LocalDate today) {
+        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 }

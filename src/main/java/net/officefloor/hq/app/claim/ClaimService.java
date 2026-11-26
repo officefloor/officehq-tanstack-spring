@@ -137,6 +137,10 @@ public class ClaimService {
                 // Four eyes: whoever opened a claim cannot also settle it.
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
             }
+            if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A claim deferred until " + claim.getDeferredUntil() + " cannot be settled");
+            }
             Person person = person(sheetId, claim);
             if (next == ClaimStatus.SETTLED) {
                 // The due is fixed now, as the claim shows it: its figure (the bound one if a statement binds
@@ -257,6 +261,33 @@ public class ClaimService {
         });
     }
 
+    /**
+     * Defer an OPEN claim until a date after the sheet's today: until the sheet's today reaches it, the
+     * claim counts in no total, is not overdue, cannot be settled and is left unbound by a statement.
+     * Refused for a claim that is not OPEN, a date not after today, and a claim in a closed period.
+     */
+    @Transactional
+    public Claim defer(String sheetId, Long id, LocalDate until, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            periods.requireOpen(sheetId, claim.getDate());
+            if (claim.getStatus() != ClaimStatus.OPEN) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot be deferred");
+            }
+            LocalDate today = sheets.today(sheetId);
+            if (until == null || !until.isAfter(today)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "A claim is deferred to a date after today");
+            }
+            Person person = person(sheetId, claim);
+            claim.setDeferredUntil(until);
+            Claim saved = claims.save(claim);
+            audit("CLAIM_DEFERRED", sheetId, user, person, saved, saved.getNumber(), "until=" + until);
+            return saved;
+        });
+    }
+
     private static String figure(BigDecimal due) {
         return due == null ? "n/a" : due.setScale(2).toPlainString();
     }
@@ -316,6 +347,12 @@ public class ClaimService {
     private void log(String sheetId, String user, Person person, Claim saved) {
         logs.save(new ClaimLog(sheetId, saved.getId(), saved.getStatus(), user.strip(), sheets.today(sheetId),
                 rollup.due(sheetId, person, saved)));
+    }
+
+    /** The sheet's today. */
+    @Transactional(readOnly = true)
+    public LocalDate today(String sheetId) {
+        return sheets.today(sheetId);
     }
 
     /** Every claim's status log on the sheet, oldest first, by claim id. */

@@ -33,6 +33,11 @@ export type ClaimView = {
   /** The claim's status log, oldest first: one entry per status it has had, with who gave it, the
    *  sheet's today then (YYYY-MM-DD) and its due as computed then (null: n/a). */
   log: ClaimLogEntry[];
+  /** The date the claim was deferred until (YYYY-MM-DD); null if it was never deferred. */
+  deferredUntil: string | null;
+  /** Whether the claim is deferred now: OPEN, and the sheet's today has not yet reached `deferredUntil`.
+   *  A deferred claim counts in no total, is not overdue and cannot be settled. */
+  deferred: boolean;
 };
 
 export type ClaimLogEntry = { status: ClaimStatus; by: string; date: string; due: string | null };
@@ -54,11 +59,11 @@ export function isBound(c: ClaimView): boolean {
 
 /**
  * Only open (OPEN or PENDING) and SETTLED claims count toward claimed, due-total and every total — and
- * an open claim only while bound by a statement or dated outside every hold of its person (`holds`: each
+ * an open claim only while not deferred, and while bound by a statement or dated outside every hold of its person (`holds`: each
  * person's holds, by id).
  */
 export function counts(c: ClaimView, holds?: Holds): boolean {
-  return c.status === 'SETTLED' || (isOpen(c) && (isBound(c) || !heldOn(holds?.get(c.personId), c.date)));
+  return c.status === 'SETTLED' || (isOpen(c) && !c.deferred && (isBound(c) || !heldOn(holds?.get(c.personId), c.date)));
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;

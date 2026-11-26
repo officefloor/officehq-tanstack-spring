@@ -18,7 +18,10 @@ function PasteClaims({ sheetId, user }: { sheetId: string; user: string }) {
     mutationFn: (t: string) =>
       postJson<PasteResult>(`/api/sheets/${encodeURIComponent(sheetId)}/paste-claims`, { text: t, user }),
     onSuccess: () => setText(''),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
+    // Not awaited: the count shows as soon as the paste answers, no later than the rows it added.
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
   });
 
   return (

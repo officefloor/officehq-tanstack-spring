@@ -230,19 +230,38 @@ function ClaimRow({
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // An OPEN claim is deferred until a date after the sheet's today; any other deferral is refused by
+  // the server and shown as the row's error, which goes when the date is changed or the next action is taken.
+  const [deferTo, setDeferTo] = useState('');
+  const defer = useSingleFlightMutation({
+    mutationFn: (until: string) => {
+      if (until === '') return Promise.reject(new Error('no date'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/defer`, { until, user });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
   const [editRefused, setEditRefused] = useState(false);
   const act = (action: StatusAction) => {
     setEditRefused(false);
     move.reset();
+    defer.reset();
     status.reset();
     status.mutate(action);
   };
   const reassign = () => {
     setEditRefused(false);
     status.reset();
+    defer.reset();
     move.reset();
     move.mutate(moveTo);
+  };
+  const deferClaim = () => {
+    setEditRefused(false);
+    status.reset();
+    move.reset();
+    defer.reset();
+    defer.mutate(deferTo.trim());
   };
 
   return (
@@ -266,6 +285,8 @@ function ClaimRow({
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       <span data-testid="claim-overdue">{isOverdue(c, today) ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="claim-deferred-until">{c.deferred ? c.deferredUntil ?? '' : ''}</span>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
           Cancel
@@ -277,6 +298,7 @@ function ClaimRow({
           onClick={() => {
             status.reset();
             move.reset();
+            defer.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -335,6 +357,19 @@ function ClaimRow({
       <button type="button" data-testid="claim-reassign" disabled={move.isPending} onClick={reassign}>
         Move
       </button>
+      <input
+        type="date"
+        data-testid="claim-defer-date"
+        aria-label="Defer until"
+        value={deferTo}
+        onChange={(e) => {
+          setDeferTo(e.target.value);
+          defer.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>
+        Defer
+      </button>
       <ol data-testid="claim-log">
         {(c.log ?? []).map((e, i) => (
           <li key={i} data-testid="claim-log-line">
@@ -355,6 +390,17 @@ function ClaimRow({
             : c.amount.startsWith('-')
             ? 'A correction stays with the person whose claim it corrects.'
             : 'The claim cannot be moved to that person (retired before its date).'}
+        </p>
+      )}
+      {defer.isError && (
+        <p role="alert" data-testid="claim-error">
+          {!(defer.error instanceof HttpError)
+            ? 'Pick the date to defer the claim until.'
+            : c.status !== 'OPEN'
+            ? `Only an OPEN claim can be deferred; this one is ${c.status}.`
+            : periodOf(periods.data, c.date)?.closed
+            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : `A claim is deferred to a date after today (${today}).`}
         </p>
       )}
       {editRefused && (
@@ -380,6 +426,8 @@ function ClaimRow({
             ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
             : status.variables === 'settle' && c.status === 'OPEN' && c.openedBy === user
             ? 'The user who opened a claim cannot settle it.'
+            : status.variables === 'settle' && c.deferred
+            ? `A claim deferred until ${c.deferredUntil} cannot be settled.`
             : <>A {c.status} claim cannot be {DONE[status.variables ?? 'open']}.</>}
         </p>
       )}

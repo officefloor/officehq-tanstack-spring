@@ -56,6 +56,10 @@ public class ClaimController {
     public record ReassignRequest(@NotNull Long personId, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Who defers a claim, and the date it is deferred until. */
+    public record DeferRequest(LocalDate until, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Who asks for a claim's status change. */
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
@@ -70,14 +74,15 @@ public class ClaimController {
      */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
-            LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log) {
-        static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log) {
+            LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred) {
+        static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList());
+                    c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList(),
+                    c.getDeferredUntil(), c.isDeferredOn(today));
         }
     }
 
@@ -115,13 +120,15 @@ public class ClaimController {
     public List<ClaimView> list(@PathVariable String sheetId) {
         List<Claim> all = service.list(sheetId);
         java.util.Map<Long, List<ClaimLog>> logs = service.logs(sheetId);
+        LocalDate today = service.today(sheetId);
         return all.stream()
-                .map(c -> ClaimView.of(c, ClaimService.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of())))
+                .map(c -> ClaimView.of(c, ClaimService.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of()),
+                        today))
                 .toList();
     }
 
     private ClaimView view(String sheetId, Claim c) {
-        return ClaimView.of(c, service.roundingDate(sheetId, c), service.log(sheetId, c.getId()));
+        return ClaimView.of(c, service.roundingDate(sheetId, c), service.log(sheetId, c.getId()), service.today(sheetId));
     }
 
     /** Add a claim to a person on the sheet. */
@@ -196,6 +203,13 @@ public class ClaimController {
     public ClaimView reassign(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ReassignRequest request) {
         return view(sheetId, service.reassign(sheetId, id, request.personId(), request.user()));
+    }
+
+    /** Defer an OPEN claim until a date after the sheet's today. */
+    @PostMapping("/claims/{id}/defer")
+    public ClaimView defer(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody DeferRequest request) {
+        return view(sheetId, service.defer(sheetId, id, request.until(), request.user()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim. */
