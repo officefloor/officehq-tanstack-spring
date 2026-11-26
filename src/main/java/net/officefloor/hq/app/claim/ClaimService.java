@@ -829,6 +829,41 @@ public class ClaimService {
     }
 
     /**
+     * A steward sets a DRAFT, OPEN or PENDING claim's due-by directly (CLAIM_DUE_BY_SET ... old=&lt;old
+     * due-by&gt; new=&lt;new&gt;). A due-by set this way stays as set: it no longer keeps the terms it was
+     * worked out with, so a holiday added later does not move it. Overdue, the late charge, grace and
+     * the period the claim belongs to all follow the set date. Refused (403) to anyone but a steward,
+     * and (409) for any other status, or when the old or the new due-by is in a closed period.
+     */
+    @Transactional
+    public Claim setDueBy(String sheetId, String user, Long id, LocalDate dueBy) {
+        sheets.lock(sheetId);
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ClaimNotFoundException(sheetId, id));
+        String by = user.strip();
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ApprovalException(by + " is not a steward: only a steward can set a claim's due-by");
+        }
+        ClaimStatus status = claim.getStatus();
+        if (status != ClaimStatus.DRAFT && status != ClaimStatus.OPEN && status != ClaimStatus.PENDING) {
+            throw new DueBySetException("A " + status + " claim's due-by cannot be set: only a DRAFT, OPEN or PENDING one's can");
+        }
+        requireOpenPeriod(sheetId, claim.getDueBy());
+        requireOpenPeriod(sheetId, dueBy);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new PersonNotFoundException(sheetId, claim.getPersonId()));
+        LocalDate old = claim.getDueBy();
+        claim.setDueBy(dueBy);
+        // Set, not worked out from terms: nothing works it out again.
+        claim.setTerms(null);
+        claims.flush();
+        audit.recordOnCommit(record("CLAIM_DUE_BY_SET", sheetId, user, person, claim) + " old=" + old + " new=" + dueBy);
+        rollup.recordChanges(sheetId, user, before);
+        return claim;
+    }
+
+    /**
      * Defers an OPEN claim until {@code until}, a date after the sheet's today: until the sheet's
      * today reaches it the claim counts in no total, is not overdue, cannot be settled and is left
      * unbound by a statement. Refused (409) for a claim that is not OPEN, a date not after today, or

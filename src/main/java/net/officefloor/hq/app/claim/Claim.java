@@ -79,7 +79,7 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
-    /** The terms (business days) its due-by was fixed with: kept so the due-by can be worked out again. */
+    /** The terms (business days) its due-by was fixed with: kept so the due-by can be worked out again; none once a steward sets the due-by directly (it then stays as set). */
     @Column(name = "terms")
     private Integer terms;
 

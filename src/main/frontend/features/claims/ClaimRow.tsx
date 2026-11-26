@@ -139,6 +139,13 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/redate`, { user, date }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A steward sets a DRAFT, OPEN or PENDING claim's due-by directly (403 for anyone else, 409 otherwise).
+  const [newDueBy, setNewDueBy] = useState('');
+  const setDue = useMutation({
+    mutationFn: (dueBy: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${claim.id}/due-by`, { user, dueBy }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // A steward assigns a REVIEW claim's review to a user (403 for anyone else, 422 for a blank
   // user, 409 for any other status).
   const [reviewUser, setReviewUser] = useState('');
@@ -221,7 +228,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   });
   const saveInline = () => {
     setEditRefused(false);
-    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset();
+    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset();
     inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     inline.mutate(inlineAmount.trim());
   };
@@ -234,7 +241,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   });
   const addComment = () => {
     setEditRefused(false);
-    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     comment.mutate(commentText);
   };
   // The claim's timeline: the audit lines about it, newest first, exactly as the file holds them
@@ -265,11 +272,11 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   });
   const addLine = () => {
     setEditRefused(false);
-    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     line.mutate({ label: lineLabel, qty: lineQty.trim(), unit: lineUnit.trim() });
   };
   const lineInput = (set: (v: string) => void) => (e: { target: { value: string } }) => {
-    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     setEditRefused(false); set(e.target.value);
   };
   // A claim is shared with another person on the sheet, who holds a share percent (two decimals,
@@ -286,12 +293,12 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
     },
   });
   const shareInput = (set: (v: string) => void) => (e: { target: { value: string } }) => {
-    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); comment.reset(); line.reset(); share.reset();
+    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); comment.reset(); line.reset(); share.reset();
     setEditRefused(false); set(e.target.value);
   };
   const addShare = () => {
     setEditRefused(false);
-    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); comment.reset(); line.reset(); share.reset();
+    change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); comment.reset(); line.reset(); share.reset();
     share.mutate({ personId: Number(shareWith), share: sharePct.trim() });
   };
   const [reason, setReason] = useState('');
@@ -299,14 +306,14 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
   const act = (action: StatusAction) => () => {
     setEditRefused(false);
     defer.reset();
-    move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     change.reset();
     change.mutate(action);
   };
   const deferClaim = () => {
     setEditRefused(false);
     change.reset();
-    move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     defer.reset();
     defer.mutate(deferUntil.trim());
   };
@@ -314,35 +321,42 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
     setEditRefused(false);
     change.reset();
     defer.reset();
-    move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     split.mutate(splitAmount.trim());
   };
   const settlePart = () => {
     setEditRefused(false);
     change.reset();
     defer.reset();
-    move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     part.mutate(partAmount.trim());
   };
   const redateClaim = () => {
     setEditRefused(false);
     change.reset();
     defer.reset();
-    move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     redate.mutate(newDate.trim());
+  };
+  const setDueByClaim = () => {
+    setEditRefused(false);
+    change.reset();
+    defer.reset();
+    move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    setDue.mutate(newDueBy.trim());
   };
   const assignReview = () => {
     setEditRefused(false);
     change.reset();
     defer.reset();
-    move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     assign.mutate(reviewUser.trim());
   };
   const reassign = () => {
     setEditRefused(false);
     defer.reset();
     change.reset();
-    move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+    move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
     const target = others.find((p) => String(p.id) === moveTo) ?? others[0];
     if (target !== undefined) move.mutate(target.id);
   };
@@ -433,7 +447,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         aria-label="Comment"
         placeholder="comment"
         value={commentText}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setCommentText(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setCommentText(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-comment-add" disabled={comment.isPending} onClick={addComment}>Comment</button>{' '}
       <button type="button" data-testid="claim-open" disabled={change.isPending} onClick={act('open')}>Open</button>{' '}
@@ -443,7 +457,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         data-testid="claim-settle-date"
         aria-label="Settle as of"
         value={settleOn}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setSettleOn(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setSettleOn(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-settle" disabled={change.isPending} onClick={act('settle')}>Settle</button>{' '}
       <button type="button" data-testid="claim-approve" disabled={change.isPending} onClick={act('approve')}>Approve</button>{' '}
@@ -461,7 +475,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         data-testid="claim-defer-date"
         aria-label="Defer until"
         value={deferUntil}
-        onChange={(e) => { change.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); defer.reset(); setEditRefused(false); setDeferUntil(e.target.value); }}
+        onChange={(e) => { change.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); defer.reset(); setEditRefused(false); setDeferUntil(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>Defer</button>{' '}
       <input
@@ -470,7 +484,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         placeholder="split amount"
         inputMode="decimal"
         value={splitAmount}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setSplitAmount(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setSplitAmount(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>Split</button>{' '}
       <input
@@ -479,7 +493,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         placeholder="settle part"
         inputMode="decimal"
         value={partAmount}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setPartAmount(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setPartAmount(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-settle-part" disabled={part.isPending} onClick={settlePart}>Settle part</button>{' '}
       <input
@@ -487,15 +501,23 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         data-testid="claim-date-new"
         aria-label="New date"
         value={newDate}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setNewDate(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setNewDate(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>Re-date</button>{' '}
+      <input
+        type="date"
+        data-testid="claim-due-by-new"
+        aria-label="New due-by"
+        value={newDueBy}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setNewDueBy(e.target.value); }}
+      />{' '}
+      <button type="button" data-testid="claim-set-due-by" disabled={setDue.isPending} onClick={setDueByClaim}>Set due-by</button>{' '}
       <input
         data-testid="claim-review-user"
         aria-label="Assign review to"
         placeholder="reviewer"
         value={reviewUser}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setReviewUser(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setReviewUser(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-review-assign" disabled={assign.isPending} onClick={assignReview}>Assign review</button>{' '}
       {voidReasons.length > 0 && (
@@ -503,7 +525,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
           data-testid="claim-void-reason"
           aria-label="Reason to void"
           value={voidReason}
-          onChange={(e) => { change.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); defer.reset(); setEditRefused(false); setVoidReason(e.target.value); }}
+          onChange={(e) => { change.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); defer.reset(); setEditRefused(false); setVoidReason(e.target.value); }}
         >
           <option value="">(no reason)</option>
           {voidReasons.map((r) => <option key={r.id} value={r.reason}>{r.reason}</option>)}
@@ -516,7 +538,7 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         data-testid="claim-reassign-to"
         aria-label="Move claim to"
         value={moveTo}
-        onChange={(e) => { change.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setMoveTo(e.target.value); }}
+        onChange={(e) => { change.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setMoveTo(e.target.value); }}
       >
         {others.map((p) => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
       </select>{' '}
@@ -529,24 +551,24 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
         placeholder="amount"
         inputMode="decimal"
         value={inlineAmount}
-        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setInlineAmount(e.target.value); }}
+        onChange={(e) => { change.reset(); defer.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); setEditRefused(false); setInlineAmount(e.target.value); }}
       />{' '}
       <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>Save amount</button>{' '}
       {editing ? (
-        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); defer.reset(); setEditRefused(false); onCancel(); unlock.mutate(); }}>
+        <button type="button" data-testid="claim-cancel" onClick={() => { change.reset(); move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset(); defer.reset(); setEditRefused(false); onCancel(); unlock.mutate(); }}>
           Cancel
         </button>
       ) : (
         <button type="button" data-testid="claim-edit" onClick={() => {
           change.reset();
           defer.reset();
-          move.reset(); split.reset(); part.reset(); redate.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
+          move.reset(); split.reset(); part.reset(); redate.reset(); setDue.reset(); assign.reset(); inline.reset(); share.reset(); comment.reset(); line.reset(); share.reset();
           pressEdit();
         }}>
           Edit
         </button>
       )}
-      {(change.isError || share.isError || inline.isError || comment.isError || line.isError || move.isError || defer.isError || split.isError || part.isError || redate.isError || assign.isError || editRefused) && (
+      {(change.isError || share.isError || inline.isError || comment.isError || line.isError || move.isError || defer.isError || split.isError || part.isError || redate.isError || setDue.isError || assign.isError || editRefused) && (
         <span role="alert" data-testid="claim-error">
           {' '}
           {share.isError
@@ -583,6 +605,10 @@ export function ClaimRow({ sheetId, user, claim, pct, floor, late, period, dueBy
               : assign.error instanceof HttpError && assign.error.status === 422
               ? 'A review must be assigned to a user.'
               : `A ${claim.status} claim's review cannot be assigned: only a REVIEW one's can.`)
+            : setDue.isError
+            ? (setDue.error instanceof HttpError && setDue.error.status === 403
+              ? 'Only a steward can set a claim\'s due-by.'
+              : 'Only a DRAFT, OPEN or PENDING claim\'s due-by can be set, and not from or to a date in a closed period.')
             : redate.isError
             ? (redate.error instanceof HttpError && redate.error.status === 403
               ? 'Only a steward can re-date a claim.'

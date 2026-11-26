@@ -61,6 +61,8 @@ public class ClaimController {
     public record DeferForm(@NotBlank @Size(max = 100) String user, @NotNull LocalDate until) {}
 
     /** A steward re-dating a claim, and its new date. */
+    public record DueByForm(@NotBlank @Size(max = 100) String user, @NotNull LocalDate dueBy) {}
+
     public record RedateForm(@NotBlank @Size(max = 100) String user, @NotNull LocalDate date) {}
 
     /** A steward rejecting a PENDING claim, and why (required). */
@@ -440,6 +442,16 @@ public class ClaimController {
     public ClaimView redate(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody RedateForm form) {
         roles.requireEditor(sheetId, form.user());
         return view(service.redate(sheetId, form.user(), id, form.date()));
+    }
+
+    /**
+     * A steward sets a DRAFT, OPEN or PENDING claim's due-by directly; refused (403) to anyone else,
+     * and (409) for any other status or a closed period (old or new due-by).
+     */
+    @PostMapping("/claims/{id}/due-by")
+    public ClaimView setDueBy(@PathVariable String sheetId, @PathVariable Long id, @Valid @RequestBody DueByForm form) {
+        roles.requireEditor(sheetId, form.user());
+        return view(service.setDueBy(sheetId, form.user(), id, form.dueBy()));
     }
 
     /** Raises a claim's proofs count by one; refused (409) for a SETTLED or VOID claim, or in a closed period. */
