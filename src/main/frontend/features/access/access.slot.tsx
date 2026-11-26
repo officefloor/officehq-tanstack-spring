@@ -8,23 +8,38 @@ import { rolesKey, settingsKey, useRoles, useSettings, type RoleView, type Setti
 const ROLES = ['clerk', 'steward'];
 const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 
-// The sheet's settings: its clerk limit (two decimals; blank for no limit). A clerk settles a claim
-// only when its due is at or below the limit.
+// The sheet's settings: its clerk limit (two decimals; blank for no limit) — a clerk settles a claim
+// only when its due is at or below it — and its floor (two decimals): a claim's live due is at least
+// the floor. Saving sends only the settings whose field was used (focused or typed in), so saving one
+// leaves the other as it is.
+type SettingFields = { clerkLimit: string | null; floor: string | null };
+const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null };
+
 function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const settings = useSettings(sheetId);
-  const [limit, setLimit] = useState('');
+  const [fields, setFields] = useState<SettingFields>(UNTOUCHED);
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
-    mutationFn: (value: string) => {
-      if (value !== '' && !LIMIT.test(value)) return Promise.reject(new Error('invalid limit'));
-      return postJson<SettingsView>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { clerkLimit: value, user });
+    mutationFn: (f: SettingFields) => {
+      if (f.clerkLimit === null && f.floor === null) return Promise.reject(new Error('nothing to save'));
+      if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
+      if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
+      return postJson<SettingsView>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { ...f, user });
     },
     onSuccess: async (res) => {
-      setLimit('');
+      setFields(UNTOUCHED);
       queryClient.setQueryData(settingsKey(sheetId), res);
       await queryClient.invalidateQueries({ queryKey: settingsKey(sheetId) });
     },
   });
+  const touch = (key: keyof SettingFields) => () => {
+    if (fields[key] === null) setFields((f) => ({ ...f, [key]: '' }));
+  };
+  const change = (key: keyof SettingFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setFields((f) => ({ ...f, [key]: value }));
+    save.reset();
+  };
 
   return (
     <section data-testid="settings-panel">
@@ -33,11 +48,13 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           save.reset();
-          save.mutate(limit.trim());
+          save.mutate({ clerkLimit: fields.clerkLimit?.trim() ?? null, floor: fields.floor?.trim() ?? null });
         }}
       >
         <p>
           Clerk limit: <strong data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</strong>
+          {' · '}
+          Floor: <strong data-testid="setting-floor-current">{settings.data?.floor ?? ''}</strong>
         </p>
         <label>
           New clerk limit{' '}
@@ -45,11 +62,19 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             data-testid="setting-clerk-limit"
             inputMode="decimal"
             placeholder="blank: no limit"
-            value={limit}
-            onChange={(e) => {
-              setLimit(e.target.value);
-              save.reset();
-            }}
+            value={fields.clerkLimit ?? ''}
+            onFocus={touch('clerkLimit')}
+            onChange={change('clerkLimit')}
+          />
+        </label>{' '}
+        <label>
+          New floor{' '}
+          <input
+            data-testid="setting-floor"
+            inputMode="decimal"
+            value={fields.floor ?? ''}
+            onFocus={touch('floor')}
+            onChange={change('floor')}
           />
         </label>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
@@ -57,7 +82,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
-            The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit.
+            The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
+            is a number of 0.00 or more with at most two decimals.
           </p>
         )}
       </form>

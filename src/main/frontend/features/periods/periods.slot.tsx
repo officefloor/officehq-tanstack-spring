@@ -6,6 +6,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { heldIds, usePeople } from '../people/usePeople';
 import { counts, useClaims } from '../claims/useClaims';
 import { claimDue, sumSkippingNa, useRates } from '../rates/useRates';
+import { useSettings } from '../access/useAccess';
 import { periodsKey, usePeriods, type PeriodView } from './usePeriods';
 
 type Fields = { name: string; from: string; to: string };
@@ -48,6 +49,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
     save.reset();
   };
 
+  const floor = useSettings(sheetId).data?.floor;
   const held = heldIds(people.data);
   const dueTotal = (p: PeriodView) => {
     if (p.closed && p.closedTotal !== null) return p.closedTotal;
@@ -55,7 +57,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
     for (const person of people.data ?? []) {
       for (const c of claims.data ?? []) {
         if (c.personId !== person.id || !counts(c, held) || c.date < p.from || c.date > p.to) continue;
-        dues.push(claimDue(c, rates.data, person.grade));
+        dues.push(claimDue(c, rates.data, person.grade, floor));
       }
     }
     return sumSkippingNa(dues);

@@ -4,8 +4,8 @@ import { getJson } from '../../api/http';
 /** A user name given a role on the sheet; any name without one is a clerk. */
 export type RoleView = { name: string; role: 'clerk' | 'steward' };
 
-/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit. */
-export type SettingsView = { clerkLimit: string | null };
+/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals. */
+export type SettingsView = { clerkLimit: string | null; floor: string };
 
 export const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'] as const;
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;

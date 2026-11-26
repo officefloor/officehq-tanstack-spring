@@ -1,7 +1,6 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
@@ -9,7 +8,6 @@ import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -119,12 +117,9 @@ public class ClaimService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
             BigDecimal due = null;
             if (next == ClaimStatus.SETTLED) {
-                // The due is fixed now, at the person's grade rate in force on the claim's date; with no
-                // such rate there is nothing to fix.
-                due = rates.findInForce(sheetId, person.getGrade(), claim.getDate())
-                        .map(Rate::getPct)
-                        .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                        .orElse(null);
+                // The due is fixed now: the live due (the person's grade rate in force on the claim's date,
+                // at least the sheet's floor); with no such rate there is nothing to fix.
+                due = rollup.liveDue(sheetId, person, claim);
                 // A clerk settles only a claim whose due is within the sheet's clerk limit.
                 access.requireMaySettle(sheetId, user, due);
             }

@@ -62,12 +62,18 @@ export function sumSkippingNa(values: string[]): string {
   return format(values.filter((v) => v !== 'n/a').reduce((s, v) => s + hundredths(v), 0n));
 }
 
+/** The due raised to the floor when below it; 'n/a' stays 'n/a', and no floor (undefined) leaves it. */
+export function atLeast(value: string, floor: string | undefined): string {
+  if (value === 'n/a' || floor === undefined) return value;
+  return hundredths(value) < hundredths(floor) ? format(hundredths(floor)) : value;
+}
+
 /**
  * A claim's due: the one fixed when it was settled, or else the figure its person's last statement
- * bound it to, or else its live due at the grade's rate on its date.
+ * bound it to, or else its live due at the grade's rate on its date, but at least the sheet's floor.
  */
-export function claimDue(c: ClaimView, rates: RateView[] | undefined, grade: Grade): string {
+export function claimDue(c: ClaimView, rates: RateView[] | undefined, grade: Grade, floor: string | undefined): string {
   if (c.settledDue !== null) return c.settledDue;
   if (c.stated) return c.statedDue ?? 'n/a';
-  return due(c.amount, rateOn(rates, grade, c.date));
+  return atLeast(due(c.amount, rateOn(rates, grade, c.date)), floor);
 }

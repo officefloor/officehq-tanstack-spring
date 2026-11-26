@@ -5,6 +5,7 @@ import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
@@ -13,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The sheet's roles and its clerk limit, which together decide who may settle what. */
+/** The sheet's roles and settings: its clerk limit, which with the roles decides who may settle what, and its floor. */
 @Service
 public class AccessService {
 
@@ -21,9 +22,11 @@ public class AccessService {
     private final SheetService sheets;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
+    private final RollupService rollup;
 
     public AccessService(SheetRoleRepository roles, SheetService sheets, EntityManager entityManager,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events, RollupService rollup) {
+        this.rollup = rollup;
         this.roles = roles;
         this.sheets = sheets;
         this.entityManager = entityManager;
@@ -66,14 +69,34 @@ public class AccessService {
         return sheets.get(sheetId).getClerkLimit();
     }
 
-    /** Set (or, with null, clear) the sheet's clerk limit. */
+    /** The sheet with its settings. */
+    @Transactional(readOnly = true)
+    public Sheet settings(String sheetId) {
+        return sheets.get(sheetId);
+    }
+
+    /**
+     * Save the settings the form sent: the clerk limit when {@code setLimit} (null clears it), then
+     * the floor when not null. The floor moves live dues, so its change is followed by the rollup lines.
+     */
     @Transactional
-    public Sheet setClerkLimit(String sheetId, BigDecimal limit, String user) {
+    public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
-        sheet.setClerkLimit(limit);
-        events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
-                "key=clerk-limit", "value=" + (limit == null ? "" : limit.toPlainString())));
+        if (setLimit) {
+            sheet.setClerkLimit(limit);
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=clerk-limit", "value=" + (limit == null ? "" : limit.toPlainString())));
+        }
+        if (floor != null) {
+            rollup.tracking(sheetId, user, () -> {
+                sheet.setFloor(floor);
+                entityManager.flush();
+                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                        "key=floor", "value=" + floor.toPlainString()));
+                return sheet;
+            });
+        }
         return sheet;
     }
 

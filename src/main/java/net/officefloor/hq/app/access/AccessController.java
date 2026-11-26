@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
+import net.officefloor.hq.app.sheet.Sheet;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -30,20 +31,30 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings as the form sends them; a blank clerk limit means no limit. */
+    /**
+     * The sheet's settings as the form sends them; a setting left out (null) is not changed. A blank
+     * clerk limit means no limit; the floor is never blank.
+     */
     public record SettingsRequest(
             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
+            @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String floor,
             @NotBlank @Size(max = 200) String user) {
 
         BigDecimal clerkLimitValue() {
             return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.strip()).setScale(2);
         }
+
+        BigDecimal floorValue() {
+            return floor == null ? null : new BigDecimal(floor.strip()).setScale(2);
+        }
     }
 
-    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit. */
-    public record SettingsView(String clerkLimit) {
-        static SettingsView of(BigDecimal limit) {
-            return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString());
+    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals. */
+    public record SettingsView(String clerkLimit, String floor) {
+        static SettingsView of(Sheet sheet) {
+            BigDecimal limit = sheet.getClerkLimit();
+            return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString(),
+                    sheet.getFloor().setScale(2).toPlainString());
         }
     }
 
@@ -65,11 +76,12 @@ public class AccessController {
 
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable String sheetId) {
-        return SettingsView.of(service.clerkLimit(sheetId));
+        return SettingsView.of(service.settings(sheetId));
     }
 
     @PostMapping("/settings")
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
-        return SettingsView.of(service.setClerkLimit(sheetId, request.clerkLimitValue(), request.user()).getClerkLimit());
+        return SettingsView.of(service.saveSettings(sheetId, request.clerkLimit() != null, request.clerkLimitValue(),
+                request.floorValue(), request.user()));
     }
 }

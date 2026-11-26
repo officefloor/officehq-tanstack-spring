@@ -1,7 +1,6 @@
 package net.officefloor.hq.app.statement;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
@@ -10,7 +9,6 @@ import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.rate.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
@@ -102,9 +100,6 @@ public class StatementService {
         if (c.isStated()) {
             return c.getStatedDue();
         }
-        return rates.findInForce(sheetId, person.getGrade(), c.getDate())
-                .map(Rate::getPct)
-                .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                .orElse(null);
+        return rollup.liveDue(sheetId, person, c);
     }
 }

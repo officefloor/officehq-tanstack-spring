@@ -156,9 +156,20 @@ public class RollupService {
         if (c.isStated()) {
             return c.getStatedDue();
         }
+        return liveDue(sheetId, person, c);
+    }
+
+    /**
+     * A claim's live due: its amount at its person's grade rate in force on its date, but at least the
+     * sheet's floor; null (n/a) when no rate is in force. Runs in the caller's transaction.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal liveDue(String sheetId, Person person, Claim c) {
+        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(null);
         return rates.findInForce(sheetId, person.getGrade(), c.getDate())
                 .map(Rate::getPct)
                 .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                .map(due -> floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due)
                 .orElse(null);
     }
 

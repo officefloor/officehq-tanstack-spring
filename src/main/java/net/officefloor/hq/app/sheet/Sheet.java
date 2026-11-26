@@ -29,6 +29,10 @@ public class Sheet {
     @Column(name = "clerk_limit", precision = 14, scale = 2)
     private java.math.BigDecimal clerkLimit;
 
+    /** A claim's live due is at least this (two decimals). */
+    @Column(name = "due_floor", nullable = false, precision = 14, scale = 2)
+    private java.math.BigDecimal floor = new java.math.BigDecimal("1.00");
+
     protected Sheet() {
     }
 
@@ -65,5 +69,13 @@ public class Sheet {
 
     public void setClerkLimit(java.math.BigDecimal clerkLimit) {
         this.clerkLimit = clerkLimit;
+    }
+
+    public java.math.BigDecimal getFloor() {
+        return floor;
+    }
+
+    public void setFloor(java.math.BigDecimal floor) {
+        this.floor = floor;
     }
 }
