@@ -133,6 +133,9 @@ public class PersonMergeService {
                     fromId, toId);
             native_("UPDATE period_person_total SET person_id = :to WHERE person_id = :from", fromId, toId);
 
+            // Plans: the merged person's plans become the other's.
+            native_("UPDATE plan SET person_id = :to WHERE person_id = :from", fromId, toId);
+
             // Statements, holds, watchers, grades, aliases and the person themselves are dropped.
             native_("DELETE FROM statement WHERE person_id = :from", fromId, toId);
             native_("DELETE FROM person_watch WHERE person_id = :from", fromId, toId);

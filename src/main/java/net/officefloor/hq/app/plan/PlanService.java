@@ -1,0 +1,147 @@
+package net.officefloor.hq.app.plan;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+/**
+ * A person's plans, and generating their claims: for every plan on the sheet in the order they were
+ * added, a DRAFT claim with the plan's amount and an empty note for each plan date (the start, then
+ * every N days) up to the plan's end and the sheet's today that has none yet, dated that day, by the
+ * claim form's rules. A date the claim form refuses is skipped, and tried again by the next generate.
+ */
+@Service
+public class PlanService {
+
+    private final PlanRepository plans;
+    private final PlanClaimRepository made;
+    private final PersonRepository people;
+    private final SheetService sheets;
+    private final ClaimService claims;
+    private final EntityManager entityManager;
+    private final ApplicationEventPublisher events;
+    private final TransactionTemplate each;
+
+    public PlanService(PlanRepository plans, PlanClaimRepository made, PersonRepository people, SheetService sheets,
+            ClaimService claims, EntityManager entityManager, ApplicationEventPublisher events,
+            PlatformTransactionManager txManager) {
+        this.plans = plans;
+        this.made = made;
+        this.people = people;
+        this.sheets = sheets;
+        this.claims = claims;
+        this.entityManager = entityManager;
+        this.events = events;
+        this.each = new TransactionTemplate(txManager);
+        this.each.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** The sheet's plans, in the order they were added. */
+    @Transactional(readOnly = true)
+    public List<Plan> list(String sheetId) {
+        sheets.get(sheetId);
+        return plans.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** How many claims each of the sheet's plans has made so far, by plan id. */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> generated(String sheetId) {
+        Map<Long, Long> out = new HashMap<>();
+        for (Object[] row : made.countsBySheet(sheetId)) {
+            out.put((Long) row[0], ((Number) row[1]).longValue());
+        }
+        return out;
+    }
+
+    /**
+     * Add a plan to a person. A start left out takes the sheet's today. An end before the start, an
+     * interval below 1, or an amount the claim form would refuse for a claim correcting nothing
+     * (negative), is refused.
+     */
+    @Transactional
+    public Plan add(String sheetId, Long personId, BigDecimal amount, LocalDate start, int every, LocalDate end,
+            String user) {
+        Person person = people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        LocalDate from = start != null ? start : sheets.get(sheetId).getToday();
+        if (amount.signum() < 0) {
+            throw refused("A plan's amount cannot be negative");
+        }
+        if (every < 1) {
+            throw refused("A plan repeats every 1 day or more");
+        }
+        if (end == null || end.isBefore(from)) {
+            throw refused("A plan's end cannot be before its start");
+        }
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2), from, every, end));
+        events.publishEvent(new AuditEvent("PLAN_ADDED", sheetId, user.strip(), "name=" + person.getName(),
+                "amount=" + saved.getAmount().setScale(2).toPlainString(), "start=" + saved.getStart(),
+                "every=" + saved.getEvery(), "end=" + saved.getEnd()));
+        return saved;
+    }
+
+    /**
+     * Generate every plan's due claims, each claim in its own transaction (with its own audit lines),
+     * so a date the claim form refuses is skipped without undoing the others. Returns how many were made.
+     */
+    public int generate(String sheetId, String user) {
+        Sheet sheet = sheets.get(sheetId);
+        LocalDate today = sheet.getToday();
+        int count = 0;
+        for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            for (LocalDate day : plan.datesUpTo(today)) {
+                if (made.existsByPlanIdAndPlanDate(plan.getId(), day)) {
+                    continue;
+                }
+                Boolean done;
+                try {
+                    done = each.execute(status -> makeOne(sheetId, plan.getId(), day, user));
+                } catch (ResponseStatusException e) {
+                    done = false; // refused by the claim form: tried again next time
+                }
+                if (Boolean.TRUE.equals(done)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    /** Make the plan's claim for the day, unless (under the plan's lock) it has one already. */
+    private boolean makeOne(String sheetId, Long planId, LocalDate day, String user) {
+        Plan plan = plans.findById(planId).orElse(null);
+        if (plan == null || !plan.getSheetId().equals(sheetId)) {
+            return false;
+        }
+        entityManager.lock(plan, LockModeType.PESSIMISTIC_WRITE);
+        if (made.existsByPlanIdAndPlanDate(planId, day)) {
+            return false;
+        }
+        Claim claim = claims.add(sheetId, plan.getPersonId(), plan.getAmount().setScale(2), day, "", user);
+        made.saveAndFlush(new PlanClaim(sheetId, planId, day, claim.getId()));
+        return true;
+    }
+
+    private static ResponseStatusException refused(String why) {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, why);
+    }
+}

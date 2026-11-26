@@ -212,6 +212,10 @@ public class PersonTransferService {
         native_("UPDATE claim SET sheet_id = :t, ref = NULL, stated = FALSE, stated_due = NULL, locked_by = NULL, "
                 + "settle_batch = NULL, claim_number = NULL, number_series = NULL, number_seq = NULL "
                 + "WHERE person_id = :p", pid, target);
+        // The person's plans, and the claims they made, go with them.
+        native_("UPDATE plan_claim SET sheet_id = :t WHERE plan_id IN (SELECT id FROM plan WHERE person_id = :p)",
+                pid, target);
+        native_("UPDATE plan SET sheet_id = :t WHERE person_id = :p", pid, target);
         entityManager.clear();
 
         // Each numbered claim takes the other sheet's next number, in the order they were opened.
