@@ -13,6 +13,8 @@ export type ClaimView = {
   status: ClaimStatus;
   /** The claim's number on the sheet, given when it is opened; null while a draft or once voided. */
   number: number | null;
+  /** The due fixed when the claim was settled; null while its due is live (unsettled, or settled with no rate). */
+  settledDue: string | null;
 };
 
 /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */

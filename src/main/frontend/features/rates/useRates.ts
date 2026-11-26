@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Grade } from '../people/usePeople';
+import type { ClaimView } from '../claims/useClaims';
 
 /** A grade's rate as the store holds it: a percent that always carries two decimals. */
 export type RateView = { grade: Grade; pct: string };
@@ -44,4 +45,9 @@ export function due(amount: string, pct: string | undefined): string {
 /** Two-decimal values added up exactly, skipping 'n/a'. */
 export function sumSkippingNa(values: string[]): string {
   return format(values.filter((v) => v !== 'n/a').reduce((s, v) => s + hundredths(v), 0n));
+}
+
+/** A claim's due: the one fixed when it was settled, or else its live due at the rate. */
+export function claimDue(c: ClaimView, pct: string | undefined): string {
+  return c.settledDue ?? due(c.amount, pct);
 }

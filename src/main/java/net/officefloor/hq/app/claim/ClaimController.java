@@ -41,12 +41,16 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
 
-    /** A claim as the screen shows it; the amount always carries two decimals. */
+    /**
+     * A claim as the screen shows it; the amount always carries two decimals. {@code settledDue} is the
+     * due fixed when the claim was settled, or null when its due is live.
+     */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number) {
+            Long number, String settledDue) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
-                    c.getDate(), c.getNote(), c.getStatus(), c.getNumber());
+                    c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
+                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString());
         }
     }
 

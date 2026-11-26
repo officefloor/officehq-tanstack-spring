@@ -1,11 +1,14 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rate.RateRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -18,13 +21,15 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
+    private final RateRepository rates;
     private final SheetService sheets;
     private final ApplicationEventPublisher events;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
             ApplicationEventPublisher events) {
         this.claims = claims;
         this.people = people;
+        this.rates = rates;
         this.sheets = sheets;
         this.events = events;
     }
@@ -75,7 +80,18 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "A " + claim.getStatus() + " claim cannot become " + next);
         }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         claim.setStatus(next);
+        String settledDue = null;
+        if (next == ClaimStatus.SETTLED) {
+            // The due is fixed now, at the person's grade rate; with no rate there is nothing to fix.
+            claim.setSettledDue(rates.findBySheetIdAndGrade(sheetId, person.getGrade())
+                    .map(Rate::getPct)
+                    .map(pct -> claim.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
+                    .orElse(null));
+            settledDue = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
+        }
         Long number = claim.getNumber();
         if (next == ClaimStatus.OPEN) {
             claim.setNumber(sheets.nextClaimNumber(sheetId));
@@ -85,31 +101,33 @@ public class ClaimService {
             claim.setNumber(null);
         }
         Claim saved = claims.save(claim);
-        Person person = people.findByIdAndSheetId(saved.getPersonId(), sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         String event = switch (next) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException();
         };
-        audit(event, sheetId, user, person, saved, number);
+        audit(event, sheetId, user, person, saved, number, settledDue);
         return saved;
     }
 
     /** Records the change; it is written to the audit file only if the transaction commits. */
     private void audit(String event, String sheetId, String user, Person person, Claim c) {
-        audit(event, sheetId, user, person, c, c.getNumber());
+        audit(event, sheetId, user, person, c, c.getNumber(), null);
     }
 
-    /** As above, with the claim's number (if it has one) at the end of the line. */
-    private void audit(String event, String sheetId, String user, Person person, Claim c, Long number) {
+    /** As above, with the claim's number (if it has one), then its settled due (if given), at the end of the line. */
+    private void audit(String event, String sheetId, String user, Person person, Claim c, Long number,
+            String due) {
         List<String> fields = new java.util.ArrayList<>(List.of(
                 "person=" + person.getName(),
                 "amount=" + c.getAmount().setScale(2).toPlainString(),
                 "date=" + c.getDate()));
         if (number != null) {
             fields.add("number=" + number);
+        }
+        if (due != null) {
+            fields.add("due=" + due);
         }
         events.publishEvent(new AuditEvent(event, sheetId, user.strip(), fields.toArray(String[]::new)));
     }

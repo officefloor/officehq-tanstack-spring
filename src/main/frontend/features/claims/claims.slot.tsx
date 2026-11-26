@@ -4,7 +4,7 @@ import { postJson, putJson } from '../../api/http';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import type { PersonView } from '../people/usePeople';
 import { claimed, claimsKey, useClaims, type ClaimView } from './useClaims';
-import { due, rateFor, useRates } from '../rates/useRates';
+import { claimDue, rateFor, useRates } from '../rates/useRates';
 
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
@@ -165,7 +165,7 @@ function ClaimRow({
       <span data-testid="claim-amount">{c.amount}</span>{' '}
       <span data-testid="claim-date">{c.date}</span>{' '}
       <span data-testid="claim-note">{c.note}</span>{' '}
-      <span data-testid="claim-due">{due(c.amount, pct)}</span>{' '}
+      <span data-testid="claim-due">{claimDue(c, pct)}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       {editing ? (
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
