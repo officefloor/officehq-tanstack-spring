@@ -130,7 +130,7 @@ export function roundsHalfUp(c: ClaimView, late: Late | undefined): boolean {
 }
 
 /** Whole days from one date (YYYY-MM-DD) to another. */
-function daysBetween(from: string, to: string): number {
+export function daysBetween(from: string, to: string): number {
   const ms = (d: string) => {
     const [y, m, day] = d.split('-').map(Number);
     return Date.UTC(y, m - 1, day);
