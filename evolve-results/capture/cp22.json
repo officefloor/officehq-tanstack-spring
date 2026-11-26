@@ -1,0 +1,64 @@
+{
+  "checkpoint": 22,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp22_hold",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person can be put on hold, and taken off hold again. While held, their OPEN claims count in no\nlive total: not their own claimed or due-total, not the sheet's totals, not a period's total. Their\nSETTLED claims still count. Show hold yes/no. Holding writes PERSON_HELD name=<name>; releasing\nwrites PERSON_RELEASED name=<name>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person can be put on hold, and taken off hold again. While held, their OPEN claims count in no\nlive total: not their own claimed or due-total, not the sheet's totals, not a period's total. Their\nSETTLED claims still count. Show hold yes/no. Holding writes PERSON_HELD name=<name>; releasing\nwrites PERSON_RELEASED name=<name>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "d6ca91a0d84e23caba1e519decc5bdb848a7ce3b",
+  "reset_sha": "",
+  "preagent_sha": "143020dc3ca3345517b6d2170d271d4601d70fc9",
+  "prev_sha": "143020dc3ca3345517b6d2170d271d4601d70fc9",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8013584,
+    "input_tokens": 34,
+    "output_tokens": 8460,
+    "cache_read_tokens": 717472,
+    "cache_creation_tokens": 61066,
+    "num_turns": 18,
+    "duration_ms": 177731,
+    "duration_api_ms": 82472,
+    "model": "claude-opus-5-5",
+    "session_id": "5a93fe62-3f93-4343-86e4-b95da2639225",
+    "stop_reason": "success",
+    "result_text": "A person can now be put on hold and released, and all 4 acceptance tests pass on the first run of `bin/e2e`.\n\n**What it does**\n- Each person row has a hold column showing `yes`/`no` (`person-hold`) and a Hold/Release button (`person-hold-toggle`).\n- While someone is held, their open claims don't count towards their claimed total, their due-total, the sheet totals, or a period's due-total. Their settled claims still count.\n- Holding writes `PERSON_HELD \u2026 name=<name>` to the audit file and releasing writes `PERSON_RELEASED \u2026 name=<name>`. If this changes any figures, the usual `ROLLUP`/`TOTALS` lines follow.\n\n**Where the changes are**\n- **Database:** `V17__person_held.sql` adds a `held` column to `person`, false by default.\n- **Server:**\n  - `Person` has the new `held` field, and the person view returned to the front end includes it.\n  - The new endpoint is `POST /api/sheets/{sheetId}/people/{id}/hold` with `{held, user}`.\n  - `PersonService.hold` makes the change and records the audit lines.\n  - The counting rule changed in `RollupService`, so the server's totals and audit lines match the screen.\n- **Front end:**\n  - The new column is in `features/people/hold.slot.tsx`.\n  - `counts` and `claimed` in `useClaims.ts` now leave out held people's open claims.\n  - The per-person, sheet and period totals all use that rule.\n\n**Choices you may want to revisit**\n- **Statements are unchanged.** I read \"live total\" as excluding statements, so a statement still includes a held person's open claims. The tests don't cover this either way.\n- **Holding twice is refused.** The button sends the state it wants rather than flipping whatever is stored. So if another user already held the person, a second hold gets a `409` and shows `person-error`; it does not silently release them.\n- **Holding raises the person's version.** An edit form someone else has open for that person will then be refused as out of date, which is what retiring already does.\n- **Retire and hold share one error element.** Both use `person-error` in the same row, so a retire error stays visible if you then click Hold.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8013584,
+        "num_turns": 18,
+        "duration_ms": 177731,
+        "duration_api_ms": 82472,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp22.agent.jsonl",
+  "agent_diff_file": "cp22.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
