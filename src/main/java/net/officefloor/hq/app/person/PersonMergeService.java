@@ -123,6 +123,16 @@ public class PersonMergeService {
                     + "WHERE m.pool_id = f.pool_id AND m.person_id = :to)", fromId, toId);
             native_("UPDATE pool_member SET person_id = :to WHERE person_id = :from", fromId, toId);
 
+            // Crews: one the merged person leads is led by the other (who leaves its members); their
+            // memberships move to the other unless the other already leads or is in that crew.
+            native_("DELETE FROM crew_member WHERE person_id = :to AND crew_id IN (SELECT id FROM crew "
+                    + "WHERE lead_id = :from)", fromId, toId);
+            native_("UPDATE crew SET lead_id = :to WHERE lead_id = :from", fromId, toId);
+            native_("DELETE FROM crew_member f WHERE f.person_id = :from AND (EXISTS (SELECT 1 FROM crew_member m "
+                    + "WHERE m.crew_id = f.crew_id AND m.person_id = :to) OR EXISTS (SELECT 1 FROM crew c "
+                    + "WHERE c.id = f.crew_id AND c.lead_id = :to))", fromId, toId);
+            native_("UPDATE crew_member SET person_id = :to WHERE person_id = :from", fromId, toId);
+
             // Closed periods' fixed totals: added to the other's.
             native_("UPDATE period_person_total t SET total = total + (SELECT f.total FROM period_person_total f "
                     + "WHERE f.period_id = t.period_id AND f.person_id = :from), carried = carried + (SELECT "

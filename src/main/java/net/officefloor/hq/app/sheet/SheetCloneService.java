@@ -123,6 +123,17 @@ public class SheetCloneService {
                     }
                 }, sheetId);
 
+        // Crews, then their members.
+        Map<Object, Object> crews = copy("CREW", "SELECT * FROM crew WHERE sheet_id = ? ORDER BY id", r -> {
+            r.put("SHEET_ID", toId);
+            r.put("LEAD_ID", people.get(r.get("LEAD_ID")));
+        }, sheetId);
+        copy("CREW_MEMBER", "SELECT m.* FROM crew_member m JOIN crew c ON c.id = m.crew_id WHERE c.sheet_id = ?"
+                + " ORDER BY m.id", r -> {
+                    r.put("CREW_ID", crews.get(r.get("CREW_ID")));
+                    r.put("PERSON_ID", people.get(r.get("PERSON_ID")));
+                }, sheetId);
+
         // Periods, every one open.
         List<Map<String, Object>> periodRows = new ArrayList<>();
         copy("PERIOD", "SELECT * FROM period WHERE sheet_id = ? ORDER BY id", r -> {
