@@ -48,17 +48,20 @@ public class ClaimController {
      * A claim as the screen shows it; the amount always carries two decimals. {@code settledDue} is the
      * due fixed when the claim was settled, or null when its due is live;
      * {@code openedBy} is the user who opened it, or null if never opened; {@code stated} whether its
-     * person's last statement bound it, to {@code statedDue} (null: n/a); {@code corrects} the number a correction corrects, else null.
+     * person's last statement bound it, to {@code statedDue} (null: n/a); {@code corrects} the number a correction corrects, else null;
+     * {@code roundsBy} the date that decides how its live figures round (against the sheet's policy
+     * date): its own date, or for a correction the date of the claim it corrects.
      */
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
-            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects) {
-        static ClaimView of(Claim c) {
+            Long number, String settledDue, String openedBy, boolean stated, String statedDue, Long corrects,
+            LocalDate roundsBy) {
+        static ClaimView of(Claim c, LocalDate roundsBy) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects());
+                    c.getCorrects(), roundsBy);
         }
     }
 
@@ -71,7 +74,12 @@ public class ClaimController {
     /** The sheet's claims, newest first. */
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable String sheetId) {
-        return service.list(sheetId).stream().map(ClaimView::of).toList();
+        List<Claim> all = service.list(sheetId);
+        return all.stream().map(c -> ClaimView.of(c, ClaimService.roundingDate(c, all))).toList();
+    }
+
+    private ClaimView view(String sheetId, Claim c) {
+        return ClaimView.of(c, service.roundingDate(sheetId, c));
     }
 
     /** Add a claim to a person on the sheet. */
@@ -79,34 +87,34 @@ public class ClaimController {
     @ResponseStatus(HttpStatus.CREATED)
     public ClaimView add(@PathVariable String sheetId, @PathVariable long personId,
             @Valid @RequestBody ClaimRequest request) {
-        return ClaimView.of(service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.corrects(), request.user()));
+        return view(sheetId, service.add(sheetId, personId, request.amountValue(), request.date(), request.note(), request.corrects(), request.user()));
     }
 
     /** Change a claim's amount, date and note. */
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody ClaimRequest request) {
-        return ClaimView.of(service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.corrects(), request.user()));
+        return view(sheetId, service.update(sheetId, id, request.amountValue(), request.date(), request.note(), request.corrects(), request.user()));
     }
 
     /** Open a DRAFT claim. */
     @PostMapping("/claims/{id}/open")
     public ClaimView open(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
-        return ClaimView.of(service.changeStatus(sheetId, id, ClaimStatus.OPEN, request.user()));
+        return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.OPEN, request.user()));
     }
 
     /** Settle an OPEN claim; refused for the user who opened it. */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
-        return ClaimView.of(service.changeStatus(sheetId, id, ClaimStatus.SETTLED, request.user()));
+        return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.SETTLED, request.user()));
     }
 
     /** Void a DRAFT or OPEN claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {
-        return ClaimView.of(service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user()));
+        return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user()));
     }
 }

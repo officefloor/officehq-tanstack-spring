@@ -51,18 +51,18 @@ export function format(cents: bigint): string {
 }
 
 /**
- * An amount times a percent rate, divided by 100, rounded half to even to two decimals; 'n/a' when
- * there is no rate. Done in whole hundredths so the result is exact; a negative amount (a
- * correction) rounds like its positive, with the sign kept.
+ * An amount times a percent rate, divided by 100, rounded to two decimals — half to even, or half up
+ * when `halfUp`; 'n/a' when there is no rate. Done in whole hundredths so the result is exact; a
+ * negative amount (a correction) rounds like its positive, with the sign kept.
  */
-export function due(amount: string, pct: string | undefined): string {
+export function due(amount: string, pct: string | undefined, halfUp = false): string {
   if (pct === undefined) return 'n/a';
   // amount cents x rate hundredths-of-a-percent = due in 1/10000 of a cent.
   const signed = hundredths(amount) * hundredths(pct);
   const exact = signed < 0n ? -signed : signed;
   let cents = exact / 10000n;
   const rest = exact % 10000n;
-  if (rest > 5000n || (rest === 5000n && cents % 2n === 1n)) cents += 1n;
+  if (rest > 5000n || (rest === 5000n && (halfUp || cents % 2n === 1n))) cents += 1n;
   return format(signed < 0n ? -cents : cents);
 }
 
@@ -82,15 +82,21 @@ export function atLeast(value: string, floor: string | undefined): string {
   return hundredths(value) < hundredths(floor) ? format(hundredths(floor)) : value;
 }
 
-/** What a claim's late charge depends on: the sheet's late percent, its terms and its today. */
-export type Late = { pct: string; terms: number; today: string };
+/** What a claim's late charge depends on: the sheet's late percent, its terms and its today; and
+ *  its policy date in force (the sheet's today when none is set), which decides how a claim rounds. */
+export type Late = { pct: string; terms: number; today: string; policyDate: string };
 
 /** The sheet's late charge inputs; undefined while they load. */
 export function useLate(sheetId: string): Late | undefined {
   const settings = useSettings(sheetId).data;
   const today = useSheetToday(sheetId);
   if (settings === undefined || today === '') return undefined;
-  return { pct: settings.latePct ?? '0.00', terms: settings.terms ?? DEFAULT_TERMS, today };
+  return { pct: settings.latePct ?? '0.00', terms: settings.terms ?? DEFAULT_TERMS, today, policyDate: settings.policyDate || today };
+}
+
+/** A claim rounds half up when the date it rounds by is before the sheet's policy date, else half to even. */
+export function roundsHalfUp(c: ClaimView, late: Late | undefined): boolean {
+  return late !== undefined && (c.roundsBy ?? c.date) < late.policyDate;
 }
 
 /** Whole days from one date (YYYY-MM-DD) to another. */
@@ -104,7 +110,7 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * An overdue claim's late charge on its figure: the late percent of the figure for every full 30
- * days it is overdue, rounded like a due; undefined when there is none, as for a correction.
+ * days it is overdue, rounded like the claim's due; undefined when there is none, as for a correction.
  */
 export function lateCharge(c: ClaimView, figure: string, late: Late | undefined): string | undefined {
   if (figure === 'n/a' || late === undefined || isCorrection(c) || hundredths(late.pct) === 0n || !isOverdue(c, late.terms, late.today)) {
@@ -112,7 +118,7 @@ export function lateCharge(c: ClaimView, figure: string, late: Late | undefined)
   }
   const periods = Math.floor(daysBetween(dueBy(c.date, late.terms), late.today) / 30);
   if (periods <= 0) return undefined;
-  return due(figure, format(hundredths(late.pct) * BigInt(periods)));
+  return due(figure, format(hundredths(late.pct) * BigInt(periods)), roundsHalfUp(c, late));
 }
 
 /**
@@ -129,7 +135,7 @@ export function claimDue(
   late?: Late,
 ): string {
   if (c.settledDue !== null) return c.settledDue;
-  const live = due(c.amount, rateOn(rates, grade, c.date));
+  const live = due(c.amount, rateOn(rates, grade, c.date), roundsHalfUp(c, late));
   const figure = c.stated ? (c.statedDue ?? 'n/a') : isCorrection(c) ? live : atLeast(live, floor);
   const charge = lateCharge(c, figure, late);
   return charge === undefined ? figure : sumSkippingNa([figure, charge]);

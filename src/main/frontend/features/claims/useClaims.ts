@@ -23,6 +23,9 @@ export type ClaimView = {
   statedDue: string | null;
   /** For a correction (a negative amount): the number of the settled claim it corrects; else null. */
   corrects: number | null;
+  /** The date that decides how its live figures round against the sheet's policy date: its own date,
+   *  or for a correction the date of the claim it corrects. */
+  roundsBy: string;
 };
 
 /**

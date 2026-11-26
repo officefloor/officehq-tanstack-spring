@@ -164,6 +164,29 @@ public class ClaimService {
         });
     }
 
+    /**
+     * The date that decides how a claim's live figures round against the sheet's policy date: its own
+     * date, or for a correction the date of the claim (of the same person) it corrects.
+     */
+    @Transactional(readOnly = true)
+    public LocalDate roundingDate(String sheetId, Claim c) {
+        if (c.getCorrects() == null) {
+            return c.getDate();
+        }
+        return roundingDate(c, claims.findBySheetIdAndPersonId(sheetId, c.getPersonId()));
+    }
+
+    /** As above, finding the corrected claim among {@code others}. */
+    public static LocalDate roundingDate(Claim c, List<Claim> others) {
+        if (c.getCorrects() == null) {
+            return c.getDate();
+        }
+        return others.stream()
+                .filter(o -> o.getPersonId().equals(c.getPersonId()) && c.getCorrects().equals(o.getNumber()))
+                .map(Claim::getDate)
+                .findFirst().orElse(c.getDate());
+    }
+
     /** Records the change; it is written to the audit file only if the transaction commits. */
     private void audit(String event, String sheetId, String user, Person person, Claim c) {
         audit(event, sheetId, user, person, c, c.getNumber(), null);

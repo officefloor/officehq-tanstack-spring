@@ -168,7 +168,7 @@ public class RollupService {
     /**
      * An overdue claim's late charge: the sheet's late percent of the figure for every full 30 days
      * it is overdue (an OPEN claim whose due-by — its date plus the terms — is before the sheet's
-     * today), rounded half to even to two decimals; null when there is none, as for a correction. Never bound by a
+     * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
      * statement: it follows the sheet's today. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
@@ -187,21 +187,39 @@ public class RollupService {
             return null;
         }
         return figure.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
-                .setScale(2, RoundingMode.HALF_EVEN);
+                .setScale(2, rounding(sheet, c));
     }
 
     /**
-     * A claim's live due: its amount at the rate in force on its date for its person's grade in force on that date, but at least the
+     * A claim's live due: its amount at the rate in force on its date for its person's grade in force on that date, rounded by the claim's rounding (see {@link #rounding}), but at least the
      * sheet's floor (a correction has no floor); null (n/a) when no rate is in force. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
     public BigDecimal liveDue(String sheetId, Person person, Claim c) {
-        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(null);
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        BigDecimal floor = sheet == null ? null : sheet.getFloor();
+        RoundingMode mode = rounding(sheet, c);
         return rates.findInForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
                 .map(Rate::getPct)
-                .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                .map(pct -> c.getAmount().multiply(pct).movePointLeft(2).setScale(2, mode))
                 .map(due -> !c.isCorrection() && floor != null && due.compareTo(floor) < 0 ? floor.setScale(2) : due)
                 .orElse(null);
+    }
+
+    /**
+     * How a claim's live figures round: half up when the claim is dated before the sheet's policy
+     * date (the sheet's today when none is set), else half to even. A correction rounds by the date
+     * of the claim it corrects, not its own.
+     */
+    private RoundingMode rounding(Sheet sheet, Claim c) {
+        if (sheet == null) {
+            return RoundingMode.HALF_EVEN;
+        }
+        LocalDate date = c.getCorrects() == null ? c.getDate()
+                : net.officefloor.hq.app.claim.ClaimService.roundingDate(c,
+                        claims.findBySheetIdAndPersonId(c.getSheetId(), c.getPersonId()));
+        LocalDate policy = sheet.effectivePolicyDate();
+        return policy != null && date.isBefore(policy) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 
     private static BigDecimal zero() {

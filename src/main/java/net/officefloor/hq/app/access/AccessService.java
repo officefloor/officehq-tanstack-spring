@@ -3,6 +3,7 @@ package net.officefloor.hq.app.access;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -77,11 +78,11 @@ public class AccessService {
 
     /**
      * Save the settings the form sent: the clerk limit when {@code setLimit} (null clears it), then
-     * the floor when not null, then the terms when not null, then the late percent when not null. The floor, the terms and the late percent move dues, so their change is followed by the rollup lines.
+     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it). The floor, the terms and the late percent move dues, so their change is followed by the rollup lines.
      */
     @Transactional
     public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, Integer terms,
-            BigDecimal latePct, String user) {
+            BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
         if (setLimit) {
@@ -114,6 +115,16 @@ public class AccessService {
                 entityManager.flush();
                 events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                         "key=late-pct", "value=" + latePct.toPlainString()));
+                return sheet;
+            });
+        }
+        if (setPolicyDate) {
+            // The policy date decides how live figures round (null: the sheet's today).
+            rollup.tracking(sheetId, user, () -> {
+                sheet.setPolicyDate(policyDate);
+                entityManager.flush();
+                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                        "key=policy-date", "value=" + (policyDate == null ? "" : policyDate.toString())));
                 return sheet;
             });
         }

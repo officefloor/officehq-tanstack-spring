@@ -41,6 +41,10 @@ public class Sheet {
     @Column(name = "late_pct", nullable = false, precision = 14, scale = 2)
     private java.math.BigDecimal latePct = new java.math.BigDecimal("0.00");
 
+    /** The sheet's policy date: claims dated before it round half up, others half to even; null: the sheet's today. */
+    @Column(name = "policy_date")
+    private LocalDate policyDate;
+
     protected Sheet() {
     }
 
@@ -101,5 +105,18 @@ public class Sheet {
 
     public void setLatePct(java.math.BigDecimal latePct) {
         this.latePct = latePct;
+    }
+
+    public LocalDate getPolicyDate() {
+        return policyDate;
+    }
+
+    public void setPolicyDate(LocalDate policyDate) {
+        this.policyDate = policyDate;
+    }
+
+    /** The policy date in force: the one set, else the sheet's today. */
+    public LocalDate effectivePolicyDate() {
+        return policyDate != null ? policyDate : today;
     }
 }
