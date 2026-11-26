@@ -6,7 +6,8 @@ import { useFloor, useLate } from '../settings/useSettings';
 import { useSheetToday } from '../sheet/useSheet';
 import type { FloorOn, Late } from './figure';
 import { claimDue } from './figure';
-import { dueTotalOf, splitDueOf } from './dueTotal';
+import type { AgedDue } from './dueTotal';
+import { agedDueOf, dueTotalOf, splitDueOf } from './dueTotal';
 import type { Claim } from './useClaims';
 import { counts, overdue, useClaims } from './useClaims';
 
@@ -55,10 +56,11 @@ export function trimmedSum(figures: bigint[]): bigint {
 /**
  * The sheet's due-total (the people's due-totals trimmed and added up, skipping the people whose due-total is
  * n/a), its overdue count (everyone's added up) and overdue-total (the people's overdue-totals trimmed and added
- * up), and its settled-total and open-total (everyone's added up, not trimmed), in hundredths. See {@link trimmedSum}.
+ * up), its settled-total and open-total (everyone's added up, not trimmed), and its age buckets (the people's
+ * age buckets added up, not trimmed), in hundredths. See {@link trimmedSum}.
  */
 export function useSheetTotals(sheetId: string): {
-  dueTotal: bigint; overdueCount: number; overdueTotal: bigint; settledTotal: bigint; openTotal: bigint;
+  dueTotal: bigint; overdueCount: number; overdueTotal: bigint; settledTotal: bigint; openTotal: bigint; aged: AgedDue;
 } {
   const all = useClaims(sheetId).data ?? [];
   const people = usePeople(sheetId).data ?? [];
@@ -71,8 +73,12 @@ export function useSheetTotals(sheetId: string): {
     .filter((d): d is bigint => d !== undefined && d !== null));
   const late = people.map((p) => overdueOf(p, all, rates, today, floor, charges));
   const splits = people.map((p) => splitDueOf(p, all, rates, today, floor, charges));
+  const aged = people.map((p) => agedDueOf(p, all, rates, today, floor, charges)).reduce<AgedDue>(
+    (s, a) => ({ d0to30: s.d0to30 + a.d0to30, d31to60: s.d31to60 + a.d31to60, d61: s.d61 + a.d61 }),
+    { d0to30: 0n, d31to60: 0n, d61: 0n });
   return {
     dueTotal,
+    aged,
     settledTotal: splits.reduce((s, d) => s + d.settled, 0n),
     openTotal: splits.reduce((s, d) => s + d.open, 0n),
     overdueCount: late.reduce((n, o) => n + o.count, 0),

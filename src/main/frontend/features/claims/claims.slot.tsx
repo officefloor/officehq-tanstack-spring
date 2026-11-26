@@ -89,15 +89,15 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 /**
  * The sheet's claimed-total (everyone's OPEN, PENDING and SETTLED claims added up, leaving out corrections), due-total (everyone's due-total
  * trimmed and added up, skipping the people whose due-total is n/a), overdue count (everyone's added up) and
- * overdue-total (everyone's trimmed and added up), settled-total and open-total (everyone's added up, not
- * trimmed); see trimmedSum.
+ * overdue-total (everyone's trimmed and added up), settled-total, open-total and age buckets (everyone's added
+ * up, not trimmed); see trimmedSum.
  */
 function ClaimedTotal({ sheetId }: { sheetId: string }) {
   const fig = useFigure();
   const claims = useClaims(sheetId);
   const people = usePeople(sheetId).data ?? [];
   const all = claims.data ?? [];
-  const { dueTotal, overdueCount, overdueTotal, settledTotal, openTotal } = useSheetTotals(sheetId);
+  const { dueTotal, overdueCount, overdueTotal, settledTotal, openTotal, aged } = useSheetTotals(sheetId);
   const today = useSheetToday(sheetId);
   return (
     <p>
@@ -107,6 +107,9 @@ function ClaimedTotal({ sheetId }: { sheetId: string }) {
       Overdue total: <strong data-testid="rollup-overdue-total">{fig(showHundredths(overdueTotal))}</strong>{' '}
       Settled total: <strong data-testid="rollup-settled-total">{fig(showHundredths(settledTotal))}</strong>{' '}
       Open total: <strong data-testid="rollup-open-total">{fig(showHundredths(openTotal))}</strong>{' '}
+      Aged 0–30: <strong data-testid="rollup-aged-0-30">{fig(showHundredths(aged.d0to30))}</strong>{' '}
+      Aged 31–60: <strong data-testid="rollup-aged-31-60">{fig(showHundredths(aged.d31to60))}</strong>{' '}
+      Aged 61+: <strong data-testid="rollup-aged-61">{fig(showHundredths(aged.d61))}</strong>{' '}
       <ExportClaims sheetId={sheetId} />
       {claims.isError && <span role="alert" data-testid="claims-error"> The claims could not be read.</span>}
     </p>
