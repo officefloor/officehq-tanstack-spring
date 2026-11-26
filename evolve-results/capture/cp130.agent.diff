@@ -1,0 +1,60 @@
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 4e5d2472..0f80d73b 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,7 +1,7 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { GRADES, usePeople } from '../people/usePeople';
+ import { useClaims } from '../claims/useClaims';
+-import { personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRates';
++import { format, hundredths, personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRates';
+ import { useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+ import { periodDueTotal, usePeriods } from '../periods/usePeriods';
+@@ -19,7 +19,7 @@ export function useStatusCounts(sheetId: string): { status: (typeof STATUSES)[nu
+ 
+ // The sheet at a glance, worked out with the very functions the lists use so every figure agrees
+ // with them. Per grade: the people on it today (retired people left out) and their due-totals
+-// added up (skipping n/a), and how many of them are active. Per period: its due-total. Per status: how many claims have it.
++// added up (skipping n/a), and how many of them are active. Per period: its due-total and its change from the period before it. Per status: how many claims have it.
+ // Per void reason on the list: how many VOID claims were voided with it.
+ function Summary({ sheetId }: { sheetId: string; user: string }) {
+   const people = usePeople(sheetId);
+@@ -44,6 +44,17 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+     return { grade: g, count: onGrade.length, total, active };
+   });
+ 
++  // Each period's due-total, and its change from the period before it by from-date (none for the earliest).
++  const periodRows = (periods.data ?? []).map((p) => ({
++    period: p,
++    total: periodDueTotal(p, people.data, claims.data, rates.data, floor, late),
++  }));
++  const byStart = [...periodRows].sort((a, b) => (a.period.from < b.period.from ? -1 : a.period.from > b.period.from ? 1 : 0));
++  const changes = new Map<number, string>();
++  byStart.forEach((r, i) => {
++    changes.set(r.period.id, i === 0 ? '' : format(hundredths(r.total) - hundredths(byStart[i - 1].total)));
++  });
++
+   return (
+     <section data-testid="summary-panel">
+       <h2>Summary</h2>
+@@ -72,15 +83,17 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+           <tr>
+             <th>Period</th>
+             <th>Due total</th>
++            <th>Change</th>
+           </tr>
+         </thead>
+         <tbody>
+-          {(periods.data ?? []).map((p) => (
++          {periodRows.map(({ period: p, total }) => (
+             <tr key={p.id} data-testid={`summary-period-${p.name}`}>
+               <td>{p.name}</td>
+               <td data-testid={`summary-period-${p.name}-due-total`}>
+-                {periodDueTotal(p, people.data, claims.data, rates.data, floor, late)}
++                {total}
+               </td>
++              <td data-testid={`summary-period-${p.name}-change`}>{changes.get(p.id)}</td>
+             </tr>
+           ))}
+         </tbody>
