@@ -39,6 +39,7 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
             @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String floor,
             @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
+            @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String latePct,
             @NotBlank @Size(max = 200) String user) {
 
         BigDecimal clerkLimitValue() {
@@ -49,17 +50,22 @@ public class AccessController {
             return terms == null ? null : Integer.valueOf(terms.strip());
         }
 
+        BigDecimal latePctValue() {
+            return latePct == null ? null : new BigDecimal(latePct.strip()).setScale(2);
+        }
+
         BigDecimal floorValue() {
             return floor == null ? null : new BigDecimal(floor.strip()).setScale(2);
         }
     }
 
-    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days. */
-    public record SettingsView(String clerkLimit, String floor, int terms) {
+    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals. */
+    public record SettingsView(String clerkLimit, String floor, int terms, String latePct) {
         static SettingsView of(Sheet sheet) {
             BigDecimal limit = sheet.getClerkLimit();
             return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString(),
-                    sheet.getFloor().setScale(2).toPlainString(), sheet.getTerms());
+                    sheet.getFloor().setScale(2).toPlainString(), sheet.getTerms(),
+                    sheet.getLatePct().setScale(2).toPlainString());
         }
     }
 
@@ -87,6 +93,6 @@ public class AccessController {
     @PostMapping("/settings")
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
         return SettingsView.of(service.saveSettings(sheetId, request.clerkLimit() != null, request.clerkLimitValue(),
-                request.floorValue(), request.termsValue(), request.user()));
+                request.floorValue(), request.termsValue(), request.latePctValue(), request.user()));
     }
 }

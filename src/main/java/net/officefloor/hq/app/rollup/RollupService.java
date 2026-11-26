@@ -84,7 +84,7 @@ public class RollupService {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
-                BigDecimal figure = figure(sheetId, p, c);
+                BigDecimal figure = due(sheetId, p, c);
                 if (figure != null) {
                     due = due.add(figure);
                 }
@@ -117,7 +117,7 @@ public class RollupService {
                         || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                     continue;
                 }
-                BigDecimal figure = figure(sheetId, p, c);
+                BigDecimal figure = due(sheetId, p, c);
                 if (figure != null) {
                     total = total.add(figure);
                 }
@@ -148,15 +148,44 @@ public class RollupService {
         return c.getStatus() == ClaimStatus.SETTLED || (c.getStatus() == ClaimStatus.OPEN && !p.isHeld());
     }
 
-    /** The figure a claim shows: its settled due, else its bound figure, else its live due (null: n/a). */
-    private BigDecimal figure(String sheetId, Person person, Claim c) {
+    /**
+     * The due a claim shows: its settled due (which froze any late charge in), else its figure — the
+     * bound figure if a statement binds it, else its live due — plus its late charge (null: n/a).
+     * Runs in the caller's transaction.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal due(String sheetId, Person person, Claim c) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        if (c.isStated()) {
-            return c.getStatedDue();
+        BigDecimal figure = c.isStated() ? c.getStatedDue() : liveDue(sheetId, person, c);
+        BigDecimal charge = lateCharge(sheetId, c, figure);
+        return figure == null || charge == null ? figure : figure.add(charge);
+    }
+
+    /**
+     * An overdue claim's late charge: the sheet's late percent of the figure for every full 30 days
+     * it is overdue (an OPEN claim whose due-by — its date plus the terms — is before the sheet's
+     * today), rounded half to even to two decimals; null when there is none. Never bound by a
+     * statement: it follows the sheet's today. Runs in the caller's transaction.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal lateCharge(String sheetId, Claim c, BigDecimal figure) {
+        if (figure == null || c.getStatus() != ClaimStatus.OPEN || c.getSettledDue() != null) {
+            return null;
         }
-        return liveDue(sheetId, person, c);
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        if (sheet == null || sheet.getLatePct() == null || sheet.getLatePct().signum() == 0) {
+            return null;
+        }
+        LocalDate dueBy = c.getDate().plusDays(sheet.getTerms());
+        long days = java.time.temporal.ChronoUnit.DAYS.between(dueBy, sheet.getToday());
+        long periods = days / 30;
+        if (periods <= 0) {
+            return null;
+        }
+        return figure.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
+                .setScale(2, RoundingMode.HALF_EVEN);
     }
 
     /**

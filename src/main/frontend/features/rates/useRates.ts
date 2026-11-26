@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Grade } from '../people/usePeople';
 import type { ClaimView } from '../claims/useClaims';
+import { useSettings } from '../access/useAccess';
+import { useSheetToday } from '../sheet/useSheet';
+import { DEFAULT_TERMS, dueBy, isOverdue } from '../claims/overdue';
 
 /**
  * A grade's rate as the store holds it: a percent that always carries two decimals, in force from
@@ -68,12 +71,53 @@ export function atLeast(value: string, floor: string | undefined): string {
   return hundredths(value) < hundredths(floor) ? format(hundredths(floor)) : value;
 }
 
+/** What a claim's late charge depends on: the sheet's late percent, its terms and its today. */
+export type Late = { pct: string; terms: number; today: string };
+
+/** The sheet's late charge inputs; undefined while they load. */
+export function useLate(sheetId: string): Late | undefined {
+  const settings = useSettings(sheetId).data;
+  const today = useSheetToday(sheetId);
+  if (settings === undefined || today === '') return undefined;
+  return { pct: settings.latePct ?? '0.00', terms: settings.terms ?? DEFAULT_TERMS, today };
+}
+
+/** Whole days from one date (YYYY-MM-DD) to another. */
+function daysBetween(from: string, to: string): number {
+  const ms = (d: string) => {
+    const [y, m, day] = d.split('-').map(Number);
+    return Date.UTC(y, m - 1, day);
+  };
+  return Math.round((ms(to) - ms(from)) / 86_400_000);
+}
+
 /**
- * A claim's due: the one fixed when it was settled, or else the figure its person's last statement
- * bound it to, or else its live due at the grade's rate on its date, but at least the sheet's floor.
+ * An overdue claim's late charge on its figure: the late percent of the figure for every full 30
+ * days it is overdue, rounded like a due; undefined when there is none.
  */
-export function claimDue(c: ClaimView, rates: RateView[] | undefined, grade: Grade, floor: string | undefined): string {
+export function lateCharge(c: ClaimView, figure: string, late: Late | undefined): string | undefined {
+  if (figure === 'n/a' || late === undefined || hundredths(late.pct) === 0n || !isOverdue(c, late.terms, late.today)) {
+    return undefined;
+  }
+  const periods = Math.floor(daysBetween(dueBy(c.date, late.terms), late.today) / 30);
+  if (periods <= 0) return undefined;
+  return due(figure, format(hundredths(late.pct) * BigInt(periods)));
+}
+
+/**
+ * A claim's due: the one fixed when it was settled (any late charge frozen in), or else its figure —
+ * the one its person's last statement bound it to, or else its live due at the grade's rate on its
+ * date, but at least the sheet's floor — plus its late charge, which no statement binds.
+ */
+export function claimDue(
+  c: ClaimView,
+  rates: RateView[] | undefined,
+  grade: Grade,
+  floor: string | undefined,
+  late?: Late,
+): string {
   if (c.settledDue !== null) return c.settledDue;
-  if (c.stated) return c.statedDue ?? 'n/a';
-  return atLeast(due(c.amount, rateOn(rates, grade, c.date)), floor);
+  const figure = c.stated ? (c.statedDue ?? 'n/a') : atLeast(due(c.amount, rateOn(rates, grade, c.date)), floor);
+  const charge = lateCharge(c, figure, late);
+  return charge === undefined ? figure : sumSkippingNa([figure, charge]);
 }

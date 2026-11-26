@@ -117,9 +117,9 @@ public class ClaimService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
             BigDecimal due = null;
             if (next == ClaimStatus.SETTLED) {
-                // The due is fixed now: the live due (the person's grade rate in force on the claim's date,
-                // at least the sheet's floor); with no such rate there is nothing to fix.
-                due = rollup.liveDue(sheetId, person, claim);
+                // The due is fixed now, as the claim shows it: its figure (the bound one if a statement binds
+                // it, else the live due) with its late charge frozen in; with no figure there is nothing to fix.
+                due = rollup.due(sheetId, person, claim);
                 // A clerk settles only a claim whose due is within the sheet's clerk limit.
                 access.requireMaySettle(sheetId, user, due);
             }

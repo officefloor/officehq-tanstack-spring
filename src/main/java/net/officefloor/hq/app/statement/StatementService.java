@@ -62,14 +62,17 @@ public class StatementService {
             BigDecimal total = BigDecimal.ZERO.setScale(2);
             int counted = 0;
             for (Claim c : mine) {
-                if (!counts(c)) {
+                if (!counts(person, c)) {
                     c.bind(false, null);
                     continue;
                 }
                 counted++;
                 BigDecimal figure = figure(sheetId, person, c);
-                if (figure != null) {
-                    total = total.add(figure);
+                // The total is the dues as shown now, late charges included; the claim is bound to the
+                // figure under its charge, which keeps following the sheet's today.
+                BigDecimal shown = rollup.due(sheetId, person, c);
+                if (shown != null) {
+                    total = total.add(shown);
                 }
                 if (c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null)) {
                     anyFixed = true;
@@ -88,8 +91,9 @@ public class StatementService {
         });
     }
 
-    private static boolean counts(Claim c) {
-        return c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.SETTLED;
+    /** SETTLED claims count; OPEN ones count unless their person is on hold (as in the rollup). */
+    private static boolean counts(Person person, Claim c) {
+        return c.getStatus() == ClaimStatus.SETTLED || (c.getStatus() == ClaimStatus.OPEN && !person.isHeld());
     }
 
     /** The figure a claim shows now: its settled due, else its bound figure, else its live due (null: n/a). */

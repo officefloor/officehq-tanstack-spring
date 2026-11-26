@@ -5,7 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { heldIds, usePeople } from '../people/usePeople';
 import { counts, useClaims } from '../claims/useClaims';
-import { claimDue, sumSkippingNa, useRates } from '../rates/useRates';
+import { claimDue, sumSkippingNa, useLate, useRates } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
 import { periodsKey, usePeriods, type PeriodView } from './usePeriods';
 
@@ -50,6 +50,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   };
 
   const floor = useSettings(sheetId).data?.floor;
+  const late = useLate(sheetId);
   const held = heldIds(people.data);
   const dueTotal = (p: PeriodView) => {
     if (p.closed && p.closedTotal !== null) return p.closedTotal;
@@ -57,7 +58,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
     for (const person of people.data ?? []) {
       for (const c of claims.data ?? []) {
         if (c.personId !== person.id || !counts(c, held) || c.date < p.from || c.date > p.to) continue;
-        dues.push(claimDue(c, rates.data, person.grade, floor));
+        dues.push(claimDue(c, rates.data, person.grade, floor, late));
       }
     }
     return sumSkippingNa(dues);
