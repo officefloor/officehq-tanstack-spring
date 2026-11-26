@@ -1,0 +1,254 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index d1a505c7..3ba2a873 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -64,9 +64,9 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
+ const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
+ type FromKey = `${Dated}From`;
+ const fromKey = (k: Dated) => `${k}From` as FromKey;
+-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
++type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+ const UNTOUCHED: SettingFields = {
+-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, graceA: null, graceB: null, graceC: null, parent: null,
++  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, graceA: null, graceB: null, graceC: null, parent: null,
+   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
+   clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '',
+ };
+@@ -83,7 +83,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const save = useSingleFlightMutation({
+     mutationFn: (f: SettingFields) => {
+-      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'pot', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
++      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'pot', 'alertThreshold', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
+       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
+       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
+       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
+@@ -100,6 +100,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+       if (f.entryDate !== null && f.entryDate !== '' && !DATE.test(f.entryDate)) return Promise.reject(new Error('invalid entry date'));
+       if (f.graceDays !== null && f.graceDays !== '' && !TERMS.test(f.graceDays)) return Promise.reject(new Error('invalid grace days'));
+       if (f.pot !== null && f.pot !== '' && !LIMIT.test(f.pot)) return Promise.reject(new Error('invalid pot'));
++      if (f.alertThreshold !== null && f.alertThreshold !== '' && !LIMIT.test(f.alertThreshold)) return Promise.reject(new Error('invalid alert threshold'));
+       if (f.fiscalStartMonth !== null && !MONTH.test(f.fiscalStartMonth)) return Promise.reject(new Error('invalid fiscal start month'));
+       if (PERMS.some(({ key }) => { const v = f[key]; return v !== null && v !== '' && !PERM_ROLES.test(v); })) return Promise.reject(new Error('invalid roles'));
+       if (DATED.some((k) => f[fromKey(k)] !== '' && !DATE.test(f[fromKey(k)]))) return Promise.reject(new Error('invalid from-date'));
+@@ -162,6 +163,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             entryDate: fields.entryDate?.trim() ?? null,
+             graceDays: fields.graceDays?.trim() ?? null,
+             pot: fields.pot?.trim() ?? null,
++            alertThreshold: fields.alertThreshold?.trim() ?? null,
+             fiscalStartMonth: fields.fiscalStartMonth?.trim() ?? null,
+             parent: fields.parent?.trim() ?? null,
+             termsA: fields.termsA?.trim() ?? null,
+@@ -227,6 +229,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+           {' · '}
+           Pot: <strong data-testid="setting-pot-current">{settings.data?.pot ?? ''}</strong>
+           {' · '}
++          Alert threshold: <strong data-testid="setting-alert-threshold-current">{settings.data?.alertThreshold ?? ''}</strong>
++          {' · '}
+           Fiscal year starts in month:{' '}
+           <strong data-testid="setting-fiscal-start-month-current">{settings.data?.fiscalStartMonth ?? ''}</strong>
+           {' · '}
+@@ -388,6 +392,17 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             onChange={change('pot')}
+           />
+         </label>{' '}
++        <label>
++          New alert threshold{' '}
++          <input
++            data-testid="setting-alert-threshold"
++            inputMode="decimal"
++            placeholder="blank: off"
++            value={fields.alertThreshold ?? ''}
++            onFocus={touch('alertThreshold')}
++            onChange={change('alertThreshold')}
++          />
++        </label>{' '}
+         <label>
+           New fiscal start month{' '}
+           <input
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index 0919fbe3..e7e9d0ff 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -4,8 +4,8 @@ import { getJson } from '../../api/http';
+ /** A user name given a role on the sheet; any name without one is a clerk. */
+ export type RoleView = { name: string; role: 'clerk' | 'steward' | 'viewer' };
+ 
+-/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `entryDate` is null when blank (off: the sheet's today); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `pot` has two decimals, or is null for none (not dated); `noteThreshold` has two decimals, or is null for none; `graceA`, `graceB` and `graceC` are a grade's grace days, null when it has none; `proofThresholdA`, `proofThresholdB` and `proofThresholdC` are a grade's own proof threshold with two decimals, null when it uses the sheet's; `parent` is the parent sheet's id, or null for none (not dated); `fiscalStartMonth` is the fiscal year's start month, 1 to 12 (1 unless set; not dated). */
+-export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; pot: string | null; noteThreshold: string | null; entryDate: string | null; graceA: number | null; graceB: number | null; graceC: number | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; parent: string | null; fiscalStartMonth: number };
++/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `entryDate` is null when blank (off: the sheet's today); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `pot` has two decimals, or is null for none (not dated); `noteThreshold` has two decimals, or is null for none; `graceA`, `graceB` and `graceC` are a grade's grace days, null when it has none; `proofThresholdA`, `proofThresholdB` and `proofThresholdC` are a grade's own proof threshold with two decimals, null when it uses the sheet's; `parent` is the parent sheet's id, or null for none (not dated); `fiscalStartMonth` is the fiscal year's start month, 1 to 12 (1 unless set; not dated); `alertThreshold` has two decimals, or is null when off (not dated). */
++export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; pot: string | null; noteThreshold: string | null; entryDate: string | null; graceA: number | null; graceB: number | null; graceC: number | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; parent: string | null; fiscalStartMonth: number; alertThreshold: string | null };
+ 
+ /** One recorded value of a dated setting (floor, late-pct, terms, terms-A/B/C, clerk-limit, cap): in force from
+  *  its from-date (YYYY-MM-DD) until the key's next later one; a null value records none. */
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index f8a2e68e..e2194f97 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -88,6 +88,7 @@ public class AccessController {
+             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String noteThresholdFrom,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceDays,
+             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String pot,
++            @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String alertThreshold,
+             @Pattern(regexp = "\\s*(0?[1-9]|1[0-2])\\s*") String fiscalStartMonth,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceA,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceB,
+@@ -145,6 +146,11 @@ public class AccessController {
+             return pot == null || pot.isBlank() ? null : new BigDecimal(pot.strip()).setScale(2);
+         }
+ 
++        /** The alert threshold sent, with two decimals; null when blank (off). */
++        BigDecimal alertThresholdValue() {
++            return alertThreshold == null || alertThreshold.isBlank() ? null : new BigDecimal(alertThreshold.strip()).setScale(2);
++        }
++
+         /** The policy date sent; null when blank (the sheet's today). */
+         LocalDate policyDateValue() {
+             if (policyDate == null || policyDate.isBlank()) {
+@@ -219,12 +225,13 @@ public class AccessController {
+         }
+     }
+ 
+-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated). */
++    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated); {@code alertThreshold} has two decimals, or is null when off (not dated). */
+     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
+             String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold,
+             String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String pot, String noteThreshold, String entryDate,
+             Integer graceA, Integer graceB, Integer graceC,
+-            String proofThresholdA, String proofThresholdB, String proofThresholdC, String parent, int fiscalStartMonth) {
++            String proofThresholdA, String proofThresholdB, String proofThresholdC, String parent, int fiscalStartMonth,
++            String alertThreshold) {
+         static SettingsView of(AccessService.SheetSettings settings) {
+             Sheet sheet = settings.sheet();
+             java.time.LocalDate today = sheet.getToday();
+@@ -243,7 +250,8 @@ public class AccessController {
+                     sheet.getEntryDate() == null ? null : sheet.getEntryDate().toString(),
+                     sheet.gradeGraceOn("A", today), sheet.gradeGraceOn("B", today), sheet.gradeGraceOn("C", today),
+                     money(sheet.gradeProofThresholdOn("A", today)), money(sheet.gradeProofThresholdOn("B", today)),
+-                    money(sheet.gradeProofThresholdOn("C", today)), settings.parent(), sheet.getFiscalStartMonth());
++                    money(sheet.gradeProofThresholdOn("C", today)), settings.parent(), sheet.getFiscalStartMonth(),
++                    money(sheet.getAlertThreshold()));
+         }
+ 
+         private static String money(BigDecimal value) {
+@@ -303,7 +311,8 @@ public class AccessController {
+                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
+                 request.entryDate() != null, request.entryDateValue(),
+                 request.graceDays() != null, request.graceDaysValue(),
+-                request.pot() != null, request.potValue(), request.fiscalStartMonthValue(), request.permissions(),
++                request.pot() != null, request.potValue(), request.fiscalStartMonthValue(),
++                request.alertThreshold() != null, request.alertThresholdValue(), request.permissions(),
+                 request.parent() != null, request.parentValue(), request.user()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 8adc24ee..cef2cad9 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -287,12 +287,13 @@ public class AccessService {
+      * recorded from its from-date (a value already recorded from that date is replaced; the values
+      * recorded from other dates are kept), then the policy date when {@code setPolicyDate} (null
+      * clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears
+-     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the pot when {@code setPot} (null: none), then the fiscal year start month when not null, then the parent sheet when {@code setParent} (null: none; refused, before anything is saved, when it is the sheet itself, a sheet never loaded, or one that has this sheet as an ancestor). Each change is followed by the rollup lines of the figures it moved.
++     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the pot when {@code setPot} (null: none), then the fiscal year start month when not null, then the alert threshold when {@code setAlertThreshold} (null: off), then the parent sheet when {@code setParent} (null: none; refused, before anything is saved, when it is the sheet itself, a sheet never loaded, or one that has this sheet as an ancestor). Each change is followed by the rollup lines of the figures it moved.
+      */
+     @Transactional
+     public SheetSettings saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
+             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate, LocalDate entryDate,
+             boolean setGraceDays, Integer graceDays, boolean setPot, BigDecimal pot, Integer fiscalStartMonth,
++            boolean setAlertThreshold, BigDecimal alertThreshold,
+             List<Permission> permissions, boolean setParent, String parent, String user) {
+         Sheet sheet = sheets.get(sheetId);
+         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+@@ -358,6 +359,13 @@ public class AccessService {
+             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                     "key=fiscal-start-month", "value=" + fiscalStartMonth));
+         }
++        if (setAlertThreshold) {
++            // Decides only which later changes write an ALERT: no figure moves.
++            sheet.setAlertThreshold(alertThreshold);
++            entityManager.flush();
++            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
++                    "key=alert-threshold", "value=" + (alertThreshold == null ? "" : alertThreshold.toPlainString())));
++        }
+         for (Permission p : permissions) {
+             // Decides only who may take an action from now on: no figure moves.
+             sheet.setPermission(p.action(), p.roles());
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index fb320682..254eda39 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -214,7 +214,11 @@ public class RollupService {
+                 "name=" + f.name(), "due-total=" + f.dueTotal())));
+     }
+ 
+-    /** Publish a ROLLUP line per person whose figures moved, then TOTALS if the sheet's totals moved. */
++    /**
++     * Publish a ROLLUP line per person whose figures moved, then TOTALS if the sheet's totals moved, then
++     * an ALERT line, in list order, per person whose due-total went from at or below the sheet's alert
++     * threshold (or none) to above it.
++     */
+     private void audit(String sheetId, String user, Snapshot before, Snapshot after) {
+         String by = user.strip();
+         after.people().forEach((id, now) -> {
+@@ -233,6 +237,21 @@ public class RollupService {
+                     "claimed-total=" + after.claimedTotal(), "due-total=" + after.dueTotal(),
+                     "overdue-total=" + after.overdueTotal()));
+         }
++        BigDecimal threshold = sheets.findById(sheetId).map(Sheet::getAlertThreshold).orElse(null);
++        if (threshold != null) {
++            after.people().forEach((id, now) -> {
++                Figures then = before.people().get(id);
++                if (above(now.dueTotal(), threshold) && (then == null || !above(then.dueTotal(), threshold))) {
++                    events.publishEvent(new AuditEvent("ALERT", sheetId, by,
++                            "name=" + now.name(), "due-total=" + now.dueTotal()));
++                }
++            });
++        }
++    }
++
++    /** Whether a shown due-total (two decimals, or n/a) is above the threshold. */
++    private static boolean above(String dueTotal, BigDecimal threshold) {
++        return !"n/a".equals(dueTotal) && new BigDecimal(dueTotal).compareTo(threshold) > 0;
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 40d2159c..2512ea82 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -61,6 +61,10 @@ public class Sheet {
+     @Column(name = "pot", precision = 14, scale = 2)
+     private java.math.BigDecimal pot;
+ 
++    /** The sheet's alert threshold (not dated, two decimals): a due-total crossing above it writes an ALERT; null: off. */
++    @Column(name = "alert_threshold", precision = 14, scale = 2)
++    private java.math.BigDecimal alertThreshold;
++
+     /** The sheet's fiscal year start month (not dated, 1 to 12); null: 1 (January). */
+     @Column(name = "fiscal_start_month")
+     private Integer fiscalStartMonth;
+@@ -157,6 +161,14 @@ public class Sheet {
+         this.pot = pot;
+     }
+ 
++    public java.math.BigDecimal getAlertThreshold() {
++        return alertThreshold;
++    }
++
++    public void setAlertThreshold(java.math.BigDecimal alertThreshold) {
++        this.alertThreshold = alertThreshold;
++    }
++
+     public LocalDate getPeriodNumberingFrom() {
+         return periodNumberingFrom;
+     }
+diff --git a/src/main/resources/db/migration/V79__sheet_alert_threshold.sql b/src/main/resources/db/migration/V79__sheet_alert_threshold.sql
+new file mode 100644
+index 00000000..76f51382
+--- /dev/null
++++ b/src/main/resources/db/migration/V79__sheet_alert_threshold.sql
+@@ -0,0 +1,3 @@
++-- The sheet's alert threshold (two decimals; null: off; not dated). A person whose due-total goes from
++-- at or below it (or none) to above it in a change writes an ALERT line after that change's rollup lines.
++ALTER TABLE sheet ADD COLUMN alert_threshold DECIMAL(14, 2);
