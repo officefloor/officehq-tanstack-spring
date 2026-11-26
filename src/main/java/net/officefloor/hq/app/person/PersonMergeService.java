@@ -125,7 +125,8 @@ public class PersonMergeService {
 
             // Closed periods' fixed totals: added to the other's.
             native_("UPDATE period_person_total t SET total = total + (SELECT f.total FROM period_person_total f "
-                    + "WHERE f.period_id = t.period_id AND f.person_id = :from) WHERE t.person_id = :to "
+                    + "WHERE f.period_id = t.period_id AND f.person_id = :from), carried = carried + (SELECT "
+                    + "f.carried FROM period_person_total f WHERE f.period_id = t.period_id AND f.person_id = :from) WHERE t.person_id = :to "
                     + "AND EXISTS (SELECT 1 FROM period_person_total f WHERE f.period_id = t.period_id "
                     + "AND f.person_id = :from)", fromId, toId);
             native_("DELETE FROM period_person_total f WHERE f.person_id = :from AND EXISTS (SELECT 1 "

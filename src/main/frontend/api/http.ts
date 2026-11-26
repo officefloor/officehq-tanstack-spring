@@ -14,7 +14,7 @@ const AS_OF_HEADER = 'X-As-Of';
 
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
   const asOf = getAsOf();
-  if (asOf !== '' && path.startsWith('/api/sheets/') && path !== '/api/sheets/load') {
+  if (asOf !== '' && ((path.startsWith('/api/sheets/') && path !== '/api/sheets/load') || path.startsWith('/api/consolidated/'))) {
     init = { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), [AS_OF_HEADER]: asOf } };
   }
   const res = await fetch(path, init);

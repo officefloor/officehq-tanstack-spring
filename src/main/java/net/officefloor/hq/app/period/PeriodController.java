@@ -41,28 +41,34 @@ public class PeriodController {
      * {@code personTotals} each person's due-total for it fixed then (by person id; null while open —
      * a person missing from it shows 0.00); {@code soft} whether it is soft-closed (its figures fixed as
      * above, but {@code closed} false: its claims can still change); {@code fy} the fiscal year
-     * (FY<yyyy>) its from-date falls in.
+     * (FY<yyyy>) its from-date falls in; {@code personCarried} each person's carried figure for it fixed
+     * when it was closed (as {@code personTotals}).
      */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
-            Map<Long, String> personTotals, boolean soft, String fy, Integer cap) {
-        static PeriodView of(Period p, Map<Long, BigDecimal> fixed, String fy) {
-            Map<Long, String> totals = null;
-            if (p.isFixed()) {
-                totals = new LinkedHashMap<>();
-                if (fixed != null) {
-                    for (Map.Entry<Long, BigDecimal> e : fixed.entrySet()) {
-                        totals.put(e.getKey(), e.getValue().setScale(2).toPlainString());
-                    }
+            Map<Long, String> personTotals, boolean soft, String fy, Integer cap, Map<Long, String> personCarried) {
+        static PeriodView of(Period p, Map<Long, BigDecimal> fixed, Map<Long, BigDecimal> carried, String fy) {
+            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(),
+                    texts(p, fixed), p.isSoftClosed(), fy, p.getCap(), texts(p, carried));
+        }
+
+        private static Map<Long, String> texts(Period p, Map<Long, BigDecimal> fixed) {
+            if (!p.isFixed()) {
+                return null;
+            }
+            Map<Long, String> out = new LinkedHashMap<>();
+            if (fixed != null) {
+                for (Map.Entry<Long, BigDecimal> e : fixed.entrySet()) {
+                    out.put(e.getKey(), e.getValue().setScale(2).toPlainString());
                 }
             }
-            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), totals,
-                    p.isSoftClosed(), fy, p.getCap());
+            return out;
         }
     }
 
     private PeriodView view(Period p) {
         return PeriodView.of(p, service.fixedPersonTotals(List.of(p)).get(p.getId()),
+                service.fixedPersonCarried(List.of(p)).get(p.getId()),
                 service.fiscalYears(p.getSheetId(), List.of(p)).get(p.getId()));
     }
 
@@ -79,8 +85,10 @@ public class PeriodController {
     public List<PeriodView> list(@PathVariable String sheetId) {
         List<Period> all = service.list(sheetId);
         Map<Long, Map<Long, BigDecimal>> fixed = service.fixedPersonTotals(all);
+        Map<Long, Map<Long, BigDecimal>> carried = service.fixedPersonCarried(all);
         Map<Long, String> fy = service.fiscalYears(sheetId, all);
-        return all.stream().map(p -> PeriodView.of(p, fixed.get(p.getId()), fy.get(p.getId()))).toList();
+        return all.stream()
+                .map(p -> PeriodView.of(p, fixed.get(p.getId()), carried.get(p.getId()), fy.get(p.getId()))).toList();
     }
 
     @PostMapping

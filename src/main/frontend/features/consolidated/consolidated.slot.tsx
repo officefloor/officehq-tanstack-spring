@@ -1,15 +1,17 @@
 import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import { useAsOf } from '../../api/asOf';
 import { SheetBody } from '../../slots/defs/sheetBody';
 
 type ConsolidatedView = { people: number; dueTotal: string; overdueTotal: string };
 
 /**
- * The consolidated figures of the sheet and all its descendants, as the store holds them now. Read
- * from outside `/api/sheets/<id>`, so they stay live while the screen is shown as of a date.
+ * The consolidated figures of the sheet and all its descendants, as the store holds them now — or,
+ * while the screen is shown as of a date, every sheet of the tree as it stood at the end of that day.
  */
 function useConsolidated(sheetId: string) {
+  const asOf = useAsOf();
   const queryClient = useQueryClient();
   // Any other figure on the screen re-read (after a change made anywhere) re-reads these too.
   useEffect(
@@ -22,7 +24,7 @@ function useConsolidated(sheetId: string) {
     [queryClient, sheetId],
   );
   return useQuery({
-    queryKey: ['consolidated', sheetId],
+    queryKey: ['consolidated', sheetId, asOf],
     queryFn: () => getJson<ConsolidatedView>(`/api/consolidated/${encodeURIComponent(sheetId)}`),
   });
 }

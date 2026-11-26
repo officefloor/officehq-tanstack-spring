@@ -17,6 +17,8 @@ export type PeriodView = {
   closed: boolean;
   closedTotal: string | null;
   personTotals: Record<string, string> | null;
+  /** Each person's carried figure fixed when it was closed (by person id; missing: 0.00), null while open. */
+  personCarried: Record<string, string> | null;
   /** Soft-closed: its figures are fixed as for a closed period, but `closed` is false (its claims can still change). */
   soft: boolean;
   /** The fiscal year (FY<yyyy>) its from-date falls in, by the sheet's fiscal start month. */
@@ -117,7 +119,8 @@ export function classicPeriodDueTotal(
  * A person's carried figure for a period: the due (as shown now) of their claims that count (see countsAsOf) which
  * belong to a period ending before this one starts (a claim belongs to the period of its due-by) and were still OPEN
  * or PENDING at the end of this period's last day by their status log, added up, skipping those with none (n/a);
- * 0.00 when nothing is carried.
+ * 0.00 when nothing is carried. For a closed (or soft-closed) period, the one fixed when it was closed (0.00 for a
+ * person added since).
  */
 export function personPeriodCarried(
   p: PeriodView,
@@ -128,6 +131,7 @@ export function personPeriodCarried(
   floor: string | undefined,
   late: Late | undefined,
 ): string {
+  if ((p.closed || p.soft) && p.personCarried) return p.personCarried[String(person.id)] ?? '0.00';
   const holds = holdsOf([person]);
   const dues: string[] = [];
   for (const c of claims ?? []) {

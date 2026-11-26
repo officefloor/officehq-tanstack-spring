@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.history.SheetHistoryService;
@@ -26,7 +27,9 @@ import org.springframework.web.util.UriUtils;
  * would for the sheet now, in a transaction that puts that state in the store and is always rolled
  * back, so nothing is ever written and other users are unaffected. Every change asked for with the
  * header (anything but a read) is refused. The sheet's ancestors (whose rates it falls back on) are
- * shown as of the date the same way.
+ * shown as of the date the same way. The consolidated figures over a sheet's tree
+ * ({@code /api/consolidated/<id>}) asked for with the header are answered the same way, every sheet
+ * of the tree (and every ancestor whose rates one falls back on) shown as of the date.
  */
 @Component
 public class AsOfFilter extends OncePerRequestFilter {
@@ -35,6 +38,9 @@ public class AsOfFilter extends OncePerRequestFilter {
 
     /** A request about one sheet: {@code /api/sheets/<id>} and below (not {@code /api/sheets/load}). */
     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
+
+    /** The consolidated figures over a sheet's tree: {@code /api/consolidated/<id>}. */
+    private static final Pattern TREE_PATH = Pattern.compile("^/api/consolidated/([^/]+)$");
 
     private final SheetHistoryService history;
     private final TransactionTemplate transactions;
@@ -72,10 +78,17 @@ public class AsOfFilter extends OncePerRequestFilter {
         try {
             transactions.executeWithoutResult(status -> {
                 status.setRollbackOnly();
-                history.showAsOf(sheetId, day);
-                // The rates the sheet falls back on are its ancestors' as they stood on the date too.
-                for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
-                    history.showAsOf(ancestor, day);
+                java.util.Set<String> shown = new java.util.LinkedHashSet<>();
+                shown.add(sheetId);
+                if (tree(request)) {
+                    shown.addAll(parents.descendants(sheetId));
+                }
+                // The rates each sheet falls back on are its ancestors' as they stood on the date too.
+                for (String id : List.copyOf(shown)) {
+                    shown.addAll(parents.ancestors(id, SheetParentRepository.RATE_LEVELS));
+                }
+                for (String id : shown) {
+                    history.showAsOf(id, day);
                 }
                 try {
                     chain.doFilter(request, response);
@@ -91,8 +104,20 @@ public class AsOfFilter extends OncePerRequestFilter {
         }
     }
 
+    private static String path(HttpServletRequest request) {
+        return request.getRequestURI().substring(request.getContextPath().length());
+    }
+
+    private static boolean tree(HttpServletRequest request) {
+        return TREE_PATH.matcher(path(request)).matches();
+    }
+
     private static String sheetId(HttpServletRequest request) {
-        String path = request.getRequestURI().substring(request.getContextPath().length());
+        String path = path(request);
+        Matcher t = TREE_PATH.matcher(path);
+        if (t.matches()) {
+            return UriUtils.decode(t.group(1), StandardCharsets.UTF_8);
+        }
         Matcher m = SHEET_PATH.matcher(path);
         if (!m.matches() || ("load".equals(m.group(1)) && m.group(2) == null)) {
             return null;

@@ -12,8 +12,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Consolidated figures over a sheet and all its descendants, as the store holds them now. Served
- * outside {@code /api/sheets/<id>}, so a screen shown as of a date still reads them live.
+ * Consolidated figures over a sheet and all its descendants, as the store holds them now — or, asked
+ * with an as-of date, every sheet of the tree as it stood at the end of that day, that date its today
+ * (see {@code AsOfFilter}).
  */
 @RestController
 @RequestMapping("/api/consolidated")

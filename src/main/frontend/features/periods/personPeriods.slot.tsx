@@ -8,7 +8,7 @@ import { personPeriodCarried, personPeriodDueTotal, usePeriods } from './usePeri
 
 // Each person's due-total and carried figure for every period on the sheet, two columns per period.
 // The due-total is live while the period is open, the figure fixed when it was closed otherwise
-// (0.00 for a person added since); the carried figure is always live (see personPeriodCarried).
+// (0.00 for a person added since); the carried figure likewise (see personPeriodCarried).
 function PeriodsHead({ sheetId }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId);
   return (

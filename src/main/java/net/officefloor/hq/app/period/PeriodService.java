@@ -48,6 +48,20 @@ public class PeriodService {
     }
 
     /** The sheet's period the date falls in, if any. Runs in the caller's transaction. */
+    /** Each closed period's fixed per-person carried figures, by period id then person id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> fixedPersonCarried(List<Period> list) {
+        java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> byPeriod = new java.util.HashMap<>();
+        List<Long> ids = list.stream().filter(Period::isFixed).map(Period::getId).toList();
+        if (ids.isEmpty()) {
+            return byPeriod;
+        }
+        for (PeriodPersonTotal t : personTotals.findByPeriodIdIn(ids)) {
+            byPeriod.computeIfAbsent(t.getPeriodId(), k -> new java.util.LinkedHashMap<>()).put(t.getPersonId(), t.getCarried());
+        }
+        return byPeriod;
+    }
+
     /** Each closed period's fixed per-person figures, by period id then person id. */
     @Transactional(readOnly = true)
     public java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> fixedPersonTotals(List<Period> list) {
@@ -229,6 +243,11 @@ public class PeriodService {
         // Fix every person's figure for the period too; the period's total is their sum.
         java.util.Map<Long, java.math.BigDecimal> figures =
                 rollup.personDueTotals(sheetId, period.getFromDate(), period.getToDate());
+        // And every person's carried figure for it.
+        List<LocalDate[]> ranges = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
+                .map(p -> new LocalDate[] {p.getFromDate(), p.getToDate()}).toList();
+        java.util.Map<Long, java.math.BigDecimal> carried =
+                rollup.personCarried(sheetId, period.getFromDate(), period.getToDate(), ranges);
         java.math.BigDecimal total =
                 figures.values().stream().reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).setScale(2);
         if (soft) {
@@ -238,7 +257,8 @@ public class PeriodService {
         }
         Period saved = periods.saveAndFlush(period);
         figures.forEach((personId, figure) ->
-                personTotals.save(new PeriodPersonTotal(saved.getId(), personId, figure)));
+                personTotals.save(new PeriodPersonTotal(saved.getId(), personId, figure,
+                        carried.getOrDefault(personId, java.math.BigDecimal.ZERO.setScale(2)))));
         personTotals.flush();
         String closedTotal = "total=" + saved.getClosedTotal().toPlainString();
         if (soft) {
