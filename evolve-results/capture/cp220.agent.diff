@@ -1,0 +1,67 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index 1a55f607..4f94714e 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -37,7 +37,8 @@ function PlanItem({ sheetId, user, personId, plan: p }: { sheetId: string; user:
+     mutationFn: (body: { amount: string; user: string }) =>
+       postJson(`/api/sheets/${encodeURIComponent(sheetId)}/plans/${p.id}/amount`, body),
+     onSuccess: async () => {
+-      await queryClient.invalidateQueries({ queryKey: plansKey(sheetId) });
++      // Its DRAFT claims took the new amount too.
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+       setAmount('');
+     },
+   });
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index e23bc123..ab803af5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -216,6 +216,22 @@ public class ClaimService {
+         return claim;
+     }
+ 
++    /**
++     * Gives a plan's claim a new amount: a DRAFT one is edited exactly as the claim form would save it
++     * with only its amount changed (its date, note, correction, reference and tags kept), writing
++     * CLAIM_EDITED; a claim in any other status, or one no longer kept, is left as it is. A refused
++     * edit throws, refusing the whole change.
++     */
++    @Transactional
++    public void changeDraftAmount(String user, Long id, BigDecimal amount) {
++        Claim claim = claims.findById(id).orElse(null);
++        if (claim == null || claim.getStatus() != ClaimStatus.DRAFT) {
++            return;
++        }
++        edit(claim.getSheetId(), user, claim.getId(), amount, claim.getDate(), claim.getNote(),
++                claim.getCorrects(), claim.getRef(), null, false);
++    }
++
+     /**
+      * Opens a claim's editor for {@code user}: locks the claim against everyone else's edits until
+      * they save or cancel it, or the sheet's today changes. Refused (409) for a claim that is not a
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index 5afaedd7..c087e1cf 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -164,7 +164,9 @@ public class PlanService {
+ 
+     /**
+      * Changes the plan's amount as of the sheet's today: the claims generated from then on have the
+-     * new amount, those already generated keep theirs. Refused while the sheet has no today.
++     * new amount, and those already generated that are still DRAFT are edited to it (as the claim
++     * form would, writing CLAIM_EDITED); the others keep theirs. Refused while the sheet has no today,
++     * or when the claim form refuses one of those edits.
+      */
+     @Transactional
+     public PlanWithCount changeAmount(String sheetId, String user, Long planId, BigDecimal amount) {
+@@ -184,6 +186,10 @@ public class PlanService {
+                 + " name=" + person.getName()
+                 + " start=" + plan.getStart()
+                 + " amount=" + scaled.toPlainString());
++        // Its claims still DRAFT take the new amount, oldest made first; a refused edit refuses it all.
++        made.findByPlanIdIn(List.of(planId)).stream()
++                .sorted(java.util.Comparator.comparing(PlanClaim::getId))
++                .forEach(c -> claims.changeDraftAmount(user, c.getClaimId(), scaled));
+         List<PlanPause> its = pauses.findByPlanId(planId);
+         long count = made.findByPlanIdIn(List.of(planId)).size();
+         return new PlanWithCount(plan, count, nextDates(plan, today, its), its.stream().anyMatch(PlanPause::isOpen),
