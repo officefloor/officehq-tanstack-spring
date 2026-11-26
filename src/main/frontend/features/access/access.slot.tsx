@@ -22,8 +22,18 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // Each grade's own terms (whole days; blank: the sheet's terms). A claim's due-by is fixed when it is
 // created: its date plus the terms of its person's grade on its date.
 // Its cap (two decimals; blank: none): a person's due-total is at most it, the rest shown as their excess.
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null };
-const UNTOUCHED: SettingFields = { clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, termsA: null, termsB: null, termsC: null, cap: null };
+// The settings that carry a figure are dated: each is saved from a from-date (blank: the sheet's
+// today), keeping the values recorded from other dates; the panel shows the value in force on the
+// sheet's today. The policy date and the period-numbering-from date are not dated.
+type Dated = 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap';
+const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap'];
+type FromKey = `${Dated}From`;
+const fromKey = (k: Dated) => `${k}From` as FromKey;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null } & Record<FromKey, string>;
+const UNTOUCHED: SettingFields = {
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, termsA: null, termsB: null, termsC: null, cap: null,
+  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '',
+};
 const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TERMS = /^\d{1,5}$/;
@@ -34,7 +44,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      if (Object.values(f).every((v) => v === null)) return Promise.reject(new Error('nothing to save'));
+      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom'];
+      if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
       if (f.terms !== null && !TERMS.test(f.terms)) return Promise.reject(new Error('invalid terms'));
@@ -43,7 +54,11 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.cap !== null && f.cap !== '' && !LIMIT.test(f.cap)) return Promise.reject(new Error('invalid cap'));
       if (f.policyDate !== null && f.policyDate !== '' && !DATE.test(f.policyDate)) return Promise.reject(new Error('invalid policy date'));
       if (f.periodNumberingFrom !== null && f.periodNumberingFrom !== '' && !DATE.test(f.periodNumberingFrom)) return Promise.reject(new Error('invalid period numbering date'));
-      return postJson<SettingsView>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { ...f, user });
+      if (DATED.some((k) => f[fromKey(k)] !== '' && !DATE.test(f[fromKey(k)]))) return Promise.reject(new Error('invalid from-date'));
+      const body: Record<string, string | null> = { ...f };
+      // A from-date goes only with the value it dates.
+      for (const k of DATED) if (f[k] === null || f[fromKey(k)] === '') body[fromKey(k)] = null;
+      return postJson<SettingsView>(`/api/sheets/${encodeURIComponent(sheetId)}/settings`, { ...body, user });
     },
     onSuccess: async (res) => {
       setFields(UNTOUCHED);
@@ -54,6 +69,22 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const touch = (key: keyof SettingFields) => () => {
     if (fields[key] === null) setFields((f) => ({ ...f, [key]: '' }));
   };
+  const changeFrom = (key: Dated) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setFields((f) => ({ ...f, [fromKey(key)]: value }));
+    save.reset();
+  };
+  const fromInput = (key: Dated, testid: string) => (
+    <label>
+      {' '}from{' '}
+      <input
+        data-testid={testid}
+        placeholder="YYYY-MM-DD; blank: today"
+        value={fields[fromKey(key)]}
+        onChange={changeFrom(key)}
+      />
+    </label>
+  );
   const change = (key: keyof SettingFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = e.target.value;
     setFields((f) => ({ ...f, [key]: value }));
@@ -78,6 +109,14 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             termsB: fields.termsB?.trim() ?? null,
             termsC: fields.termsC?.trim() ?? null,
             cap: fields.cap?.trim() ?? null,
+            clerkLimitFrom: fields.clerkLimitFrom.trim(),
+            floorFrom: fields.floorFrom.trim(),
+            termsFrom: fields.termsFrom.trim(),
+            latePctFrom: fields.latePctFrom.trim(),
+            termsAFrom: fields.termsAFrom.trim(),
+            termsBFrom: fields.termsBFrom.trim(),
+            termsCFrom: fields.termsCFrom.trim(),
+            capFrom: fields.capFrom.trim(),
           });
         }}
       >
@@ -113,7 +152,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             onFocus={touch('clerkLimit')}
             onChange={change('clerkLimit')}
           />
-        </label>{' '}
+        </label>
+        {fromInput('clerkLimit', 'setting-clerk-limit-from')}{' '}
         <label>
           New floor{' '}
           <input
@@ -123,7 +163,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             onFocus={touch('floor')}
             onChange={change('floor')}
           />
-        </label>{' '}
+        </label>
+        {fromInput('floor', 'setting-floor-from')}{' '}
         <label>
           New terms (days){' '}
           <input
@@ -133,7 +174,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             onFocus={touch('terms')}
             onChange={change('terms')}
           />
-        </label>{' '}
+        </label>
+        {fromInput('terms', 'setting-terms-from')}{' '}
         {GRADES.map((g) => (
           <span key={g}>
             <label>
@@ -146,7 +188,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
                 onFocus={touch(gradeTermsKey(g))}
                 onChange={change(gradeTermsKey(g))}
               />
-            </label>{' '}
+            </label>
+            {fromInput(gradeTermsKey(g), `setting-terms-${g}-from`)}{' '}
           </span>
         ))}
         <label>
@@ -158,7 +201,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             onFocus={touch('latePct')}
             onChange={change('latePct')}
           />
-        </label>{' '}
+        </label>
+        {fromInput('latePct', 'setting-late-pct-from')}{' '}
         <label>
           New policy date{' '}
           <input
@@ -189,14 +233,15 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             onFocus={touch('cap')}
             onChange={change('cap')}
           />
-        </label>{' '}
+        </label>
+        {fromInput('cap', 'setting-cap-from')}{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
           </p>
         )}
       </form>

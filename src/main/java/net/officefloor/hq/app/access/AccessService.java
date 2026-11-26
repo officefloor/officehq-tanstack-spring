@@ -64,7 +64,7 @@ public class AccessService {
         return saved;
     }
 
-    /** The sheet's clerk limit, or null for none. */
+    /** The sheet's clerk limit in force on its today, or null for none. */
     @Transactional(readOnly = true)
     public BigDecimal clerkLimit(String sheetId) {
         return sheets.get(sheetId).getClerkLimit();
@@ -77,48 +77,37 @@ public class AccessService {
     }
 
     /**
-     * Save the settings the form sent: the clerk limit when {@code setLimit} (null clears it), then
-     * the floor when not null, then the terms when not null, then the late percent when not null, then the policy date when {@code setPolicyDate} (null clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears it), then each grade's own terms in {@code gradeTerms} (null clears it), then the cap when {@code setCap} (null clears it). The floor, the late percent and the cap move dues, so their change is followed by the rollup lines.
+     * One dated setting the form sent: its key, its value (null: none — no clerk limit, no cap, a
+     * grade on the sheet's terms) and its from-date (null: the sheet's today, and the audit line
+     * names no from-date). {@code text} is the value as the audit line shows it.
+     */
+    public record DatedSetting(String key, BigDecimal value, String text, LocalDate from) {
+    }
+
+    /**
+     * Save the settings the form sent: each dated setting in {@code dated}, in the order given, is
+     * recorded from its from-date (a value already recorded from that date is replaced; the values
+     * recorded from other dates are kept), then the policy date when {@code setPolicyDate} (null
+     * clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears
+     * it). Each change is followed by the rollup lines of the figures it moved.
      */
     @Transactional
-    public Sheet saveSettings(String sheetId, boolean setLimit, BigDecimal limit, BigDecimal floor, Integer terms,
-            BigDecimal latePct, boolean setPolicyDate, LocalDate policyDate, boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom,
-            java.util.Map<String, Integer> gradeTerms, boolean setCap, BigDecimal cap, String user) {
+    public Sheet saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
+            boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, String user) {
         Sheet sheet = sheets.get(sheetId);
         entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
-        if (setLimit) {
-            sheet.setClerkLimit(limit);
-            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
-                    "key=clerk-limit", "value=" + (limit == null ? "" : limit.toPlainString())));
-        }
-        if (floor != null) {
+        for (DatedSetting d : dated) {
+            LocalDate from = d.from() != null ? d.from() : sheet.getToday();
             rollup.tracking(sheetId, user, () -> {
-                sheet.setFloor(floor);
+                sheet.recordSetting(d.key(), from, d.value());
                 entityManager.flush();
-                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
-                        "key=floor", "value=" + floor.toPlainString()));
-                return sheet;
-            });
-        }
-        if (terms != null) {
-            // Terms apply to claims created from now on: a claim's due-by is fixed when it is created.
-            sheet.setTerms(terms);
-            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
-                    "key=terms", "value=" + terms));
-        }
-        // A grade's own terms (null: the sheet's terms). A claim's due-by is fixed when it is
-        // created, so no figure moves.
-        gradeTerms.forEach((grade, days) -> {
-            sheet.setGradeTerms(grade, days);
-            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
-                    "key=terms-" + grade, "value=" + (days == null ? "" : days.toString())));
-        });
-        if (latePct != null) {
-            rollup.tracking(sheetId, user, () -> {
-                sheet.setLatePct(latePct);
-                entityManager.flush();
-                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
-                        "key=late-pct", "value=" + latePct.toPlainString()));
+                if (d.from() == null) {
+                    events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                            "key=" + d.key(), "value=" + d.text()));
+                } else {
+                    events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                            "key=" + d.key(), "value=" + d.text(), "from=" + d.from()));
+                }
                 return sheet;
             });
         }
@@ -137,16 +126,6 @@ public class AccessService {
             sheet.setPeriodNumberingFrom(periodNumberingFrom);
             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                     "key=period-numbering-from", "value=" + (periodNumberingFrom == null ? "" : periodNumberingFrom.toString())));
-        }
-        if (setCap) {
-            // A person's due-total is held to the cap: their capped figure moves the rollup.
-            rollup.tracking(sheetId, user, () -> {
-                sheet.setCap(cap);
-                entityManager.flush();
-                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
-                        "key=cap", "value=" + (cap == null ? "" : cap.toPlainString())));
-                return sheet;
-            });
         }
         return sheet;
     }

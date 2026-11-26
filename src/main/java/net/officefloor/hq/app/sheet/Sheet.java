@@ -25,33 +25,10 @@ public class Sheet {
     @Column(name = "today", nullable = false)
     private LocalDate today;
 
-    /** A clerk settles a claim only when its due is at or below this; null: no limit. */
-    @Column(name = "clerk_limit", precision = 14, scale = 2)
-    private java.math.BigDecimal clerkLimit;
-
-    /** A claim's live due is at least this (two decimals). */
-    @Column(name = "due_floor", nullable = false, precision = 14, scale = 2)
-    private java.math.BigDecimal floor = new java.math.BigDecimal("1.00");
-
-    /** The sheet's terms in days, for a grade without its own: a claim's due-by is fixed when it is created, its date plus the terms of its person's grade. */
-    @Column(name = "terms", nullable = false)
-    private int terms = 14;
-
-    /** Grade A's own terms in days; null: the sheet's terms. */
-    @Column(name = "terms_a")
-    private Integer termsA;
-
-    /** Grade B's own terms in days; null: the sheet's terms. */
-    @Column(name = "terms_b")
-    private Integer termsB;
-
-    /** Grade C's own terms in days; null: the sheet's terms. */
-    @Column(name = "terms_c")
-    private Integer termsC;
-
-    /** The sheet's late percent (two decimals): an overdue claim gains it of its figure per full 30 days overdue. */
-    @Column(name = "late_pct", nullable = false, precision = 14, scale = 2)
-    private java.math.BigDecimal latePct = new java.math.BigDecimal("0.00");
+    /** The dated settings recorded on the sheet (see {@link SheetSetting}). */
+    @jakarta.persistence.OneToMany(mappedBy = "sheet", fetch = jakarta.persistence.FetchType.EAGER,
+            cascade = jakarta.persistence.CascadeType.ALL, orphanRemoval = true)
+    private java.util.List<SheetSetting> settings = new java.util.ArrayList<>();
 
     /** The sheet's policy date: claims dated before it round half up, others half to even; null: the sheet's today. */
     @Column(name = "policy_date")
@@ -60,10 +37,6 @@ public class Sheet {
     /** From this date (the sheet's today on or after it), claims opened are numbered within their period; null: off. */
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
-
-    /** A person's due-total is at most this (two decimals); null: no cap. */
-    @Column(name = "due_cap", precision = 14, scale = 2)
-    private java.math.BigDecimal cap;
 
     protected Sheet() {
     }
@@ -95,64 +68,6 @@ public class Sheet {
         this.today = today;
     }
 
-    public java.math.BigDecimal getClerkLimit() {
-        return clerkLimit;
-    }
-
-    public void setClerkLimit(java.math.BigDecimal clerkLimit) {
-        this.clerkLimit = clerkLimit;
-    }
-
-    public java.math.BigDecimal getFloor() {
-        return floor;
-    }
-
-    public void setFloor(java.math.BigDecimal floor) {
-        this.floor = floor;
-    }
-
-    public int getTerms() {
-        return terms;
-    }
-
-    public void setTerms(int terms) {
-        this.terms = terms;
-    }
-
-    /** The grade's own terms in days; null when it has none (it uses the sheet's terms). */
-    public Integer getGradeTerms(String grade) {
-        return switch (grade) {
-            case "A" -> termsA;
-            case "B" -> termsB;
-            case "C" -> termsC;
-            default -> null;
-        };
-    }
-
-    /** Set the grade's own terms in days; null: the grade uses the sheet's terms. */
-    public void setGradeTerms(String grade, Integer terms) {
-        switch (grade) {
-            case "A" -> termsA = terms;
-            case "B" -> termsB = terms;
-            case "C" -> termsC = terms;
-            default -> throw new IllegalArgumentException("No such grade: " + grade);
-        }
-    }
-
-    /** The terms in force for the grade: its own, else the sheet's. */
-    public int termsFor(String grade) {
-        Integer own = getGradeTerms(grade);
-        return own != null ? own : terms;
-    }
-
-    public java.math.BigDecimal getLatePct() {
-        return latePct;
-    }
-
-    public void setLatePct(java.math.BigDecimal latePct) {
-        this.latePct = latePct;
-    }
-
     public LocalDate getPolicyDate() {
         return policyDate;
     }
@@ -179,16 +94,96 @@ public class Sheet {
         return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
     }
 
+    // ---- Dated settings ----
+
+    public static final String FLOOR = "floor";
+    public static final String LATE_PCT = "late-pct";
+    public static final String TERMS = "terms";
+    public static final String CLERK_LIMIT = "clerk-limit";
+    public static final String CAP = "cap";
+
+    /** The starting values, in force before a key's first from-date; a key not listed starts with none. */
+    private static final java.util.Map<String, java.math.BigDecimal> STARTING = java.util.Map.of(
+            FLOOR, new java.math.BigDecimal("1.00"),
+            LATE_PCT, new java.math.BigDecimal("0.00"),
+            TERMS, java.math.BigDecimal.valueOf(14));
+
+    /** The key of a grade's own terms. */
+    public static String gradeTermsKey(String grade) {
+        return TERMS + "-" + grade;
+    }
+
+    /**
+     * The value of the setting in force on the date: the one recorded with the latest from-date on or
+     * before it, else the key's starting value (null when it has none).
+     */
+    public java.math.BigDecimal settingOn(String key, LocalDate date) {
+        SheetSetting best = null;
+        for (SheetSetting s : settings) {
+            if (s.getKey().equals(key) && !s.getFromDate().isAfter(date)
+                    && (best == null || s.getFromDate().isAfter(best.getFromDate()))) {
+                best = s;
+            }
+        }
+        return best != null ? best.getValue() : STARTING.get(key);
+    }
+
+    /** Record the setting's value from the date (null: none); a value already recorded from that date is replaced. */
+    public void recordSetting(String key, LocalDate from, java.math.BigDecimal value) {
+        for (SheetSetting s : settings) {
+            if (s.getKey().equals(key) && s.getFromDate().equals(from)) {
+                s.setValue(value);
+                return;
+            }
+        }
+        settings.add(new SheetSetting(this, key, from, value));
+    }
+
+    /** Every value recorded for the dated settings. */
+    public java.util.List<SheetSetting> getSettings() {
+        return java.util.Collections.unmodifiableList(settings);
+    }
+
+    /** The clerk limit in force on the sheet's today; null: no limit. */
+    public java.math.BigDecimal getClerkLimit() {
+        return settingOn(CLERK_LIMIT, today);
+    }
+
+    /** The cap in force on the sheet's today; null: no cap. */
     public java.math.BigDecimal getCap() {
-        return cap;
+        return settingOn(CAP, today);
     }
 
-    public void setCap(java.math.BigDecimal cap) {
-        this.cap = cap;
+    /** The floor in force on the date. */
+    public java.math.BigDecimal floorOn(LocalDate date) {
+        return settingOn(FLOOR, date);
     }
 
-    /** A due-total held to the cap: the cap when above it, else the total (null, n/a, stays null). */
+    /** The late percent in force on the date. */
+    public java.math.BigDecimal latePctOn(LocalDate date) {
+        return settingOn(LATE_PCT, date);
+    }
+
+    /** The sheet's terms in days in force on the date. */
+    public int termsOn(LocalDate date) {
+        return settingOn(TERMS, date).intValue();
+    }
+
+    /** The grade's own terms in days in force on the date; null when it has none (it uses the sheet's). */
+    public Integer gradeTermsOn(String grade, LocalDate date) {
+        java.math.BigDecimal own = settingOn(gradeTermsKey(grade), date);
+        return own == null ? null : own.intValue();
+    }
+
+    /** The terms in force on the date for the grade: its own, else the sheet's. */
+    public int termsFor(String grade, LocalDate date) {
+        Integer own = gradeTermsOn(grade, date);
+        return own != null ? own : termsOn(date);
+    }
+
+    /** A due-total held to the cap in force today: the cap when above it, else the total (null, n/a, stays null). */
     public java.math.BigDecimal capped(java.math.BigDecimal dueTotal) {
+        java.math.BigDecimal cap = getCap();
         return dueTotal == null || cap == null || dueTotal.compareTo(cap) <= 0 ? dueTotal : cap.setScale(2);
     }
 }

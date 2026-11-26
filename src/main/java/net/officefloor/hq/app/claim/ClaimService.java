@@ -74,7 +74,7 @@ public class ClaimService {
             requireCorrects(sheetId, personId, amount, corrects);
             Claim claim = new Claim(sheetId, personId, amount, day, clean(note));
             claim.setCorrects(amount.signum() < 0 ? corrects : null);
-            claim.setDueBy(day.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(day))));
+            claim.setDueBy(day.plusDays(sheets.get(sheetId).termsFor(person.gradeOn(day), day)));
             claim.setListSeq(claims.nextListSeq());
             Claim saved = claims.save(claim);
             log(sheetId, user, person, saved);

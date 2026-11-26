@@ -11,6 +11,7 @@ import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetSetting;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,6 +51,14 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsB,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String termsC,
             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String cap,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String clerkLimitFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String floorFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String latePctFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsAFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsBFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String termsCFrom,
+            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String capFrom,
             @NotBlank @Size(max = 200) String user) {
 
         /** The period-numbering-from date sent; null when blank (off). */
@@ -80,55 +89,68 @@ public class AccessController {
             }
         }
 
-        /** The cap sent; null when blank (no cap). */
-        BigDecimal capValue() {
-            return cap == null || cap.isBlank() ? null : new BigDecimal(cap.strip()).setScale(2);
-        }
-
-        BigDecimal clerkLimitValue() {
-            return clerkLimit == null || clerkLimit.isBlank() ? null : new BigDecimal(clerkLimit.strip()).setScale(2);
-        }
-
-        /** The grades' own terms sent, by grade, in grade order: a value of null clears it (the sheet's terms); a grade left out is not changed. */
-        java.util.Map<String, Integer> gradeTermsValue() {
-            java.util.Map<String, Integer> out = new java.util.LinkedHashMap<>();
-            put(out, "A", termsA);
-            put(out, "B", termsB);
-            put(out, "C", termsC);
+        /**
+         * The dated settings sent, in the order they are saved: the clerk limit, the floor, the terms,
+         * each grade's own terms, the late percent, the cap. A setting left out (null) is not changed;
+         * its from-date left blank is the sheet's today.
+         */
+        List<AccessService.DatedSetting> dated() {
+            List<AccessService.DatedSetting> out = new java.util.ArrayList<>();
+            money(out, Sheet.CLERK_LIMIT, clerkLimit, clerkLimitFrom);
+            money(out, Sheet.FLOOR, floor, floorFrom);
+            days(out, Sheet.TERMS, terms, termsFrom);
+            days(out, Sheet.gradeTermsKey("A"), termsA, termsAFrom);
+            days(out, Sheet.gradeTermsKey("B"), termsB, termsBFrom);
+            days(out, Sheet.gradeTermsKey("C"), termsC, termsCFrom);
+            money(out, Sheet.LATE_PCT, latePct, latePctFrom);
+            money(out, Sheet.CAP, cap, capFrom);
             return out;
         }
 
-        private static void put(java.util.Map<String, Integer> out, String grade, String value) {
+        private static void money(List<AccessService.DatedSetting> out, String key, String value, String from) {
             if (value != null) {
-                out.put(grade, value.isBlank() ? null : Integer.valueOf(value.strip()));
+                BigDecimal v = value.isBlank() ? null : new BigDecimal(value.strip()).setScale(2);
+                out.add(new AccessService.DatedSetting(key, v, v == null ? "" : v.toPlainString(), date(from)));
             }
         }
 
-        Integer termsValue() {
-            return terms == null ? null : Integer.valueOf(terms.strip());
-        }
-
-        BigDecimal latePctValue() {
-            return latePct == null ? null : new BigDecimal(latePct.strip()).setScale(2);
-        }
-
-        BigDecimal floorValue() {
-            return floor == null ? null : new BigDecimal(floor.strip()).setScale(2);
+        private static void days(List<AccessService.DatedSetting> out, String key, String value, String from) {
+            if (value != null) {
+                Integer v = value.isBlank() ? null : Integer.valueOf(value.strip());
+                out.add(new AccessService.DatedSetting(key, v == null ? null : BigDecimal.valueOf(v),
+                        v == null ? "" : v.toString(), date(from)));
+            }
         }
     }
 
-    /** The sheet's settings; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap. */
-    public record SettingsView(String clerkLimit, String floor, int terms, String latePct, String policyDate,
+    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap. */
+    public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap) {
         static SettingsView of(Sheet sheet) {
-            BigDecimal limit = sheet.getClerkLimit();
-            return new SettingsView(limit == null ? null : limit.setScale(2).toPlainString(),
-                    sheet.getFloor().setScale(2).toPlainString(), sheet.getTerms(),
-                    sheet.getLatePct().setScale(2).toPlainString(),
+            java.time.LocalDate today = sheet.getToday();
+            List<DatedView> history = sheet.getSettings().stream()
+                    .sorted(java.util.Comparator.comparing(SheetSetting::getKey).thenComparing(SheetSetting::getFromDate))
+                    .map(DatedView::of).toList();
+            return new SettingsView(history, money(sheet.getClerkLimit()), money(sheet.floorOn(today)), sheet.termsOn(today),
+                    money(sheet.latePctOn(today)),
                     sheet.getPolicyDate() == null ? null : sheet.getPolicyDate().toString(),
                     sheet.getPeriodNumberingFrom() == null ? null : sheet.getPeriodNumberingFrom().toString(),
-                    sheet.getGradeTerms("A"), sheet.getGradeTerms("B"), sheet.getGradeTerms("C"),
-                    sheet.getCap() == null ? null : sheet.getCap().setScale(2).toPlainString());
+                    sheet.gradeTermsOn("A", today), sheet.gradeTermsOn("B", today), sheet.gradeTermsOn("C", today),
+                    money(sheet.getCap()));
+        }
+
+        private static String money(BigDecimal value) {
+            return value == null ? null : value.setScale(2).toPlainString();
+        }
+    }
+
+    /** One recorded value of a dated setting: its key, from-date and value (two decimals, whole days for terms; null: none). */
+    public record DatedView(String key, String from, String value) {
+        static DatedView of(SheetSetting s) {
+            BigDecimal v = s.getValue();
+            String text = v == null ? null
+                    : s.getKey().startsWith(Sheet.TERMS) ? String.valueOf(v.intValue()) : v.setScale(2).toPlainString();
+            return new DatedView(s.getKey(), s.getFromDate().toString(), text);
         }
     }
 
@@ -155,10 +177,8 @@ public class AccessController {
 
     @PostMapping("/settings")
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
-        return SettingsView.of(service.saveSettings(sheetId, request.clerkLimit() != null, request.clerkLimitValue(),
-                request.floorValue(), request.termsValue(), request.latePctValue(),
+        return SettingsView.of(service.saveSettings(sheetId, request.dated(),
                 request.policyDate() != null, request.policyDateValue(),
-                request.periodNumberingFrom() != null, request.periodNumberingFromValue(),
-                request.gradeTermsValue(), request.cap() != null, request.capValue(), request.user()));
+                request.periodNumberingFrom() != null, request.periodNumberingFromValue(), request.user()));
     }
 }

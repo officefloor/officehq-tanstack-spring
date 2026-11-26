@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { gradeOn, holdsOf, type Grade, type PersonView } from '../people/usePeople';
 import { counts, isBound, type ClaimView } from '../claims/useClaims';
-import { useSettings } from '../access/useAccess';
+import { settingOn, useSettings, type DatedValue, type SettingsView } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { dueBy, isOverdue } from '../claims/overdue';
 
@@ -85,16 +85,33 @@ export function atLeast(value: string, floor: string | undefined): string {
   return hundredths(value) < hundredths(floor) ? format(hundredths(floor)) : value;
 }
 
-/** What a claim's late charge depends on: the sheet's late percent and its today; and
- *  its policy date in force (the sheet's today when none is set), which decides how a claim rounds. */
-export type Late = { pct: string; today: string; policyDate: string };
+/** What a claim's figure depends on beyond its rate: the sheet's late percent in force on its today; its today;
+ *  its policy date in force (the sheet's today when none is set), which decides how a claim rounds; and the
+ *  dated settings recorded, from which a claim takes the floor and the late percent in force on its date. */
+export type Late = { pct: string; today: string; policyDate: string; history: DatedValue[] };
+
+/** The late charge inputs of these settings on this today; undefined while either loads. */
+export function lateOf(settings: SettingsView | undefined, today: string): Late | undefined {
+  if (settings === undefined || today === '') return undefined;
+  return { pct: settings.latePct ?? '0.00', today, policyDate: settings.policyDate || today, history: settings.history ?? [] };
+}
 
 /** The sheet's late charge inputs; undefined while they load. */
 export function useLate(sheetId: string): Late | undefined {
   const settings = useSettings(sheetId).data;
   const today = useSheetToday(sheetId);
-  if (settings === undefined || today === '') return undefined;
-  return { pct: settings.latePct ?? '0.00', today, policyDate: settings.policyDate || today };
+  return lateOf(settings, today);
+}
+
+/** The late percent in force on the claim's date (the sheet's starting 0.00 before any is recorded). */
+function latePctOn(late: Late, date: string): string {
+  return settingOn(late.history, 'late-pct', date, '0.00') ?? '0.00';
+}
+
+/** The floor in force on the claim's date (the sheet's starting 1.00 before any is recorded); without
+ *  the settings loaded, the floor given. */
+function floorOn(late: Late | undefined, date: string, floor: string | undefined): string | undefined {
+  return late === undefined ? floor : (settingOn(late.history, 'floor', date, '1.00') ?? undefined);
 }
 
 /** A claim rounds half up when the date it rounds by is before the sheet's policy date, else half to even. */
@@ -112,22 +129,24 @@ function daysBetween(from: string, to: string): number {
 }
 
 /**
- * An overdue claim's late charge on its figure: the late percent of the figure for every full 30
+ * An overdue claim's late charge on its figure: the late percent in force on its date of the figure for every full 30
  * days it is overdue, rounded like the claim's due; undefined when there is none, as for a correction.
  */
 export function lateCharge(c: ClaimView, figure: string, late: Late | undefined): string | undefined {
-  if (figure === 'n/a' || late === undefined || isCorrection(c) || hundredths(late.pct) === 0n || !isOverdue(c, late.today)) {
+  if (figure === 'n/a' || late === undefined || isCorrection(c) || !isOverdue(c, late.today)) {
     return undefined;
   }
+  const pct = latePctOn(late, c.date);
+  if (hundredths(pct) === 0n) return undefined;
   const periods = Math.floor(daysBetween(dueBy(c), late.today) / 30);
   if (periods <= 0) return undefined;
-  return due(figure, format(hundredths(late.pct) * BigInt(periods)), roundsHalfUp(c, late));
+  return due(figure, format(hundredths(pct) * BigInt(periods)), roundsHalfUp(c, late));
 }
 
 /**
  * A claim's due: the one fixed when it was settled (any late charge frozen in), or else its figure —
  * the one its person's last statement bound it to (never while PENDING), or else its live due at the rate in force on its
- * date for the grade its person had on that date, but at least the sheet's floor — plus its late charge, which no statement binds.
+ * date for the grade its person had on that date, but at least the floor in force on its date — plus its late charge, which no statement binds.
  * A correction (a negative amount) has neither floor nor late charge.
  */
 export function claimDue(
@@ -139,7 +158,7 @@ export function claimDue(
 ): string {
   if (c.settledDue !== null) return c.settledDue;
   const live = due(c.amount, rateOn(rates, grade, c.date), roundsHalfUp(c, late));
-  const figure = isBound(c) ? (c.statedDue ?? 'n/a') : isCorrection(c) ? live : atLeast(live, floor);
+  const figure = isBound(c) ? (c.statedDue ?? 'n/a') : isCorrection(c) ? live : atLeast(live, floorOn(late, c.date, floor));
   const charge = lateCharge(c, figure, late);
   return charge === undefined ? figure : sumSkippingNa([figure, charge]);
 }

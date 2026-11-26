@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { peopleKey, type PersonView } from './usePeople';
 import { claimsKey, type ClaimView } from '../claims/useClaims';
-import { personDueTotal, ratesKey, type Late, type RateView } from '../rates/useRates';
+import { lateOf, personDueTotal, ratesKey, type Late, type RateView } from '../rates/useRates';
 import { settingsKey, type SettingsView } from '../access/useAccess';
 import type { SheetView } from '../sheet/useSheet';
 
@@ -20,10 +20,7 @@ export function peopleCsv(
   today: string,
   settings: SettingsView | undefined,
 ): string {
-  const late: Late | undefined =
-    settings === undefined || today === ''
-      ? undefined
-      : { pct: settings.latePct ?? '0.00', today, policyDate: settings.policyDate || today };
+  const late: Late | undefined = lateOf(settings, today);
   const lines = [['name', 'grade', 'retired-from', 'due-total']];
   for (const p of people) {
     const mine = claims.filter((c) => c.personId === p.id);

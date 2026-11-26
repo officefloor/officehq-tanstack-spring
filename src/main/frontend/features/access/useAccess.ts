@@ -5,7 +5,20 @@ import { getJson } from '../../api/http';
 export type RoleView = { name: string; role: 'clerk' | 'steward' };
 
 /** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap. */
-export type SettingsView = { clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null };
+export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null };
+
+/** One recorded value of a dated setting (floor, late-pct, terms, terms-A/B/C, clerk-limit, cap): in force from
+ *  its from-date (YYYY-MM-DD) until the key's next later one; a null value records none. */
+export type DatedValue = { key: string; from: string; value: string | null };
+
+/** The value of a dated setting in force on the date: the latest from-date on or before it, else `start`. */
+export function settingOn(history: DatedValue[] | undefined, key: string, date: string, start: string | null): string | null {
+  let best: DatedValue | undefined;
+  for (const h of history ?? []) {
+    if (h.key === key && h.from <= date && (best === undefined || h.from > best.from)) best = h;
+  }
+  return best !== undefined ? best.value : start;
+}
 
 export const rolesKey = (sheetId: string) => ['sheet', sheetId, 'roles'] as const;
 export const settingsKey = (sheetId: string) => ['sheet', sheetId, 'settings'] as const;

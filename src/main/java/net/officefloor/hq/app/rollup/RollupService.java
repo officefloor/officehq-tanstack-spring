@@ -205,7 +205,7 @@ public class RollupService {
     }
 
     /**
-     * An overdue claim's late charge: the sheet's late percent of the figure for every full 30 days
+     * An overdue claim's late charge: the late percent in force on its date of the figure for every full 30 days
      * it is overdue (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
      * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
      * statement: it follows the sheet's today. Runs in the caller's transaction.
@@ -236,7 +236,9 @@ public class RollupService {
             return null;
         }
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        if (sheet == null || sheet.getLatePct() == null || sheet.getLatePct().signum() == 0) {
+        // The late percent in force on the claim's date.
+        BigDecimal latePct = sheet == null ? null : sheet.latePctOn(c.getDate());
+        if (latePct == null || latePct.signum() == 0) {
             return null;
         }
         LocalDate dueBy = c.getDueBy();
@@ -245,18 +247,19 @@ public class RollupService {
         if (periods <= 0) {
             return null;
         }
-        return figure.multiply(sheet.getLatePct()).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
+        return figure.multiply(latePct).multiply(BigDecimal.valueOf(periods)).movePointLeft(2)
                 .setScale(2, rounding(sheet, c));
     }
 
     /**
      * A claim's live due: its amount at the rate in force on its date for its person's grade in force on that date, rounded by the claim's rounding (see {@link #rounding}), but at least the
-     * sheet's floor (a correction has no floor); null (n/a) when no rate is in force. Runs in the caller's transaction.
+     * floor in force on its date (a correction has no floor); null (n/a) when no rate is in force. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
     public BigDecimal liveDue(String sheetId, Person person, Claim c) {
         Sheet sheet = sheets.findById(sheetId).orElse(null);
-        BigDecimal floor = sheet == null ? null : sheet.getFloor();
+        // The floor in force on the claim's date.
+        BigDecimal floor = sheet == null ? null : sheet.floorOn(c.getDate());
         RoundingMode mode = rounding(sheet, c);
         return rates.findInForce(sheetId, person.gradeOn(c.getDate()), c.getDate())
                 .map(Rate::getPct)
