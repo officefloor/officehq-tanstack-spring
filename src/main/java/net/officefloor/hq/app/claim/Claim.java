@@ -186,6 +186,16 @@ public class Claim {
         this.numberSeq = seq;
     }
 
+    /** The series it was numbered in (a period's name, or X); null for a sheet-wide number or none. */
+    public String getNumberSeries() {
+        return numberSeries;
+    }
+
+    /** Its place in its series; null for a sheet-wide number or none. */
+    public Long getNumberSeq() {
+        return numberSeq;
+    }
+
     public BigDecimal getSettledDue() {
         return settledDue;
     }

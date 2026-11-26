@@ -61,6 +61,10 @@ public class ClaimController {
     public record DeferRequest(LocalDate until, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Who re-dates a claim, and its new date. */
+    public record RedateRequest(LocalDate date, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Who splits a claim, and the amount (more than 0.00, less than the claim's) split off it. */
     public record SplitRequest(@NotNull @Pattern(regexp = "\\s*-?\\d{1,12}(\\.\\d{1,2})?\\s*") String amount,
             @NotBlank @Size(max = 200) String user) {
@@ -245,6 +249,14 @@ public class ClaimController {
             @Valid @RequestBody SplitRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.split(sheetId, id, request.amountValue(), request.user()));
+    }
+
+    /** A steward re-dates an OPEN or PENDING claim. */
+    @PostMapping("/claims/{id}/redate")
+    public ClaimView redate(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody RedateRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.redate(sheetId, id, request.date(), request.user()));
     }
 
     /** Raise a claim's proofs count by one (not on a SETTLED or VOID claim). */

@@ -5,6 +5,7 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,9 +25,21 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
-    /** The last place given out in a numbering series on the sheet; 0 when none yet. */
-    @Query("SELECT COALESCE(MAX(c.numberSeq), 0) FROM Claim c WHERE c.sheetId = :sheetId AND c.numberSeries = :series")
+    /**
+     * The last place given out in a numbering series on the sheet, counting a number retired from a
+     * re-dated claim; 0 when none yet.
+     */
+    @Query(value = "SELECT GREATEST("
+            + "COALESCE((SELECT MAX(c.number_seq) FROM claim c WHERE c.sheet_id = :sheetId AND c.number_series = :series), 0), "
+            + "COALESCE((SELECT MAX(r.seq) FROM claim_number_retired r WHERE r.sheet_id = :sheetId AND r.series = :series), 0))",
+            nativeQuery = true)
     long lastSeq(@Param("sheetId") String sheetId, @Param("series") String series);
+
+    /** Retire a claim's number in a series, so it is never given out again. */
+    @Modifying
+    @Query(value = "INSERT INTO claim_number_retired (sheet_id, series, seq) VALUES (:sheetId, :series, :seq)",
+            nativeQuery = true)
+    void retireNumber(@Param("sheetId") String sheetId, @Param("series") String series, @Param("seq") long seq);
 
     /** The claim, locked until the transaction ends, so two status changes to it run one after the other. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

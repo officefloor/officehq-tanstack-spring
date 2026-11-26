@@ -257,6 +257,17 @@ function ClaimRow({
     onSuccess: () => setSplitAmount(''),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A steward re-dates an OPEN or PENDING claim; any other re-date is refused by the server and shown
+  // as the row's error, which goes when the date is changed or the next action is taken.
+  const [redateTo, setRedateTo] = useState('');
+  const redate = useSingleFlightMutation({
+    mutationFn: (date: string) => {
+      if (date === '') return Promise.reject(new Error('no date'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/redate`, { date, user });
+    },
+    onSuccess: () => setRedateTo(''),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // Only a draft can be edited; pressing Edit on any other claim is refused with the row's error.
   const [editRefused, setEditRefused] = useState(false);
   const act = (action: StatusAction) => {
@@ -265,6 +276,7 @@ function ClaimRow({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     status.reset();
     status.mutate(action);
   };
@@ -274,6 +286,7 @@ function ClaimRow({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     move.reset();
     move.mutate(moveTo);
   };
@@ -283,6 +296,7 @@ function ClaimRow({
     move.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     defer.reset();
     defer.mutate(deferTo.trim());
   };
@@ -292,6 +306,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     split.reset();
+    redate.reset();
     proof.reset();
     proof.mutate();
   };
@@ -302,7 +317,19 @@ function ClaimRow({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     split.mutate(splitAmount.trim());
+  };
+
+  const redateClaim = () => {
+    setEditRefused(false);
+    status.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    split.reset();
+    redate.reset();
+    redate.mutate(redateTo.trim());
   };
 
   return (
@@ -344,6 +371,8 @@ function ClaimRow({
             defer.reset();
             proof.reset();
             split.reset();
+            redate.reset();
+    redate.reset();
             if (c.status !== 'DRAFT') {
               setEditRefused(true);
               return;
@@ -427,10 +456,24 @@ function ClaimRow({
         onChange={(e) => {
           setSplitAmount(e.target.value);
           split.reset();
+    redate.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
         Split
+      </button>{' '}
+      <input
+        type="date"
+        data-testid="claim-date-new"
+        aria-label="New date"
+        value={redateTo}
+        onChange={(e) => {
+          setRedateTo(e.target.value);
+          redate.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
+        Re-date
       </button>
       <ol data-testid="claim-log">
         {(c.log ?? []).map((e, i) => (
@@ -483,6 +526,21 @@ function ClaimRow({
             : c.status !== 'OPEN' || c.deferred
             ? `Only an OPEN claim can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
             : `The amount split off must be more than 0.00 and less than ${c.amount}.`}
+        </p>
+      )}
+      {redate.isError && (
+        <p role="alert" data-testid="claim-error">
+          {!(redate.error instanceof HttpError)
+            ? 'Pick the new date for the claim.'
+            : redate.error.status === 403
+            ? 'Only a steward can re-date a claim.'
+            : c.status !== 'OPEN' && c.status !== 'PENDING'
+            ? `Only an OPEN or PENDING claim can be re-dated; this one is ${c.status}.`
+            : periodOf(periods.data, c.date)?.closed
+            ? `No claim dated inside the closed period ${periodOf(periods.data, c.date)?.name} can change.`
+            : periodOf(periods.data, redateTo.trim())?.closed
+            ? `A claim cannot be moved into the closed period ${periodOf(periods.data, redateTo.trim())?.name}.`
+            : 'A claim cannot be dated after its person retired.'}
         </p>
       )}
       {editRefused && (

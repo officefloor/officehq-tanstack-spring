@@ -389,6 +389,46 @@ public class ClaimService {
     }
 
     /**
+     * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure bound by
+     * a statement stays bound; its period follows the new date. When per-period numbering is on and the
+     * period changes, the claim takes the next number of its new period's series, and its old number is
+     * retired, never given out again. Refused for any other claim, a user who is not a steward, a date
+     * after its person retired, and a claim in a closed period or a new date inside one.
+     */
+    @Transactional
+    public Claim redate(String sheetId, Long id, LocalDate date, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            if (date == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A claim is re-dated to a date");
+            }
+            access.requireSteward(sheetId, user, "Only a steward can re-date a claim");
+            if (!claim.getStatus().isOpen()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot be re-dated");
+            }
+            LocalDate old = claim.getDate();
+            periods.requireOpen(sheetId, old, date);
+            Person person = person(sheetId, claim);
+            requireNotRetired(person, date);
+            String oldSeries = periods.containing(sheetId, old).map(p -> p.getName()).orElse("X");
+            String newSeries = periods.containing(sheetId, date).map(p -> p.getName()).orElse("X");
+            claim.setDate(date);
+            if (sheets.get(sheetId).numbersByPeriod() && !oldSeries.equals(newSeries)) {
+                if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
+                    claims.retireNumber(sheetId, claim.getNumberSeries(), claim.getNumberSeq());
+                }
+                claim.setSeriesNumber(newSeries, claims.lastSeq(sheetId, newSeries) + 1);
+            }
+            Claim saved = claims.save(claim);
+            audit("CLAIM_REDATED", sheetId, user, person, saved, saved.getNumber(),
+                    "old=" + old + " new=" + date);
+            return saved;
+        });
+    }
+
+    /**
      * Raise a claim's proofs count by one. Refused for a SETTLED or VOID claim, and for a claim in a
      * closed period (which would refuse an edit of it).
      */
