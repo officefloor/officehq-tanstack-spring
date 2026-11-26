@@ -1,0 +1,64 @@
+{
+  "checkpoint": 97,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp97_monthly-totals",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show a due-total per calendar month: for every month (yyyy-mm) that any claim on the sheet is\ndated in, the due of the claims dated in that month that count.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow a due-total per calendar month: for every month (yyyy-mm) that any claim on the sheet is\ndated in, the due of the claims dated in that month that count.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e5b09b8d216085b2103141489f388fd2d0fc51f3",
+  "reset_sha": "",
+  "preagent_sha": "7bd48ba5229edf9653be3b293c90205c104c572b",
+  "prev_sha": "7bd48ba5229edf9653be3b293c90205c104c572b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.35657099999999997,
+    "input_tokens": 18,
+    "output_tokens": 3003,
+    "cache_read_tokens": 250755,
+    "cache_creation_tokens": 30786,
+    "num_turns": 10,
+    "duration_ms": 161007,
+    "duration_api_ms": 30873,
+    "model": "claude-opus-5-5",
+    "session_id": "aa093e22-1e94-4a51-a83f-1e3cf3a8bb99",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a \"Due by month\" table with one row for every month (yyyy-mm) that any claim is dated in, oldest first. Each row adds up the due of that month's claims that count. All 4 acceptance tests pass under `bin/e2e`.\n\nIt's one new front-end file, `src/main/frontend/features/claims/months.slot.tsx`, built the same way as the existing \"Due by tag\" table. The server and database didn't need changes: the per-month total is worked out from claim data the page already loads, and the tests expect no new audit records.\n\n- **What counts:** I used the app's existing rule. Settled claims count, and so do open ones unless they're deferred or fall in a person's hold. Drafts and voided claims don't count. The tests confirm this: April still gets a row but shows 0.00 because its only claim is a draft, and February drops to 0.00 once Ada's claim is voided and Ben is put on hold.\n- **How totals add up:** like the tag totals, claims with no rate are skipped, and the per-person cap that the main due-total applies is not applied here.\n- **Test IDs:** each total is `month-<yyyy-mm>-due-total`, each row is `month-<yyyy-mm>`, and the table is `month-totals`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.35657099999999997,
+        "num_turns": 10,
+        "duration_ms": 161007,
+        "duration_api_ms": 30873,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp97.agent.jsonl",
+  "agent_diff_file": "cp97.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
