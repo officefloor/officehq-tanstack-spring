@@ -78,6 +78,27 @@ public class PersonService {
         return saved;
     }
 
+    /**
+     * Put the person on hold or release them. Asking for the state they are already in (someone else
+     * changed it first) is refused. Followed by the rollup lines for the figures it moved.
+     */
+    @Transactional
+    public Person hold(String sheetId, Long id, boolean held, String user) {
+        return rollup.tracking(sheetId, user, () -> {
+            Person person = people.findByIdAndSheetId(id, sheetId)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+            if (person.isHeld() == held) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        held ? "Person is already on hold" : "Person is not on hold");
+            }
+            person.setHeld(held);
+            Person saved = people.saveAndFlush(person);
+            events.publishEvent(new AuditEvent(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, user.strip(),
+                    "name=" + saved.getName()));
+            return saved;
+        });
+    }
+
     /** Records the change; it is written to the audit file only if the transaction commits. */
     private void audit(String event, String sheetId, String user, Person p) {
         events.publishEvent(new AuditEvent(event, sheetId, user.strip(),

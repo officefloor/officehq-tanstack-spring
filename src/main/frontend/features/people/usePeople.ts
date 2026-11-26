@@ -12,7 +12,14 @@ export type PersonView = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
+  /** On hold: the person's OPEN claims count in no live total (their SETTLED ones still do). */
+  held: boolean;
 };
+
+/** The ids of the people on hold, for deciding which claims count. */
+export function heldIds(people: PersonView[] | undefined): ReadonlySet<number> {
+  return new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
+}
 
 export const peopleKey = (sheetId: string) => ['sheet', sheetId, 'people'] as const;
 

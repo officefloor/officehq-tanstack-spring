@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { usePeople } from '../people/usePeople';
+import { heldIds, usePeople } from '../people/usePeople';
 import { counts, useClaims } from '../claims/useClaims';
 import { claimDue, sumSkippingNa, useRates } from '../rates/useRates';
 import { periodsKey, usePeriods, type PeriodView } from './usePeriods';
@@ -48,12 +48,13 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
     save.reset();
   };
 
+  const held = heldIds(people.data);
   const dueTotal = (p: PeriodView) => {
     if (p.closed && p.closedTotal !== null) return p.closedTotal;
     const dues: string[] = [];
     for (const person of people.data ?? []) {
       for (const c of claims.data ?? []) {
-        if (c.personId !== person.id || !counts(c) || c.date < p.from || c.date > p.to) continue;
+        if (c.personId !== person.id || !counts(c, held) || c.date < p.from || c.date > p.to) continue;
         dues.push(claimDue(c, rates.data, person.grade));
       }
     }

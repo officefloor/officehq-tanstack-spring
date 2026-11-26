@@ -80,7 +80,7 @@ public class RollupService {
             BigDecimal due = zero();
             boolean anyFixed = false;
             for (Claim c : all) {
-                if (!c.getPersonId().equals(p.getId()) || !counts(c)) {
+                if (!c.getPersonId().equals(p.getId()) || !counts(p, c)) {
                     continue;
                 }
                 claimed = claimed.add(c.getAmount());
@@ -113,7 +113,7 @@ public class RollupService {
         BigDecimal total = zero();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             for (Claim c : all) {
-                if (!c.getPersonId().equals(p.getId()) || !counts(c)
+                if (!c.getPersonId().equals(p.getId()) || !counts(p, c)
                         || c.getDate().isBefore(from) || c.getDate().isAfter(to)) {
                     continue;
                 }
@@ -143,8 +143,9 @@ public class RollupService {
         }
     }
 
-    private static boolean counts(Claim c) {
-        return c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.SETTLED;
+    /** SETTLED claims count; OPEN ones count unless their person is on hold. */
+    private static boolean counts(Person p, Claim c) {
+        return c.getStatus() == ClaimStatus.SETTLED || (c.getStatus() == ClaimStatus.OPEN && !p.isHeld());
     }
 
     /** The figure a claim shows: its settled due, else its bound figure, else its live due (null: n/a). */

@@ -148,7 +148,8 @@ function DueHead() {
  * grade has no rate in force on the sheet's today, unless a counting claim keeps a fixed figure.
  */
 function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string): string {
-  const counted = mine.filter(counts);
+  const held = person.held ? new Set([person.id]) : undefined;
+  const counted = mine.filter((c) => counts(c, held));
   const rateToday = today ? rateOn(rates, person.grade, today) : undefined;
   if (rateToday === undefined && !counted.some((c) => c.settledDue !== null || (c.stated && c.statedDue !== null))) return 'n/a';
   return sumSkippingNa(counted.map((c) => claimDue(c, rates, person.grade)));

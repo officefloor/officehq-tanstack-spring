@@ -69,7 +69,7 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
 
   return (
     <>
-      <td data-testid="person-claimed">{claimed(mine)}</td>
+      <td data-testid="person-claimed">{claimed(mine, person.held ? new Set([person.id]) : undefined)}</td>
       <td>
         <form
           data-testid="claim-form"

@@ -22,9 +22,12 @@ export type ClaimView = {
   statedDue: string | null;
 };
 
-/** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
-export function counts(c: ClaimView): boolean {
-  return c.status === 'OPEN' || c.status === 'SETTLED';
+/**
+ * Only OPEN and SETTLED claims count toward claimed, due-total and every total — and an OPEN claim
+ * only while its person is not on hold (`held`: the ids of the people on hold).
+ */
+export function counts(c: ClaimView, held?: ReadonlySet<number>): boolean {
+  return c.status === 'SETTLED' || (c.status === 'OPEN' && !held?.has(c.personId));
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
@@ -47,7 +50,7 @@ function cents(amount: string): number {
 }
 
 /** The sum of the amounts of those of these claims that count (OPEN and SETTLED), with two decimals. */
-export function claimed(claims: ClaimView[]): string {
-  const total = claims.filter(counts).reduce((sum, c) => sum + cents(c.amount), 0);
+export function claimed(claims: ClaimView[], held?: ReadonlySet<number>): string {
+  const total = claims.filter((c) => counts(c, held)).reduce((sum, c) => sum + cents(c.amount), 0);
   return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
 }

@@ -39,12 +39,16 @@ public class PersonController {
     public record RetireRequest(LocalDate date, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Put the person on hold ({@code held} true) or release them (false). */
+    public record HoldRequest(@NotNull Boolean held, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** {@code retiredFrom} is the date the person is retired from, or null when not retired. */
     public record PersonView(long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom) {
+            LocalDate retiredFrom, boolean held) {
         static PersonView of(Person p) {
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom());
+                    p.getRetiredFrom(), p.isHeld());
         }
     }
 
@@ -77,6 +81,12 @@ public class PersonController {
     public PersonView retire(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody RetireRequest request) {
         return PersonView.of(service.retire(sheetId, id, request.date(), request.user()));
+    }
+
+    @PostMapping("/{id}/hold")
+    public PersonView hold(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody HoldRequest request) {
+        return PersonView.of(service.hold(sheetId, id, request.held(), request.user()));
     }
 
     /** Someone else saved the person after the editor loaded it (also raised by a race at commit). */

@@ -1,13 +1,15 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
+import { heldIds, usePeople } from '../people/usePeople';
 import { claimed, useClaims } from './useClaims';
 
 // The sheet's claimed-total: everyone's claims added up.
 function ClaimedTotal({ sheetId }: { sheetId: string; user: string }) {
   const claims = useClaims(sheetId);
+  const people = usePeople(sheetId);
   return (
     <section data-testid="claims-rollup">
       <p>
-        Claimed total: <strong data-testid="rollup-claimed-total">{claimed(claims.data ?? [])}</strong>
+        Claimed total: <strong data-testid="rollup-claimed-total">{claimed(claims.data ?? [], heldIds(people.data))}</strong>
       </p>
     </section>
   );
