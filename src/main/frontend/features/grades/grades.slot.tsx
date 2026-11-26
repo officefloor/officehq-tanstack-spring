@@ -15,7 +15,8 @@ export const gradesKey = (sheetId: string) => ['sheet', sheetId, 'grades'] as co
  * The sheet's grades (one row each, showing whether it is retired) and the select and button that
  * retire one. A retired grade cannot be chosen for a new person or in an edit; people already on it
  * keep it. Retiring a grade already retired is refused with the error beside the button, which goes
- * as soon as the select is changed or the button pressed again.
+ * as soon as the select is changed or the button pressed again. A steward may also merge one grade
+ * into another (two selects and a button), showing how many people were given the other grade.
  */
 function Grades({ sheetId, user }: { sheetId: string; user: string }) {
   const list = useQuery({
@@ -24,11 +25,22 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
   });
   const [grade, setGrade] = useState<Grade>('A');
   const queryClient = useQueryClient();
+  const [mergeFrom, setMergeFrom] = useState<Grade>('A');
+  const [mergeInto, setMergeInto] = useState<Grade>('B');
   const [save, submit] = useSubmitOnce({
     mutationFn: (body: { grade: Grade; user: string }) =>
       postJson<GradeEntry>(`/api/sheets/${encodeURIComponent(sheetId)}/grades/retire`, body),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: gradesKey(sheetId) });
+    },
+  });
+
+  const [merge, submitMerge] = useSubmitOnce({
+    mutationFn: (body: { from: Grade; into: Grade; user: string }) =>
+      postJson<{ changed: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/grades/merge`, body),
+    onSuccess: async () => {
+      // A grade changes what is due on the people's claims: re-read everything on the sheet.
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
 
@@ -45,6 +57,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          merge.reset();
           submit({ grade, user });
         }}
       >
@@ -54,6 +67,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setGrade(e.target.value as Grade);
             save.reset();
+            merge.reset();
           }}
         >
           {GRADES.map((g) => (
@@ -69,6 +83,62 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
           <span role="alert" data-testid="grade-error">
             {' '}
             The grade could not be retired.
+          </span>
+        )}
+      </form>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.reset();
+          submitMerge({ from: mergeFrom, into: mergeInto, user });
+        }}
+      >
+        Merge grade{' '}
+        <select
+          data-testid="grade-merge-from"
+          aria-label="Grade to merge"
+          value={mergeFrom}
+          onChange={(e) => {
+            setMergeFrom(e.target.value as Grade);
+            merge.reset();
+            save.reset();
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>{' '}
+        into{' '}
+        <select
+          data-testid="grade-merge-into"
+          aria-label="Grade to merge into"
+          value={mergeInto}
+          onChange={(e) => {
+            setMergeInto(e.target.value as Grade);
+            merge.reset();
+            save.reset();
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>{' '}
+        <button type="submit" data-testid="grade-merge" disabled={merge.isPending}>
+          Merge
+        </button>
+        {merge.isSuccess && (
+          <>
+            {' '}Changed: <strong data-testid="grade-merged">{merge.data.changed}</strong>
+          </>
+        )}
+        {merge.isError && (
+          <span role="alert" data-testid="grade-error">
+            {' '}
+            The grades could not be merged.
           </span>
         )}
       </form>
