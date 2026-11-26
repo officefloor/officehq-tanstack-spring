@@ -9,6 +9,8 @@ import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.sheet.TodayChanged;
+import org.springframework.context.event.EventListener;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -106,6 +108,35 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The period is already closed");
         }
+        return fix(sheetId, period, user, false);
+    }
+
+    /**
+     * Once the sheet's today has changed, close every open period whose to-date plus the sheet's grace
+     * days is before the new today, in order of their to-dates, exactly as a close by hand would (its
+     * audit line marked auto=yes). Nothing closes while the sheet has no grace days. Runs in the today
+     * change's transaction.
+     */
+    @EventListener
+    public void autoClose(TodayChanged changed) {
+        Sheet sheet = sheets.get(changed.sheetId());
+        Integer grace = sheet.getGraceDays();
+        if (grace == null) {
+            return;
+        }
+        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+        LocalDate today = sheet.getToday();
+        List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
+                .filter(p -> !p.isClosed() && p.getToDate().plusDays(grace).isBefore(today))
+                .sorted(java.util.Comparator.comparing(Period::getToDate))
+                .toList();
+        for (Period p : due) {
+            fix(changed.sheetId(), p, changed.user(), true);
+        }
+    }
+
+    /** Close the open period, fixing its and each person's due-total now, and write PERIOD_CLOSED. */
+    private Period fix(String sheetId, Period period, String user, boolean auto) {
         // Fix every person's figure for the period too; the period's total is their sum.
         java.util.Map<Long, java.math.BigDecimal> figures =
                 rollup.personDueTotals(sheetId, period.getFromDate(), period.getToDate());
@@ -114,8 +145,14 @@ public class PeriodService {
         figures.forEach((personId, total) ->
                 personTotals.save(new PeriodPersonTotal(saved.getId(), personId, total)));
         personTotals.flush();
-        events.publishEvent(new AuditEvent("PERIOD_CLOSED", sheetId, user.strip(),
-                "period=" + saved.getName(), "total=" + saved.getClosedTotal().toPlainString()));
+        String closedTotal = "total=" + saved.getClosedTotal().toPlainString();
+        if (auto) {
+            events.publishEvent(new AuditEvent("PERIOD_CLOSED", sheetId, user.strip(),
+                    "period=" + saved.getName(), closedTotal, "auto=yes"));
+        } else {
+            events.publishEvent(new AuditEvent("PERIOD_CLOSED", sheetId, user.strip(),
+                    "period=" + saved.getName(), closedTotal));
+        }
         return saved;
     }
 

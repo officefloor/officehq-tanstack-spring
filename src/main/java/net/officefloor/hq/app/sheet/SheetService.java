@@ -14,8 +14,11 @@ public class SheetService {
 
     private final SheetRepository sheets;
     private final RollupService rollup;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
-    public SheetService(SheetRepository sheets, RollupService rollup) {
+    public SheetService(SheetRepository sheets, RollupService rollup,
+            org.springframework.context.ApplicationEventPublisher events) {
+        this.events = events;
         this.sheets = sheets;
         this.rollup = rollup;
     }
@@ -45,13 +48,18 @@ public class SheetService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such sheet"));
     }
 
-    /** Change the sheet's today. */
+    /**
+     * Change the sheet's today; what follows a new today (the periods past their grace days closing)
+     * happens before the rollup lines of the change.
+     */
     @Transactional
     public Sheet setToday(String id, LocalDate today, String user) {
         Sheet sheet = get(id);
         return rollup.tracking(id, user, () -> {
             sheet.setToday(today);
-            return sheets.save(sheet);
+            Sheet saved = sheets.saveAndFlush(sheet);
+            events.publishEvent(new TodayChanged(id, user));
+            return saved;
         });
     }
 
