@@ -125,7 +125,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-amount">{c.amount}</td>
               <td data-testid="claim-date">{c.date}</td>
               <td data-testid="claim-note">{c.note}</td>
-              <td data-testid="claim-due">{rates.isSuccess ? dueFor(c.amount, person.grade, rateByGrade) : ''}</td>
+              <td data-testid="claim-due">{c.settledDue ?? (rates.isSuccess ? dueFor(c.amount, person.grade, rateByGrade) : '')}</td>
               <td data-testid="claim-status">{c.status}</td>
               <td>
                 <ClaimStatusActions claim={c} />
