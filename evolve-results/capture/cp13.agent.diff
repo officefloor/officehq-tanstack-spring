@@ -1,0 +1,148 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 5acb41d2..3e8d04cf 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -4,7 +4,7 @@ import { useCurrentSheet } from '../session/session';
+ 
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+ 
+-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null; settledDue: string | null };
++export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null; settledDue: string | null; openedBy: string | null };
+ 
+ /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
+ export function counts(c: Claim): boolean {
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index c438f75b..71fa81f0 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -58,7 +58,7 @@ function ClaimStatusActions({ claim }: { claim: Claim }) {
+       </button>
+       {act.isError && (
+         <span data-testid="claim-error">
+-          A draft claim can be opened or voided, an open claim settled or voided; a settled or void claim cannot change.
++          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it) or voided; a settled or void claim cannot change.
+         </span>
+       )}
+     </>
+@@ -126,6 +126,7 @@ function PersonClaims({ person }: { person: Person }) {
+               <td data-testid="claim-note">{c.note}</td>
+               <td data-testid="claim-due">{rates.isSuccess ? claimDue(c, person.grade, rates.data) : (c.settledDue ?? '')}</td>
+               <td data-testid="claim-status">{c.status}</td>
++              <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
+               <td>
+                 <ClaimStatusActions claim={c} />
+                 <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
+diff --git a/src/main/frontend/features/sheet/sheetPicker.slot.tsx b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+index 4158a534..49cf2f73 100644
+--- a/src/main/frontend/features/sheet/sheetPicker.slot.tsx
++++ b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+@@ -4,6 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { AppHeader } from '../../slots/defs/appHeader';
+ import { postJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
++import { usePeople } from '../people/people';
++import { useClaims } from '../claims/claims';
+ 
+ // Choose a sheet by typing its id and loading it. Loading re-reads everything kept for that sheet
+ // from the store (every query under ['sheet', id] is invalidated).
+@@ -12,6 +14,8 @@ function SheetPicker() {
+   const [sheet, setSheet] = useCurrentSheet();
+   const [id, setId] = useState('');
+   const queryClient = useQueryClient();
++  const people = usePeople();
++  const claims = useClaims();
+   const load = useMutation({
+     mutationFn: (s: string) =>
+       postJson<{ id: string }>(`/api/sheets/${encodeURIComponent(s.trim())}/load`, {}),
+@@ -45,7 +49,8 @@ function SheetPicker() {
+         </button>
+         {load.isError && <span data-testid="sheet-load-error">Enter a sheet id to load.</span>}
+       </form>
+-      {sheet && (
++      {/* the sheet shows as loaded once its people and claims are read, so its rows are on screen */}
++      {sheet && !load.isPending && people.isSuccess && claims.isSuccess && (
+         <span>
+           Sheet <strong data-testid="sheet-current-id">{sheet}</strong>
+         </span>
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index a070b081..41914d72 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -47,6 +47,10 @@ public class Claim {
+     @Column(name = "settled_due", precision = 19, scale = 2)
+     private BigDecimal settledDue;
+ 
++    /** Who opened the claim; none for a draft, cleared when the claim is voided. */
++    @Column(name = "opened_by", length = 100)
++    private String openedBy;
++
+     protected Claim() {
+     }
+ 
+@@ -117,4 +121,12 @@ public class Claim {
+     public void setSettledDue(BigDecimal settledDue) {
+         this.settledDue = settledDue;
+     }
++
++    public String getOpenedBy() {
++        return openedBy;
++    }
++
++    public void setOpenedBy(String openedBy) {
++        this.openedBy = openedBy;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 38cabad9..a4725e26 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -28,12 +28,13 @@ public class ClaimController {
+ 
+     /** A claim as the screen shows it: the amount always with two decimals. */
+     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
+-            ClaimStatus status, Long number, String settledDue) {
++            ClaimStatus status, Long number, String settledDue, String openedBy) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(),
+                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(),
+-                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString());
++                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
++                    c.getOpenedBy());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index ea2fa647..1214f250 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -78,12 +78,20 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "a " + claim.getStatus() + " claim cannot become " + next);
+         }
++        if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
++        }
+         // the number the claim had (a voided claim's line still carries it)
+         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.nextClaimNumber(sheetId)) : claim.getNumber();
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         claim.setStatus(next);
+         claim.setNumber(next == ClaimStatus.VOID ? null : number);
++        if (next == ClaimStatus.OPEN) {
++            claim.setOpenedBy(by);
++        } else if (next == ClaimStatus.VOID) {
++            claim.setOpenedBy(null);
++        }
+         if (next == ClaimStatus.SETTLED) {
+             // settling fixes the due the claim has now, at the rate in force on its date; with no rate
+             // in force then it stays live
+diff --git a/src/main/resources/db/migration/V11__claim_opened_by.sql b/src/main/resources/db/migration/V11__claim_opened_by.sql
+new file mode 100644
+index 00000000..94999b7b
+--- /dev/null
++++ b/src/main/resources/db/migration/V11__claim_opened_by.sql
+@@ -0,0 +1,3 @@
++-- Who opened a claim: set when the claim is opened; none for a draft, cleared when the claim is
++-- voided. The user who opened a claim cannot settle it (four eyes).
++ALTER TABLE claim ADD COLUMN opened_by VARCHAR(100);

@@ -1,0 +1,64 @@
+{
+  "checkpoint": 13,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp13_four-eyes",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A claim records who opened it; show opened-by on the claim. The user who opened a claim cannot\nsettle it: the settle action is refused with an error on the claim, and the status is unchanged.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim records who opened it; show opened-by on the claim. The user who opened a claim cannot\nsettle it: the settle action is refused with an error on the claim, and the status is unchanged.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "d4d624bea55121b4778ee3c3175228cc188be66f",
+  "reset_sha": "",
+  "preagent_sha": "c2d46c770bac5e700ecebc11d79f5843cb963dca",
+  "prev_sha": "c2d46c770bac5e700ecebc11d79f5843cb963dca",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6238377999999999,
+    "input_tokens": 36,
+    "output_tokens": 7636,
+    "cache_read_tokens": 624109,
+    "cache_creation_tokens": 43269,
+    "num_turns": 18,
+    "duration_ms": 345359,
+    "duration_api_ms": 80549,
+    "model": "claude-opus-5-5",
+    "session_id": "20e0e36f-601e-48a5-98ff-11cb3fd2c16b",
+    "stop_reason": "success",
+    "result_text": "Claims now record who opened them and show it on the row, and the person who opened a claim can't settle it. All 4 tests in `bin/e2e` pass.\n\n**What changed:**\n- **Stored data:** a new migration, `V11__claim_opened_by.sql`, adds an `opened_by` column to claims, and `Claim.java` maps it.\n- **Server** (`ClaimService.changeStatus`):\n  - Opening a claim records the user who opened it.\n  - A settle by that same user is refused with a 409 before anything is saved, so the status doesn't change and nothing goes to the audit file.\n  - `ClaimView` now includes `openedBy`.\n- **Front end:** each claim row shows a `claim-opened-by` cell (blank for a draft), and the claim error message now says an open claim must be settled by someone other than who opened it.\n\n**Choice to confirm:** voiding a claim clears its opened-by, the same way voiding already clears the claim number. The tests only check a claim voided straight from draft, so they don't settle this. If you'd rather a voided claim keep who opened it, it's a one-line change in `ClaimService`.\n\n**A fix outside the request:** the first run failed even though the server refused vic's settle correctly. When vic's page had just loaded, the test read each claim's starting status before the claims had appeared on screen, so a status showing up later looked like the settle had gone through. In `sheetPicker.slot.tsx`, the loaded sheet's id (`sheet-current-id`) now appears only once the load has finished and the sheet's people and claims have been fetched. That way \"sheet loaded\" means its rows are actually on screen. This changes the sheet picker's behaviour for every test that loads a sheet, not just this one.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6238377999999999,
+        "num_turns": 18,
+        "duration_ms": 345359,
+        "duration_api_ms": 80549,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp13.agent.jsonl",
+  "agent_diff_file": "cp13.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
