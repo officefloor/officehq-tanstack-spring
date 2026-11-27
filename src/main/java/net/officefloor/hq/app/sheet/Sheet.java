@@ -64,6 +64,14 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The score at or above which a person is MID, a whole number; null: blank (not dated). */
+    @Column(name = "score_mid")
+    private Integer scoreMid;
+
+    /** The score at or above which a person is HIGH, a whole number; null: blank (not dated). */
+    @Column(name = "score_high")
+    private Integer scoreHigh;
+
     /** The sheet's proof kinds (not dated): a comma separated list of kinds (receipt, photo); null: none. */
     @Column(name = "proof_kinds")
     private String proofKinds;
@@ -175,6 +183,22 @@ public class Sheet {
         }
         return java.util.Arrays.stream(proofKinds.split(",")).map(String::strip).filter(k -> !k.isEmpty())
                 .distinct().toList();
+    }
+
+    public Integer getScoreMid() {
+        return scoreMid;
+    }
+
+    public void setScoreMid(Integer scoreMid) {
+        this.scoreMid = scoreMid;
+    }
+
+    public Integer getScoreHigh() {
+        return scoreHigh;
+    }
+
+    public void setScoreHigh(Integer scoreHigh) {
+        this.scoreHigh = scoreHigh;
     }
 
     public Integer getReviewSla() {

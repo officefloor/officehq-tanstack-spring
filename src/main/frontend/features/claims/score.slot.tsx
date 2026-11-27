@@ -1,3 +1,4 @@
+import { useSettings } from '../access/useAccess';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import type { PersonView } from '../people/usePeople';
 import { hundredths } from '../rates/useRates';
@@ -20,19 +21,45 @@ export function scoreOf(settled: string, overdueCount: number): string {
   return String(value);
 }
 
+/** A person's band for a score: HIGH at or above the high threshold, MID at or above the mid one, else LOW; '' while either is blank. */
+export function bandOf(score: string, mid: number | null | undefined, high: number | null | undefined): string {
+  if (mid == null || high == null) return '';
+  const n = Number(score);
+  if (n >= high) return 'HIGH';
+  if (n >= mid) return 'MID';
+  return 'LOW';
+}
+
 function ScoreHead() {
   return <th>Score</th>;
 }
 
-function PersonScore({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
+function BandHead() {
+  return <th>Band</th>;
+}
+
+/** The person's score as shown. */
+function usePersonScore(sheetId: string, person: PersonView): string {
   const { claims, rates, today, floor, late } = useOverdueInputs(sheetId);
   const mine = claims.filter((c) => c.personId === person.id);
   const { settled } = settledOpenOf(person, mine, rates, floor, late);
   const { count } = overdueOf(person, mine, rates, today, floor, late);
-  return <td data-testid="person-score">{scoreOf(settled, count)}</td>;
+  return scoreOf(settled, count);
+}
+
+function PersonScore({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
+  return <td data-testid="person-score">{usePersonScore(sheetId, person)}</td>;
+}
+
+function PersonBand({ sheetId, person }: { sheetId: string; user: string; person: PersonView }) {
+  const score = usePersonScore(sheetId, person);
+  const settings = useSettings(sheetId).data;
+  return <td data-testid="person-band">{bandOf(score, settings?.scoreMid, settings?.scoreHigh)}</td>;
 }
 
 export const contributions = [
   PersonHead.fill({ order: 27, Component: ScoreHead }),
   PersonCells.fill({ order: 27, Component: PersonScore }),
+  PersonHead.fill({ order: 28, Component: BandHead }),
+  PersonCells.fill({ order: 28, Component: PersonBand }),
 ];
