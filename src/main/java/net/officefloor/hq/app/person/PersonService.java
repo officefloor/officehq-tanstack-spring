@@ -30,10 +30,13 @@ public class PersonService {
     private final PersonWatchRepository watches;
     private final SheetParentRepository parents;
     private final SheetTagRepository sheetTags;
+    private final net.officefloor.hq.app.grade.GradeService grades;
 
     public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events,
             RollupService rollup, PersonPatronRepository patrons, PersonWatchRepository watches,
-            SheetParentRepository parents, SheetTagRepository sheetTags) {
+            SheetParentRepository parents, SheetTagRepository sheetTags,
+            net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.sheetTags = sheetTags;
         this.parents = parents;
         this.watches = watches;
@@ -78,6 +81,8 @@ public class PersonService {
             requireUnique(sheetId, trimmed, null);
             String cleanContact = normalContact(contact);
             requireUniqueContact(sheetId, cleanContact, null);
+            // A retired grade cannot be chosen for a new person.
+            grades.requireChoosable(sheetId, grade);
             Person person = new Person(sheetId, trimmed, grade);
             if (termsFrom != null) {
                 person.setTermsFrom(termsFrom, terms);
@@ -186,6 +191,8 @@ public class PersonService {
             Integer termsToday = person.termsOn(today);
             String termsChange = termsChanged ? "terms=" + (termsToday != null ? termsToday : "") : null;
             if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+                // Only a grade the edit records is chosen: a retired one is refused, though a person keeps it.
+                grades.requireChoosable(sheetId, grade);
                 person.setGradeFrom(gradeFrom != null ? gradeFrom : today, grade);
             }
             // Flushed here so a save that raced another one is refused before it is audited.

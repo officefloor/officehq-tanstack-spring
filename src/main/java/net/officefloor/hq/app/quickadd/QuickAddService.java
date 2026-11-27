@@ -23,8 +23,11 @@ public class QuickAddService {
     private final ClaimService claimService;
     private final SheetService sheets;
 
+    private final net.officefloor.hq.app.grade.GradeService grades;
+
     public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService,
-            SheetService sheets) {
+            SheetService sheets, net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.people = people;
         this.sheets = sheets;
         this.personService = personService;
@@ -35,7 +38,7 @@ public class QuickAddService {
     public Claim quickAdd(String sheetId, String name, BigDecimal amount, String user) {
         String trimmed = name.strip();
         Person person = personService.findByNameOrAlias(sheetId, trimmed)
-                .orElseGet(() -> personService.add(sheetId, trimmed, sheets.get(sheetId).defaultGradeOrA(), user));
+                .orElseGet(() -> personService.add(sheetId, trimmed, grades.defaultGrade(sheetId), user));
         return claimService.add(sheetId, person.getId(), amount, null, "", user);
     }
 }

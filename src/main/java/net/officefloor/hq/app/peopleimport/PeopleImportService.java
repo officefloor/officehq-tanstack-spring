@@ -33,8 +33,11 @@ public class PeopleImportService {
 
     private final PersonService people;
     private final SheetService sheets;
+    private final net.officefloor.hq.app.grade.GradeService grades;
 
-    public PeopleImportService(PersonService people, SheetService sheets) {
+    public PeopleImportService(PersonService people, SheetService sheets,
+            net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.people = people;
         this.sheets = sheets;
     }
@@ -50,7 +53,7 @@ public class PeopleImportService {
      */
     @Transactional
     public Result importPeople(String sheetId, String text, String user) {
-        List<Line> lines = parse(text, sheets.get(sheetId).defaultGradeOrA());
+        List<Line> lines = parse(text, grades.defaultGrade(sheetId));
         int added = 0;
         int updated = 0;
         Set<Long> touched = new HashSet<>();
