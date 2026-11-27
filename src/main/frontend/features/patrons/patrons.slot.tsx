@@ -7,13 +7,19 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { peopleKey, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useClaims } from '../claims/claims';
-import { sumKnown } from '../rates/rates';
+import { equalShares, sumKnown, weightedSum } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
 
 // Patrons: a person may name other people on the sheet as their patrons, one at a time from their
-// row (not themselves, not the same person twice). The row shows their patrons' names (sorted) and
-// their backing: their patrons' settled figures (each frozen when settled) over their SETTLED claims
-// dated within the BACKING_DAYS days up to and including the sheet's today, added up (0.00 with none).
+// row (not themselves, not the same person twice). Patrons carry shares: 100.00 split equally among
+// them in the order named (each rounded half to even, the remainder to the first-named). The row
+// shows each patron as "<name> <share>" (sorted by name) and their backing: over the patrons, each
+// patron's figure — their settled figures (each frozen when settled) over their SETTLED claims dated
+// within the BACKING_DAYS days up to and including the sheet's today, added up — times their share
+// divided by 100, summed and rounded half to even (0.00 with none).
+
+/** A patron of a person, with their share of 100.00. */
+type Patron = { person: Person; share: string };
 
 /** How many days back from the sheet's today (inclusive of it) a settled claim counts toward backing. */
 const BACKING_DAYS = 90;
@@ -35,16 +41,19 @@ function PatronHeads() {
   );
 }
 
-function Backing({ patrons }: { patrons: Person[] }) {
+function Backing({ patrons }: { patrons: Patron[] }) {
   const claims = useClaims();
   const today = useSheetToday();
   if (!claims.isSuccess || !today) return <td data-testid="person-backing" />;
   const from = plusDays(today, 1 - BACKING_DAYS);
-  const ids = new Set(patrons.map((p) => p.id));
-  const figures = claims.data
-    .filter((c) => ids.has(c.personId) && c.status === 'SETTLED' && c.settledDue !== null && c.date >= from && c.date <= today)
-    .map((c) => c.settledDue as string);
-  return <td data-testid="person-backing">{sumKnown(figures)}</td>;
+  const counted = claims.data.filter(
+    (c) => c.status === 'SETTLED' && c.settledDue !== null && c.date >= from && c.date <= today,
+  );
+  const parts = patrons.map(({ person, share }) => ({
+    value: sumKnown(counted.filter((c) => c.personId === person.id).map((c) => c.settledDue as string)),
+    pct: share,
+  }));
+  return <td data-testid="person-backing">{weightedSum(parts)}</td>;
 }
 
 function PersonPatrons({ person }: { person: Person }) {
@@ -54,8 +63,15 @@ function PersonPatrons({ person }: { person: Person }) {
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState('');
   const everyone = people.data ?? [];
-  const patrons = everyone.filter((p) => (person.patronIds ?? []).includes(p.id));
-  const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  // patronIds come in the order named; the shares follow that order
+  const named = (person.patronIds ?? [])
+    .map((id) => everyone.find((p) => p.id === id))
+    .filter((p): p is Person => p !== undefined);
+  const shares = equalShares(named.length);
+  const patrons: Patron[] = named.map((p, i) => ({ person: p, share: shares[i] }));
+  const shown = [...patrons]
+    .sort((a, b) => (a.person.name < b.person.name ? -1 : a.person.name > b.person.name ? 1 : 0))
+    .map((p) => `${p.person.name} ${p.share}`);
 
   const add = useMutation({
     mutationFn: (patronId: string) =>
@@ -72,7 +88,7 @@ function PersonPatrons({ person }: { person: Person }) {
 
   return (
     <>
-      <td data-testid="person-patrons">{names.join(', ')}</td>
+      <td data-testid="person-patrons">{shown.join(', ')}</td>
       <Backing patrons={patrons} />
       <td>
         <select

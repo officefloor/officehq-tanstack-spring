@@ -6,8 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PersonPatronRepository extends JpaRepository<PersonPatron, Long> {
 
-    /** The patrons named by any of these people. */
-    List<PersonPatron> findByPersonIdIn(Collection<Long> personIds);
+    /** The patrons named by any of these people, in the order named. */
+    List<PersonPatron> findByPersonIdInOrderByIdAsc(Collection<Long> personIds);
 
     /** The patrons a person has named, in the order named. */
     List<PersonPatron> findByPersonIdOrderByIdAsc(Long personId);

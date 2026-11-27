@@ -51,7 +51,7 @@ public class PersonService {
         if (of.isEmpty()) {
             return byPerson;
         }
-        for (PersonPatron pp : patrons.findByPersonIdIn(of.stream().map(Person::getId).toList())) {
+        for (PersonPatron pp : patrons.findByPersonIdInOrderByIdAsc(of.stream().map(Person::getId).toList())) {
             byPerson.computeIfAbsent(pp.getPersonId(), k -> new ArrayList<>()).add(pp.getPatronId());
         }
         return byPerson;

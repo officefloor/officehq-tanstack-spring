@@ -8,7 +8,7 @@ import { useCurrentSheet } from '../session/session';
  * person with a retirement date (`retiredFrom`) is retired, whatever the date. `holds` are the
  * person's holds (`held`: they have any); their OPEN (and PENDING) claims dated within one, unless
  * bound by a statement, count in no live total. `patronIds` are the other people on the
- * sheet the person has named as patrons. `grades` are every grade the person has been given, each
+ * sheet the person has named as patrons, in the order named. `grades` are every grade the person has been given, each
  * from its from-date (null: from the beginning of time); `grade` is the one in force on the sheet's
  * today.
  */

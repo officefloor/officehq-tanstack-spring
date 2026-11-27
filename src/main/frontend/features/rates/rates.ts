@@ -90,6 +90,36 @@ export function sumKnown(values: string[]): string {
   return show(values.filter((v) => v !== NA).reduce((t, v) => t + hundredths(v), 0n));
 }
 
+/**
+ * Equal shares of 100.00 for a number of parties, in order: each 100.00 / count rounded half to even
+ * to two decimals, the remainder (100.00 less the shares added up) going to the first.
+ */
+export function equalShares(count: number): string[] {
+  if (count <= 0) return [];
+  const n = BigInt(count);
+  let each = 10000n / n;
+  const rest = 10000n % n;
+  if (rest * 2n > n || (rest * 2n === n && each % 2n === 1n)) each += 1n;
+  const shares = Array.from({ length: count }, () => each);
+  shares[0] += 10000n - each * n;
+  return shares.map(show);
+}
+
+/**
+ * Figures each weighted by a percent share — the sum of figure times share divided by 100 — computed
+ * exactly and rounded once, half to even, to two decimals. n/a figures are skipped.
+ */
+export function weightedSum(parts: { value: string; pct: string }[]): string {
+  const product = parts
+    .filter((p) => p.value !== NA)
+    .reduce((t, p) => t + hundredths(p.value) * hundredths(p.pct), 0n); // in 1/10000 of a cent
+  const size = product < 0n ? -product : product;
+  let cents = size / 10000n;
+  const rest = size % 10000n;
+  if (rest > 5000n || (rest === 5000n && cents % 2n === 1n)) cents += 1n;
+  return show(product < 0n ? -cents : cents);
+}
+
 /** A due-total held to the cap: at most the cap when there is one; n/a is not capped. */
 export function capTotal(total: string, cap: string | null | undefined): string {
   if (total === NA || cap == null || cap === '') return total;
