@@ -15,11 +15,13 @@ public class RoleService {
     private final SheetRoleRepository roles;
     private final SheetService sheets;
     private final Audit audit;
+    private final DelegationService delegations;
 
-    public RoleService(SheetRoleRepository roles, SheetService sheets, Audit audit) {
+    public RoleService(SheetRoleRepository roles, SheetService sheets, Audit audit, DelegationService delegations) {
         this.roles = roles;
         this.sheets = sheets;
         this.audit = audit;
+        this.delegations = delegations;
     }
 
     /** The roles set on a sheet, by user name. */
@@ -28,9 +30,15 @@ public class RoleService {
         return roles.findBySheetIdOrderByUserNameAsc(sheetId);
     }
 
-    /** A user's role on a sheet: clerk unless they were given another. */
+    /**
+     * A user's role on a sheet: clerk unless they were given another; a steward while the sheet's
+     * today is within a steward role delegated to them.
+     */
     @Transactional(readOnly = true)
     public Role roleOf(String sheetId, String user) {
+        if (delegations.active(sheetId, user).isPresent()) {
+            return Role.STEWARD;
+        }
         return roles.findBySheetIdAndUserName(sheetId, user).map(SheetRole::getRole).orElse(Role.CLERK);
     }
 

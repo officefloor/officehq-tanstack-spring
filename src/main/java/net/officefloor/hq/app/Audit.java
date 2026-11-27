@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -23,10 +25,23 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 public class Audit {
 
-    private final Path file;
+    /**
+     * Who a user acts for on a sheet now: the steward who delegated the steward role to them, while
+     * the sheet's today is within the delegation; none otherwise.
+     */
+    public interface ActingFor {
+        String actingFor(String sheetId, String user);
+    }
 
-    public Audit(@Value("${app.audit.file:.run/audit.log}") String path) {
+    /** Lines that only report figures: they never carry for=. */
+    private static final Set<String> FIGURES_ONLY = Set.of("ROLLUP", "TOTALS", "ALERT");
+
+    private final Path file;
+    private final ObjectProvider<ActingFor> actingFor;
+
+    public Audit(@Value("${app.audit.file:.run/audit.log}") String path, ObjectProvider<ActingFor> actingFor) {
         this.file = Path.of(path);
+        this.actingFor = actingFor;
     }
 
     /**
@@ -48,12 +63,20 @@ public class Audit {
 
     /**
      * Record a change to a sheet: the event, then sheet= and by=, then the fields in order, separated
-     * by single spaces. Fields are given as name, value pairs.
+     * by single spaces. Fields are given as name, value pairs. A change by a user acting under a
+     * delegated steward role (other than a line that only reports figures) ends with for=<steward>.
      */
     public void change(String event, String sheetId, String by, Object... fields) {
         StringBuilder line = new StringBuilder(event).append(" sheet=").append(sheetId).append(" by=").append(by);
         for (int i = 0; i + 1 < fields.length; i += 2) {
             line.append(' ').append(fields[i]).append('=').append(fields[i + 1]);
+        }
+        if (!FIGURES_ONLY.contains(event)) {
+            ActingFor acting = actingFor.getIfAvailable();
+            String steward = acting == null ? null : acting.actingFor(sheetId, by);
+            if (steward != null) {
+                line.append(" for=").append(steward);
+            }
         }
         record(line.toString());
     }
