@@ -1,0 +1,145 @@
+diff --git a/src/main/frontend/features/overdue/overdue.slot.tsx b/src/main/frontend/features/overdue/overdue.slot.tsx
+index 9f87e67c..0fbf545b 100644
+--- a/src/main/frontend/features/overdue/overdue.slot.tsx
++++ b/src/main/frontend/features/overdue/overdue.slot.tsx
+@@ -3,7 +3,7 @@ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useClaims } from '../claims/claims';
+-import { sumKnown, useRates } from '../rates/rates';
++import { trimmedSum, useRates } from '../rates/rates';
+ import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
+ import { personOverdue } from './overdue';
+ 
+@@ -50,7 +50,10 @@ function OverdueCells({ person }: { person: Person }) {
+   );
+ }
+ 
+-/** The sheet's overdue figures over everyone; '' for each while loading. */
++/**
++ * The sheet's overdue figures over everyone (the total less the single highest and lowest person's
++ * when three or more people); '' for each while loading.
++ */
+ export function useSheetOverdue(): { count: string; total: string } {
+   const inputs = useOverdueInputs();
+   const people = usePeople();
+@@ -58,7 +61,7 @@ export function useSheetOverdue(): { count: string; total: string } {
+   const each = people.data.map((p) =>
+     personOverdue(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late),
+   );
+-  return { count: String(each.reduce((n, o) => n + o.count, 0)), total: sumKnown(each.map((o) => o.total)) };
++  return { count: String(each.reduce((n, o) => n + o.count, 0)), total: trimmedSum(each.map((o) => o.total)) };
+ }
+ 
+ function OverdueRollup() {
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index d16e2b4c..e5a3bb92 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -10,7 +10,7 @@ import { GRADES, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { counts, heldIds, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+-import { NA, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
++import { NA, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
+ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+ import type { Late } from '../sheet/sheet';
+ import type { Rate } from './rates';
+@@ -203,7 +203,10 @@ function Excess({ person }: { person: Person }) {
+   return <td data-testid="person-excess">{personExcess(person, claims.data, rates.data, byGrade, floor, late)}</td>;
+ }
+ 
+-/** The sheet's due-total: everyone's due-totals added up (an n/a adds nothing); '' while loading. */
++/**
++ * The sheet's due-total: everyone's due-totals added up (an n/a adds nothing), less the single
++ * highest and lowest when three or more have a figure; '' while loading.
++ */
+ export function useSheetDueTotal(): string {
+   const claims = useClaims();
+   const people = usePeople();
+@@ -214,7 +217,7 @@ export function useSheetDueTotal(): string {
+   const late = useSheetLate();
+   const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '' && floor !== '' && late;
+   return ready
+-    ? sumKnown(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)))
++    ? trimmedSum(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)))
+     : '';
+ }
+ 
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 927d6996..6f3063e4 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -70,6 +70,21 @@ export function isCorrection(claim: { amount: string }): boolean {
+   return hundredths(claim.amount) < 0n;
+ }
+ 
++/**
++ * A sheet total of people's figures: added up exactly, skipping n/a, leaving out the single highest
++ * and the single lowest figure when three or more people have one.
++ */
++export function trimmedSum(values: string[]): string {
++  const known = values.filter((v) => v !== NA).map(hundredths);
++  let total = known.reduce((t, v) => t + v, 0n);
++  if (known.length >= 3) {
++    const max = known.reduce((a, b) => (b > a ? b : a));
++    const min = known.reduce((a, b) => (b < a ? b : a));
++    total -= max + min;
++  }
++  return show(total);
++}
++
+ /** Two-decimal values added up exactly, skipping n/a. */
+ export function sumKnown(values: string[]): string {
+   return show(values.filter((v) => v !== NA).reduce((t, v) => t + hundredths(v), 0n));
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index d6bc76da..8461d61d 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -179,8 +179,8 @@ public class RollupService {
+         BigDecimal cap = cap(sheetId);
+         Map<Long, Figures> figures = new LinkedHashMap<>();
+         BigDecimal claimedTotal = zero();
+-        BigDecimal dueTotal = zero();
+-        BigDecimal overdueSheet = zero();
++        List<BigDecimal> dues = new ArrayList<>();
++        List<BigDecimal> overdues = new ArrayList<>();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             List<Claim> counted = sheetClaims.stream()
+                     .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
+@@ -195,17 +195,31 @@ public class RollupService {
+             BigDecimal overdue = counted.stream().filter(late::overdue)
+                     .map(c -> figure(sheetRates, late, p, c, sheetClaims)).filter(Objects::nonNull)
+                     .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
+-            overdueSheet = overdueSheet.add(overdue);
++            overdues.add(overdue);
+             claimedTotal = claimedTotal.add(claimed);
+             if (due != null) {
+-                dueTotal = dueTotal.add(due);
++                dues.add(due);
+             }
+             figures.put(p.getId(), new Figures(p.getName(), claimed.toPlainString(),
+                     due == null ? NA : due.toPlainString(), overdue.toPlainString()));
+         }
+         return new Snapshot(figures, claimedTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+-                dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+-                overdueSheet.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
++                trimmedSum(dues).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                trimmedSum(overdues).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
++    }
++
++    /**
++     * A sheet total of people's figures: their sum, leaving out the single highest and the single
++     * lowest figure when there are three or more.
++     */
++    public static BigDecimal trimmedSum(List<BigDecimal> figures) {
++        BigDecimal sum = figures.stream().reduce(zero(), BigDecimal::add);
++        if (figures.size() >= 3) {
++            BigDecimal max = figures.stream().max(Comparator.naturalOrder()).orElseThrow();
++            BigDecimal min = figures.stream().min(Comparator.naturalOrder()).orElseThrow();
++            sum = sum.subtract(max).subtract(min);
++        }
++        return sum;
+     }
+ 
+     /** The due figure a claim of a person shows now, as the store holds the sheet now (none: n/a). */
