@@ -50,18 +50,19 @@ function OverdueCells({ person }: { person: Person }) {
   );
 }
 
-function OverdueRollup() {
+/** The sheet's overdue figures over everyone; '' for each while loading. */
+export function useSheetOverdue(): { count: string; total: string } {
   const inputs = useOverdueInputs();
   const people = usePeople();
-  let count = '';
-  let total = '';
-  if (inputs && people.isSuccess) {
-    const each = people.data.map((p) =>
-      personOverdue(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late),
-    );
-    count = String(each.reduce((n, o) => n + o.count, 0));
-    total = sumKnown(each.map((o) => o.total));
-  }
+  if (!inputs || !people.isSuccess) return { count: '', total: '' };
+  const each = people.data.map((p) =>
+    personOverdue(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late),
+  );
+  return { count: String(each.reduce((n, o) => n + o.count, 0)), total: sumKnown(each.map((o) => o.total)) };
+}
+
+function OverdueRollup() {
+  const { count, total } = useSheetOverdue();
   return (
     <section data-testid="rollup-overdue">
       Overdue <strong data-testid="rollup-overdue-count">{count}</strong>{' '}

@@ -12,7 +12,7 @@ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 // (an n/a adds nothing); per period, its due-total as the periods list shows it; per status, how many
 // of the sheet's claims have it.
 
-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
 
 function Summary() {
   const people = usePeople();

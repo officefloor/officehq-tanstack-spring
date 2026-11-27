@@ -167,7 +167,8 @@ function DueTotal({ person }: { person: Person }) {
   return <td data-testid="person-due-total">{personDueTotal(person, claims.data, rates.data, byGrade, floor, late)}</td>;
 }
 
-function DueRollup() {
+/** The sheet's due-total: everyone's due-totals added up (an n/a adds nothing); '' while loading. */
+export function useSheetDueTotal(): string {
   const claims = useClaims();
   const people = usePeople();
   const rates = useRates();
@@ -176,9 +177,13 @@ function DueRollup() {
   const floor = useSheetFloor();
   const late = useSheetLate();
   const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '' && floor !== '' && late;
-  const total = ready
+  return ready
     ? sumKnown(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)))
     : '';
+}
+
+function DueRollup() {
+  const total = useSheetDueTotal();
   return (
     <section data-testid="rollup-due">
       Due total <strong data-testid="rollup-due-total">{total}</strong>
