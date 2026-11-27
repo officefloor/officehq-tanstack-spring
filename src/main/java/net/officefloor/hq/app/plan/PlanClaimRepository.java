@@ -12,6 +12,8 @@ public interface PlanClaimRepository extends JpaRepository<PlanClaim, Long> {
 
     List<PlanClaim> findByPlanId(Long planId);
 
+    List<PlanClaim> findByPlanIdOrderByPlanDateAscIdAsc(Long planId);
+
     /** How many claims each of the sheet's plans has made: rows of [plan id, count]. */
     @Query("SELECT pc.planId, COUNT(pc) FROM PlanClaim pc WHERE pc.sheetId = :sheetId GROUP BY pc.planId")
     List<Object[]> countsBySheet(@Param("sheetId") String sheetId);

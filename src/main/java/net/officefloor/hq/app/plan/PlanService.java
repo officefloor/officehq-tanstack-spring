@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.access.AccessService;
@@ -46,11 +48,14 @@ public class PlanService {
     private final TransactionTemplate each;
     private final SheetParentRepository parents;
     private final AccessService access;
+    private final ClaimRepository claimRepository;
 
     public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses,
             PlanChangeRepository changes, PersonRepository people, SheetService sheets,
             ClaimService claims, EntityManager entityManager, ApplicationEventPublisher events,
-            PlatformTransactionManager txManager, SheetParentRepository parents, AccessService access) {
+            PlatformTransactionManager txManager, SheetParentRepository parents, AccessService access,
+            ClaimRepository claimRepository) {
+        this.claimRepository = claimRepository;
         this.parents = parents;
         this.access = access;
         this.plans = plans;
@@ -185,10 +190,25 @@ public class PlanService {
 
     /**
      * Change a plan's amount as of the sheet's today: the claims generated from then on take the new
-     * amount; those already made keep theirs. A negative amount is refused.
+     * amount, and those it already made that are still DRAFT are changed to it, each as the claim form
+     * would edit it (its own transaction and audit lines, after the plan's change; one the claim form
+     * refuses keeps its amount). Claims in any other status keep theirs. A negative amount is refused.
      */
-    @Transactional
     public Plan changeAmount(String sheetId, Long planId, BigDecimal amount, String user) {
+        Plan plan = each.execute(status -> changePlanAmount(sheetId, planId, amount, user));
+        BigDecimal value = plan.getAmount().setScale(2);
+        String claimSheet = plan.getTargetSheet() != null ? plan.getTargetSheet() : sheetId;
+        for (PlanClaim pc : made.findByPlanIdOrderByPlanDateAscIdAsc(planId)) {
+            try {
+                each.executeWithoutResult(status -> editDraft(claimSheet, pc.getClaimId(), value, user));
+            } catch (ResponseStatusException e) {
+                // refused by the claim form: that draft keeps its amount
+            }
+        }
+        return plan;
+    }
+
+    private Plan changePlanAmount(String sheetId, Long planId, BigDecimal amount, String user) {
         Plan plan = locked(sheetId, planId);
         if (amount.signum() < 0) {
             throw refused("A plan's amount cannot be negative");
@@ -201,6 +221,17 @@ public class PlanService {
         events.publishEvent(new AuditEvent("PLAN_CHANGED", sheetId, user.strip(), "name=" + name,
                 "start=" + plan.getStart(), "amount=" + value.toPlainString()));
         return plan;
+    }
+
+    /** Edit one of the plan's claims to the amount, keeping the rest, when it is a DRAFT of another amount. */
+    private void editDraft(String claimSheet, Long claimId, BigDecimal value, String user) {
+        Claim claim = claimRepository.findByIdAndSheetId(claimId, claimSheet).orElse(null);
+        if (claim == null || claim.getStatus() != ClaimStatus.DRAFT
+                || claim.getAmount().compareTo(value) == 0) {
+            return;
+        }
+        claims.update(claimSheet, claimId, value, claim.getDate(), claim.getNote(), claim.getCorrects(),
+                claim.getRef(), claim.getTags(), user);
     }
 
     private Plan locked(String sheetId, Long planId) {

@@ -153,7 +153,7 @@ public class PlanController {
         service.resume(sheetId, planId, request.user());
     }
 
-    /** Change a plan's amount: the claims generated from then on take it. */
+    /** Change a plan's amount: the claims generated from then on take it, and its DRAFT claims are edited to it. */
     @PostMapping("/plans/{planId}/amount")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void changeAmount(@PathVariable String sheetId, @PathVariable long planId,

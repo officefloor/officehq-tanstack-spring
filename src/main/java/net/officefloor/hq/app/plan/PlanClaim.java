@@ -43,6 +43,10 @@ public class PlanClaim {
         return planId;
     }
 
+    public Long getClaimId() {
+        return claimId;
+    }
+
     public LocalDate getPlanDate() {
         return planDate;
     }
