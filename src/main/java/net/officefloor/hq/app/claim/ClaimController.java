@@ -320,7 +320,7 @@ public class ClaimController {
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.OPEN, request.user()));
     }
 
-    /** Open each of the selected claims that can be opened, numbered in list order; the rest are refused. */
+    /** Open each of the selected claims that can be opened, in list order (unnumbered until settled); the rest are refused. */
     @PostMapping("/claims/bulk-open")
     public BulkOpenView bulkOpen(@PathVariable String sheetId, @Valid @RequestBody BulkRequest request) {
         BulkClaimService.Result r = bulk.open(sheetId, request.ids(), request.user());
@@ -372,7 +372,7 @@ public class ClaimController {
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.SETTLED, request.user()));
     }
 
-    /** A steward reviews a REVIEW claim: it becomes OPEN, taking its number. */
+    /** A steward reviews a REVIEW claim: it becomes OPEN, still unnumbered until it is settled. */
     @PostMapping("/claims/{id}/review")
     public ClaimView review(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody StatusRequest request) {

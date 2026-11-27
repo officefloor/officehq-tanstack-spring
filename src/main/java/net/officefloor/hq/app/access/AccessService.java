@@ -327,7 +327,7 @@ public class AccessService {
             });
         }
         if (setPeriodNumberingFrom) {
-            // Decides only how claims opened from now on are numbered: no figure moves.
+            // Decides only how claims settled from now on are numbered: no figure moves.
             sheet.setPeriodNumberingFrom(periodNumberingFrom);
             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                     "key=period-numbering-from", "value=" + (periodNumberingFrom == null ? "" : periodNumberingFrom.toString())));

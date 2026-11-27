@@ -361,10 +361,8 @@ public class ClaimService {
             }
             String number = claim.getNumber();
             if (next == ClaimStatus.OPEN) {
-                // The sheet is locked (requireOpen above), so two claims opened at once take places one after the other.
-                assignNextNumber(sheetId, claim);
+                // An opened claim takes no number: it is given one when it is settled or approved.
                 claim.setOpenedBy(user.strip());
-                number = claim.getNumber();
             }
             // A voided claim keeps its number, which is never given to another claim.
             Claim saved = claims.save(claim);
@@ -534,7 +532,7 @@ public class ClaimService {
     }
 
     /**
-     * A steward reviews a REVIEW claim: it becomes OPEN, taking its number now; who opened it stays as it
+     * A steward reviews a REVIEW claim: it becomes OPEN, still unnumbered (it is numbered when settled); who opened it stays as it
      * was. Refused for any other claim and for a user who is not a steward.
      */
     @Transactional
@@ -550,7 +548,6 @@ public class ClaimService {
             access.requireSteward(sheetId, user, "Only a steward can review a claim");
             Person person = person(sheetId, claim);
             claim.setStatus(ClaimStatus.OPEN);
-            assignNextNumber(sheetId, claim);
             Claim saved = claims.save(claim);
             log(sheetId, user, person, saved);
             audit("CLAIM_REVIEWED", sheetId, user, person, saved, null, null);
@@ -738,14 +735,14 @@ public class ClaimService {
             // A part split off keeps the rates of the claim it was split from.
             part.setAddedSeq(original.getAddedSeq());
             part.setStatus(ClaimStatus.OPEN);
-            assignNextNumber(sheetId, part);
+            // The part is OPEN, so it has no number until it is settled.
             part.setOpenedBy(user.strip());
             part.setSplitFrom(original.getNumber());
             // A claim split off another carries the original's tags.
             part.setTags(original.getTags());
             Claim saved = claims.save(part);
             log(sheetId, user, person, saved);
-            audit("CLAIM_SPLIT", sheetId, user, person, original, original.getNumber(), "into=" + saved.getNumber());
+            audit("CLAIM_SPLIT", sheetId, user, person, original, original.getNumber(), "into=" + (saved.getNumber() == null ? "" : saved.getNumber()));
             audit("CLAIM_OPENED", sheetId, user, person, saved, saved.getNumber(), null);
             return saved;
         });
@@ -995,6 +992,11 @@ public class ClaimService {
     /** As above, with a field (if any) at the end of the audit line. */
     private Claim settle(String sheetId, String user, Person person, Claim claim, BigDecimal due, String event,
             String extra) {
+        if (claim.getNumber() == null) {
+            // A claim is numbered when it is settled or approved: the next number of its sequence, placed by its
+            // due-by as it stands now. The sheet is locked, so two claims settled at once take places in turn.
+            assignNextNumber(sheetId, claim);
+        }
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
         Claim saved = claims.save(claim);
