@@ -68,14 +68,30 @@ public class PlanController {
      * five after the sheet's today, on or before its end).
      */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, List<LocalDate> nextDates, boolean paused) {
+            LocalDate end, long generated, List<LocalDate> nextDates, boolean paused, List<ChangeView> changes) {
         static final int NEXT = 5;
 
         static PlanView of(Plan p, long generated, LocalDate today, List<PlanPause> pauses) {
+            return of(p, generated, today, pauses, List.of());
+        }
+
+        static PlanView of(Plan p, long generated, LocalDate today, List<PlanPause> pauses,
+                List<PlanChange> changes) {
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
                     p.getEvery(), p.getDay(), p.getEnd(), generated, p.datesAfter(today, NEXT, pauses),
-                    pauses.stream().anyMatch(PlanPause::isOpen));
+                    pauses.stream().anyMatch(PlanPause::isOpen),
+                    changes.stream().map(c -> new ChangeView(c.getChangedOn(),
+                            c.getAmount().setScale(2).toPlainString())).toList());
         }
+    }
+
+    /** One change of a plan's amount: the day it was made and the new amount (two decimals). */
+    public record ChangeView(LocalDate date, String amount) {
+    }
+
+    /** A plan's new amount, as the claim form takes one. */
+    public record AmountRequest(@NotNull @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String amount,
+            @NotBlank @Size(max = 200) String user) {
     }
 
     private final PlanService service;
@@ -92,8 +108,9 @@ public class PlanController {
         Map<Long, Long> counts = service.generated(sheetId);
         LocalDate today = service.today(sheetId);
         Map<Long, List<PlanPause>> pauses = service.pauses(sheetId);
+        Map<Long, List<PlanChange>> changes = service.changes(sheetId);
         return service.list(sheetId).stream().map(p -> PlanView.of(p, counts.getOrDefault(p.getId(), 0L), today,
-                pauses.getOrDefault(p.getId(), List.of()))).toList();
+                pauses.getOrDefault(p.getId(), List.of()), changes.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     /** Add a plan to a person. */
@@ -128,6 +145,15 @@ public class PlanController {
             @Valid @RequestBody PauseRequest request) {
         access.requireEditor(sheetId, request.user());
         service.resume(sheetId, planId, request.user());
+    }
+
+    /** Change a plan's amount: the claims generated from then on take it. */
+    @PostMapping("/plans/{planId}/amount")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeAmount(@PathVariable String sheetId, @PathVariable long planId,
+            @Valid @RequestBody AmountRequest request) {
+        access.requireEditor(sheetId, request.user());
+        service.changeAmount(sheetId, planId, new BigDecimal(request.amount().strip()), request.user());
     }
 
     /** Generate the claims every plan on the sheet is due. */

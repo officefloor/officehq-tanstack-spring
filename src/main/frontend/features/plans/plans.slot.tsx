@@ -19,9 +19,11 @@ function PlansHead() {
   return <th>Plans</th>;
 }
 
-// One plan, with buttons that pause it (its dates from the sheet's today on are skipped, not postponed)
-// and resume it (its dates from the sheet's today on are made again). Pausing a paused plan or resuming
-// a running one is refused, shown on the plan.
+// One plan, with an entry and button that change its amount (the claims generated from then on take
+// it; each change is listed, oldest first, as <date> amount=<amount>), and buttons that pause it (its
+// dates from the sheet's today on are skipped, not postponed) and resume it (its dates from the sheet's
+// today on are made again). A bad amount, pausing a paused plan or resuming a running one is refused,
+// shown on the plan.
 function PlanRow({ sheetId, user, personId, plan: p }: { sheetId: string; user: string; personId: number; plan: PlanView }) {
   const queryClient = useQueryClient();
   const [pausing, setPausing] = useState<'pause' | 'resume'>('pause');
@@ -32,12 +34,33 @@ function PlanRow({ sheetId, user, personId, plan: p }: { sheetId: string; user: 
       await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
     },
   });
-  const announce = usePersonRowAction(personId, toggle.reset);
+  const [amount, setAmount] = useState('');
+  const changeAmount = useSingleFlightMutation({
+    mutationFn: (value: string) => {
+      const a = value.trim();
+      if (!AMOUNT.test(a)) return Promise.reject(new Error('invalid amount'));
+      return postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/plans/${p.id}/amount`, { amount: a, user });
+    },
+    onSuccess: async () => {
+      setAmount('');
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+    },
+  });
+  const resetAll = () => {
+    toggle.reset();
+    changeAmount.reset();
+  };
+  const announce = usePersonRowAction(personId, resetAll);
   const act = (what: 'pause' | 'resume') => {
     announce();
-    toggle.reset();
+    resetAll();
     setPausing(what);
     toggle.mutate(what);
+  };
+  const saveAmount = () => {
+    announce();
+    resetAll();
+    changeAmount.mutate(amount);
   };
 
   return (
@@ -62,7 +85,35 @@ function PlanRow({ sheetId, user, personId, plan: p }: { sheetId: string; user: 
       </button>{' '}
       <button type="button" data-testid="plan-resume" disabled={toggle.isPending} onClick={() => act('resume')}>
         Resume
+      </button>{' '}
+      <input
+        data-testid="plan-amount"
+        aria-label="New plan amount"
+        placeholder="New amount"
+        inputMode="decimal"
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value);
+          changeAmount.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="plan-amount-save" disabled={changeAmount.isPending} onClick={saveAmount}>
+        Save amount
       </button>
+      {(p.changes ?? []).length > 0 && (
+        <ul>
+          {(p.changes ?? []).map((c, i) => (
+            <li key={i} data-testid="plan-change-line">
+              {c.date} amount={c.amount}
+            </li>
+          ))}
+        </ul>
+      )}
+      {changeAmount.isError && (
+        <p role="alert" data-testid="plan-error">
+          A plan's amount must not be negative and have at most two decimals.
+        </p>
+      )}
       {toggle.isError && (
         <p role="alert" data-testid="plan-error">
           {pausing === 'pause' ? 'The plan is already paused.' : 'The plan is not paused.'}

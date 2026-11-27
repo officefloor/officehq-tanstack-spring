@@ -35,6 +35,7 @@ public class PlanService {
     private final PlanRepository plans;
     private final PlanClaimRepository made;
     private final PlanPauseRepository pauses;
+    private final PlanChangeRepository changes;
     private final PersonRepository people;
     private final SheetService sheets;
     private final ClaimService claims;
@@ -43,12 +44,13 @@ public class PlanService {
     private final TransactionTemplate each;
 
     public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses,
-            PersonRepository people, SheetService sheets,
+            PlanChangeRepository changes, PersonRepository people, SheetService sheets,
             ClaimService claims, EntityManager entityManager, ApplicationEventPublisher events,
             PlatformTransactionManager txManager) {
         this.plans = plans;
         this.made = made;
         this.pauses = pauses;
+        this.changes = changes;
         this.people = people;
         this.sheets = sheets;
         this.claims = claims;
@@ -152,6 +154,37 @@ public class PlanService {
         open.resume(today.isBefore(open.getPausedOn()) ? open.getPausedOn() : today);
         pauses.saveAndFlush(open);
         audit("PLAN_RESUMED", plan, user);
+        return plan;
+    }
+
+    /** Each of the sheet's plans' amount changes, oldest first, by plan id (a plan never changed has none). */
+    @Transactional(readOnly = true)
+    public Map<Long, List<PlanChange>> changes(String sheetId) {
+        List<Long> ids = plans.findBySheetIdOrderByIdAsc(sheetId).stream().map(Plan::getId).toList();
+        Map<Long, List<PlanChange>> out = new HashMap<>();
+        for (PlanChange c : changes.findByPlanIdInOrderByIdAsc(ids)) {
+            out.computeIfAbsent(c.getPlanId(), k -> new java.util.ArrayList<>()).add(c);
+        }
+        return out;
+    }
+
+    /**
+     * Change a plan's amount as of the sheet's today: the claims generated from then on take the new
+     * amount; those already made keep theirs. A negative amount is refused.
+     */
+    @Transactional
+    public Plan changeAmount(String sheetId, Long planId, BigDecimal amount, String user) {
+        Plan plan = locked(sheetId, planId);
+        if (amount.signum() < 0) {
+            throw refused("A plan's amount cannot be negative");
+        }
+        BigDecimal value = amount.setScale(2);
+        plan.changeAmount(value);
+        plans.saveAndFlush(plan);
+        changes.saveAndFlush(new PlanChange(planId, sheets.get(sheetId).getToday(), value));
+        String name = people.findById(plan.getPersonId()).map(Person::getName).orElse("");
+        events.publishEvent(new AuditEvent("PLAN_CHANGED", sheetId, user.strip(), "name=" + name,
+                "start=" + plan.getStart(), "amount=" + value.toPlainString()));
         return plan;
     }
 

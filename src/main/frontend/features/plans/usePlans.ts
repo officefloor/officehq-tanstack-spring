@@ -18,6 +18,8 @@ export type PlanView = {
   nextDates: string[];
   // Paused and not resumed yet: its dates from the pause on are skipped.
   paused: boolean;
+  // The plan's amount changes, oldest first: the day (the sheet's today) and the new amount.
+  changes: { date: string; amount: string }[];
 };
 
 export const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'] as const;
