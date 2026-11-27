@@ -1,0 +1,240 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 0b417720..5498de7a 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../query/submitOnce';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
+-import { putJson } from '../../api/http';
++import { postJson, putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { GRADES, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+@@ -106,6 +106,7 @@ function RatesPanel() {
+           </span>
+         )}
+       </form>
++      <RateImport />
+       <table data-testid="rates-list">
+         <thead>
+           <tr>
+@@ -147,6 +148,62 @@ function RatesPanel() {
+   );
+ }
+ 
++/**
++ * The rate import box: lines of grade,rate,from,to (from and to may be absent or blank), each set as
++ * the rate form would, in order. If any line breaks the form's rules nothing is set and the box shows
++ * an error. Shows how many were set; the count is gone while the next import runs.
++ */
++function RateImport() {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const queryClient = useQueryClient();
++  const [text, setText] = useState('');
++
++  const importRates = useMutation({
++    mutationFn: (t: string) =>
++      postJson<{ set: number }>(`/api/sheets/${encodeURIComponent(sheet)}/rates/import`, { text: t, by: user }),
++    // rates move every due figure: the sheet's data is re-read behind the count
++    onSuccess: () => {
++      void queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++  const submit = useSubmitOnce(importRates);
++
++  const onSubmit = (e: FormEvent) => {
++    e.preventDefault();
++    submit(text);
++  };
++
++  return (
++    <form onSubmit={onSubmit} data-testid="import-rates-form">
++      <textarea
++        data-testid="import-rates"
++        placeholder="grade,rate,from,to — one rate per line"
++        rows={3}
++        value={text}
++        onChange={(e) => {
++          setText(e.target.value);
++          if (importRates.isError) importRates.reset();
++        }}
++      />
++      <button type="submit" data-testid="import-rates-submit" disabled={importRates.isPending}>
++        Import rates
++      </button>
++      {importRates.isSuccess && (
++        <span>
++          {' '}Set <strong data-testid="import-rates-set">{importRates.data.set}</strong>
++        </span>
++      )}
++      {importRates.isError && (
++        <span data-testid="import-rates-error">
++          {' '}Each line needs a grade (A, B or C), a percent of 0.00 or more (up to two decimals) and
++          optional from- and to-dates as yyyy-mm-dd, the to-date not before the from-date; nothing was set.
++        </span>
++      )}
++    </form>
++  );
++}
++
+ function DueTotalHead() {
+   return <th>Due</th>;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetTables.java b/src/main/java/net/officefloor/hq/app/history/SheetTables.java
+index fb402fbf..b32fbc07 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetTables.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetTables.java
+@@ -97,9 +97,10 @@ public class SheetTables {
+         Map<String, String> sheet = dump.getOrDefault(SHEET, List.of()).stream().findFirst()
+                 .map(r -> upper(r)).orElse(Map.of());
+         jdbc.update("UPDATE sheet SET today = ?, last_claim_number = ?, policy_date = ?, period_numbering_from = ?,"
+-                + " archived = ? WHERE id = ?", today,
++                + " archived = ?, last_settle_batch = ? WHERE id = ?", today,
+                 sheet.getOrDefault("LAST_CLAIM_NUMBER", "0"), sheet.get("POLICY_DATE"),
+-                sheet.get("PERIOD_NUMBERING_FROM"), sheet.getOrDefault("ARCHIVED", "FALSE"), sheetId);
++                sheet.get("PERIOD_NUMBERING_FROM"), sheet.getOrDefault("ARCHIVED", "FALSE"),
++                sheet.getOrDefault("LAST_SETTLE_BATCH", "0"), sheetId);
+         for (int i = TABLES.size() - 1; i >= 0; i--) {
+             String table = TABLES.get(i).name();
+             List<Map<String, String>> rows = dump.getOrDefault(table, List.of());
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index c738859c..cfc44d30 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
+ import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+@@ -71,10 +72,26 @@ public class RateController {
+         }
+     }
+ 
++    /** The rate import box: lines of grade,rate,from,to, and who imports them. */
++    public record ImportForm(@NotNull @Size(max = 1_000_000) String text, @NotBlank @Size(max = 100) String by) {
++    }
++
++    /** What an import did: how many rates it set. */
++    public record ImportResult(int set) {
++    }
++
+     private final RateService service;
++    private final RateImportService importer;
+ 
+-    public RateController(RateService service) {
++    public RateController(RateService service, RateImportService importer) {
+         this.service = service;
++        this.importer = importer;
++    }
++
++    @PostMapping("/import")
++    public ImportResult importRates(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @Valid @RequestBody ImportForm body) {
++        return new ImportResult(importer.importRates(sheet.trim(), body.text(), body.by().trim()));
+     }
+ 
+     @GetMapping
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateImportService.java b/src/main/java/net/officefloor/hq/app/rate/RateImportService.java
+new file mode 100644
+index 00000000..ced07f87
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rate/RateImportService.java
+@@ -0,0 +1,93 @@
++package net.officefloor.hq.app.rate;
++
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.regex.Pattern;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * The rate import box: each line {@code grade,rate,from,to} (from and to may be absent or blank) sets
++ * a grade's rate exactly as the rate form would. Every line is checked with the rate form's rules
++ * first; if any fails nothing is set and nothing is written. Blank lines are skipped.
++ */
++@Service
++public class RateImportService {
++
++    /** The rate form's rules: a grade, and a percent of 0.00 or more with up to two decimals. */
++    private static final Pattern GRADE = Pattern.compile("[ABC]");
++    private static final Pattern PCT = Pattern.compile("\\d{1,7}(\\.\\d{1,2})?");
++
++    private record Line(String grade, BigDecimal pct, LocalDate from, LocalDate to) {
++    }
++
++    private final RateService rates;
++
++    public RateImportService(RateService rates) {
++        this.rates = rates;
++    }
++
++    /** Set a rate per line, in order; how many were set. */
++    @Transactional
++    public int importRates(String sheetId, String text, String by) {
++        List<Line> lines = new ArrayList<>();
++        int n = 0;
++        for (String raw : text.split("\\r?\\n")) {
++            n++;
++            if (raw.isBlank()) {
++                continue;
++            }
++            lines.add(parse(raw, n));
++        }
++        if (lines.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "nothing to import");
++        }
++        for (Line l : lines) {
++            rates.set(sheetId, l.grade(), l.pct(), l.from(), l.to(), by);
++        }
++        return lines.size();
++    }
++
++    private static Line parse(String raw, int n) {
++        String[] f = raw.split(",", -1);
++        if (f.length < 2 || f.length > 4) {
++            throw refused(n, "a line is grade,rate,from,to");
++        }
++        String grade = f[0].trim();
++        if (!GRADE.matcher(grade).matches()) {
++            throw refused(n, "the grade must be A, B or C");
++        }
++        String pctText = f[1].trim();
++        if (!PCT.matcher(pctText).matches()) {
++            throw refused(n, "the rate must be 0.00 or more with up to two decimals");
++        }
++        BigDecimal pct = new BigDecimal(pctText).setScale(2, RoundingMode.UNNECESSARY);
++        LocalDate from = date(f.length > 2 ? f[2] : null, n, "from");
++        LocalDate to = date(f.length > 3 ? f[3] : null, n, "to");
++        if (from != null && to != null && to.isBefore(from)) {
++            throw refused(n, "the to-date is before the from-date");
++        }
++        return new Line(grade, pct, from, to);
++    }
++
++    private static LocalDate date(String value, int n, String name) {
++        if (value == null || value.isBlank()) {
++            return null;
++        }
++        try {
++            return LocalDate.parse(value.trim());
++        } catch (DateTimeParseException e) {
++            throw refused(n, "the " + name + "-date must be yyyy-mm-dd");
++        }
++    }
++
++    private static ResponseStatusException refused(int line, String why) {
++        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "line " + line + ": " + why);
++    }
++}
