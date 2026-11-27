@@ -88,6 +88,15 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
         queryClient.invalidateQueries({ queryKey: tagsKey(sheetId) }),
       ]);
     },
+    // An edit refused because the claim has lines (its amount is their total) cannot be saved however
+    // it is retyped: the editor closes and releases its lock, so the form is back to adding a claim. The
+    // error stays shown until the form is changed or submitted again.
+    onError: (err, { id }) => {
+      if (id === undefined || !(err instanceof HttpError && err.status === 422)) return;
+      void unlock(id);
+      setFields(EMPTY);
+      setEditing(undefined);
+    },
   });
 
   // A template's button adds a DRAFT claim with the template's amount and note as the store holds them
