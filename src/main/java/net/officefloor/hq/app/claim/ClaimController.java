@@ -38,7 +38,7 @@ public class ClaimController {
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
-            boolean lateEntry, LocalDate remindedOn, String ref) {
+            boolean lateEntry, LocalDate remindedOn, String ref, String tags) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return of(c, c.getDate(), log, today);
@@ -59,7 +59,7 @@ public class ClaimController {
                     c.getCorrects(), roundOn, c.getDueBy(), log.stream().map(ClaimLogEntry::line).toList(), deferred,
                     c.getDeferredUntil(), c.getProofs(),
                     log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
-                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef());
+                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags());
         }
     }
 
@@ -74,6 +74,7 @@ public class ClaimController {
             @Size(max = 1000) String note,
             @Size(max = 120) String corrects,
             @Size(max = 120) String ref,
+            @Size(max = 1000) String tags,
             @NotBlank @Size(max = 100) String by) {
 
         BigDecimal amountValue() {
@@ -98,6 +99,19 @@ public class ClaimController {
         /** The external reference, surrounding spaces removed; blank is none. */
         String refValue() {
             return ref == null || ref.isBlank() ? null : ref.trim();
+        }
+
+        /** The tags: each trimmed and lower-cased, blanks and repeats dropped, sorted, comma separated; none: null. */
+        String tagsValue() {
+            if (tags == null) {
+                return null;
+            }
+            List<String> each = java.util.Arrays.stream(tags.split(",")).map(t -> t.trim().toLowerCase(java.util.Locale.ROOT))
+                    .filter(t -> !t.isEmpty()).distinct().sorted().toList();
+            if (each.stream().anyMatch(t -> t.length() > 200)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a tag is at most 200 characters");
+            }
+            return each.isEmpty() ? null : String.join(",", each);
         }
 
         String noteValue() {
@@ -206,6 +220,12 @@ public class ClaimController {
                 .toList();
     }
 
+    /** Every tag ever used on the sheet, sorted. */
+    @GetMapping("/tags")
+    public List<String> tags(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        return service.tags(sheet.trim());
+    }
+
     /** The view of a claim just changed, with its status log. */
     private ClaimView view(String sheet, Claim c) {
         return ClaimView.of(c, service.log(sheet.trim(), c.getId()), service.todayOf(sheet.trim()));
@@ -216,7 +236,7 @@ public class ClaimController {
             @Valid @RequestBody ClaimForm body) {
         LocalDate date = body.dateValue();
         return view(sheet, service.add(sheet.trim(), personId, body.amountValue(), date, body.noteValue(),
-                body.correctsValue(), body.refValue(), body.by().trim()));
+                body.correctsValue(), body.refValue(), body.tagsValue(), body.by().trim()));
     }
 
     /** Edit a DRAFT claim; any other claim is refused (409). */
@@ -225,7 +245,7 @@ public class ClaimController {
             @Valid @RequestBody ClaimForm body) {
         LocalDate date = body.dateValue();
         return view(sheet, service.edit(sheet.trim(), id, body.amountValue(), date, body.noteValue(),
-                body.correctsValue(), body.refValue(), body.by().trim()));
+                body.correctsValue(), body.refValue(), body.tagsValue(), body.by().trim()));
     }
 
     /**

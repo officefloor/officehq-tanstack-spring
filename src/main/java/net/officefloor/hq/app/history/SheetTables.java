@@ -40,6 +40,7 @@ public class SheetTables {
             new Table("claim_log", BY_SHEET),
             new Table("statement", BY_SHEET),
             new Table("claim", BY_SHEET),
+            new Table("sheet_tag", BY_SHEET),
             new Table("person", BY_SHEET),
             new Table("period", BY_SHEET),
             new Table("rate", BY_SHEET),

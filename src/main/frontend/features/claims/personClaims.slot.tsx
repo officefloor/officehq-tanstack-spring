@@ -6,7 +6,7 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import type { Person } from '../people/people';
-import { claimsKey, heldIds, sumAmounts, useClaims } from './claims';
+import { claimsKey, heldIds, sumAmounts, tagsOf, useClaims } from './claims';
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
 import { claimPeriodDate, periodOf, usePeriods } from '../periods/periods';
@@ -29,8 +29,8 @@ function Claimed({ person }: { person: Person }) {
   return <td data-testid="person-claimed">{sumAmounts(mine, heldIds([person]))}</td>;
 }
 
-type Form = { amount: string; date: string; note: string; corrects: string; ref: string };
-const EMPTY: Form = { amount: '', date: '', note: '', corrects: '', ref: '' };
+type Form = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
+const EMPTY: Form = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
 
 type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 
@@ -146,6 +146,7 @@ function ClaimActions({
         note: claim.note,
         corrects: claim.corrects ?? '',
         ref: claim.ref ?? '',
+        tags: claim.tags ?? '',
         by: user,
       }),
     onSuccess: () => setInlineAmount(''),
@@ -461,7 +462,7 @@ function PersonClaims({ person }: { person: Person }) {
   const save = useMutation({
     mutationFn: (v: { id: number | null } & Form) => {
       const base = `/api/sheets/${encodeURIComponent(sheet)}`;
-      const body = { amount: v.amount.trim(), date: v.date.trim(), note: v.note.trim(), corrects: v.corrects.trim(), ref: v.ref.trim(), by: user };
+      const body = { amount: v.amount.trim(), date: v.date.trim(), note: v.note.trim(), corrects: v.corrects.trim(), ref: v.ref.trim(), tags: v.tags, by: user };
       return v.id === null
         ? postJson<Claim>(`${base}/people/${person.id}/claims`, body)
         : putJson<Claim>(`${base}/claims/${v.id}`, body);
@@ -489,7 +490,7 @@ function PersonClaims({ person }: { person: Person }) {
   const openEditor = (c: Claim) => {
     save.reset();
     setEditing(c.id);
-    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '', ref: c.ref ?? '' });
+    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '', ref: c.ref ?? '', tags: tagsOf(c).join(', ') });
   };
 
   // cancel the editor: release this user's lock on the claim
@@ -548,6 +549,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-date">{c.date}</td>
               <td data-testid="claim-note">{c.note}</td>
               <td data-testid="claim-ref">{c.ref ?? ''}</td>
+              <td data-testid="claim-tags">{tagsOf(c).join(', ')}</td>
               <td data-testid="claim-due">{rates.isSuccess && floor && late ? claimDue(c, gradeOn(person, c.date), rates.data, floor, late) : (c.settledDue ?? '')}</td>
               <td data-testid="claim-corrects">{c.corrects ?? ''}</td>
               <td data-testid="claim-split-from">{c.splitFrom ?? ''}</td>
@@ -615,6 +617,12 @@ function PersonClaims({ person }: { person: Person }) {
           placeholder="External reference"
           value={form.ref}
           onChange={(e) => change({ ref: e.target.value })}
+        />
+        <input
+          data-testid="claim-form-tags"
+          placeholder="Tags, comma separated"
+          value={form.tags}
+          onChange={(e) => change({ tags: e.target.value })}
         />
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing === null ? 'Add claim' : 'Save claim'}

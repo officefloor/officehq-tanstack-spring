@@ -39,10 +39,12 @@ public class ClaimService {
     private final ClaimLogRepository log;
     private final WatchService watches;
     private final HolidayService holidays;
+    private final SheetTagRepository tags;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
-            WatchService watches, HolidayService holidays) {
+            WatchService watches, HolidayService holidays, SheetTagRepository tags) {
+        this.tags = tags;
         this.holidays = holidays;
         this.watches = watches;
         this.log = log;
@@ -157,6 +159,16 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
             String ref, String by) {
+        return add(sheetId, personId, amount, date, note, corrects, ref, null, by);
+    }
+
+    /**
+     * Add a claim to a person, as above, with tags (lower-case, sorted, comma separated; none: no tags);
+     * each tag is kept as used on the sheet.
+     */
+    @Transactional
+    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
+            String ref, String claimTags, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -170,21 +182,44 @@ public class ClaimService {
         Claim claim = new Claim(sheetId, personId, amount, on, note);
         claim.setCorrects(corrects);
         claim.setRef(ref);
+        claim.setTags(claimTags);
         claim.setDueBy(dueBy);
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, person, saved, by);
         String shown = amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        useTags(sheetId, claimTags);
+        List<Object> fields = new ArrayList<>(List.of("person", person.getName(), "amount", shown, "date", on));
         if (ref != null) {
-            audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(), "amount", shown, "date", on, "ref", ref);
-        } else {
-            audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(), "amount", shown, "date", on);
+            fields.addAll(List.of("ref", ref));
         }
+        if (claimTags != null) {
+            fields.addAll(List.of("tags", claimTags));
+        }
+        audit.change("CLAIM_ADDED", sheetId, by, fields.toArray());
         if (saved.isLateEntry()) {
             audit.change("LATE_ENTRY", sheetId, by, "person", person.getName(), "amount", shown, "date", on);
         }
         rollup.report(sheetId, by, before);
         return saved;
+    }
+
+    /** Keep each of a claim's tags (comma separated; none: no tags) as used on the sheet. */
+    private void useTags(String sheetId, String claimTags) {
+        if (claimTags == null) {
+            return;
+        }
+        for (String tag : claimTags.split(",")) {
+            if (!tags.existsBySheetIdAndTag(sheetId, tag)) {
+                tags.saveAndFlush(new SheetTag(sheetId, tag));
+            }
+        }
+    }
+
+    /** Every tag ever used on a sheet, sorted. */
+    @Transactional(readOnly = true)
+    public List<String> tags(String sheetId) {
+        return tags.findBySheetIdOrderByTagAsc(sheetId).stream().map(SheetTag::getTag).toList();
     }
 
     /** Refuse a reference already used on the sheet (by a claim other than {@code exceptId}), regardless of case. */
@@ -252,7 +287,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String corrects,
-            String ref, String by) {
+            String ref, String claimTags, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -271,10 +306,12 @@ public class ClaimService {
         claim.setAmount(amount);
         claim.setCorrects(corrects);
         claim.setRef(ref);
+        claim.setTags(claimTags);
         claim.setDate(on);
         claim.setNote(note);
         claim.setLockedBy(null);
         Claim saved = claims.saveAndFlush(claim);
+        useTags(sheetId, claimTags);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         auditClaim("CLAIM_EDITED", sheetId, by, person, claim, claim.getNumber());
@@ -409,6 +446,7 @@ public class ClaimService {
         part.setNumber(number);
         part.setOpenedBy(by);
         part.setSplitFrom(claim.getNumber());
+        part.setTags(claim.getTags());
         part.setDueBy(partDueBy);
         // a late entry when a soft-closed period takes it, by its own due-by (the refusals above judge the original alone)
         part.setLateEntry(periods.softClosedOn(sheetId, partDueBy));

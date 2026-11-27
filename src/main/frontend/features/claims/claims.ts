@@ -9,7 +9,7 @@ export function isOpen(status: string): boolean {
   return status === 'OPEN' || status === 'PENDING';
 }
 
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null; proofs?: number; history?: StatusChange[]; splitFrom?: string | null; lockedBy?: string | null; lateEntry?: boolean; remindedOn?: string | null; ref?: string | null };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null; proofs?: number; history?: StatusChange[]; splitFrom?: string | null; lockedBy?: string | null; lateEntry?: boolean; remindedOn?: string | null; ref?: string | null; tags?: string | null };
 
 /** One status a claim took (from its status log), on the sheet's today then (yyyy-mm-dd). */
 export type StatusChange = { status: ClaimStatus; on: string };
@@ -96,6 +96,23 @@ export function useClaims() {
     queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheet)}/claims`),
     enabled: sheet !== '',
   });
+}
+
+export const tagsKey = (sheet: string) => [...claimsKey(sheet), 'tags'] as const;
+
+/** Every tag ever used on the active sheet, sorted. Kept under the claims' key, so it is re-read with them. */
+export function useSheetTags() {
+  const [sheet] = useCurrentSheet();
+  return useQuery({
+    queryKey: tagsKey(sheet),
+    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/tags`),
+    enabled: sheet !== '',
+  });
+}
+
+/** A claim's tags (stored comma separated, sorted). */
+export function tagsOf(c: Claim): string[] {
+  return c.tags ? c.tags.split(',') : [];
 }
 
 /** The amounts of the claims that count (SETTLED, and OPEN unless dated within a hold of their person) added up exactly (in cents), shown with two decimals. */
