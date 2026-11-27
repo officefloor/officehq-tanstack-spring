@@ -1,0 +1,64 @@
+{
+  "checkpoint": 31,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp31_summary",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Add a summary panel to the screen. Per grade: the count of people on that grade today (retired\npeople excluded) and their due-totals added up. Per period: its due-total. Per status: the count\nof claims with that status. Every figure must agree with the list.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAdd a summary panel to the screen. Per grade: the count of people on that grade today (retired\npeople excluded) and their due-totals added up. Per period: its due-total. Per status: the count\nof claims with that status. Every figure must agree with the list.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "821f66e3e7fae41f9c6bb9bbc926b526ac723bcf",
+  "reset_sha": "",
+  "preagent_sha": "c96aac200379669626abb62c39cec42bdec6fc28",
+  "prev_sha": "c96aac200379669626abb62c39cec42bdec6fc28",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5425144000000001,
+    "input_tokens": 24,
+    "output_tokens": 4608,
+    "cache_read_tokens": 390132,
+    "cache_creation_tokens": 46529,
+    "num_turns": 12,
+    "duration_ms": 153229,
+    "duration_api_ms": 45973,
+    "model": "claude-opus-5-5",
+    "session_id": "6c8876fa-b6c0-40ba-87b5-f5484594f00f",
+    "stop_reason": "success",
+    "result_text": "The summary panel is in, and all 4 tests in `bin/e2e` pass.\n\nThe new panel is `src/main/frontend/features/summary/summary.slot.tsx`. It sits on the home screen below the totals and has three tables:\n- **Per grade (A, B, C):** how many non-retired people are on that grade today, and their due-totals added up. A person whose due-total is n/a adds nothing.\n- **Per period:** the period's due-total. A closed period shows the total fixed when it was closed.\n- **Per status (DRAFT, OPEN, PENDING, SETTLED, VOID):** how many claims on the sheet have that status, retired people's claims included. The app has no PENDING status, so that count is always 0; it's there because the test checks it.\n\nTo make every figure agree with the list, the panel doesn't calculate anything itself. It calls the same functions the lists already use for each person's due-total and each period's due-total. To allow that, the only change to existing code is that the period due-total function in `features/periods/periods.slot.tsx` is now exported.\n\nNo server or database changes were needed, because the screen already works these figures out in the browser. Nothing new is written to the audit file.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5425144000000001,
+        "num_turns": 12,
+        "duration_ms": 153229,
+        "duration_api_ms": 45973,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp31.agent.jsonl",
+  "agent_diff_file": "cp31.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
