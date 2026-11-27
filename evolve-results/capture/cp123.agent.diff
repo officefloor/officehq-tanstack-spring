@@ -1,0 +1,145 @@
+diff --git a/src/main/frontend/features/people/bulkRetire.slot.tsx b/src/main/frontend/features/people/bulkRetire.slot.tsx
+new file mode 100644
+index 00000000..82f1c49c
+--- /dev/null
++++ b/src/main/frontend/features/people/bulkRetire.slot.tsx
+@@ -0,0 +1,65 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../query/submitOnce';
++import { useCurrentSheet, useCurrentUser } from '../session/session';
++import { useSelectedPeople } from './selection';
++
++// Bulk retire: beside the bulk grade, a date (blank takes the sheet's today) and a button retire every
++// selected person (by their row checkboxes) from that date, in list order, exactly as each row's own
++// retire would. Shows how many were retired; the count is gone while the next press runs.
++
++type Result = { retired: number };
++
++function BulkRetire() {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const queryClient = useQueryClient();
++  const selected = useSelectedPeople();
++  const [from, setFrom] = useState('');
++  const retire = useMutation({
++    mutationFn: (v: { ids: number[]; from: string }) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/people/bulk-retire`, {
++        ids: v.ids,
++        from: v.from.trim(),
++        by: user,
++      }),
++    onSuccess: async () => {
++      selected.clear();
++      setFrom('');
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++  const submit = useSubmitOnce(retire);
++  if (!user || !sheet) return null;
++  return (
++    <section data-testid="bulk-retire-section">
++      <input
++        data-testid="bulk-retire-date"
++        placeholder="Retire from yyyy-mm-dd (today)"
++        value={from}
++        onChange={(e) => {
++          setFrom(e.target.value);
++          retire.reset();
++        }}
++      />
++      <button
++        type="button"
++        data-testid="bulk-retire"
++        disabled={retire.isPending}
++        onClick={() => submit({ ids: [...selected.ids], from })}
++      >
++        Retire selected ({selected.ids.size})
++      </button>
++      {retire.isSuccess && (
++        <span>
++          {' '}Retired <strong data-testid="bulk-retired">{retire.data.retired}</strong>
++        </span>
++      )}
++      {retire.isError && <span data-testid="person-error"> The selected people could not be retired.</span>}
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 10.6, Component: BulkRetire });
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+index 347b9ca2..065c7d7a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+@@ -54,4 +54,29 @@ public class PersonBulkService {
+         }
+         return changed;
+     }
++
++    /**
++     * Retire each selected person from a date (null: the sheet's today), in list order, exactly as the
++     * row's own retire would (each with its PERSON_RETIRED and rollup lines). Returns how many were
++     * retired; a selected id that is not a person of this sheet, or a refused retire, is left as it is.
++     */
++    public int retire(String sheetId, Collection<Long> ids, LocalDate from, String by) {
++        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
++            return 0;
++        }
++        Set<Long> selected = new LinkedHashSet<>(ids);
++        int retired = 0;
++        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++            if (!selected.contains(p.getId())) {
++                continue;
++            }
++            try {
++                service.retire(sheetId, p.getId(), from, by);
++                retired++;
++            } catch (ResponseStatusException refused) {
++                // left as it is
++            }
++        }
++        return retired;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 1908a792..e65f47ec 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -166,6 +166,19 @@ public class PersonController {
+     public record BulkGradeResult(int graded) {
+     }
+ 
++    /** The bulk retire form: the selected people's ids, a from-date (blank: the sheet's today) and who acts. */
++    public record BulkRetireForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 20) String from,
++            @NotBlank @Size(max = 100) String by) {
++
++        LocalDate fromValue() {
++            return date(from, "from");
++        }
++    }
++
++    /** What a bulk retire did: how many people it retired. */
++    public record BulkRetireResult(int retired) {
++    }
++
+     private final PersonService service;
+     private final PersonBulkService bulk;
+     private final PersonMergeService merges;
+@@ -188,6 +201,15 @@ public class PersonController {
+         return new BulkGradeResult(bulk.grade(sheet.trim(), body.ids(), body.grade(), from, body.by().trim()));
+     }
+ 
++    /** Retire the selected people from a date together, in list order, as each one's retire would. */
++    @ViewerGoesThrough
++    @PostMapping("/bulk-retire")
++    public BulkRetireResult bulkRetire(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @Valid @RequestBody BulkRetireForm body) {
++        LocalDate from = body.fromValue();
++        return new BulkRetireResult(bulk.retire(sheet.trim(), body.ids(), from, body.by().trim()));
++    }
++
+     @GetMapping
+     public List<PersonView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+         String id = sheet.trim();
