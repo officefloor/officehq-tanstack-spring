@@ -108,6 +108,56 @@ function PeriodActions({ period }: { period: Period }) {
   );
 }
 
+// Generate monthly periods: one per calendar month from the from-date's month to the to-date's month,
+// named yyyy-mm, first to last day; a month whose name is taken or whose days overlap a period is left
+// out. Shows how many were made (gone while the next press runs); a to-date before the from-date is
+// refused with the error, which goes when the form is changed or submitted again.
+function GeneratePeriods() {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const queryClient = useQueryClient();
+  const [range, setRange] = useState({ from: '', to: '' });
+  const gen = useMutation({
+    mutationFn: (v: { from: string; to: string }) =>
+      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/generate`, {
+        from: v.from.trim(),
+        to: v.to.trim(),
+        by: user,
+      }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
+    },
+  });
+  const submitGen = useSubmitOnce(gen);
+  const change = (patch: Partial<typeof range>) => {
+    setRange((r) => ({ ...r, ...patch }));
+    if (gen.isError) gen.reset();
+  };
+  return (
+    <form
+      data-testid="period-generate-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitGen(range);
+      }}
+    >
+      <input data-testid="period-generate-from" placeholder="From yyyy-mm-dd" value={range.from} onChange={(e) => change({ from: e.target.value })} />
+      <input data-testid="period-generate-to" placeholder="To yyyy-mm-dd" value={range.to} onChange={(e) => change({ to: e.target.value })} />
+      <button type="submit" data-testid="period-generate" disabled={gen.isPending}>
+        Generate monthly periods
+      </button>
+      {gen.isSuccess && (
+        <span>
+          {' '}Made <strong data-testid="period-generated">{gen.data.made}</strong>
+        </span>
+      )}
+      {gen.isError && (
+        <span data-testid="period-generate-error"> Enter a from and to date as yyyy-mm-dd, the to-date not before the from-date.</span>
+      )}
+    </form>
+  );
+}
+
 function PeriodsPanel() {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
@@ -168,6 +218,7 @@ function PeriodsPanel() {
           </span>
         )}
       </form>
+      <GeneratePeriods key={sheet} />
       <table data-testid="periods-list">
         <thead>
           <tr>

@@ -56,9 +56,11 @@ public class PeriodController {
     }
 
     private final PeriodService service;
+    private final net.officefloor.hq.app.sheet.SheetService sheets;
 
-    public PeriodController(PeriodService service) {
+    public PeriodController(PeriodService service, net.officefloor.hq.app.sheet.SheetService sheets) {
         this.service = service;
+        this.sheets = sheets;
     }
 
     @GetMapping
@@ -70,6 +72,26 @@ public class PeriodController {
     public PeriodView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @Valid @RequestBody PeriodForm body) {
         return PeriodView.of(service.add(sheet.trim(), body.name().trim(), PeriodForm.date(body.from(), "from"),
                 PeriodForm.date(body.to(), "to"), body.by().trim()));
+    }
+
+    /** The generate form: a from and to date (yyyy-mm-dd; blank: the sheet's today). */
+    public record GenerateForm(@Size(max = 20) String from, @Size(max = 20) String to,
+            @NotBlank @Size(max = 100) String by) {
+    }
+
+    /** How many periods a generate made. */
+    public record Generated(int made) {
+    }
+
+    /** Generate one period per calendar month between two dates. */
+    @PostMapping("/generate")
+    public Generated generate(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody GenerateForm body) {
+        String id = sheet.trim();
+        LocalDate today = sheets.today(id);
+        LocalDate from = body.from() == null || body.from().isBlank() ? today : PeriodForm.date(body.from(), "from");
+        LocalDate to = body.to() == null || body.to().isBlank() ? today : PeriodForm.date(body.to(), "to");
+        return new Generated(service.generate(id, from, to, body.by().trim()));
     }
 
     /** Close a period, fixing its due-total. */
