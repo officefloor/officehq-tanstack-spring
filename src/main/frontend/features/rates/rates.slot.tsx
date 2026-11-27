@@ -166,7 +166,7 @@ export function personExcess(person: Person, claims: Claim[], rates: Rate[], byG
 }
 
 /** The sum of a person's figures before the cap (n/a as for the due-total). */
-function personDueSum(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+export function personDueSum(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
   const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
   const gradeToday = gradeOn(person, late.today);
   const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
