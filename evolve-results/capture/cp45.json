@@ -1,0 +1,64 @@
+{
+  "checkpoint": 45,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp45_bulk-settle",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Selected claims can be settled together with one button, each in list order (people as added,\nnewest claim first within a person) by exactly the rules of settling one claim, by the signed-in\nuser: a claim that goes to PENDING counts as settled by the button, a claim that cannot be settled\nis left as it is. Show how many were settled and how many were refused. Each claim that went\nthrough writes its own lines as a single settle would.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nSelected claims can be settled together with one button, each in list order (people as added,\nnewest claim first within a person) by exactly the rules of settling one claim, by the signed-in\nuser: a claim that goes to PENDING counts as settled by the button, a claim that cannot be settled\nis left as it is. Show how many were settled and how many were refused. Each claim that went\nthrough writes its own lines as a single settle would.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "480dcb7b4bfb5499a1b334a7bb44796202ab5367",
+  "reset_sha": "",
+  "preagent_sha": "d1d8ae34cea04fcea2fd9659e401efecc37715da",
+  "prev_sha": "d1d8ae34cea04fcea2fd9659e401efecc37715da",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.48271159999999996,
+    "input_tokens": 24,
+    "output_tokens": 4366,
+    "cache_read_tokens": 372278,
+    "cache_creation_tokens": 40105,
+    "num_turns": 12,
+    "duration_ms": 174750,
+    "duration_api_ms": 43288,
+    "model": "claude-opus-5-5",
+    "session_id": "beee64f6-71cd-40fb-a91c-a9075ed56f48",
+    "stop_reason": "success",
+    "result_text": "You can now select claims and settle them all with one button. All 4 tests in the `bin/e2e` run pass.\n\n**How it behaves:** each selected claim goes through the same check and audit lines as settling it on its own. They're handled in list order: people in the order they were added, newest claim first within each person. A claim that goes to PENDING counts as settled. A claim that can't be settled is left unchanged and nothing is written for it. A selected id that isn't a claim on that sheet counts as refused. Afterwards the screen shows how many were settled and how many were refused.\n\n**Server:**\n- `ClaimBulkService.java` has a new `settle` method. It shares the ordering and the one-claim-at-a-time loop with the existing bulk open, so both bulk actions now use the same code.\n- `ClaimController.java` has a new endpoint, `POST /api/sheets/{sheet}/claims/bulk-settle`, which returns the two counts.\n\n**Front end:** a new `features/claims/bulkSettle.slot.tsx`, modelled on the bulk-open button. Like that one, it clears the selection and reloads the sheet when it finishes.\n\nThere was no stored-data change, so no database migration was needed.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.48271159999999996,
+        "num_turns": 12,
+        "duration_ms": 174750,
+        "duration_api_ms": 43288,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp45.agent.jsonl",
+  "agent_diff_file": "cp45.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
