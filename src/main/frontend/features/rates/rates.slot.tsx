@@ -15,6 +15,7 @@ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
 import { gradeOn } from '../people/people';
+import { RatePreview } from './ratePreview';
 
 // The sheet's rates for each grade, each from a from-date (or from the start), set here; and the due
 // they give: each person's due-total (their counted claims' rounded due figures added up; n/a when
@@ -141,6 +142,7 @@ function RatesPanel() {
           ))}
         </tbody>
       </table>
+      <RatePreview />
     </section>
   );
 }
