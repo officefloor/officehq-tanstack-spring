@@ -305,6 +305,42 @@ public class RollupService {
     }
 
     /**
+     * Publish one SCORE line per person, in list order, with the score as it stands now: their
+     * settled-total (the dues of their SETTLED claims that count, skipping n/a) divided by 100, minus 5 for
+     * every overdue claim of theirs that counts, rounded half to even to a whole number. Written, while the
+     * sheet's score log is on, when the sheet's today is about to change, for the day being left.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void auditScores(String sheetId, String user) {
+        String by = user.strip();
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        LocalDate today = sheet == null ? null : sheet.getToday();
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            BigDecimal settled = zero();
+            int overdueCount = 0;
+            for (Claim c : all) {
+                if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)) {
+                    continue;
+                }
+                if (c.getStatus() == ClaimStatus.SETTLED) {
+                    BigDecimal figure = due(sheetId, p, c);
+                    if (figure != null) {
+                        settled = settled.add(figure.setScale(2, java.math.RoundingMode.HALF_UP));
+                    }
+                }
+                if (overdue(sheet, p, c, today)) {
+                    overdueCount++;
+                }
+            }
+            BigDecimal score = settled.movePointLeft(2).subtract(BigDecimal.valueOf(5L * overdueCount))
+                    .setScale(0, java.math.RoundingMode.HALF_EVEN);
+            events.publishEvent(new AuditEvent("SCORE", sheetId, by, "name=" + p.getName(),
+                    "score=" + score.toPlainString()));
+        }
+    }
+
+    /**
      * Publish one SNAPSHOT line per person, in list order, with the due-total as it stands now: written
      * when the sheet's today is about to change, for the day being left. Each is also kept as the
      * person's snapshot line (the day being left and the due-total).

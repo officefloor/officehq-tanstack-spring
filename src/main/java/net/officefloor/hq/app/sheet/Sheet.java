@@ -72,6 +72,10 @@ public class Sheet {
     @Column(name = "score_high")
     private Integer scoreHigh;
 
+    /** Whether the score log is on (not dated): changing the sheet's today then writes a SCORE line per person. */
+    @Column(name = "score_log", nullable = false)
+    private boolean scoreLog;
+
     /** The sheet's proof kinds (not dated): a comma separated list of kinds (receipt, photo); null: none. */
     @Column(name = "proof_kinds")
     private String proofKinds;
@@ -199,6 +203,14 @@ public class Sheet {
 
     public void setScoreHigh(Integer scoreHigh) {
         this.scoreHigh = scoreHigh;
+    }
+
+    public boolean isScoreLog() {
+        return scoreLog;
+    }
+
+    public void setScoreLog(boolean scoreLog) {
+        this.scoreLog = scoreLog;
     }
 
     public Integer getReviewSla() {

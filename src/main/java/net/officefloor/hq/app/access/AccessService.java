@@ -287,13 +287,13 @@ public class AccessService {
      * recorded from its from-date (a value already recorded from that date is replaced; the values
      * recorded from other dates are kept), then the policy date when {@code setPolicyDate} (null
      * clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears
-     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the escalation gap when {@code setEscalateAfter} (null: off), then the review SLA when {@code setReviewSla} (null: none), then the mid score threshold when {@code setScoreMid} (null: blank), then the high score threshold when {@code setScoreHigh} (null: blank), then the proof kinds when {@code setProofKinds} (null: none), then the default grade when {@code setDefaultGrade} (null: A), then the pot when {@code setPot} (null: none), then the fiscal year start month when not null, then the alert threshold when {@code setAlertThreshold} (null: off), then the parent sheet when {@code setParent} (null: none; refused, before anything is saved, when it is the sheet itself, a sheet never loaded, or one that has this sheet as an ancestor). Each change is followed by the rollup lines of the figures it moved.
+     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the escalation gap when {@code setEscalateAfter} (null: off), then the review SLA when {@code setReviewSla} (null: none), then the score log when {@code setScoreLog} (false: off), then the mid score threshold when {@code setScoreMid} (null: blank), then the high score threshold when {@code setScoreHigh} (null: blank), then the proof kinds when {@code setProofKinds} (null: none), then the default grade when {@code setDefaultGrade} (null: A), then the pot when {@code setPot} (null: none), then the fiscal year start month when not null, then the alert threshold when {@code setAlertThreshold} (null: off), then the parent sheet when {@code setParent} (null: none; refused, before anything is saved, when it is the sheet itself, a sheet never loaded, or one that has this sheet as an ancestor). Each change is followed by the rollup lines of the figures it moved.
      */
     @Transactional
     public SheetSettings saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate, LocalDate entryDate,
             boolean setGraceDays, Integer graceDays, boolean setEscalateAfter, Integer escalateAfter,
-            boolean setReviewSla, Integer reviewSla, boolean setScoreMid, Integer scoreMid, boolean setScoreHigh, Integer scoreHigh,
+            boolean setReviewSla, Integer reviewSla, boolean setScoreLog, boolean scoreLog, boolean setScoreMid, Integer scoreMid, boolean setScoreHigh, Integer scoreHigh,
             boolean setProofKinds, String proofKinds, boolean setDefaultGrade, String defaultGrade, boolean setPot, BigDecimal pot, Integer fiscalStartMonth,
             boolean setAlertThreshold, BigDecimal alertThreshold,
             List<Permission> permissions, boolean setParent, String parent, String user) {
@@ -360,6 +360,13 @@ public class AccessService {
             entityManager.flush();
             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
                     "key=review-sla", "value=" + (reviewSla == null ? "" : reviewSla.toString())));
+        }
+        if (setScoreLog) {
+            // Decides only which SCORE lines a later change of the sheet's today writes: no figure moves.
+            sheet.setScoreLog(scoreLog);
+            entityManager.flush();
+            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                    "key=score-log", "value=" + (scoreLog ? "on" : "")));
         }
         if (setScoreMid) {
             // Decides only the people's bands, worked out as they are shown: no figure moves.

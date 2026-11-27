@@ -67,7 +67,8 @@ public class SheetService {
     /**
      * Change the sheet's today; what follows a new today (the periods past their grace days closing)
      * happens before the rollup lines of the change. The sheet as it stands is kept first as the end of
-     * the day it moves off (before the SNAPSHOT lines of leaving it) (see {@link SheetHistoryService}).
+     * the day it moves off (before the SNAPSHOT lines of leaving it) (see {@link SheetHistoryService}); while the score log is on,
+     * the SCORE lines of the day being left come before the SNAPSHOT lines.
      */
     @Transactional
     public Sheet setToday(String id, LocalDate today, String user) {
@@ -76,6 +77,9 @@ public class SheetService {
             if (!today.equals(sheet.getToday())) {
                 // The day is kept as it stood before the snapshot lines of leaving it are written.
                 history.endOfDay(sheet);
+                if (sheet.isScoreLog()) {
+                    rollup.auditScores(id, user);
+                }
                 rollup.auditSnapshot(id, user);
             }
             sheet.setToday(today);
