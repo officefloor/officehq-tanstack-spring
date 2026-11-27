@@ -501,6 +501,14 @@ public class ClaimController {
         return view(sheetId, service.redate(sheetId, id, request.date(), request.user()));
     }
 
+    /** A steward sets a DRAFT, OPEN or PENDING claim's due-by directly. */
+    @PostMapping("/claims/{id}/due-by")
+    public ClaimView setDueBy(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody RedateRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.setDueBy(sheetId, id, request.date(), request.user()));
+    }
+
     /** Remind an OPEN or PENDING claim, once per sheet-today. */
     @PostMapping("/claims/{id}/remind")
     public ClaimView remind(@PathVariable String sheetId, @PathVariable long id,

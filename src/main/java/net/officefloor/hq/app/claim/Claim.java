@@ -101,6 +101,10 @@ public class Claim {
     @Column(name = "held", nullable = false)
     private boolean held;
 
+    /** Whether a steward set the claim's due-by directly: such a due-by stays as set. */
+    @Column(name = "due_by_set", nullable = false)
+    private boolean dueBySet;
+
     /** The user a steward assigned the claim's review to; none when never assigned. */
     @Column(name = "review_assigned")
     private String reviewAssigned;
@@ -401,6 +405,14 @@ public class Claim {
 
     public void setHeld(boolean held) {
         this.held = held;
+    }
+
+    public boolean isDueBySet() {
+        return dueBySet;
+    }
+
+    public void setDueBySet(boolean dueBySet) {
+        this.dueBySet = dueBySet;
     }
 
     public String getReviewAssigned() {

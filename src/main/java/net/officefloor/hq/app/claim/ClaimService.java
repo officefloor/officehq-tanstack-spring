@@ -869,6 +869,38 @@ public class ClaimService {
     }
 
     /**
+     * A steward sets a DRAFT, OPEN or PENDING claim's due-by directly. A due-by set so stays as set: a
+     * holiday added later does not move it; overdue, the late charge, grace and the claim's period follow
+     * it. Refused for a missing date, a user who is not a steward, a claim of any other status, and a claim
+     * in a closed period or a new due-by inside one.
+     */
+    @Transactional
+    public Claim setDueBy(String sheetId, Long id, LocalDate date, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            if (date == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A claim's due-by is set to a date");
+            }
+            access.requireSteward(sheetId, user, "Only a steward can set a claim's due-by");
+            if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim's due-by cannot be set");
+            }
+            periods.requireOpen(sheetId, claim.getDueBy());
+            periods.requireOpen(sheetId, date);
+            LocalDate old = claim.getDueBy();
+            Person person = person(sheetId, claim);
+            claim.setDueBy(date);
+            claim.setDueBySet(true);
+            Claim saved = claims.save(claim);
+            audit("CLAIM_DUE_BY_SET", sheetId, user, person, saved, saved.getNumber(),
+                    "old=" + old + " new=" + date);
+            return saved;
+        });
+    }
+
+    /**
      * Remind an OPEN or PENDING claim: REMIND is written and the claim's reminded date becomes the
      * sheet's today. Refused for a claim in any other status, and for a second reminder on the same
      * sheet-today. When the sheet has an escalation gap and the claim's previous reminder was at least

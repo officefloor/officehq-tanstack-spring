@@ -462,6 +462,17 @@ function ClaimRow({
     onSuccess: () => setRedateTo(''),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A steward sets a DRAFT, OPEN or PENDING claim's due-by directly; any other is refused by the server
+  // and shown as the row's error, which goes when the date is changed or the next action is taken.
+  const [dueByTo, setDueByTo] = useState('');
+  const setDue = useSingleFlightMutation({
+    mutationFn: (date: string) => {
+      if (date === '') return Promise.reject(new Error('no date'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/due-by`, { date, user });
+    },
+    onSuccess: () => setDueByTo(''),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // A draft's amount is changed in the row itself: the same save as the claim editor's (its date, note
   // and correction kept), under the same rules; a refusal is shown as the row's error.
   const [inlineAmount, setInlineAmount] = useState('');
@@ -558,6 +569,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -578,6 +590,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -595,6 +608,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -616,6 +630,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -638,6 +653,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -658,6 +674,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -677,6 +694,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -698,6 +716,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -719,6 +738,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -740,6 +760,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -761,11 +782,34 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
     line.reset();
     redate.mutate(redateTo.trim());
+  };
+
+  const setDueByClaim = () => {
+    setEditRefused(false);
+    lock.reset();
+    status.reset();
+    move.reset();
+    defer.reset();
+    waive.reset();
+    assign.reset();
+    hold.reset();
+    proof.reset();
+    remind.reset();
+    split.reset();
+    settlePart.reset();
+    redate.reset();
+    setDue.reset();
+    inline.reset();
+    comment.reset();
+    share.reset();
+    line.reset();
+    setDue.mutate(dueByTo.trim());
   };
 
   const saveInline = () => {
@@ -782,6 +826,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -803,6 +848,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -824,6 +870,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     line.reset();
@@ -845,6 +892,7 @@ function ClaimRow({
     split.reset();
     settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -912,6 +960,7 @@ function ClaimRow({
             split.reset();
             settlePart.reset();
             redate.reset();
+            setDue.reset();
             inline.reset();
             comment.reset();
             share.reset();
@@ -1107,6 +1156,7 @@ function ClaimRow({
           split.reset();
           settlePart.reset();
     redate.reset();
+    setDue.reset();
     inline.reset();
     comment.reset();
     share.reset();
@@ -1138,6 +1188,7 @@ function ClaimRow({
         onChange={(e) => {
           setRedateTo(e.target.value);
           redate.reset();
+          setDue.reset();
           inline.reset();
           comment.reset();
           share.reset();
@@ -1146,6 +1197,19 @@ function ClaimRow({
       />{' '}
       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
         Re-date
+      </button>{' '}
+      <input
+        type="date"
+        data-testid="claim-due-by-new"
+        aria-label="New due-by"
+        value={dueByTo}
+        onChange={(e) => {
+          setDueByTo(e.target.value);
+          setDue.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-set-due-by" disabled={setDue.isPending} onClick={setDueByClaim}>
+        Set due-by
       </button>
       {' '}<ClaimTimeline sheetId={sheetId} claimId={c.id} />
       <ol data-testid="claim-log">
@@ -1394,6 +1458,17 @@ function ClaimRow({
             : user.trim() === c.openedBy || user.trim() === c.editedBy
             ? 'The user who opened or last edited a claim cannot settle any part of it.'
             : `The amount settled must be more than 0.00 and less than ${c.amount}.`}
+        </p>
+      )}
+      {setDue.isError && (
+        <p role="alert" data-testid="claim-error">
+          {!(setDue.error instanceof HttpError)
+            ? 'Pick the new due-by for the claim.'
+            : setDue.error.status === 403
+            ? "Only a steward can set a claim's due-by."
+            : c.status !== 'DRAFT' && c.status !== 'OPEN' && c.status !== 'PENDING'
+            ? `Only a DRAFT, OPEN or PENDING claim's due-by can be set; this one is ${c.status}.`
+            : 'No claim due inside a closed period can change.'}
         </p>
       )}
       {redate.isError && (
