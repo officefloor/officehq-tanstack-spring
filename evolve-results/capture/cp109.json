@@ -1,0 +1,64 @@
+{
+  "checkpoint": 109,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp109_parent-sheet-rates",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A sheet may name a parent sheet (settings, SETTING_CHANGED key=parent value=<sheet id>; not\ndated). A sheet cannot be its own parent, nor name a sheet that has this sheet as an ancestor; and\nthe parent must be a sheet that exists (has been loaded); each is refused with an error on the\nsettings. When a grade has no rate in force on a date on this sheet, the parent's rate for that grade\nand date is used, then the parent's parent, up to three levels up. Show the parent sheet id on the\nscreen (nothing when none).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA sheet may name a parent sheet (settings, SETTING_CHANGED key=parent value=<sheet id>; not\ndated). A sheet cannot be its own parent, nor name a sheet that has this sheet as an ancestor; and\nthe parent must be a sheet that exists (has been loaded); each is refused with an error on the\nsettings. When a grade has no rate in force on a date on this sheet, the parent's rate for that grade\nand date is used, then the parent's parent, up to three levels up. Show the parent sheet id on the\nscreen (nothing when none).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ec2633c42a0bc82361b95b3e39648e3573b7f6cf",
+  "reset_sha": "",
+  "preagent_sha": "562f622831178f545d7f5e3e992e516814c58f29",
+  "prev_sha": "562f622831178f545d7f5e3e992e516814c58f29",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.145547,
+    "input_tokens": 84,
+    "output_tokens": 25519,
+    "cache_read_tokens": 3404755,
+    "cache_creation_tokens": 119235,
+    "num_turns": 43,
+    "duration_ms": 686236,
+    "duration_api_ms": 246031,
+    "model": "claude-opus-5-5",
+    "session_id": "ec726686-4a06-4fc4-948c-1757546d39b8",
+    "stop_reason": "success",
+    "result_text": "I've added the parent sheet setting, and `bin/e2e` now passes all 4 tests in the spec.\n\n**How it works**\n- **Setting the parent:** `setting-parent` is a new undated text field in Settings, with `setting-parent-current` beside it. Saving it writes `SETTING_CHANGED \u2026 key=parent value=<id>`, followed by any ROLLUP/TOTALS lines for figures that moved. A blank value clears the parent.\n- **Refusals:** the save is refused if the sheet names itself, names a sheet that has never been loaded, or names a sheet that has this sheet as an ancestor. A refusal shows `settings-error` and writes nothing to the store or the audit file.\n- **Rate lookup:** when a grade has no rate in force on a date, the sheet's parent is checked, then the parent's parent, up to three levels up. The server and the screen both resolve rates this way, so claim dues, person and sheet totals, statements, the export and `rate-current-*` all pick up inherited rates.\n- **Rates API:** the rates endpoint now returns the sheet's own rates plus the inherited ones, each tagged with a `level` (0 = this sheet's own). The rates table on screen lists only the sheet's own rates.\n- **Display:** `sheet-parent` shows the parent id next to \"Archived\", and is empty when there is none.\n\n**Choices the spec forced, which you may want to know about**\n- **Where the parent is stored:** it's a new `parent_id` column on the `sheet` table (migration `V62__sheet_parent.sql`), not a row in `sheet_setting`. Scenario 3 expects the parent to still show when viewing a past date. The as-of restore leaves the sheet row's extra columns alone, so a column achieves that. The existing settings value column is also too short (30 characters) for sheet ids.\n- **Inherited rates when viewing a past date:** the parent's rates are read as the parent stood on that same date. The test expects `n/a` there, because the parent sheet had no history back then. A small thread-local, `AsOfContext`, passes the as-of date from `AsOfFilter` down to the rate lookup. Statements taken as of a date do the same.\n- **A related fix:** after a settings save, the rates list is now refreshed without the save waiting for it. My first version waited, which delayed the form reset; the test had already started typing the next setting, and the late reset wiped that input.\n\nOne limit: a sheet doesn't log any audit lines when its parent's rates change. Its figures update the next time it's loaded.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.145547,
+        "num_turns": 43,
+        "duration_ms": 686236,
+        "duration_api_ms": 246031,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp109.agent.jsonl",
+  "agent_diff_file": "cp109.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

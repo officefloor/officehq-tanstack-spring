@@ -1,0 +1,643 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 9ad844c4..db0a1e00 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -10,7 +10,7 @@ import { GRADES, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { counts, heldIds, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+-import { NA, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
++import { NA, isOwnRate, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
+ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+ import type { Late } from '../sheet/sheet';
+ import type { Rate } from './rates';
+@@ -132,7 +132,7 @@ function RatesPanel() {
+           </tr>
+         </thead>
+         <tbody>
+-          {(rates.data ?? []).map((r) => (
++          {(rates.data ?? []).filter(isOwnRate).map((r) => (
+             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
+               <td data-testid="rate-grade">{r.grade}</td>
+               <td data-testid="rate-from">{r.from ?? 'start'}</td>
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index b6047f24..0d30bc42 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -7,13 +7,22 @@ import type { Late } from '../sheet/sheet';
+ 
+ /**
+  * A grade's rate, applying from its from-date (null: from the beginning of time) through its to-date
+- * (null: with no end).
++ * (null: with no end). Its level is 0 (or absent) for the sheet's own rate, else how many sheets up the
++ * parent chain it is inherited from (1 to 3).
+  */
+-export type Rate = { grade: string; pct: string; from: string | null; to: string | null };
++export type Rate = { grade: string; pct: string; from: string | null; to: string | null; level?: number };
++
++/** How many sheets up the parent chain a grade's rate is looked for. */
++const PARENT_LEVELS = 3;
++
++/** Whether a rate is the sheet's own (not inherited from up its parent chain). */
++export function isOwnRate(r: Rate): boolean {
++  return (r.level ?? 0) === 0;
++}
+ 
+ export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
+ 
+-/** The rates set on the active sheet, by grade. Kept under ['sheet', id]. */
++/** The rates set on the active sheet, by grade, then those it inherits up its parent chain. Kept under ['sheet', id]. */
+ export function useRates() {
+   const [sheet] = useCurrentSheet();
+   return useQuery({
+@@ -136,12 +145,21 @@ export function excessOver(total: string, cap: string | null | undefined): strin
+ /**
+  * A grade's rate (two-decimal percent) in force on a date (yyyy-mm-dd): the one whose from-date is
+  * the latest on or before it, a rate with no from-date applying from the beginning of time.
+- * Undefined when no rate applies on that date, or when that rate's to-date is before it.
++ * Undefined when no rate applies on that date, or when that rate's to-date is before it. With none of
++ * the sheet's own, the parent's in force then, and so on up to three sheets up the chain.
+  */
+ export function rateOn(rates: Rate[], grade: string | undefined, date: string): string | undefined {
++  for (let level = 0; level <= PARENT_LEVELS; level++) {
++    const pct = rateAt(rates, grade, date, level);
++    if (pct !== undefined) return pct;
++  }
++  return undefined;
++}
++
++function rateAt(rates: Rate[], grade: string | undefined, date: string, level: number): string | undefined {
+   let best: Rate | undefined;
+   for (const r of rates) {
+-    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
++    if ((r.level ?? 0) !== level || r.grade !== grade || (r.from !== null && r.from > date)) continue;
+     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+   }
+   if (best?.to != null && best.to < date) return undefined;
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index cc886b84..8e2e9fb7 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -7,6 +7,7 @@ import { putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { sheetInfoKey, useSheetInfo } from '../sheet/sheet';
+ import { poolsKey } from '../pools/pools';
++import { ratesKey } from '../rates/rates';
+ import type { SheetInfo } from '../sheet/sheet';
+ 
+ // The sheet's settings: its clerk limit (two decimals; blank: no limit) — a clerk can settle a claim
+@@ -51,13 +52,17 @@ import type { SheetInfo } from '../sheet/sheet';
+ 
+ // The pot (two decimals; blank: none; not dated): each member of a balanced pool shows their cut of it.
+ 
++// The parent sheet (a sheet id; blank: none; not dated): a grade with no rate in force on a date on this sheet
++// takes the parent's then, else the parent's parent's, up to three sheets up. It must be a sheet that has been
++// loaded, not this sheet, and not one that has this sheet as an ancestor.
++
+ const GRADES = ['A', 'B', 'C'] as const;
+ const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+ type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
+ const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
+-type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'grace-days' | 'entry-date' | 'pot';
+-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'grace-days', 'entry-date', 'pot', ...PERM_KEYS];
+-const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'grace-days': '', 'entry-date': '', pot: '' };
++type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'grace-days' | 'entry-date' | 'pot' | 'parent';
++const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'grace-days', 'entry-date', 'pot', 'parent', ...PERM_KEYS];
++const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'grace-days': '', 'entry-date': '', pot: '', parent: '' };
+ /** The settings saved from a from-date; the policy date, the period numbering from-date and the permission matrix are not dated. */
+ const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold']);
+ type Change = { key: Key; value: string; from?: string };
+@@ -84,6 +89,8 @@ function SettingsPanel() {
+           await putJson<SheetInfo>(`/api/sheets/${encodeURIComponent(sheet)}/settings/${key}`, { value, from, by: user });
+         }
+       } finally {
++        // the parent sheet moves the rates inherited; refetched alongside, not waited on
++        void queryClient.invalidateQueries({ queryKey: ratesKey(sheet) });
+         await queryClient.invalidateQueries({ queryKey: sheetInfoKey(sheet) });
+         await queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
+       }
+@@ -214,6 +221,10 @@ function SettingsPanel() {
+           Pot {field('pot', 'Amount (blank: none)')}
+         </label>{' '}
+         now <span data-testid="setting-pot-current">{info.data?.pot ?? ''}</span>{' '}
++        <label>
++          Parent sheet {field('parent', 'Sheet id (blank: none)', 'text')}
++        </label>{' '}
++        now <span data-testid="setting-parent-current">{info.data?.parent ?? ''}</span>{' '}
+         <fieldset data-testid="permission-matrix">
+           <legend>Permission matrix (roles, comma separated; blank: standing rule)</legend>
+           {PERM_ACTIONS.map((a) => (
+@@ -231,7 +242,7 @@ function SettingsPanel() {
+         {save.isError && (
+           <span data-testid="settings-error">
+             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
+-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
++            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor, or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/sheet/sheet.ts b/src/main/frontend/features/sheet/sheet.ts
+index 5a18424b..2c3605a8 100644
+--- a/src/main/frontend/features/sheet/sheet.ts
++++ b/src/main/frontend/features/sheet/sheet.ts
+@@ -11,7 +11,7 @@ export type Dated = { from: string; value: string | null };
+  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
+  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
+  */
+-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; noteThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null };
++export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; noteThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null };
+ 
+ /** The sheet's starting floor and late percent: in force before every from-date recorded. */
+ export const START_FLOOR = '1.00';
+diff --git a/src/main/frontend/features/sheet/sheetToday.slot.tsx b/src/main/frontend/features/sheet/sheetToday.slot.tsx
+index b502ea80..6be8ad5c 100644
+--- a/src/main/frontend/features/sheet/sheetToday.slot.tsx
++++ b/src/main/frontend/features/sheet/sheetToday.slot.tsx
+@@ -78,6 +78,9 @@ function SheetTodayForm() {
+       <span>
+         Archived <strong data-testid="sheet-archived">{info.data?.id === sheet ? (info.data.archived ? 'yes' : 'no') : ''}</strong>
+       </span>
++      <span>
++        Parent <strong data-testid="sheet-parent">{info.data?.id === sheet ? (info.data.parent ?? '') : ''}</strong>
++      </span>
+       <button
+         type="button"
+         data-testid="sheet-archive"
+diff --git a/src/main/java/net/officefloor/hq/app/history/AsOfContext.java b/src/main/java/net/officefloor/hq/app/history/AsOfContext.java
+new file mode 100644
+index 00000000..51438d90
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/history/AsOfContext.java
+@@ -0,0 +1,30 @@
++package net.officefloor.hq.app.history;
++
++import java.time.LocalDate;
++import java.util.Optional;
++
++/**
++ * The as-of date of the request being served on this thread, while {@link AsOfFilter} answers it from
++ * the sheet as it stood then; none for a live request. Lets figures that read other sheets (a parent
++ * sheet's rates) read them as of the same date.
++ */
++public final class AsOfContext {
++
++    private static final ThreadLocal<LocalDate> CURRENT = new ThreadLocal<>();
++
++    private AsOfContext() {
++    }
++
++    /** The as-of date of the request being served; none when it is live. */
++    public static Optional<LocalDate> current() {
++        return Optional.ofNullable(CURRENT.get());
++    }
++
++    static void set(LocalDate asOf) {
++        CURRENT.set(asOf);
++    }
++
++    static void clear() {
++        CURRENT.remove();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
+index aec2970e..9d65c131 100644
+--- a/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
+@@ -86,6 +86,7 @@ public class AsOfFilter extends OncePerRequestFilter {
+         String dumped = live ? null : history.tablesAsOf(sheetId, asOf).orElse(null);
+         ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
+         lock.lock();
++        AsOfContext.set(asOf);
+         try {
+             Exception failed = tx.execute(status -> {
+                 status.setRollbackOnly();
+@@ -108,6 +109,7 @@ public class AsOfFilter extends OncePerRequestFilter {
+                 throw se;
+             }
+         } finally {
++            AsOfContext.clear();
+             lock.unlock();
+         }
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index 5f143abf..4649976f 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
++import jakarta.persistence.Transient;
+ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ 
+@@ -38,9 +39,29 @@ public class Rate {
+     @Column(name = "to_date")
+     private LocalDate toDate;
+ 
++    /**
++     * How far up the sheet's parent chain this rate comes from: 0 its own sheet's, 1 the parent's, 2 the
++     * parent's parent, 3 the one above that. Never stored.
++     */
++    @Transient
++    private int level;
++
+     protected Rate() {
+     }
+ 
++    /** A copy of this rate, not stored, as inherited from {@code level} sheets up the parent chain. */
++    public Rate inherited(int level) {
++        Rate copy = new Rate(sheetId, grade, pct, fromDate);
++        copy.id = id;
++        copy.toDate = toDate;
++        copy.level = level;
++        return copy;
++    }
++
++    public int getLevel() {
++        return level;
++    }
++
+     public Rate(String sheetId, String grade, BigDecimal pct, LocalDate fromDate) {
+         this.sheetId = sheetId;
+         this.grade = grade;
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index 9996e129..c738859c 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -27,12 +27,13 @@ public class RateController {
+ 
+     /**
+      * A grade's rate as the screen shows it: the percent always with two decimals, and its from-date
+-     * (none: from the beginning of time).
++     * (none: from the beginning of time); its level is 0 for the sheet's own rate, else how many sheets
++     * up its parent chain it is inherited from.
+      */
+-    public record RateView(String grade, String pct, LocalDate from, LocalDate to) {
++    public record RateView(String grade, String pct, LocalDate from, LocalDate to, int level) {
+         static RateView of(Rate r) {
+             return new RateView(r.getGrade(), r.getPct().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+-                    r.getFromDate(), r.getToDate());
++                    r.getFromDate(), r.getToDate(), r.getLevel());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 22f58b0f..6602f56b 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -35,25 +35,26 @@ public class RateService {
+         this.audit = audit;
+     }
+ 
+-    /** The rates set on a sheet, by grade then from-date (none first). */
++    /**
++     * The rates set on a sheet, by grade then from-date (none first), followed by those it inherits up
++     * its parent chain (each marked with its level), level by level in the same order.
++     */
+     @Transactional(readOnly = true)
+     public List<Rate> list(String sheetId) {
+-        List<Rate> all = new ArrayList<>(rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId));
+-        all.sort(Comparator.comparing(Rate::getGrade).thenComparing(BY_FROM));
++        List<Rate> all = new ArrayList<>(rollup.chainRates(sheetId));
++        all.sort(Comparator.comparingInt(Rate::getLevel).thenComparing(Rate::getGrade).thenComparing(BY_FROM));
+         return all;
+     }
+ 
+     /**
+      * The grade's rate in force on a date: the one whose from-date is the latest on or before it (a
+      * rate with no from-date applies from the beginning of time); none when no rate applies yet, or
+-     * when that rate's to-date is before the date.
++     * when that rate's to-date is before the date. With none on the sheet, its parent's in force then,
++     * and so on up to three sheets up the chain.
+      */
+     @Transactional(readOnly = true)
+     public Optional<Rate> inForce(String sheetId, String grade, LocalDate on) {
+-        return rates.findBySheetIdAndGrade(sheetId, grade).stream()
+-                .filter(r -> r.appliesOn(on))
+-                .max(BY_FROM)
+-                .filter(r -> r.runsThrough(on));
++        return RollupService.inForce(rollup.chainRates(sheetId), grade, on);
+     }
+ 
+     /**
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 24021cf0..ae82caab 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -17,6 +17,8 @@ import net.officefloor.hq.app.claim.ClaimLogEntry;
+ import net.officefloor.hq.app.claim.ClaimLogRepository;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimStatus;
++import net.officefloor.hq.app.history.AsOfContext;
++import net.officefloor.hq.app.history.HistoryService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rate.Rate;
+@@ -165,9 +167,12 @@ public class RollupService {
+     private final SheetSettingRepository settings;
+     private final Audit audit;
+     private final ClaimLogRepository claimLog;
++    private final HistoryService history;
+ 
+     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+-            SheetRepository sheets, SheetSettingRepository settings, Audit audit, ClaimLogRepository claimLog) {
++            SheetRepository sheets, SheetSettingRepository settings, Audit audit, ClaimLogRepository claimLog,
++            HistoryService history) {
++        this.history = history;
+         this.claimLog = claimLog;
+         this.settings = settings;
+         this.people = people;
+@@ -202,7 +207,7 @@ public class RollupService {
+     @Transactional(readOnly = true)
+     public Snapshot snapshot(String sheetId) {
+         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
++        List<Rate> sheetRates = chainRates(sheetId);
+         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+         Late late = late(sheetId);
+         BigDecimal cap = cap(sheetId);
+@@ -254,7 +259,7 @@ public class RollupService {
+     /** The due figure a claim of a person shows now, as the store holds the sheet now (none: n/a). */
+     @Transactional(readOnly = true)
+     public BigDecimal dueShown(String sheetId, Person p, Claim c) {
+-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
++        List<Rate> sheetRates = chainRates(sheetId);
+         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+         return figure(sheetRates, late(sheetId), p, c, sheetClaims);
+     }
+@@ -266,7 +271,7 @@ public class RollupService {
+      */
+     @Transactional(readOnly = true)
+     public BigDecimal dueAsOpenUnbound(String sheetId, Person p, Claim c) {
+-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
++        List<Rate> sheetRates = chainRates(sheetId);
+         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+         Late late = late(sheetId);
+         BigDecimal base = inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
+@@ -288,7 +293,7 @@ public class RollupService {
+     @Transactional(readOnly = true)
+     public Stated stated(String sheetId, Person p) {
+         return stated(p, claims.findBySheetIdOrderByIdDesc(sheetId),
+-                rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId), late(sheetId));
++                chainRates(sheetId), late(sheetId));
+     }
+ 
+     /**
+@@ -339,7 +344,7 @@ public class RollupService {
+     @Transactional(readOnly = true)
+     public Map<Long, BigDecimal> personPeriodDueTotals(String sheetId, LocalDate from, LocalDate to) {
+         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
++        List<Rate> sheetRates = chainRates(sheetId);
+         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+         Map<Long, List<ClaimLogEntry>> logs = new LinkedHashMap<>();
+         for (ClaimLogEntry e : claimLog.findBySheetIdOrderByIdAsc(sheetId)) {
+@@ -501,10 +506,87 @@ public class RollupService {
+         return c.getDate();
+     }
+ 
+-    private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on) {
++    /** How many sheets up the parent chain a grade's rate is looked for when the sheet has none in force. */
++    public static final int PARENT_LEVELS = 3;
++
++    /**
++     * The sheet's own rates (level 0) followed by those of its parent (level 1), the parent's parent
++     * (level 2) and the one above that (level 3), as the store holds them now; the chain stops at a
++     * sheet with no parent or one already in it.
++     */
++    @Transactional(readOnly = true)
++    public List<Rate> chainRates(String sheetId) {
++        List<Rate> all = new ArrayList<>(rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId));
++        all.addAll(ancestorRates(sheetId));
++        return all;
++    }
++
++    /**
++     * The rates of the sheet's ancestors only (levels 1 to 3), as the store holds them now — or, while
++     * the request is an as-of view, as each ancestor stood at the end of that date.
++     */
++    @Transactional(readOnly = true)
++    public List<Rate> ancestorRates(String sheetId) {
++        return ancestorRates(sheetId, AsOfContext.current().orElse(null));
++    }
++
++    /**
++     * The rates of the sheet's ancestors only (levels 1 to 3): each ancestor's as they stood at the end
++     * of {@code asOf} (its live rates while its today has not passed it; none when it had none then),
++     * or as the store holds them now when {@code asOf} is none. The chain is the one the sheets name now.
++     */
++    @Transactional(readOnly = true)
++    public List<Rate> ancestorRates(String sheetId, LocalDate asOf) {
++        List<Rate> all = new ArrayList<>();
++        List<String> seen = new ArrayList<>(List.of(sheetId));
++        String at = sheetId;
++        for (int level = 1; level <= PARENT_LEVELS; level++) {
++            String parent = parentOf(at);
++            if (parent == null || seen.contains(parent)) {
++                break;
++            }
++            seen.add(parent);
++            for (Rate r : ratesOf(parent, asOf)) {
++                all.add(r.inherited(level));
++            }
++            at = parent;
++        }
++        return all;
++    }
++
++    /** A sheet's own rates now, or as they stood at the end of a date its today has passed. */
++    private List<Rate> ratesOf(String sheetId, LocalDate asOf) {
++        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        if (asOf == null || today == null || !today.isAfter(asOf)) {
++            return rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
++        }
++        return history.asOf(sheetId, asOf).map(HistoryService.State::rates).orElse(List.of());
++    }
++
++    /** A sheet's parent sheet id as the store holds it now; none when it names none. */
++    @Transactional(readOnly = true)
++    public String parentOf(String sheetId) {
++        return sheets.findById(sheetId).map(Sheet::getParent).orElse(null);
++    }
++
++    /**
++     * A grade's rate in force on a date from a chain of rates (see {@link #chainRates}): the sheet's own
++     * in force then, else its parent's, and so on up the chain; none when no level has one.
++     */
++    public static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on) {
++        for (int level = 0; level <= PARENT_LEVELS; level++) {
++            Optional<Rate> found = inForceAt(sheetRates, grade, on, level);
++            if (found.isPresent()) {
++                return found;
++            }
++        }
++        return Optional.empty();
++    }
++
++    private static Optional<Rate> inForceAt(List<Rate> sheetRates, String grade, LocalDate on, int level) {
+         List<Rate> mine = new ArrayList<>();
+         for (Rate r : sheetRates) {
+-            if (r.getGrade().equals(grade) && r.appliesOn(on)) {
++            if (r.getLevel() == level && r.getGrade().equals(grade) && r.appliesOn(on)) {
+                 mine.add(r);
+             }
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index 138e21bb..264f48ce 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -51,6 +51,10 @@ public class Sheet {
+     @Column(name = "archived", nullable = false)
+     private boolean archived;
+ 
++    /** The parent sheet's id: a grade with no rate in force here takes the parent's; none: no parent. */
++    @Column(name = "parent_id")
++    private String parent;
++
+     protected Sheet() {
+     }
+ 
+@@ -124,4 +128,13 @@ public class Sheet {
+     public LocalDate effectivePolicyDate() {
+         return policyDate != null ? policyDate : today;
+     }
++
++    /** The parent sheet's id; none: no parent. */
++    public String getParent() {
++        return parent;
++    }
++
++    public void setParent(String parent) {
++        this.parent = parent;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 9d1272fd..f8a4f7b5 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -43,7 +43,7 @@ public class SheetController {
+             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
+             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
+             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
+-            Long lastSettleBatch, String pot) {
++            Long lastSettleBatch, String pot, String parent) {
+         static SheetView of(Sheet s, Settings settings) {
+             LocalDate today = s.getToday();
+             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
+@@ -78,7 +78,7 @@ public class SheetController {
+                     noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
+                     settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold,
+                     s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch(),
+-                    settings.pot() == null ? null : settings.pot().toPlainString());
++                    settings.pot() == null ? null : settings.pot().toPlainString(), s.getParent());
+         }
+     }
+ 
+@@ -230,6 +230,14 @@ public class SheetController {
+         return value == null || value.isBlank() ? null : LocalDate.parse(value.trim());
+     }
+ 
++    /** The sheet's new parent: a sheet id, or blank: none. */
++    public record ParentForm(@Size(max = 100) String value, @NotBlank @Size(max = 100) String by) {
++
++        String parentValue() {
++            return value == null || value.isBlank() ? null : value.trim();
++        }
++    }
++
+     public record SetToday(@NotNull LocalDate today, @NotBlank @Size(max = 100) String by) {
+     }
+ 
+@@ -401,4 +409,14 @@ public class SheetController {
+             @Valid @RequestBody DateForm body) {
+         return view(service.setPeriodNumberingFrom(id.trim(), body.dateValue(), body.by().trim()));
+     }
++
++    /**
++     * Name the sheet's parent sheet (blank: none); not dated. Refused when it is the sheet itself, a sheet
++     * never loaded, or one that has this sheet as an ancestor.
++     */
++    @PutMapping("/{id}/settings/parent")
++    public SheetView setParent(@PathVariable @NotBlank @Size(max = 100) String id,
++            @Valid @RequestBody ParentForm body) {
++        return view(service.setParent(id.trim(), body.parentValue(), body.by().trim()));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 3ddc6433..42fefda8 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -196,6 +196,40 @@ public class SheetService {
+         return sheet;
+     }
+ 
++    /**
++     * Name the sheet's parent sheet (none: no parent), in force on every date and kept on the sheet row
++     * (outside its history, so the as-of view shows it too): a grade with no rate in
++     * force on a date on this sheet takes its parent's then, and so up the chain. Refused (nothing
++     * written) when it is the sheet itself, a sheet never loaded, or a sheet that has this sheet as an
++     * ancestor. Figures move with it.
++     */
++    @Transactional
++    public Sheet setParent(String id, String parent, String by) {
++        load(id);
++        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
++        if (parent != null) {
++            if (parent.equals(id)) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a sheet cannot be its own parent");
++            }
++            if (sheets.findById(parent).isEmpty()) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such sheet");
++            }
++            java.util.Set<String> seen = new java.util.HashSet<>();
++            for (String at = parent; at != null && seen.add(at);
++                    at = sheets.findById(at).map(Sheet::getParent).orElse(null)) {
++                if (at.equals(id)) {
++                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "that sheet has this sheet as an ancestor");
++                }
++            }
++        }
++        RollupService.Snapshot before = rollup.snapshot(id);
++        sheet.setParent(parent);
++        Sheet saved = sheets.saveAndFlush(sheet);
++        audit.change("SETTING_CHANGED", id, by, "key", "parent", "value", parent == null ? "" : parent);
++        rollup.report(id, by, before);
++        return saved;
++    }
++
+     /** Change the sheet's policy date (none: the sheet's today); live figures' rounding moves with it. */
+     @Transactional
+     public Sheet setPolicyDate(String id, LocalDate policyDate, String by) {
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index a6c5b9c0..edbbcdd1 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -10,6 +10,7 @@ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.history.HistoryService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.rate.Rate;
+ import net.officefloor.hq.app.role.Role;
+ import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.sheet.SheetService;
+@@ -114,7 +115,9 @@ public class StatementService {
+         }
+         RollupService.Late late = new RollupService.Late(new Settings(then.settings()), asOf,
+                 then.sheet().getPolicyDate() != null ? then.sheet().getPolicyDate() : asOf);
+-        return RollupService.stated(person, then.claims(), then.rates(), late);
++        List<Rate> chain = new ArrayList<>(then.rates());
++        chain.addAll(rollup.ancestorRates(sheetId, asOf));
++        return RollupService.stated(person, then.claims(), chain, late);
+     }
+ 
+     /**
+diff --git a/src/main/resources/db/migration/V62__sheet_parent.sql b/src/main/resources/db/migration/V62__sheet_parent.sql
+new file mode 100644
+index 00000000..c8d1cf92
+--- /dev/null
++++ b/src/main/resources/db/migration/V62__sheet_parent.sql
+@@ -0,0 +1,3 @@
++-- A sheet may name a parent sheet (a sheet id; none: no parent). It is not dated, and is not part of
++-- the sheet's history: the as-of view shows the parent the sheet names now.
++ALTER TABLE sheet ADD COLUMN parent_id VARCHAR(100);
