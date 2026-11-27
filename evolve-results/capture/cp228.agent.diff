@@ -1,0 +1,46 @@
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index fd97353b..5e4070e8 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -272,6 +272,18 @@ public class PeriodService {
+         return fix(sheetId, period, user, false, true);
+     }
+ 
++    /**
++     * Soft-close, as {@link #softClose} would, every given period that is still open (neither closed nor
++     * soft-closed), in from-date order. Runs in the caller's transaction, which holds the sheet's lock.
++     */
++    void softCloseOpen(String sheetId, List<Period> given, String user) {
++        List<Period> open = given.stream().filter(p -> !p.isFixed())
++                .sorted(java.util.Comparator.comparing(Period::getFromDate)).toList();
++        for (Period p : open) {
++            fix(sheetId, p, user, false, true);
++        }
++    }
++
+     /**
+      * Once the sheet's today has changed, close every open (neither closed nor soft-closed) period whose to-date plus the sheet's grace
+      * days is before the new today, in order of their to-dates, exactly as a close by hand would (its
+diff --git a/src/main/java/net/officefloor/hq/app/period/RolloverService.java b/src/main/java/net/officefloor/hq/app/period/RolloverService.java
+index 123492ed..01339061 100644
+--- a/src/main/java/net/officefloor/hq/app/period/RolloverService.java
++++ b/src/main/java/net/officefloor/hq/app/period/RolloverService.java
+@@ -29,7 +29,8 @@ import org.springframework.web.server.ResponseStatusException;
+  * of their counting claims belonging to a period of the old year, OPEN or PENDING at that period's end)
+  * to their opening balance for the new year's first period, each written as OPENING_SET (a person with
+  * nothing open is left out; nothing is added when that first period was already on the sheet), then write
+- * ROLLOVER. The rollover is kept as the sheet's last, so {@link #undo} can take it back. Refused unless the user acts as a steward, and when
++ * ROLLOVER, then soft-close every period of the old year still open, in from-date order (each writing
++ * PERIOD_SOFT_CLOSED). The rollover is kept as the sheet's last, so {@link #undo} can take it back. Refused unless the user acts as a steward, and when
+  * the old year has no periods on the sheet.
+  */
+ @Service
+@@ -122,6 +123,8 @@ public class RolloverService {
+         }
+         records.saveAndFlush(record);
+         events.publishEvent(new AuditEvent("ROLLOVER", sheetId, user.strip(), "fy=" + oldFy, "periods=" + made));
++        // Then soft-close every period of the old year still open, as a soft close would.
++        periodService.softCloseOpen(sheetId, old, user);
+         return made;
+     }
+ 
