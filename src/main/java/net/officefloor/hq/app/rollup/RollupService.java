@@ -434,9 +434,10 @@ public class RollupService {
     }
 
     /**
-     * The due a claim shows: its settled due (which froze any late charge in), else the greater of the
-     * floor in force on its date and its figure — the bound figure if a statement binds it (a PENDING
-     * claim too), else its rate figure — plus its late charge; a correction has neither (null: n/a).
+     * The due a claim shows: its settled due (which froze any late charge in), else the due a statement
+     * bound it to as it showed then, late charge and floor included (a PENDING claim too), else the greater
+     * of the floor in force on its date and its rate figure plus its late charge; a correction has neither
+     * (null: n/a).
      * Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
@@ -449,7 +450,11 @@ public class RollupService {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        BigDecimal figure = c.isBound() ? c.getStatedDue() : rateFigure(book, person, c);
+        if (c.isBound()) {
+            // A statement binds the due as shown: its late charge no longer follows the sheet's today.
+            return c.getStatedDue();
+        }
+        BigDecimal figure = rateFigure(book, person, c);
         BigDecimal charge = lateCharge(book, person, c, figure);
         return floored(book, c, figure == null || charge == null ? figure : figure.add(charge));
     }
@@ -470,8 +475,8 @@ public class RollupService {
     /**
      * An overdue claim's late charge: for each full 30 days it is overdue, the late percent in force on that
      * boundary date (the due-by plus its grace days, see {@link #overdueFrom}, plus 30, 60, 90 ... days) of the figure plus the charges of the boundaries before it (compounding), rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
-     * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
-     * statement: it follows the sheet's today. Runs in the caller's transaction.
+     * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. It follows the
+     * sheet's today; a statement binds it into the due it binds (see {@link #due}). Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
     public BigDecimal lateCharge(String sheetId, Person person, Claim c, BigDecimal figure) {
@@ -536,7 +541,7 @@ public class RollupService {
     /**
      * A claim's rate figure: its amount at the rate in force on its date for its person's grade in force
      * on that date, rounded by the claim's rounding (see {@link #rounding}); no floor and no late charge
-     * (the floor is applied last, see {@link #due}). This is the figure a statement binds. Null (n/a)
+     * (the floor is applied last, see {@link #due}). Null (n/a)
      * when no rate is in force. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)

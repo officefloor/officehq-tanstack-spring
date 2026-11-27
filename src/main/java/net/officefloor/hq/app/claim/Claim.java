@@ -67,7 +67,7 @@ public class Claim {
     @Column(name = "stated", nullable = false)
     private boolean stated;
 
-    /** The figure the claim was bound to by that statement; none when it had none (n/a) or is unbound. */
+    /** The due the claim was bound to by that statement, as it showed then (late charge and floor included); none when it had none (n/a) or is unbound. */
     @Column(name = "stated_due", precision = 14, scale = 2)
     private BigDecimal statedDue;
 

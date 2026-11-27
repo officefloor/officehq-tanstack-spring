@@ -55,7 +55,7 @@ public class StatementService {
 
     /**
      * Take a statement for the person: record their due-total now (held to the sheet's cap), bind each of their claims that
-     * counts to the figure it shows now, and unbind each that does not.
+     * counts to the due it shows now (late charge included), and unbind each that does not.
      */
     @Transactional
     public Statement take(String sheetId, Long personId, String user) {
@@ -104,9 +104,8 @@ public class StatementService {
                 if (!RollupService.counts(person, c, day)) {
                     continue;
                 }
-                BigDecimal figure = figure(book, person, c);
-                // The total is the dues as shown on the day, late charges included; the claim is bound to the
-                // rate figure under its charge and floor, which keep following the sheet's today.
+                // The claim is bound to its due as shown on the day, late charge and floor included (a figure
+                // already bound stays as it is); the total is those dues.
                 BigDecimal shown = rollup.due(book, person, c);
                 if (shown != null) {
                     total = total.add(shown);
@@ -116,7 +115,7 @@ public class StatementService {
                     // A fixed figure, or a figure at a grade the person had up to the day, keeps the total.
                     anyFixed = true;
                 }
-                bound.put(e.getKey(), figure);
+                bound.put(e.getKey(), shown);
             }
             for (Claim c : mine) {
                 if (bound.containsKey(c.getId())) {
@@ -170,16 +169,5 @@ public class StatementService {
                     "name=" + person.getName(), "due-total=" + last.getDueTotal()));
             return last;
         });
-    }
-
-    /** The figure a claim shows now: its settled due, else its bound figure, else its rate figure — no floor, no late charge (null: n/a). */
-    private BigDecimal figure(RollupService.Book book, Person person, Claim c) {
-        if (c.getSettledDue() != null) {
-            return c.getSettledDue();
-        }
-        if (c.isBound()) {
-            return c.getStatedDue();
-        }
-        return rollup.rateFigure(book, person, c);
     }
 }
