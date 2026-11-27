@@ -346,6 +346,9 @@ function ClaimRow({
   // While the sheet's list of void reasons is not empty, a void needs one chosen from it.
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const [voidReason, setVoidReason] = useState('');
+  // Settle as of a date (blank: as of the sheet's today): the due frozen is the claim's due as the
+  // as-of view showed it at the end of that day.
+  const [settleOn, setSettleOn] = useState('');
   const status = useSingleFlightMutation({
     mutationFn: (action: StatusAction) => {
       if (action === 'reject' && reason.trim() === '') return Promise.reject(new Error('no reason'));
@@ -355,11 +358,13 @@ function ClaimRow({
       return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/${action}`,
         action === 'reject' ? { user, reason: reason.trim() }
           : action === 'void' ? { user, reason: voidReason === '' ? null : voidReason }
+          : action === 'settle' ? { user, on: settleOn.trim() === '' ? null : settleOn.trim() }
           : { user });
     },
     onSuccess: (_data, action) => {
       if (action === 'reject') setReason('');
       if (action === 'void') setVoidReason('');
+      if (action === 'settle') setSettleOn('');
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
@@ -855,6 +860,16 @@ function ClaimRow({
       <button type="button" data-testid="claim-open" disabled={status.isPending} onClick={() => act('open')}>
         Open
       </button>{' '}
+      <input
+        type="date"
+        data-testid="claim-settle-date"
+        aria-label="Settle as of"
+        value={settleOn}
+        onChange={(e) => {
+          setSettleOn(e.target.value);
+          status.reset();
+        }}
+      />{' '}
       <button type="button" data-testid="claim-settle" disabled={status.isPending} onClick={() => act('settle')}>
         Settle
       </button>{' '}

@@ -94,6 +94,10 @@ public class ClaimController {
         }
     }
 
+    /** Who settles a claim, and the date it is settled as of (null: the sheet's today, as it stands now). */
+    public record SettleRequest(@NotBlank @Size(max = 200) String user, LocalDate on) {
+    }
+
     /** Who voids a claim, and the reason from the sheet's list (null: none given). */
     public record VoidRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason) {
     }
@@ -227,8 +231,11 @@ public class ClaimController {
     private final ClaimTemplateService templates;
     private final AccessService access;
 
+    private final ClaimAsOfService asOf;
+
     public ClaimController(ClaimService service, BulkClaimService bulk, ClaimTemplateService templates,
-            AccessService access) {
+            AccessService access, ClaimAsOfService asOf) {
+        this.asOf = asOf;
         this.service = service;
         this.access = access;
         this.bulk = bulk;
@@ -355,8 +362,13 @@ public class ClaimController {
      */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable String sheetId, @PathVariable long id,
-            @Valid @RequestBody StatusRequest request) {
+            @Valid @RequestBody SettleRequest request) {
         access.requireEditor(sheetId, request.user());
+        if (request.on() != null) {
+            // Worked out first, outside the settle's own transaction, from the sheet as it stood then.
+            ClaimAsOfService.DueOn due = asOf.dueOn(sheetId, id, request.on());
+            return view(sheetId, service.settleAsOf(sheetId, id, request.user(), due));
+        }
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.SETTLED, request.user()));
     }
 

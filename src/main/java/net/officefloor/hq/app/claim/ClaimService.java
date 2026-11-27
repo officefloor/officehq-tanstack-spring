@@ -265,6 +265,21 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user, String voidReason) {
+        return changeStatus(sheetId, id, next, user, voidReason, null);
+    }
+
+    /**
+     * Settle a claim as of a date ({@code on}, worked out by {@link ClaimAsOfService#dueOn}): exactly as
+     * settling it now, but the due frozen is its due as it stood at the end of that date, and
+     * CLAIM_SETTLED ends with {@code on=<date>}.
+     */
+    @Transactional
+    public Claim settleAsOf(String sheetId, Long id, String user, ClaimAsOfService.DueOn on) {
+        return changeStatus(sheetId, id, ClaimStatus.SETTLED, user, null, on);
+    }
+
+    private Claim changeStatus(String sheetId, Long id, ClaimStatus next, String user, String voidReason,
+            ClaimAsOfService.DueOn on) {
         // Locked first, so the figures before the change are read after any racing change commits.
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
@@ -305,7 +320,7 @@ public class ClaimService {
                 claim.setSettleBatch(null);
                 // The due is fixed now, as the claim shows it: its figure (the bound one if a statement binds
                 // it, else its rate figure) with its late charge and floor frozen in; with no figure there is nothing to fix.
-                BigDecimal due = rollup.due(sheetId, person, claim);
+                BigDecimal due = on != null ? on.due() : rollup.due(sheetId, person, claim);
                 // Before the clerk limit is considered: a claim that needs a proof never goes to PENDING without one.
                 requireProof(sheetId, claim, due, "settled");
                 if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), due)) {
@@ -317,7 +332,8 @@ public class ClaimService {
                     audit("CLAIM_PENDING", sheetId, user, person, saved);
                     return saved;
                 }
-                return settle(sheetId, user, person, claim, due, "CLAIM_SETTLED");
+                return settle(sheetId, user, person, claim, due, "CLAIM_SETTLED",
+                        on == null ? null : "on=" + on.on());
             }
             if (next == ClaimStatus.OPEN && (claim.getNote() == null || claim.getNote().isBlank())
                     && sheets.get(sheetId).needsNote(claim.getDate(), rollup.due(sheetId, person, claim))) {
@@ -969,12 +985,19 @@ public class ClaimService {
 
     /** Settle the claim with this due fixed in, and audit it as {@code event} with the due at the end. */
     private Claim settle(String sheetId, String user, Person person, Claim claim, BigDecimal due, String event) {
+        return settle(sheetId, user, person, claim, due, event, null);
+    }
+
+    /** As above, with a field (if any) at the end of the audit line. */
+    private Claim settle(String sheetId, String user, Person person, Claim claim, BigDecimal due, String event,
+            String extra) {
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
         Claim saved = claims.save(claim);
         log(sheetId, user, person, saved);
         String settledDue = due == null ? "n/a" : due.toPlainString();
-        audit(event, sheetId, user, person, saved, saved.getNumber(), "due=" + settledDue);
+        audit(event, sheetId, user, person, saved, saved.getNumber(),
+                "due=" + settledDue + (extra == null ? "" : " " + extra));
         watchers.notifyWatchers(sheetId, user, person, saved.getNumber());
         return saved;
     }
