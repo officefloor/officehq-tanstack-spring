@@ -196,6 +196,11 @@ public class SheetCloneService {
             r.put("SHEET_ID", toId);
             r.put("CLAIM_ID", claims.get(r.get("CLAIM_ID")));
         }, sheetId);
+        copy("CLAIM_SHARE", "SELECT * FROM claim_share WHERE sheet_id = ? ORDER BY id", r -> {
+            r.put("SHEET_ID", toId);
+            r.put("CLAIM_ID", claims.get(r.get("CLAIM_ID")));
+            r.put("PERSON_ID", people.get(r.get("PERSON_ID")));
+        }, sheetId);
 
         events.publishEvent(new AuditEvent("SHEET_CLONE_MADE", sheetId, by, "to=" + toId));
         events.publishEvent(new AuditEvent("SHEET_CLONED", toId, by, "from=" + sheetId));

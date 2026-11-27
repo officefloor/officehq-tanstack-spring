@@ -344,11 +344,13 @@ function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: stri
   const floor = useSettings(sheetId).data?.floor;
   const late = useLate(sheetId);
   const cap = useSettings(sheetId).data?.cap;
+  const people = usePeople(sheetId);
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+  const sharing = { claims: claims.data ?? [], people: people.data ?? [] };
   return (
     <>
-      {showDue && <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late, cap)}</td>}
-      {showExcess && <td data-testid="person-excess">{personExcess(person, mine, rates.data, today, floor, late, cap)}</td>}
+      {showDue && <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late, cap, sharing)}</td>}
+      {showExcess && <td data-testid="person-excess">{personExcess(person, mine, rates.data, today, floor, late, cap, sharing)}</td>}
     </>
   );
 }
@@ -361,9 +363,10 @@ export function usePersonDueTotal(sheetId: string, person: PersonView | undefine
   const floor = useSettings(sheetId).data?.floor;
   const late = useLate(sheetId);
   const cap = useSettings(sheetId).data?.cap;
+  const people = usePeople(sheetId);
   if (!person) return undefined;
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  return personDueTotal(person, mine, rates.data, today, floor, late, cap);
+  return personDueTotal(person, mine, rates.data, today, floor, late, cap, { claims: claims.data ?? [], people: people.data ?? [] });
 }
 
 /** The sheet's due-total: everyone's (capped) due-total added up, skipping those with no rate, trimmed (see sumTrimmed). */
@@ -376,7 +379,8 @@ export function useSheetDueTotal(sheetId: string): string {
   const late = useLate(sheetId);
   const cap = useSettings(sheetId).data?.cap;
   const totals = (people.data ?? []).map((p) =>
-    personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap),
+    personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap,
+      { claims: claims.data ?? [], people: people.data ?? [] }),
   );
   return sumTrimmed(totals);
 }

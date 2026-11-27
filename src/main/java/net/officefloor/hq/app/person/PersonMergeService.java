@@ -123,6 +123,18 @@ public class PersonMergeService {
                     + "WHERE m.pool_id = f.pool_id AND m.person_id = :to)", fromId, toId);
             native_("UPDATE pool_member SET person_id = :to WHERE person_id = :from", fromId, toId);
 
+            // Claim shares: the merged person's become the other's (added up where the other already holds
+            // a share of the claim); a share of a claim that is now the other's own is dropped.
+            native_("UPDATE claim_share m SET share = share + (SELECT f.share FROM claim_share f "
+                    + "WHERE f.claim_id = m.claim_id AND f.person_id = :from) WHERE m.person_id = :to "
+                    + "AND EXISTS (SELECT 1 FROM claim_share f WHERE f.claim_id = m.claim_id "
+                    + "AND f.person_id = :from)", fromId, toId);
+            native_("DELETE FROM claim_share f WHERE f.person_id = :from AND EXISTS (SELECT 1 FROM claim_share m "
+                    + "WHERE m.claim_id = f.claim_id AND m.person_id = :to)", fromId, toId);
+            native_("UPDATE claim_share SET person_id = :to WHERE person_id = :from", fromId, toId);
+            native_("DELETE FROM claim_share WHERE person_id = :to AND claim_id IN (SELECT id FROM claim "
+                    + "WHERE person_id = :to)", fromId, toId);
+
             // Crews: one the merged person leads is led by the other (who leaves its members); their
             // memberships move to the other unless the other already leads or is in that crew.
             native_("DELETE FROM crew_member WHERE person_id = :to AND crew_id IN (SELECT id FROM crew "

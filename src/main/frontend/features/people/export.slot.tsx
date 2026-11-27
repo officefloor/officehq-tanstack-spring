@@ -24,7 +24,7 @@ export function peopleCsv(
   const lines = [['name', 'grade', 'retired-from', 'due-total']];
   for (const p of people) {
     const mine = claims.filter((c) => c.personId === p.id);
-    lines.push([p.name, p.grade, p.retiredFrom ?? '', personDueTotal(p, mine, rates, today, settings?.floor, late, settings?.cap)]);
+    lines.push([p.name, p.grade, p.retiredFrom ?? '', personDueTotal(p, mine, rates, today, settings?.floor, late, settings?.cap, { claims, people })]);
   }
   return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
 }

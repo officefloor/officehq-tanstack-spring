@@ -5,7 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { useColumnShown } from '../people/columns';
 import { gradeOn, holdsOf, retiredAround, usePeople, type Grade, type PersonView } from '../people/usePeople';
-import { claimed, claimsKey, isReviewLate, commentLine, lineLine, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
+import { claimed, claimsKey, isReviewLate, commentLine, lineLine, logLine, sharesLine, tagsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
@@ -475,6 +475,24 @@ function ClaimRow({
     onSuccess: () => setCommentText(''),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // The claim is shared with another person on the sheet (picked by name): they hold a percent (two
+  // decimals, more than 0.00) of its due. The server refuses the claim's own person, a person already
+  // holding a share, shares totalling more than 100.00, and a SETTLED, VOID or DELETED claim: the row's error.
+  const [shareWith, setShareWith] = useState('');
+  const [sharePct, setSharePct] = useState('');
+  const share = useSingleFlightMutation({
+    mutationFn: (s: { personId: string; share: string }) => {
+      if (s.personId === '') return Promise.reject(new Error('no person'));
+      if (!/^\d{1,3}(\.\d{1,2})?$/.test(s.share)) return Promise.reject(new Error('invalid share'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/shares`,
+        { personId: Number(s.personId), share: s.share, user });
+    },
+    onSuccess: () => {
+      setShareWith('');
+      setSharePct('');
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // A line (label, quantity of at least 1, unit amount of two decimals) is added to a DRAFT claim, whose
   // amount becomes its lines' total; it counts as editing the claim, so the server refuses it for a claim
   // that is not a DRAFT, in a closed period or locked by another user's editor, shown as the row's error.
@@ -531,6 +549,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     status.reset();
     status.mutate(action);
@@ -549,6 +568,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     move.reset();
     move.mutate(moveTo);
@@ -565,6 +585,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     defer.reset();
     waive.reset();
@@ -584,6 +605,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     waive.reset();
     hold.reset();
@@ -603,6 +625,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     hold.reset();
     hold.mutate();
@@ -620,6 +643,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     proof.reset();
     remind.reset();
@@ -639,6 +663,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     remind.reset();
     remind.mutate();
@@ -658,6 +683,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     split.mutate(splitAmount.trim());
   };
@@ -677,6 +703,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     settlePart.mutate(settlePartAmount.trim());
   };
@@ -696,6 +723,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     redate.mutate(redateTo.trim());
   };
@@ -715,6 +743,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     inline.mutate(inlineAmount.trim());
   };
@@ -734,8 +763,29 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     comment.mutate(commentText.trim());
+  };
+
+  const addShare = () => {
+    setEditRefused(false);
+    lock.reset();
+    status.reset();
+    move.reset();
+    defer.reset();
+    waive.reset();
+    hold.reset();
+    proof.reset();
+    remind.reset();
+    split.reset();
+    settlePart.reset();
+    redate.reset();
+    inline.reset();
+    comment.reset();
+    line.reset();
+    share.reset();
+    share.mutate({ personId: shareWith, share: sharePct.trim() });
   };
 
   const addLine = () => {
@@ -753,6 +803,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
     line.mutate({ label: lineLabel.trim(), qty: lineQty.trim(), unit: lineUnit.trim() });
   };
@@ -816,6 +867,7 @@ function ClaimRow({
             redate.reset();
             inline.reset();
             comment.reset();
+            share.reset();
     line.reset();
             lock.reset();
             const me = user.trim();
@@ -851,6 +903,7 @@ function ClaimRow({
           setInlineAmount(e.target.value);
           inline.reset();
           comment.reset();
+          share.reset();
     line.reset();
         }}
       />{' '}
@@ -996,6 +1049,7 @@ function ClaimRow({
     redate.reset();
     inline.reset();
     comment.reset();
+    share.reset();
     line.reset();
         }}
       />{' '}
@@ -1026,6 +1080,7 @@ function ClaimRow({
           redate.reset();
           inline.reset();
           comment.reset();
+          share.reset();
     line.reset();
         }}
       />{' '}
@@ -1055,11 +1110,43 @@ function ClaimRow({
         onChange={(e) => {
           setCommentText(e.target.value);
           comment.reset();
+          share.reset();
     line.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-comment-add" disabled={comment.isPending} onClick={addComment}>
         Comment
+      </button>
+      <span data-testid="claim-shares">{sharesLine(c, people.data ?? [])}</span>{' '}
+      <select
+        data-testid="claim-share-select"
+        aria-label="Share with"
+        value={shareWith}
+        onChange={(e) => {
+          setShareWith(e.target.value);
+          share.reset();
+        }}
+      >
+        <option value="">Share with…</option>
+        {(people.data ?? []).map((p) => (
+          <option key={p.id} value={String(p.id)}>
+            {p.name}
+          </option>
+        ))}
+      </select>{' '}
+      <input
+        data-testid="claim-share-pct"
+        aria-label="Share percent"
+        placeholder="Share %"
+        inputMode="decimal"
+        value={sharePct}
+        onChange={(e) => {
+          setSharePct(e.target.value);
+          share.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-share-add" disabled={share.isPending} onClick={addShare}>
+        Share
       </button>
       <ol data-testid="claim-lines">
         {(c.lines ?? []).map((l, i) => (
@@ -1120,6 +1207,23 @@ function ClaimRow({
             : line.error.status === 409
             ? 'No claim due inside a closed period can take a line.'
             : 'The line could not be added.'}
+        </p>
+      )}
+      {share.isError && (
+        <p role="alert" data-testid="claim-error">
+          {!(share.error instanceof HttpError)
+            ? share.error.message === 'no person'
+              ? 'Pick the person to share the claim with.'
+              : 'A share is a percent with at most two decimals, more than 0.00.'
+            : share.error.status === 400
+            ? 'A share is a percent with at most two decimals, more than 0.00.'
+            : share.error.status === 403
+            ? 'You may not change anything on this sheet.'
+            : ['SETTLED', 'VOID', 'DELETED'].includes(c.status)
+            ? `A ${c.status} claim cannot be shared.`
+            : share.error.status === 409
+            ? 'The claim cannot be shared with its own person or a person already holding a share, and its shares cannot total more than 100.00.'
+            : 'The claim could not be shared.'}
         </p>
       )}
       {comment.isError && (

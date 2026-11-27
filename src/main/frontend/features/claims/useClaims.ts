@@ -75,7 +75,19 @@ export type ClaimView = {
   lines?: ClaimLine[];
   /** The sheet's today when the claim last went to REVIEW (YYYY-MM-DD); null when it never has. */
   reviewOn?: string | null;
+  /** The claim's shares, in the order given: another person on the sheet holds a percent (two decimals)
+   *  of its due. */
+  shares?: ClaimShare[];
 };
+
+/** One share of a claim: the person holding it and their percent (two decimals). */
+export type ClaimShare = { personId: number; share: string };
+
+/** A claim's holders as the screen shows them: `<name> <share>`, comma and space separated. */
+export function sharesLine(c: ClaimView, people: { id: number; name: string }[]): string {
+  const names = new Map(people.map((p) => [p.id, p.name]));
+  return (c.shares ?? []).map((s) => `${names.get(s.personId) ?? ''} ${s.share}`).join(', ');
+}
 
 /** Whether a claim is late for review: REVIEW, with a review SLA (whole days; null: none), and its review
  *  day plus the SLA before the sheet's today. */

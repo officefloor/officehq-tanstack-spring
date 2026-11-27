@@ -251,22 +251,83 @@ export function claimDue(
   return charge === undefined ? figure : sumSkippingNa([figure, charge]);
 }
 
+/** What a shared claim's parts are worked out from: every claim and every person on the sheet. */
+export type Sharing = { claims: ClaimView[]; people: PersonView[] };
+
+/** One part of a shared claim a person holds: the claim and the part (two decimals). */
+export type HeldPart = { claim: ClaimView; part: string };
+
 /**
- * A person's due-total: the sum of the figures of their claims that count (each already rounded:
+ * The parts of the sheet's shared claims that count (by the rules for the claim's own person): each
+ * holder's part is the claim's due times their share divided by 100, rounded half to even; a claim with
+ * no due (n/a) gives none. `given`: by claim id, the parts its holders hold, in hundredths (taken out of
+ * its own person's figures); `held`: by holder's person id, the parts they hold.
+ */
+export function sharedParts(
+  sharing: Sharing | undefined,
+  rates: RateView[] | undefined,
+  floor: string | undefined,
+  late: Late | undefined,
+): { given: Map<number, bigint>; held: Map<number, HeldPart[]> } {
+  const given = new Map<number, bigint>();
+  const held = new Map<number, HeldPart[]>();
+  if (!sharing) return { given, held };
+  const byId = new Map(sharing.people.map((p) => [p.id, p]));
+  const holds = holdsOf(sharing.people);
+  for (const c of sharing.claims) {
+    if (!c.shares?.length) continue;
+    const owner = byId.get(c.personId);
+    if (!owner || !counts(c, holds)) continue;
+    const claimDueNow = claimDue(c, rates, gradeOn(owner, c.date), floor, late);
+    if (claimDueNow === 'n/a') continue;
+    for (const s of c.shares) {
+      if (!byId.has(s.personId)) continue;
+      const part = due(claimDueNow, s.share);
+      given.set(c.id, (given.get(c.id) ?? 0n) + hundredths(part));
+      held.set(s.personId, [...(held.get(s.personId) ?? []), { claim: c, part }]);
+    }
+  }
+  return { given, held };
+}
+
+/**
+ * A person's figures, one per claim that counts for them: each of their own counting claims' due less
+ * the parts its holders hold, then each part they hold of a claim shared with them (see sharedParts;
+ * none without `sharing`).
+ */
+export function personFigures(
+  person: PersonView,
+  mine: ClaimView[],
+  rates: RateView[] | undefined,
+  floor: string | undefined,
+  late: Late | undefined,
+  sharing?: Sharing,
+): { claim: ClaimView; due: string; held: boolean }[] {
+  const holds = holdsOf([person]);
+  const parts = sharedParts(sharing, rates, floor, late);
+  const own = mine.filter((c) => counts(c, holds)).map((c) => {
+    const d = claimDue(c, rates, gradeOn(person, c.date), floor, late);
+    const given = parts.given.get(c.id);
+    return { claim: c, due: d === 'n/a' || given === undefined ? d : format(hundredths(d) - given), held: false };
+  });
+  const theirs = (parts.held.get(person.id) ?? []).map((h) => ({ claim: h.claim, due: h.part, held: true }));
+  return [...own, ...theirs];
+}
+
+/**
+ * A person's due-total: the sum of their figures (see personFigures; each already rounded:
  * a settled claim's frozen due, a stated claim's bound figure, or else its live due). 'n/a' when their
  * grade in force on the sheet's today has no rate in force then, unless a counting claim keeps a fixed
- * figure or has a figure and is dated up to today. Before the sheet's cap is applied.
+ * figure or has a figure and is dated up to today, or they hold a part of a shared claim. Before the sheet's cap is applied.
  */
-function uncappedDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined): string {
-  const holds = holdsOf([person]);
-  const counted = mine.filter((c) => counts(c, holds));
+function uncappedDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, sharing?: Sharing): string {
   const rateToday = today ? rateOn(rates, gradeOn(person, today), today) : undefined;
-  const dues = counted.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late));
-  // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
-  const kept = counted.some((c, i) => c.settledDue !== null || (isBound(c) && c.statedDue !== null)
-    || (dues[i] !== 'n/a' && !!today && c.date <= today));
+  const figures = personFigures(person, mine, rates, floor, late, sharing);
+  // A fixed figure, or a figure at a grade the person had up to today, or a held part, keeps the total.
+  const kept = figures.some(({ claim: c, due: d, held }) => held || c.settledDue !== null || (isBound(c) && c.statedDue !== null)
+    || (d !== 'n/a' && !!today && c.date <= today));
   if (rateToday === undefined && !kept) return 'n/a';
-  return sumSkippingNa(dues);
+  return sumSkippingNa(figures.map((f) => f.due));
 }
 
 /** A due-total held to the sheet's cap (two decimals; null or undefined: no cap): the cap when above it. 'n/a' is not capped. */
@@ -279,13 +340,13 @@ export function capped(total: string, cap: string | null | undefined): string {
  * A person's due-total as everything shows and adds it up: the sum of their figures (see
  * uncappedDueTotal), held to the sheet's cap.
  */
-export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined): string {
-  return capped(uncappedDueTotal(person, mine, rates, today, floor, late), cap);
+export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined, sharing?: Sharing): string {
+  return capped(uncappedDueTotal(person, mine, rates, today, floor, late, sharing), cap);
 }
 
 /** How far the sum of a person's figures is above the sheet's cap; 0.00 when it is not (or is n/a). */
-export function personExcess(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined): string {
-  const total = uncappedDueTotal(person, mine, rates, today, floor, late);
+export function personExcess(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined, sharing?: Sharing): string {
+  const total = uncappedDueTotal(person, mine, rates, today, floor, late, sharing);
   if (total === 'n/a') return '0.00';
   return format(hundredths(total) - hundredths(capped(total, cap)));
 }

@@ -119,9 +119,10 @@ public class ClaimController {
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
             int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch,
-            List<LineView> lines, long addedSeq, LocalDate reviewOn, boolean waived, boolean held) {
+            List<LineView> lines, long addedSeq, LocalDate reviewOn, boolean waived, boolean held,
+            List<ShareView> shares) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
-                List<ClaimComment> comments, List<ClaimLine> lines) {
+                List<ClaimComment> comments, List<ClaimLine> lines, List<ClaimShare> shares) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
                     c.getDate(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
@@ -133,7 +134,7 @@ public class ClaimController {
                     c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
                     comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch(),
                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
-                    c.getReviewOn(), c.isWaived(), c.isHeld());
+                    c.getReviewOn(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList());
         }
     }
 
@@ -149,6 +150,23 @@ public class ClaimController {
     public record CommentView(String by, LocalDate date, String text) {
         static CommentView of(ClaimComment c) {
             return new CommentView(c.getByUser(), c.getDate(), c.getText());
+        }
+    }
+
+    /** One share of a claim: the person holding it and their percent (two decimals). */
+    public record ShareView(long personId, String share) {
+        static ShareView of(ClaimShare s) {
+            return new ShareView(s.getPersonId(), s.getShare().setScale(2).toPlainString());
+        }
+    }
+
+    /** Who shares a claim, with whom (a person on the sheet) and the percent: two decimals, more than 0.00. */
+    public record ShareRequest(@NotNull Long personId,
+            @NotNull @Pattern(regexp = "\\s*\\d{1,3}(\\.\\d{1,2})?\\s*") String share,
+            @NotBlank @Size(max = 200) String user) {
+
+        BigDecimal shareValue() {
+            return new BigDecimal(share.strip()).setScale(2);
         }
     }
 
@@ -249,11 +267,12 @@ public class ClaimController {
         java.util.Map<Long, List<ClaimLog>> logs = service.logs(sheetId);
         java.util.Map<Long, List<ClaimComment>> comments = service.comments(sheetId);
         java.util.Map<Long, List<ClaimLine>> lines = service.lines(sheetId);
+        java.util.Map<Long, List<ClaimShare>> shares = service.shares(sheetId);
         LocalDate today = service.today(sheetId);
         return all.stream()
                 .map(c -> ClaimView.of(c, ClaimService.roundingDate(c, all), logs.getOrDefault(c.getId(), List.of()),
                         today, comments.getOrDefault(c.getId(), List.of()),
-                        lines.getOrDefault(c.getId(), List.of())))
+                        lines.getOrDefault(c.getId(), List.of()), shares.getOrDefault(c.getId(), List.of())))
                 .toList();
     }
 
@@ -265,7 +284,8 @@ public class ClaimController {
 
     private ClaimView view(String sheetId, Claim c) {
         return ClaimView.of(c, service.roundingDate(sheetId, c), service.log(sheetId, c.getId()), service.today(sheetId),
-                service.comments(sheetId, c.getId()), service.lines(sheetId, c.getId()));
+                service.comments(sheetId, c.getId()), service.lines(sheetId, c.getId()),
+                service.shares(sheetId, c.getId()));
     }
 
     /** Add a claim to a person on the sheet. */
@@ -506,6 +526,19 @@ public class ClaimController {
             @Valid @RequestBody VoidRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.changeStatus(sheetId, id, ClaimStatus.VOID, request.user(), request.reason()));
+    }
+
+    /**
+     * Share a claim with another person on the sheet: a percent of its due. Refused for the claim's own
+     * person, a person already holding a share, shares totalling more than 100.00, and a SETTLED, VOID or
+     * DELETED claim.
+     */
+    @PostMapping("/claims/{id}/shares")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView share(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody ShareRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.share(sheetId, id, request.personId(), request.shareValue(), request.user()));
     }
 
     /** Comment a claim; an empty comment is refused. */

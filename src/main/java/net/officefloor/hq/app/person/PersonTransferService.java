@@ -231,6 +231,9 @@ public class PersonTransferService {
         native_("DELETE FROM person_hold WHERE person_id = :p", pid, null);
         native_("DELETE FROM period_person_total WHERE person_id = :p", pid, null);
         native_("DELETE FROM period_opening WHERE person_id = :p", pid, null);
+        // Shares are kept between people of one sheet: those of their claims, and those they hold, go.
+        native_("DELETE FROM claim_share WHERE person_id = :p OR claim_id IN (SELECT id FROM claim WHERE person_id = :p)",
+                pid, null);
 
         // The person, their claims, logs, comments and lines move to the other sheet.
         // They join the other sheet's list at the end.

@@ -68,7 +68,8 @@ export function useSortedPeople(sheetId: string, people: PersonView[]): PersonVi
     const due = new Map<number, number>();
     for (const p of people) {
       const mine = (claims.data ?? []).filter((c) => c.personId === p.id);
-      const shown = personDueTotal(p, mine, rates.data, today, settings?.floor, late, settings?.cap);
+      const shown = personDueTotal(p, mine, rates.data, today, settings?.floor, late, settings?.cap,
+        { claims: claims.data ?? [], people });
       const n = Number(shown);
       due.set(p.id, shown === 'n/a' || shown === '' || Number.isNaN(n) ? Number.POSITIVE_INFINITY : n);
     }

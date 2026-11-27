@@ -57,11 +57,14 @@ public class RollupService {
     private final SheetParentRepository parents;
     private final SnapshotLineRepository snapshotLines;
     private final net.officefloor.hq.app.rate.RateVersionRepository rateVersions;
+    private final net.officefloor.hq.app.claim.ClaimShareRepository shares;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
             SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs,
             SheetParentRepository parents, SnapshotLineRepository snapshotLines,
-            net.officefloor.hq.app.rate.RateVersionRepository rateVersions) {
+            net.officefloor.hq.app.rate.RateVersionRepository rateVersions,
+            net.officefloor.hq.app.claim.ClaimShareRepository shares) {
+        this.shares = shares;
         this.rateVersions = rateVersions;
         this.snapshotLines = snapshotLines;
         this.parents = parents;
@@ -96,7 +99,9 @@ public class RollupService {
         BigDecimal claimedTotal = zero();
         List<BigDecimal> dueFigures = new java.util.ArrayList<>();
         List<BigDecimal> overdueFigures = new java.util.ArrayList<>();
-        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+        List<Person> everyone = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        Parts parts = parts(sheetId, everyone, all, today);
+        for (Person p : everyone) {
             BigDecimal claimed = zero();
             BigDecimal due = zero();
             BigDecimal overdue = zero();
@@ -115,7 +120,8 @@ public class RollupService {
                 }
                 BigDecimal figure = due(sheetId, p, c);
                 if (figure != null) {
-                    due = due.add(figure);
+                    // The holders' parts of a shared claim are left out of its own person's due-total.
+                    due = due.add(figure.subtract(parts.given().getOrDefault(c.getId(), zero())));
                     if (overdue(sheet, p, c, today)) {
                         overdue = overdue.add(figure);
                     }
@@ -125,6 +131,12 @@ public class RollupService {
                     // A fixed figure, or a figure at a grade the person had up to today, keeps the total.
                     anyFixed = true;
                 }
+            }
+            List<BigDecimal> held = parts.held().getOrDefault(p.getId(), List.of());
+            for (BigDecimal part : held) {
+                // A part of a claim shared with them is a figure that keeps the total.
+                due = due.add(part);
+                anyFixed = true;
             }
             boolean rateToday = today != null && rateInForce(sheetId, p.gradeOn(today), today).isPresent();
             // The due-total is held to the sheet's cap (n/a is never capped).
@@ -142,6 +154,47 @@ public class RollupService {
         }
         return new Snapshot(figures, claimedTotal.setScale(2).toPlainString(), trimmedSum(dueFigures).toPlainString(),
                 trimmedSum(overdueFigures).toPlainString());
+    }
+
+    /**
+     * The parts of the sheet's shared claims that count: by claim id, the parts its holders hold (taken
+     * out of its own person's figures), and by holder's person id, the parts they hold.
+     */
+    public record Parts(Map<Long, BigDecimal> given, Map<Long, List<BigDecimal>> held) {
+    }
+
+    /**
+     * The parts of the shared claims among {@code all} that count on {@code today} (see {@link #counts},
+     * for the claim's own person): each holder's part is the claim's due times their share divided by 100,
+     * rounded half to even; a claim with no due (n/a) gives no parts.
+     */
+    public Parts parts(String sheetId, List<Person> everyone, List<Claim> all, LocalDate today) {
+        Map<Long, BigDecimal> given = new java.util.HashMap<>();
+        Map<Long, List<BigDecimal>> held = new java.util.HashMap<>();
+        List<net.officefloor.hq.app.claim.ClaimShare> list = shares.findBySheetIdOrderByIdAsc(sheetId);
+        if (list.isEmpty()) {
+            return new Parts(given, held);
+        }
+        Map<Long, Person> byId = new java.util.HashMap<>();
+        everyone.forEach(p -> byId.put(p.getId(), p));
+        Map<Long, Claim> claimsById = new java.util.HashMap<>();
+        all.forEach(c -> claimsById.put(c.getId(), c));
+        Map<Long, BigDecimal> dues = new java.util.HashMap<>();
+        for (net.officefloor.hq.app.claim.ClaimShare s : list) {
+            Claim c = claimsById.get(s.getClaimId());
+            Person owner = c == null ? null : byId.get(c.getPersonId());
+            if (owner == null || !byId.containsKey(s.getPersonId()) || !counts(owner, c, today)) {
+                continue;
+            }
+            BigDecimal due = dues.computeIfAbsent(c.getId(), k -> due(sheetId, owner, c));
+            BigDecimal part = s.partOf(due);
+            if (part == null) {
+                continue;
+            }
+            given.merge(c.getId(), part, BigDecimal::add);
+            held.computeIfAbsent(s.getPersonId(), k -> new java.util.ArrayList<>()).add(part);
+        }
+        return new Parts(given, held);
     }
 
     /**

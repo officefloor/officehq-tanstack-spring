@@ -36,7 +36,8 @@ export function useGradeSummary(sheetId: string): { grade: string; count: number
   return GRADES.map((g) => {
     const onGrade = current.filter((p) => p.grade === g);
     const total = sumSkippingNa(
-      onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap)),
+      onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap,
+        { claims: allClaims, people: people.data ?? [] })),
     );
     const active = onGrade.filter((p) => isActive(p, allClaims.filter((c) => c.personId === p.id), today)).length;
     return { grade: g, count: onGrade.length, total, active };
@@ -175,7 +176,8 @@ function ClassicSummary({ sheetId }: { sheetId: string; user: string }) {
 
   const dueTotal = sumSkippingNa(
     (people.data ?? []).map((p) =>
-      personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap),
+      personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap,
+        { claims: allClaims, people: people.data ?? [] }),
     ),
   );
 
