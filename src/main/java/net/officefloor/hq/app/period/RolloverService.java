@@ -29,7 +29,8 @@ import org.springframework.web.server.ResponseStatusException;
  * of their counting claims belonging to a period of the old year, OPEN or PENDING at that period's end)
  * to their opening balance for the new year's first period, each written as OPENING_SET (a person with
  * nothing open is left out; nothing is added when that first period was already on the sheet), then write
- * ROLLOVER. The rollover is kept as the sheet's last, so {@link #undo} can take it back. Refused unless the user acts as a steward, and when
+ * ROLLOVER, then soft-close every period of the old year still open, in from-date order (each writing
+ * PERIOD_SOFT_CLOSED). The rollover is kept as the sheet's last, so {@link #undo} can take it back. Refused unless the user acts as a steward, and when
  * the old year has no periods on the sheet.
  */
 @Service
@@ -122,6 +123,8 @@ public class RolloverService {
         }
         records.saveAndFlush(record);
         events.publishEvent(new AuditEvent("ROLLOVER", sheetId, user.strip(), "fy=" + oldFy, "periods=" + made));
+        // Then soft-close every period of the old year still open, as a soft close would.
+        periodService.softCloseOpen(sheetId, old, user);
         return made;
     }
 

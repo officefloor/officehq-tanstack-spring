@@ -273,6 +273,18 @@ public class PeriodService {
     }
 
     /**
+     * Soft-close, as {@link #softClose} would, every given period that is still open (neither closed nor
+     * soft-closed), in from-date order. Runs in the caller's transaction, which holds the sheet's lock.
+     */
+    void softCloseOpen(String sheetId, List<Period> given, String user) {
+        List<Period> open = given.stream().filter(p -> !p.isFixed())
+                .sorted(java.util.Comparator.comparing(Period::getFromDate)).toList();
+        for (Period p : open) {
+            fix(sheetId, p, user, false, true);
+        }
+    }
+
+    /**
      * Once the sheet's today has changed, close every open (neither closed nor soft-closed) period whose to-date plus the sheet's grace
      * days is before the new today, in order of their to-dates, exactly as a close by hand would (its
      * audit line marked auto=yes). Nothing closes while the sheet has no grace days. Runs in the today
