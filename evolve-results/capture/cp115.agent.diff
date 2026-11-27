@@ -1,0 +1,488 @@
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index d930b762..21ebe1fa 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -13,6 +13,8 @@ import type { PoolRow } from './pools';
+ // decimals, more than 0.00, at most 100.00). Each pool shows its total share (a retired member
+ // counts 0.00) and whether it is balanced (the total is exactly 100.00). With the sheet's pot set, each
+ // member of a balanced pool shows their cut of it (worked out by the server); otherwise the cut is empty.
++// A member may be another pool, chosen as pool:<name> (the server refuses one already in a pool, a
++// cycle, or a chain more than three pools deep); its pot is its cut in the pool above.
+ 
+ function Pools() {
+   const [sheet] = useCurrentSheet();
+@@ -75,13 +77,16 @@ function PoolItem({ pool }: { pool: PoolRow }) {
+   const [sheet] = useCurrentSheet();
+   const queryClient = useQueryClient();
+   const people = usePeople();
+-  const [personId, setPersonId] = useState('');
++  const pools = usePools();
++  // the chosen member: a person's id, or pool:<id> for a pool
++  const [member, setMember] = useState('');
+   const [share, setShare] = useState('');
+ 
+   const add = useMutation({
+-    mutationFn: (v: { personId: string; share: string }) =>
++    mutationFn: (v: { member: string; share: string }) =>
+       postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/pools/${pool.id}/members`, {
+-        personId: v.personId === '' ? null : Number(v.personId),
++        personId: v.member === '' || v.member.startsWith('pool:') ? null : Number(v.member),
++        memberPoolId: v.member.startsWith('pool:') ? Number(v.member.slice(5)) : null,
+         share: v.share,
+         by: user,
+       }),
+@@ -94,7 +99,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+-    submitAdd({ personId, share });
++    submitAdd({ member, share });
+   };
+ 
+   return (
+@@ -104,8 +109,11 @@ function PoolItem({ pool }: { pool: PoolRow }) {
+       <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
+       <ul>
+         {pool.members.map((m) => (
+-          <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
+-            <span data-testid="pool-member-name">{m.name}</span>{' '}
++          <li
++            key={m.poolId != null ? `pool-${m.poolId}` : m.personId}
++            data-testid={m.poolId != null ? `pool-member-${pool.name}-pool-${m.name}` : `pool-member-${pool.name}-${m.personId}`}
++          >
++            <span data-testid="pool-member-name">{m.poolId != null ? `pool:${m.name}` : m.name}</span>{' '}
+             <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''} cut{' '}
+             <span data-testid="pool-cut">{m.cut ?? ''}</span>
+           </li>
+@@ -114,18 +122,23 @@ function PoolItem({ pool }: { pool: PoolRow }) {
+       <form onSubmit={submit}>
+         <select
+           data-testid="pool-member-select"
+-          value={personId}
++          value={member}
+           onChange={(e) => {
+-            setPersonId(e.target.value);
++            setMember(e.target.value);
+             add.reset();
+           }}
+         >
+-          <option value="">Choose a person</option>
++          <option value="">Choose a person or pool</option>
+           {(people.data ?? []).map((p) => (
+             <option key={p.id} value={String(p.id)}>
+               {p.name}
+             </option>
+           ))}
++          {(pools.data ?? []).map((p) => (
++            <option key={`pool-${p.id}`} value={`pool:${p.id}`}>
++              {`pool:${p.name}`}
++            </option>
++          ))}
+         </select>
+         <input
+           data-testid="pool-member-share"
+@@ -139,7 +152,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
+         <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
+           Add member
+         </button>
+-        {add.isError && <span data-testid="pool-error">Choose a person not already in the pool, and a share over 0.00 and at most 100.00.</span>}
++        {add.isError && <span data-testid="pool-error">Choose a person not already in the pool, or a pool not already in one, that does not contain this pool and keeps chains at most three pools deep, and a share over 0.00 and at most 100.00.</span>}
+       </form>
+     </li>
+   );
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index ab732f06..156571b3 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -4,9 +4,11 @@ import { useCurrentSheet } from '../session/session';
+ 
+ // The sheet's pools, in the order they were added. Each has members (a person and a share percent);
+ // its total share counts a retired member as 0.00, and it is balanced when the total is 100.00.
+-// With a pot set, each member of a balanced pool has a cut of it (null otherwise).
++// With a pot set, each member of a balanced pool has a cut of it (null otherwise). A member may be
++// another pool: its pot is its cut in the pool above; a pool that is a member of none has the sheet's pot.
+ 
+-export type PoolMemberRow = { personId: number; name: string; share: string; retired: boolean; cut: string | null };
++// A member is a person (personId) or another pool (poolId, personId null).
++export type PoolMemberRow = { personId: number | null; poolId: number | null; name: string; share: string; retired: boolean; cut: string | null };
+ export type PoolRow = { id: number; name: string; members: PoolMemberRow[]; totalShare: string; balanced: boolean };
+ 
+ export const poolsKey = (sheet: string) => ['sheet', sheet, 'pools'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index 9360fd7b..ed24b7f7 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -20,16 +20,22 @@ import org.springframework.web.bind.annotation.RestController;
+ @Validated
+ public class PoolController {
+ 
+-    /** A member as the screen shows it: the person, their share with two decimals, and their cut of the pot (null: none). */
+-    public record MemberView(Long personId, String name, String share, boolean retired, String cut) {
++    /**
++     * A member as the screen shows it: the person (or, poolId set and personId null, a pool), their
++     * share with two decimals, and their cut of the pot (null: none).
++     */
++    public record MemberView(Long personId, Long poolId, String name, String share, boolean retired, String cut) {
+     }
+ 
+     /** A pool as the screen shows it: its members, total share (two decimals) and whether balanced. */
+     public record PoolView(Long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
+         static PoolView of(PoolService.PoolState s) {
+             return new PoolView(s.pool().getId(), s.pool().getName(),
+-                    s.members().stream().map(m -> new MemberView(m.person().getId(), m.person().getName(),
+-                            m.share().toPlainString(), m.person().isRetired(),
++                    s.members().stream().map(m -> new MemberView(
++                            m.person() == null ? null : m.person().getId(),
++                            m.pool() == null ? null : m.pool().getId(),
++                            m.person() == null ? m.pool().getName() : m.person().getName(),
++                            m.share().toPlainString(), m.retired(),
+                             m.cut() == null ? null : m.cut().toPlainString())).toList(),
+                     s.total().toPlainString(), s.balanced());
+         }
+@@ -39,8 +45,8 @@ public class PoolController {
+     public record PoolForm(@NotNull @Size(max = 200) String name, @NotBlank @Size(max = 100) String by) {
+     }
+ 
+-    /** The add-member form: the person, and the share as typed (checked by the service). */
+-    public record MemberForm(Long personId, @Size(max = 20) String share, @NotBlank @Size(max = 100) String by) {
++    /** The add-member form: the person or (memberPoolId) the pool, and the share as typed (checked by the service). */
++    public record MemberForm(Long personId, Long memberPoolId, @Size(max = 20) String share, @NotBlank @Size(max = 100) String by) {
+     }
+ 
+     private final PoolService service;
+@@ -64,6 +70,6 @@ public class PoolController {
+     @ResponseStatus(HttpStatus.NO_CONTENT)
+     public void addMember(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long poolId,
+             @Valid @RequestBody MemberForm body) {
+-        service.addMember(sheet.trim(), poolId, body.personId(), body.share(), body.by().trim());
++        service.addMember(sheet.trim(), poolId, body.personId(), body.memberPoolId(), body.share(), body.by().trim());
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolMember.java b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+index 15e993e4..620ec126 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolMember.java
+@@ -8,7 +8,7 @@ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ import java.math.BigDecimal;
+ 
+-/** A person's membership of a pool, with their share percent. */
++/** A person's (or another pool's) membership of a pool, with their share percent. */
+ @Entity
+ @Table(name = "pool_member")
+ public class PoolMember {
+@@ -23,9 +23,13 @@ public class PoolMember {
+     @Column(name = "pool_id", nullable = false)
+     private Long poolId;
+ 
+-    @Column(name = "person_id", nullable = false)
++    @Column(name = "person_id")
+     private Long personId;
+ 
++    /** The pool that is this member, when the member is a pool rather than a person. */
++    @Column(name = "member_pool_id")
++    private Long memberPoolId;
++
+     @Column(name = "share", nullable = false, precision = 5, scale = 2)
+     private BigDecimal share;
+ 
+@@ -39,6 +43,17 @@ public class PoolMember {
+         this.share = share;
+     }
+ 
++    /** A pool as a member of another pool, with its share. */
++    public static PoolMember ofPool(String sheetId, Long poolId, Long memberPoolId, BigDecimal share) {
++        PoolMember m = new PoolMember(sheetId, poolId, null, share);
++        m.memberPoolId = memberPoolId;
++        return m;
++    }
++
++    public Long getMemberPoolId() {
++        return memberPoolId;
++    }
++
+     public Long getId() {
+         return id;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java b/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java
+index 6b16e559..f3fc1bb9 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolMemberRepository.java
+@@ -14,4 +14,7 @@ public interface PoolMemberRepository extends JpaRepository<PoolMember, Long> {
+     java.util.Optional<PoolMember> findByPoolIdAndPersonId(Long poolId, Long personId);
+ 
+     boolean existsByPoolIdAndPersonId(Long poolId, Long personId);
++
++    /** Whether a pool is already a member of some pool. */
++    boolean existsByMemberPoolId(Long memberPoolId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 524815b0..415644f3 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -2,7 +2,11 @@ package net.officefloor.hq.app.pool;
+ 
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.HashSet;
+ import java.util.LinkedHashMap;
++import java.util.Set;
+ import java.util.List;
+ import java.util.Map;
+ import java.util.regex.Pattern;
+@@ -19,23 +23,39 @@ import org.springframework.web.server.ResponseStatusException;
+  * The sheet's pools. A pool has a unique name and members: people of the sheet, each with a share
+  * percent (two decimals, more than 0.00 and at most 100.00). A pool's total share counts a retired
+  * member's share (one with a retirement date set, whatever the date) as 0.00; the pool is balanced
+- * when its total is exactly 100.00.
++ * when its total is exactly 100.00. A member may also be another pool (at most one pool above it, no
++ * cycles, a chain at most three pools deep): its pot is its cut in the pool above; the sheet's pot is
++ * the pot of each pool that is a member of none.
+  */
+ @Service
+ public class PoolService {
+ 
+     private static final Pattern SHARE = Pattern.compile("\\d{1,3}(\\.\\d{1,2})?");
+     private static final BigDecimal HUNDRED = new BigDecimal("100.00");
++    /** The most pools in a chain, the top one included. */
++    private static final int MAX_DEPTH = 3;
+ 
+-    /** A member as shown: the person, their share, and whether they count toward the total. */
+-    public record Member(Person person, BigDecimal share, BigDecimal cut) {
++    /**
++     * A member as shown: the person (or, for a pool that is a member, the pool, with person null),
++     * their share, and their cut of the pool's pot (null: none).
++     */
++    public record Member(Person person, Pool pool, BigDecimal share, BigDecimal cut) {
+ 
+         Member(Person person, BigDecimal share) {
+-            this(person, share, null);
++            this(person, null, share, null);
++        }
++
++        Member(Pool pool, BigDecimal share) {
++            this(null, pool, share, null);
++        }
++
++        /** A retired person counts 0.00; a pool never retires. */
++        public boolean retired() {
++            return person != null && person.isRetired();
+         }
+ 
+         Member withCut(BigDecimal cut) {
+-            return new Member(person, share, cut);
++            return new Member(person, pool, share, cut);
+         }
+     }
+ 
+@@ -58,28 +78,73 @@ public class PoolService {
+         this.audit = audit;
+     }
+ 
+-    /** A sheet's pools, in the order they were added, with their members and totals. */
++    /**
++     * A sheet's pools, in the order they were added, with their members and totals. A pool that is a
++     * member of none has the sheet's pot; a pool that is a member of another has its cut there as its
++     * pot (none when the pool above has no cuts). A balanced pool with a pot shows each member's cut.
++     */
+     @Transactional(readOnly = true)
+     public List<PoolState> list(String sheetId) {
+         Map<Long, Person> byId = new LinkedHashMap<>();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             byId.put(p.getId(), p);
+         }
++        List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
++        Map<Long, Pool> poolsById = new LinkedHashMap<>();
++        for (Pool p : all) {
++            poolsById.put(p.getId(), p);
++        }
+         Map<Long, List<Member>> byPool = new LinkedHashMap<>();
++        Map<Long, Long> parent = new HashMap<>();
+         for (PoolMember m : members.findBySheetIdOrderByIdAsc(sheetId)) {
+-            Person p = byId.get(m.getPersonId());
+-            if (p != null) {
+-                byPool.computeIfAbsent(m.getPoolId(), k -> new java.util.ArrayList<>()).add(new Member(p, m.getShare()));
++            Member member = null;
++            if (m.getMemberPoolId() != null) {
++                Pool child = poolsById.get(m.getMemberPoolId());
++                if (child != null) {
++                    member = new Member(child, m.getShare());
++                    parent.put(child.getId(), m.getPoolId());
++                }
++            } else {
++                Person p = byId.get(m.getPersonId());
++                if (p != null) {
++                    member = new Member(p, m.getShare());
++                }
++            }
++            if (member != null) {
++                byPool.computeIfAbsent(m.getPoolId(), k -> new ArrayList<>()).add(member);
+             }
+         }
+         BigDecimal pot = sheets.settings(sheetId).pot();
+-        return pools.findBySheetIdOrderByIdAsc(sheetId).stream().map(pool -> {
+-            List<Member> ms = byPool.getOrDefault(pool.getId(), List.of());
+-            BigDecimal total = ms.stream().filter(m -> !m.person().isRetired()).map(Member::share)
+-                    .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
+-            boolean balanced = total.compareTo(HUNDRED) == 0;
+-            return new PoolState(pool, balanced && pot != null ? cuts(ms, pot) : ms, total, balanced);
+-        }).toList();
++        Map<Long, PoolState> states = new HashMap<>();
++        for (Pool pool : all) {
++            if (!parent.containsKey(pool.getId())) {
++                state(pool, pot, byPool, states);
++            }
++        }
++        // a pool left over is only reachable through a cycle (never stored): it has no pot
++        return all.stream().map(pool -> states.computeIfAbsent(pool.getId(),
++                k -> plain(pool, byPool.getOrDefault(pool.getId(), List.of()), null))).toList();
++    }
++
++    /** Work out a pool's state with its pot, then each member pool's with its cut as their pot. */
++    private static void state(Pool pool, BigDecimal pot, Map<Long, List<Member>> byPool, Map<Long, PoolState> states) {
++        if (states.containsKey(pool.getId())) {
++            return;
++        }
++        PoolState s = plain(pool, byPool.getOrDefault(pool.getId(), List.of()), pot);
++        states.put(pool.getId(), s);
++        for (Member m : s.members()) {
++            if (m.pool() != null) {
++                state(m.pool(), m.cut(), byPool, states);
++            }
++        }
++    }
++
++    private static PoolState plain(Pool pool, List<Member> ms, BigDecimal pot) {
++        BigDecimal total = ms.stream().filter(m -> !m.retired()).map(Member::share)
++                .reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
++        boolean balanced = total.compareTo(HUNDRED) == 0;
++        return new PoolState(pool, balanced && pot != null ? cuts(ms, pot) : ms, total, balanced);
+     }
+ 
+     /**
+@@ -93,9 +158,9 @@ public class PoolService {
+         int largest = -1;
+         for (int i = 0; i < ms.size(); i++) {
+             Member m = ms.get(i);
+-            BigDecimal cut = m.person().isRetired() ? BigDecimal.ZERO.setScale(2)
++            BigDecimal cut = m.retired() ? BigDecimal.ZERO.setScale(2)
+                     : pot.multiply(m.share()).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
+-            if (!m.person().isRetired() && (largest < 0 || m.share().compareTo(ms.get(largest).share()) > 0)) {
++            if (!m.retired() && (largest < 0 || m.share().compareTo(ms.get(largest).share()) > 0)) {
+                 largest = i;
+             }
+             sum = sum.add(cut);
+@@ -125,16 +190,26 @@ public class PoolService {
+     }
+ 
+     /**
+-     * Add a person to a pool with a share; a person already in the pool, a person or pool not on the
+-     * sheet, or a share that is not two decimals, more than 0.00 and at most 100.00, is refused (409).
++     * Add a member to a pool with a share: a person, or (memberPoolId set) another pool of the sheet.
++     * Refused (409): a person already in the pool, a person or pool not on the sheet, a share that is
++     * not two decimals, more than 0.00 and at most 100.00; and for a pool, one already a member of a
++     * pool, one that would contain itself through any chain, or one that would make a chain of pools
++     * more than three deep.
+      */
+     @Transactional
+-    public PoolMember addMember(String sheetId, Long poolId, Long personId, String share, String by) {
++    public PoolMember addMember(String sheetId, Long poolId, Long personId, Long memberPoolId, String share, String by) {
+         Pool pool = pools.findByIdAndSheetId(poolId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no such pool"));
+-        Person person = personId == null ? null : people.findByIdAndSheetId(personId, sheetId).orElse(null);
+-        if (person == null) {
+-            throw new ResponseStatusException(HttpStatus.CONFLICT, "choose a person on the sheet");
++        Person person = null;
++        Pool child = null;
++        if (memberPoolId != null) {
++            child = pools.findByIdAndSheetId(memberPoolId, sheetId)
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "choose a pool on the sheet"));
++        } else {
++            person = personId == null ? null : people.findByIdAndSheetId(personId, sheetId).orElse(null);
++            if (person == null) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "choose a person on the sheet");
++            }
+         }
+         String text = share == null ? "" : share.trim();
+         if (!SHARE.matcher(text).matches()) {
+@@ -144,12 +219,60 @@ public class PoolService {
+         if (value.signum() <= 0 || value.compareTo(HUNDRED) > 0) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "a share is more than 0.00 and at most 100.00");
+         }
+-        if (members.existsByPoolIdAndPersonId(pool.getId(), person.getId())) {
+-            throw new ResponseStatusException(HttpStatus.CONFLICT, person.getName() + " is already in the pool");
++        PoolMember saved;
++        String name;
++        if (child != null) {
++            checkNesting(sheetId, pool, child);
++            saved = members.saveAndFlush(PoolMember.ofPool(sheetId, pool.getId(), child.getId(), value));
++            name = child.getName();
++        } else {
++            if (members.existsByPoolIdAndPersonId(pool.getId(), person.getId())) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, person.getName() + " is already in the pool");
++            }
++            saved = members.saveAndFlush(new PoolMember(sheetId, pool.getId(), person.getId(), value));
++            name = person.getName();
+         }
+-        PoolMember saved = members.saveAndFlush(new PoolMember(sheetId, pool.getId(), person.getId(), value));
+-        audit.change("POOL_MEMBER_ADDED", sheetId, by, "pool", pool.getName(), "name", person.getName(),
++        audit.change("POOL_MEMBER_ADDED", sheetId, by, "pool", pool.getName(), "name", name,
+                 "share", value.toPlainString());
+         return saved;
+     }
++
++    /** Refuse making {@code child} a member of {@code pool} when it breaks the nesting rules. */
++    private void checkNesting(String sheetId, Pool pool, Pool child) {
++        Map<Long, Long> parent = new HashMap<>();
++        Map<Long, List<Long>> children = new HashMap<>();
++        for (PoolMember m : members.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (m.getMemberPoolId() != null) {
++                parent.put(m.getMemberPoolId(), m.getPoolId());
++                children.computeIfAbsent(m.getPoolId(), k -> new ArrayList<>()).add(m.getMemberPoolId());
++            }
++        }
++        if (parent.containsKey(child.getId())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, child.getName() + " is already a member of a pool");
++        }
++        // the pools from `pool` up to the top, `pool` first
++        int above = 0;
++        Set<Long> seen = new HashSet<>();
++        for (Long p = pool.getId(); p != null && seen.add(p); p = parent.get(p)) {
++            if (p.equals(child.getId())) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "a pool cannot contain itself");
++            }
++            above++;
++        }
++        if (above + height(child.getId(), children, new HashSet<>()) > MAX_DEPTH) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a chain of pools is at most " + MAX_DEPTH + " deep");
++        }
++    }
++
++    /** How many levels of pools a pool heads: 1 for one with no member pools. */
++    private static int height(Long pool, Map<Long, List<Long>> children, Set<Long> seen) {
++        if (!seen.add(pool)) {
++            return 0;
++        }
++        int h = 0;
++        for (Long c : children.getOrDefault(pool, List.of())) {
++            h = Math.max(h, height(c, children, seen));
++        }
++        return h + 1;
++    }
+ }
+diff --git a/src/main/resources/db/migration/V64__pool_member_pool.sql b/src/main/resources/db/migration/V64__pool_member_pool.sql
+new file mode 100644
+index 00000000..03d69ee8
+--- /dev/null
++++ b/src/main/resources/db/migration/V64__pool_member_pool.sql
+@@ -0,0 +1,8 @@
++-- A pool member may be another pool of the sheet instead of a person: exactly one of person_id and
++-- member_pool_id is set. A pool is a member of at most one pool; cycles and a chain of more than
++-- three pools are refused by the service.
++ALTER TABLE pool_member ALTER COLUMN person_id DROP NOT NULL;
++ALTER TABLE pool_member ADD COLUMN member_pool_id BIGINT REFERENCES pool (id);
++ALTER TABLE pool_member ADD CONSTRAINT pool_member_pool_once UNIQUE (member_pool_id);
++ALTER TABLE pool_member ADD CONSTRAINT pool_member_one_kind
++    CHECK ((person_id IS NULL) <> (member_pool_id IS NULL));
