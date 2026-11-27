@@ -13,6 +13,7 @@ import { periodOf, usePeriods } from '../periods/periods';
 import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { dueBy, isOverdue } from '../overdue/overdue';
 import { gradeOn } from '../people/people';
+import { useSelectedClaims } from './selection';
 
 // A person's claims: their claimed total as a column on the row, and under the row the list of
 // their claims (newest first) with one form that adds a claim or, once a claim's editor is
@@ -119,6 +120,7 @@ function PersonClaims({ person }: { person: Person }) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
   const [editing, setEditing] = useState<number | null>(null);
+  const selected = useSelectedClaims();
 
   const save = useMutation({
     mutationFn: (v: { id: number | null } & Form) => {
@@ -166,6 +168,14 @@ function PersonClaims({ person }: { person: Person }) {
         <tbody>
           {mine.map((c) => (
             <tr key={c.id} data-testid={`claim-row-${c.id}`}>
+              <td>
+                <input
+                  type="checkbox"
+                  data-testid="claim-select"
+                  checked={selected.ids.has(c.id)}
+                  onChange={(e) => selected.toggle(c.id, e.target.checked)}
+                />
+              </td>
               <td data-testid="claim-number">{c.number ?? ''}</td>
               <td data-testid="claim-amount">{c.amount}</td>
               <td data-testid="claim-date">{c.date}</td>
