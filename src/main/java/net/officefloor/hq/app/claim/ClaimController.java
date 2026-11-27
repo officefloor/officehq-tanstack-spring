@@ -124,6 +124,21 @@ public class ClaimController {
         }
     }
 
+    /** Who is re-dating an OPEN or PENDING claim, and its new date (yyyy-mm-dd). */
+    public record RedateForm(@Size(max = 20) String date, @NotBlank @Size(max = 100) String by) {
+
+        LocalDate dateValue() {
+            if (date == null || date.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a new date is required");
+            }
+            try {
+                return LocalDate.parse(date.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "date must be yyyy-mm-dd");
+            }
+        }
+    }
+
     /** Who is splitting an OPEN claim, and the amount (up to two decimals) split off it. */
     public record SplitForm(@NotNull @Pattern(regexp = "\\s*\\d+(\\.\\d{1,2})?\\s*") String amount,
             @NotBlank @Size(max = 100) String by) {
@@ -231,6 +246,13 @@ public class ClaimController {
     public ClaimView defer(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody DeferForm body) {
         return view(sheet, service.defer(sheet.trim(), id, body.untilValue(), body.by().trim()));
+    }
+
+    /** Re-date an OPEN or PENDING claim (a steward). */
+    @PostMapping("/claims/{id}/redate")
+    public ClaimView redate(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody RedateForm body) {
+        return view(sheet, service.redate(sheet.trim(), id, body.dateValue(), body.by().trim()));
     }
 
     /** Split an amount off an OPEN claim into a new OPEN claim: the new claim. */

@@ -379,6 +379,44 @@ public class ClaimService {
         return saved;
     }
 
+    /**
+     * A steward re-dates an OPEN or PENDING claim. The due-by stays as it was fixed and a figure bound by
+     * a statement stays bound; the claim's period follows the new date, and while period numbering is in
+     * force a claim whose period changes takes the next number of its new period's sequence (its old
+     * number is never given out again). Refused (409) for a user who is not a steward, a claim that is not
+     * OPEN or PENDING, a claim dated in a closed period, a new date inside one, and a new date after the
+     * person retired.
+     */
+    @Transactional
+    public Claim redate(String sheetId, Long id, LocalDate date, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward re-dates a claim");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be re-dated; only an OPEN or PENDING one can");
+        }
+        LocalDate old = claim.getDate();
+        periods.requireOpenOn(sheetId, old);
+        periods.requireOpenOn(sheetId, date);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        requireNotAfterRetirement(person, date);
+        Long oldPeriod = periods.periodOn(sheetId, old).map(p -> p.getId()).orElse(null);
+        Long newPeriod = periods.periodOn(sheetId, date).map(p -> p.getId()).orElse(null);
+        if (sheets.periodNumberingInForce(sheetId) && !java.util.Objects.equals(oldPeriod, newPeriod)) {
+            claim.setNumber(nextNumber(sheetId, date));
+        }
+        claim.setDate(date);
+        Claim saved = claims.saveAndFlush(claim);
+        auditClaim("CLAIM_REDATED", sheetId, by, person, claim, claim.getNumber(), "old", old, "new", date);
+        rollup.report(sheetId, by, before);
+        return saved;
+    }
+
     /** The sheet's today as the store holds it now (none for a sheet not yet stored). */
     @Transactional(readOnly = true)
     public LocalDate todayOf(String sheetId) {

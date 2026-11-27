@@ -110,6 +110,27 @@ function ClaimActions({
     },
   });
   const submitSplit = useSubmitOnce(split);
+  // re-date an OPEN or PENDING claim (a steward)
+  const [newDate, setNewDate] = useState('');
+  const redate = useMutation({
+    mutationFn: (date: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/redate`, { by: user, date }),
+    onSuccess: () => setNewDate(''),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitRedate = useSubmitOnce(redate);
+  const redateClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    split.reset();
+    redate.reset();
+    submitRedate(newDate.trim());
+  };
   const splitClaim = () => {
     setEditRefused(false);
     act.reset();
@@ -117,6 +138,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     submitSplit(splitAmount.trim());
   };
   const addProof = () => {
@@ -126,6 +148,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     submitProof(undefined);
   };
   const deferClaim = () => {
@@ -135,6 +158,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     submitDefer(deferUntil.trim());
   };
   const run = (action: StatusAction) => {
@@ -143,6 +167,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     submitAct(action);
   };
   const reassign = () => {
@@ -152,6 +177,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     const target = Number(moveTo);
     submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
   };
@@ -161,6 +187,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     split.reset();
+    redate.reset();
     if (claim.status !== 'DRAFT') {
       setEditRefused(true);
       return;
@@ -251,6 +278,23 @@ function ClaimActions({
       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
         Split
       </button>
+      <input
+        data-testid="claim-date-new"
+        placeholder="New date yyyy-mm-dd"
+        value={newDate}
+        onChange={(e) => {
+          setNewDate(e.target.value);
+          redate.reset();
+        }}
+      />
+      <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
+        Re-date
+      </button>
+      {redate.isError && (
+        <span data-testid="claim-error">
+          Only a steward can re-date a claim, and only an open or pending one, to a date (yyyy-mm-dd) not after its person retired; neither a claim dated in a closed period nor a new date inside one can be re-dated.
+        </span>
+      )}
       {split.isError && (
         <span data-testid="claim-error">
           Only an open claim (not pending, deferred, settled, nor dated in a closed period) can be split, by a role that may open a claim, and the amount split off must be more than 0.00 and less than the claim's amount.
