@@ -27,6 +27,8 @@ export type PeriodView = {
   cap: number | null;
   /** Each person's opening balance for it (by person id; missing: none), counted into their carried figure. */
   openings: Record<string, string> | null;
+  /** Locked by a steward: it cannot be reopened until unlocked. */
+  locked: boolean;
 };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;

@@ -141,6 +141,7 @@ public class SheetCloneService {
             r.put("CLOSED", false);
             r.put("CLOSED_TOTAL", null);
             r.put("SOFT_CLOSED", false);
+            r.put("LOCKED", false);
             periodRows.add(r);
         }, sheetId);
 

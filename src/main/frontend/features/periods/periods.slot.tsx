@@ -16,7 +16,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The sheet's periods, each with its due-total (the due of the counting claims dated in it, or for a
 // closed or soft-closed period the one fixed then), whether it is closed (yes, soft or no), buttons that close
-// and reopen it, and a form that adds one. A period whose name is taken, whose to-date is before its from-date, or which
+// and reopen it, whether a steward has locked it (yes or no) with buttons that lock and unlock it, and a form that adds one. A period whose name is taken, whose to-date is before its from-date, or which
 // overlaps another is refused by the server and shown as the form's error.
 function Periods({ sheetId, user }: { sheetId: string; user: string }) {
   const periods = usePeriods(sheetId);
@@ -71,6 +71,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Closed</th>
             <th>Fiscal year</th>
             <th>Claim cap</th>
+            <th>Locked</th>
             <th></th>
           </tr>
         </thead>
@@ -255,6 +256,30 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
       ),
     onSettled: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
   });
+  const lock = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<PeriodView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(p.name)}/lock`,
+        { user },
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
+  });
+  const unlock = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<PeriodView>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/periods/${encodeURIComponent(p.name)}/unlock`,
+        { user },
+      ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) }),
+  });
+  // Clear every action's error before the next action on the row is taken.
+  const resetAll = () => {
+    close.reset();
+    softClose.reset();
+    reopen.reset();
+    lock.reset();
+    unlock.reset();
+  };
   return (
     <tr data-testid={`period-row-${p.name}`}>
       <td data-testid="period-name">{p.name}</td>
@@ -264,15 +289,14 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
       <td data-testid="period-closed">{p.closed ? 'yes' : p.soft ? 'soft' : 'no'}</td>
       <td data-testid="period-fy">{p.fy}</td>
       <td data-testid="period-cap">{p.cap ?? ''}</td>
+      <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
       <td>
         <button
           type="button"
           data-testid="period-close"
           disabled={close.isPending}
           onClick={() => {
-            reopen.reset();
-            softClose.reset();
-            close.reset();
+            resetAll();
             close.mutate();
           }}
         >
@@ -283,9 +307,7 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
           data-testid="period-soft-close"
           disabled={softClose.isPending}
           onClick={() => {
-            close.reset();
-            reopen.reset();
-            softClose.reset();
+            resetAll();
             softClose.mutate();
           }}
         >
@@ -296,17 +318,45 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
           data-testid="period-reopen"
           disabled={reopen.isPending}
           onClick={() => {
-            close.reset();
-            softClose.reset();
-            reopen.reset();
+            resetAll();
             reopen.mutate();
           }}
         >
           Reopen
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-lock"
+          disabled={lock.isPending}
+          onClick={() => {
+            resetAll();
+            lock.mutate();
+          }}
+        >
+          Lock
+        </button>{' '}
+        <button
+          type="button"
+          data-testid="period-unlock"
+          disabled={unlock.isPending}
+          onClick={() => {
+            resetAll();
+            unlock.mutate();
+          }}
+        >
+          Unlock
         </button>
-        {(close.isError || softClose.isError || reopen.isError) && (
+        {(close.isError || softClose.isError || reopen.isError || lock.isError || unlock.isError) && (
           <p role="alert" data-testid="period-error">
-            {softClose.isError
+            {lock.isError
+              ? p.locked
+                ? 'This period is already locked.'
+                : 'Only a steward may lock a period.'
+              : unlock.isError
+              ? !p.locked
+                ? 'This period is not locked.'
+                : 'Only a steward may unlock a period.'
+              : softClose.isError
               ? p.closed || p.soft
                 ? 'This period is already closed.'
                 : 'Your role may not close a period on this sheet.'
@@ -316,6 +366,8 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
                 : 'Your role may not close a period on this sheet.'
               : !p.closed && !p.soft
                 ? 'This period is not closed.'
+                : p.locked
+                ? 'This period is locked: unlock it before reopening it.'
                 : 'Your role may not reopen a period on this sheet.'}
           </p>
         )}

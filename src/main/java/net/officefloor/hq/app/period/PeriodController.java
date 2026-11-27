@@ -47,13 +47,13 @@ public class PeriodController {
      */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
             Map<Long, String> personTotals, boolean soft, String fy, Integer cap, Map<Long, String> personCarried,
-            Map<Long, String> openings) {
+            Map<Long, String> openings, boolean locked) {
         static PeriodView of(Period p, Map<Long, BigDecimal> fixed, Map<Long, BigDecimal> carried, String fy,
                 Map<Long, BigDecimal> openings) {
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(),
                     texts(p, fixed), p.isSoftClosed(), fy, p.getCap(), texts(p, carried),
-                    amounts(openings));
+                    amounts(openings), p.isLocked());
         }
 
         private static Map<Long, String> texts(Period p, Map<Long, BigDecimal> fixed) {
@@ -163,5 +163,21 @@ public class PeriodController {
             @Valid @RequestBody CloseRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(service.reopen(sheetId, name, request.user()));
+    }
+
+    /** Lock a period (a steward only); a locked period cannot be reopened. */
+    @PostMapping("/{name}/lock")
+    public PeriodView lock(@PathVariable String sheetId, @PathVariable String name,
+            @Valid @RequestBody CloseRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(service.setLocked(sheetId, name, true, request.user()));
+    }
+
+    /** Unlock a locked period (a steward only). */
+    @PostMapping("/{name}/unlock")
+    public PeriodView unlock(@PathVariable String sheetId, @PathVariable String name,
+            @Valid @RequestBody CloseRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(service.setLocked(sheetId, name, false, request.user()));
     }
 }
