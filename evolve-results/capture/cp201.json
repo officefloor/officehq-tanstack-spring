@@ -1,0 +1,64 @@
+{
+  "checkpoint": 201,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp201_consolidated-grades",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The consolidated figures gain, per grade on any sheet of the tree, the due-totals of the people on\nthat grade (retired people left out) added up over the tree, and per status the count of claims in\nthat status over the tree.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe consolidated figures gain, per grade on any sheet of the tree, the due-totals of the people on\nthat grade (retired people left out) added up over the tree, and per status the count of claims in\nthat status over the tree.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e107b0ccb7e90703539d7c44e7e478c4a8abf7bd",
+  "reset_sha": "",
+  "preagent_sha": "44d5bc67b8bb8148b5148bd303f53f3555899b58",
+  "prev_sha": "44d5bc67b8bb8148b5148bd303f53f3555899b58",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5677108,
+    "input_tokens": 28,
+    "output_tokens": 7922,
+    "cache_read_tokens": 462674,
+    "cache_creation_tokens": 39578,
+    "num_turns": 16,
+    "duration_ms": 281982,
+    "duration_api_ms": 71335,
+    "model": "claude-opus-5-5",
+    "session_id": "e2a2be17-3736-4249-b41b-ce1fdf4d8c7f",
+    "stop_reason": "success",
+    "result_text": "The consolidated figures now include a due-total for each grade and a claim count for each status, both added up over the whole sheet tree. All 4 tests in `bin/e2e` pass.\n\n**Server** (`ConsolidatedController.java`): the `/api/consolidated/{sheetId}` response gains two new fields:\n- **`gradeDueTotals`**: for each sheet in the tree, every person's due-total is added to the grade they are on as of that sheet's today. Retired people are left out, and so are people whose due-total is n/a.\n- **`statusCounts`**: the number of claims in each status across all sheets in the tree.\n\nEach person's due-total comes from the same rollup the sheet already uses, so these figures match what each sheet shows. They also follow the as-of date like the other consolidated figures, because they are computed in the same endpoint.\n\n**Front end** (`consolidated.slot.tsx`): two small tables were added under the existing consolidated line. They carry the test ids `consolidated-grade-<A|B|C>-due-total` and `consolidated-status-<STATUS>-count`, and reuse the existing grade and status lists (`GRADES`, `STATUSES`) so they appear in the same order as the summary.\n\nTwo things to know:\n- The per-grade totals are plain sums, while the existing consolidated due-total drops each sheet's highest and lowest figure. So the grade totals won't always add up to the consolidated due-total. In the first test they do (3.00 + 4.00 = 7.00), but after the later changes the grade totals come to 3.00 against a due-total of 3.00 only by coincidence. The request asked for the people's due-totals added up, so I didn't trim them.\n- The server also counts DELETED claims, but the screen only shows the six statuses the summary shows, so DELETED isn't displayed.\n\nNo database migration was needed, and nothing is written to the audit file since this change only reads data.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5677108,
+        "num_turns": 16,
+        "duration_ms": 281982,
+        "duration_api_ms": 71335,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp201.agent.jsonl",
+  "agent_diff_file": "cp201.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
