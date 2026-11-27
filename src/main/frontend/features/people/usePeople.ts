@@ -1,7 +1,9 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-export type Grade = 'A' | 'B' | 'C';
+/** A grade code: A, B, C, or one added to the sheet (one to three capital letters). */
+export type Grade = string;
+/** The grades every sheet has; a sheet's own list (with those added) is `useGradeCodes`. */
 export const GRADES: Grade[] = ['A', 'B', 'C'];
 // `version` is raised each time the person is saved; an editor sends back the one it loaded.
 // `retired` is true as soon as a retirement date (`retiredFrom`) is set, whatever the date.

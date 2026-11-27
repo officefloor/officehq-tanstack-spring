@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.person;
 
+import net.officefloor.hq.app.grade.GradeService;
 import net.officefloor.hq.app.access.AccessService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -38,7 +39,7 @@ public class PersonController {
      */
     public record PersonRequest(
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = GradeService.CODE) String grade,
             LocalDate gradeFrom,
             @Min(0) @Max(36500) Integer terms,
             LocalDate termsFrom,
@@ -85,7 +86,7 @@ public class PersonController {
     }
 
     /** A grade to record for the person from the sheet's today, from the row's grade select. */
-    public record GradeRequest(@NotNull @Pattern(regexp = "[ABC]") String grade,
+    public record GradeRequest(@NotNull @Pattern(regexp = GradeService.CODE) String grade,
             @NotBlank @Size(max = 200) String user) {
     }
 
@@ -131,7 +132,7 @@ public class PersonController {
 
     /** The people (by id) to give {@code grade} from {@code from} (missing: the sheet's today), and who asks. */
     public record BulkGradeRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = GradeService.CODE) String grade,
             LocalDate from,
             @NotBlank @Size(max = 200) String user) {
     }

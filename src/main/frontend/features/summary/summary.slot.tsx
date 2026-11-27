@@ -1,6 +1,6 @@
 import { usePools } from '../pools/usePools';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { GRADES, usePeople } from '../people/usePeople';
+import { usePeople } from '../people/usePeople';
 import { isReviewLate, useClaims } from '../claims/useClaims';
 import { format, hundredths, personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
@@ -10,6 +10,7 @@ import { isActive } from '../people/active.slot';
 import { useVoidReasons } from '../voidReasons/useVoidReasons';
 import { useSheet } from '../sheet/useSheet';
 import { useState } from 'react';
+import { useGradeCodes } from '../grades/useGrades';
 
 /** Every claim status the summary counts, in the order it shows them. */
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
@@ -25,6 +26,7 @@ export function useStatusCounts(sheetId: string): { status: (typeof STATUSES)[nu
  * out), their due-totals added up (skipping n/a), and how many of them are active.
  */
 export function useGradeSummary(sheetId: string): { grade: string; count: number; total: string; active: number }[] {
+  const gradeCodes = useGradeCodes(sheetId);
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
   const rates = useRates(sheetId);
@@ -35,7 +37,7 @@ export function useGradeSummary(sheetId: string): { grade: string; count: number
   const late = useLate(sheetId);
   const allClaims = claims.data ?? [];
   const current = (people.data ?? []).filter((p) => !p.retired);
-  return GRADES.map((g) => {
+  return gradeCodes.map((g) => {
     const onGrade = current.filter((p) => p.grade === g);
     const total = sumSkippingNa(
       onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap,

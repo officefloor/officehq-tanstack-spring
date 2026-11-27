@@ -53,7 +53,7 @@ public class RateImportService {
                 throw refused("A line needs a grade and a rate, then an optional from-date and to-date");
             }
             String grade = f[0].strip();
-            if (!grade.matches("[ABC]")) {
+            if (!grade.matches(net.officefloor.hq.app.grade.GradeService.CODE)) {
                 throw refused("Invalid grade: " + grade);
             }
             String pct = f[1].strip();

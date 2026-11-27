@@ -24,8 +24,11 @@ public class RateService {
     private final RollupService rollup;
     private final SheetParentRepository parents;
 
+    private final net.officefloor.hq.app.grade.GradeService grades;
+
     public RateService(RateRepository rates, RateVersionRepository versions, SheetService sheets, ApplicationEventPublisher events,
-            RollupService rollup, SheetParentRepository parents) {
+            RollupService rollup, SheetParentRepository parents, net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.parents = parents;
         this.rollup = rollup;
         this.rates = rates;
@@ -71,6 +74,7 @@ public class RateService {
     @Transactional
     public Rate set(String sheetId, String grade, LocalDate from, LocalDate to, BigDecimal pct, String user) {
         sheets.get(sheetId);
+        grades.requireGrade(sheetId, grade);
         if (from != null && to != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "The rate ends before it starts");
         }

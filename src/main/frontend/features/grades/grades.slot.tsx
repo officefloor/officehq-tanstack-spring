@@ -4,13 +4,16 @@ import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/usePeople';
-import { gradesKey, useGrades, type GradeStatusView } from './useGrades';
+import { gradesKey, useGradeCodes, useGrades, type GradeStatusView } from './useGrades';
 
-// The sheet's grades, each showing whether it is retired, and a select and button that retire one.
+// The sheet's grades, each showing whether it is retired, an entry and button that add one (a code of
+// one to three capital letters not yet a grade; anything else is refused), and a select and button that retire one.
 // People on a retired grade keep it, but it can no longer be chosen for a person. A grade already
 // retired is refused, shown beside the button.
 function Grades({ sheetId, user }: { sheetId: string; user: string }) {
   const grades = useGrades(sheetId);
+  const gradeCodes = useGradeCodes(sheetId);
+  const [code, setCode] = useState('');
   const [grade, setGrade] = useState<string>(GRADES[0]);
   const [mergeFrom, setMergeFrom] = useState<string>(GRADES[0]);
   const [mergeInto, setMergeInto] = useState<string>(GRADES[1]);
@@ -18,6 +21,15 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
   const [merged, setMerged] = useState<string>('');
   const [merges, setMerges] = useState(0);
   const queryClient = useQueryClient();
+
+  const add = useSingleFlightMutation({
+    mutationFn: (c: string) =>
+      postJson<GradeStatusView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/grades`, { grade: c, user }),
+    onSuccess: (list) => {
+      queryClient.setQueryData(gradesKey(sheetId), list);
+      setCode('');
+    },
+  });
 
   const retire = useSingleFlightMutation({
     mutationFn: (g: string) => {
@@ -45,6 +57,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
   });
 
   const clearErrors = () => {
+    add.reset();
     retire.reset();
     merge.reset();
   };
@@ -63,6 +76,29 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           clearErrors();
+          add.mutate(code);
+        }}
+      >
+        <label>
+          New grade{' '}
+          <input
+            data-testid="grade-add-code"
+            value={code}
+            placeholder="one to three capital letters"
+            onChange={(e) => {
+              setCode(e.target.value);
+              clearErrors();
+            }}
+          />
+        </label>{' '}
+        <button type="submit" data-testid="grade-add" disabled={add.isPending}>
+          Add grade
+        </button>
+      </form>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          clearErrors();
           retire.mutate(grade);
         }}
       >
@@ -76,7 +112,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
               clearErrors();
             }}
           >
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -86,10 +122,14 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
         <button type="submit" data-testid="grade-retire" disabled={retire.isPending}>
           Retire grade
         </button>
-        {(retire.isError || merge.isError) && (
+        {(add.isError || retire.isError || merge.isError) && (
           <span role="alert" data-testid="grade-error">
             {' '}
-            {retire.isError ? 'That grade is already retired.' : 'That merge is refused: a steward merges two different grades.'}
+            {add.isError
+              ? 'That grade is refused: a new grade is one to three capital letters, not yet a grade.'
+              : retire.isError
+                ? 'That grade is already retired.'
+                : 'That merge is refused: a steward merges two different grades.'}
           </span>
         )}
       </form>
@@ -111,7 +151,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
               clearErrors();
             }}
           >
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -128,7 +168,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
               clearErrors();
             }}
           >
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>

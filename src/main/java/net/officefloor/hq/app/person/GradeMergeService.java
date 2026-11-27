@@ -32,9 +32,11 @@ public class GradeMergeService {
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
     private final RollupService rollup;
+    private final GradeService grades;
 
     public GradeMergeService(PersonService service, AccessService access, SheetService sheets,
-            EntityManager entityManager, ApplicationEventPublisher events, RollupService rollup) {
+            EntityManager entityManager, ApplicationEventPublisher events, RollupService rollup, GradeService grades) {
+        this.grades = grades;
         this.rollup = rollup;
         this.service = service;
         this.access = access;
@@ -48,7 +50,7 @@ public class GradeMergeService {
     public int merge(String sheetId, String from, String into, String user) {
         String f = from == null ? "" : from.strip();
         String t = into == null ? "" : into.strip();
-        if (!GradeService.GRADES.contains(f) || !GradeService.GRADES.contains(t)) {
+        if (!grades.isGrade(sheetId, f) || !grades.isGrade(sheetId, t)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No such grade");
         }
         if (f.equals(t)) {

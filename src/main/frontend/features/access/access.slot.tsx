@@ -60,7 +60,7 @@ const ROUNDING = /^(half-up|half-even)$/;
 const PROOF_KINDS = /^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/;
 // Default grade (not dated): the grade quick-add gives a new person, and an import line with a blank
 // grade takes; one of the grades; blank: A.
-const DEFAULT_GRADE = /^[ABC]$/;
+const DEFAULT_GRADE = /^[A-Z]{1,3}$/;
 // Its permission matrix (not dated): for each of open, settle, void, reassign, close and reopen, the
 // roles that may take it, comma separated (e.g. clerk,steward); blank keeps the standing rule (open,
 // settle, void and close by clerk and steward; reassign and reopen by steward).
@@ -123,7 +123,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.scoreMid !== null && f.scoreMid !== '' && !WHOLE.test(f.scoreMid)) return Promise.reject(new Error('invalid mid score threshold'));
       if (f.scoreHigh !== null && f.scoreHigh !== '' && !WHOLE.test(f.scoreHigh)) return Promise.reject(new Error('invalid high score threshold'));
       if (f.proofKinds !== null && f.proofKinds !== '' && !PROOF_KINDS.test(f.proofKinds)) return Promise.reject(new Error('invalid proof kinds'));
-      if (f.defaultGrade !== null && f.defaultGrade !== '' && !DEFAULT_GRADE.test(f.defaultGrade)) return Promise.reject(new Error('invalid default grade: A, B or C'));
+      if (f.defaultGrade !== null && f.defaultGrade !== '' && !DEFAULT_GRADE.test(f.defaultGrade)) return Promise.reject(new Error('invalid default grade'));
       if (f.pot !== null && f.pot !== '' && !LIMIT.test(f.pot)) return Promise.reject(new Error('invalid pot'));
       if (f.alertThreshold !== null && f.alertThreshold !== '' && !LIMIT.test(f.alertThreshold)) return Promise.reject(new Error('invalid alert threshold'));
       if (f.fiscalStartMonth !== null && !MONTH.test(f.fiscalStartMonth)) return Promise.reject(new Error('invalid fiscal start month'));

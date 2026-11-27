@@ -4,8 +4,8 @@ import { getJson } from '../../api/http';
 import { useAsOf } from '../../api/asOf';
 import { usePreview } from '../../api/preview';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { GRADES } from '../people/usePeople';
 import { STATUSES } from '../summary/summary.slot';
+import { useGradeCodes } from '../grades/useGrades';
 
 type ConsolidatedView = {
   people: number;
@@ -45,7 +45,10 @@ export function useConsolidated(sheetId: string) {
 // shows its own figures. Per grade: the due-totals of the people on it (retired people left out) added
 // up over the tree. Per status: how many claims of the tree have it.
 function Consolidated({ sheetId }: { sheetId: string; user: string }) {
+  const sheetGrades = useGradeCodes(sheetId);
   const data = useConsolidated(sheetId).data;
+  // The sheet's own grades, then any other a sheet of the tree has.
+  const gradeCodes = [...sheetGrades, ...Object.keys(data?.gradeDueTotals ?? {}).filter((g) => !sheetGrades.includes(g))];
   return (
     <section data-testid="consolidated">
       <p>
@@ -63,7 +66,7 @@ function Consolidated({ sheetId }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <tr key={g} data-testid={`consolidated-grade-${g}`}>
               <td>{g}</td>
               <td data-testid={`consolidated-grade-${g}-due-total`}>{data ? (data.gradeDueTotals[g] ?? '0.00') : ''}</td>

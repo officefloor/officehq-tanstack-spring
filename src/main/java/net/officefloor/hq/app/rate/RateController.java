@@ -80,7 +80,7 @@ public class RateController {
     }
 
     /** Set a grade's rate from a from-date, as a new version of the one it had from that date. */
-    @PutMapping("/{grade:[ABC]}")
+    @PutMapping("/{grade:[A-Z]{1,3}}")
     public RateView set(@PathVariable String sheetId, @PathVariable String grade,
             @Valid @RequestBody RateRequest request) {
         access.requireEditor(sheetId, request.user());

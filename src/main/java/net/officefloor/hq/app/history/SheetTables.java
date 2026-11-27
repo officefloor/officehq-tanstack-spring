@@ -28,8 +28,11 @@ import org.springframework.stereotype.Component;
 @Component
 public class SheetTables {
 
-    /** Tables that are never part of a sheet's kept state. */
-    private static final Set<String> SKIPPED = Set.of("FLYWAY_SCHEMA_HISTORY", "SHEET_SNAPSHOT");
+    /**
+     * Tables that are never part of a sheet's kept state. The grades added to a sheet are not dated: once
+     * added, a grade is the sheet's whatever date it is shown as of.
+     */
+    private static final Set<String> SKIPPED = Set.of("FLYWAY_SCHEMA_HISTORY", "SHEET_SNAPSHOT", "SHEET_GRADE");
 
     private static final String SHEET = "SHEET";
 

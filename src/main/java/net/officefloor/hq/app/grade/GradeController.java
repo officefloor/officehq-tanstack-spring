@@ -22,6 +22,10 @@ public class GradeController {
     public record RetireRequest(@Size(max = 20) String grade, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** A grade to add, and who asks. */
+    public record AddRequest(@Size(max = 20) String grade, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** A grade to merge into another, and who asks. */
     public record MergeRequest(@Size(max = 20) String from, @Size(max = 20) String into,
             @NotBlank @Size(max = 200) String user) {
@@ -49,7 +53,15 @@ public class GradeController {
     @GetMapping
     public List<GradeView> list(@PathVariable String sheetId) {
         Set<String> retired = service.retired(sheetId);
-        return GradeService.GRADES.stream().map(g -> new GradeView(g, retired.contains(g))).toList();
+        return service.grades(sheetId).stream().map(g -> new GradeView(g, retired.contains(g))).toList();
+    }
+
+    /** Add a grade to the sheet. */
+    @PostMapping
+    public List<GradeView> add(@PathVariable String sheetId, @Valid @RequestBody AddRequest request) {
+        access.requireEditor(sheetId, request.user());
+        service.add(sheetId, request.grade(), request.user());
+        return list(sheetId);
     }
 
     /** Retire a grade on the sheet. */

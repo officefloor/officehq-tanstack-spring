@@ -97,7 +97,7 @@ public class PeopleImportService {
                 throw refused("Invalid name");
             }
             String grade = f[1].isBlank() ? defaultGrade : f[1].strip();
-            if (!grade.matches("[ABC]")) {
+            if (!grade.matches(net.officefloor.hq.app.grade.GradeService.CODE)) {
                 throw refused("Invalid grade: " + grade);
             }
             Integer terms = null;

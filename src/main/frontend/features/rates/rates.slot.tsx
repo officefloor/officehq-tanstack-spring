@@ -6,7 +6,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { useColumnShown } from '../people/columns';
-import { GRADES, usePeople, type Grade, type PersonView } from '../people/usePeople';
+import { usePeople, type Grade, type PersonView } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { useSheetToday } from '../sheet/useSheet';
 import { claimDue, format, hundredths, lateOf, personDueTotal, personExcess, ownRates, rateOn, ratesKey, sumTrimmed, useLate, useRates, type RateView } from './useRates';
@@ -14,6 +14,7 @@ import { useSettings } from '../access/useAccess';
 import { useSheet } from '../sheet/useSheet';
 import { gradeOn } from '../people/usePeople';
 import { isOpen } from '../claims/useClaims';
+import { useGradeCodes } from '../grades/useGrades';
 
 const PCT = /^\d{1,5}(\.\d{1,2})?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -24,6 +25,7 @@ const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'
 // (by grade, then from-date) with its newest version and how many versions it has, and a form that
 // sets one (setting a grade and from-date again adds a version).
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const rates = useRates(sheetId);
   const today = useSheetToday(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
@@ -64,7 +66,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <tr key={g}>
               <td>{g}</td>
               <td data-testid={`rate-current-${g}`}>{(today ? rateOn(rates.data, g, today) : undefined) ?? 'n/a'}</td>
@@ -83,7 +85,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             </tr>
           </thead>
           <tbody>
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <tr key={g}>
                 <td>{g}</td>
                 {MONTHS.map((m) => {
@@ -139,7 +141,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
               save.reset();
             }}
           >
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
@@ -205,6 +207,7 @@ type PreviewResult = { count: number; diff: string };
  * statement binds keeps its figure; a settled claim is not counted. Nothing is saved.
  */
 function RatePreview({ sheetId }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const rates = useRates(sheetId);
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
@@ -288,7 +291,7 @@ function RatePreview({ sheetId }: { sheetId: string; user: string }) {
             clear();
           }}
         >
-          {GRADES.map((g) => (
+          {gradeCodes.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

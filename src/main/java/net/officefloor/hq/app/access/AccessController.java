@@ -102,7 +102,7 @@ public class AccessController {
             @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*", message = "must be a whole number") String scoreMid,
             @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*", message = "must be a whole number") String scoreHigh,
             @Pattern(regexp = "\\s*((receipt|photo)\\s*(,\\s*(receipt|photo)\\s*)*)?", message = "must be a comma separated list of receipt and photo") String proofKinds,
-            @Pattern(regexp = "\\s*[ABC]?\\s*", message = "must be A, B or C") String defaultGrade,
+            @Pattern(regexp = "\\s*([A-Z]{1,3})?\\s*", message = "must be one of the sheet's grades") String defaultGrade,
             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String pot,
             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String alertThreshold,
             @Pattern(regexp = "\\s*(0?[1-9]|1[0-2])\\s*") String fiscalStartMonth,
@@ -345,8 +345,10 @@ public class AccessController {
     }
 
     private final AccessService service;
+    private final net.officefloor.hq.app.grade.GradeService grades;
 
-    public AccessController(AccessService service) {
+    public AccessController(AccessService service, net.officefloor.hq.app.grade.GradeService grades) {
+        this.grades = grades;
         this.service = service;
     }
 
@@ -381,6 +383,9 @@ public class AccessController {
     @PostMapping("/settings")
     public SettingsView save(@PathVariable String sheetId, @Valid @RequestBody SettingsRequest request) {
         service.requireEditor(sheetId, request.user());
+        if (request.defaultGradeValue() != null) {
+            grades.requireGrade(sheetId, request.defaultGradeValue());
+        }
         return SettingsView.of(service.saveSettings(sheetId, request.dated(),
                 request.policyDate() != null, request.policyDateValue(),
                 request.periodNumberingFrom() != null, request.periodNumberingFromValue(),

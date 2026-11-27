@@ -4,8 +4,9 @@ import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { GRADES, type Grade, type PersonView } from './usePeople';
+import { type Grade, type PersonView } from './usePeople';
 import { usePersonSelection } from './usePersonSelection';
+import { useGradeCodes } from '../grades/useGrades';
 
 type BulkGradeResult = { changed: number; refused: number };
 
@@ -33,6 +34,7 @@ function PersonSelect({ sheetId, person }: { sheetId: string; user: string; pers
 // is given it in list order exactly as the person form would; shows how many were changed. The
 // count goes while it runs.
 function BulkGrade({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const queryClient = useQueryClient();
   const { selected, clear } = usePersonSelection(sheetId);
   const [grade, setGrade] = useState<Grade>('A');
@@ -67,7 +69,7 @@ function BulkGrade({ sheetId, user }: { sheetId: string; user: string }) {
               apply.reset();
             }}
           >
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>

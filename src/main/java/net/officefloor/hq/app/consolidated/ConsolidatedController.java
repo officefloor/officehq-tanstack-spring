@@ -34,8 +34,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/consolidated")
 public class ConsolidatedController {
 
-    /** The grades the consolidated figures break the due-totals down by. */
-    static final List<String> GRADES = List.of("A", "B", "C");
 
     /**
      * The number of people (each person once across the tree: people whose names or aliases match, as
@@ -55,9 +53,11 @@ public class ConsolidatedController {
     private final PersonRepository persons;
     private final ClaimRepository claims;
     private final SheetRepository sheets;
+    private final net.officefloor.hq.app.grade.GradeService gradeList;
 
     public ConsolidatedController(RollupService rollup, SheetParentRepository parents, PersonRepository persons,
-            ClaimRepository claims, SheetRepository sheets) {
+            ClaimRepository claims, SheetRepository sheets, net.officefloor.hq.app.grade.GradeService gradeList) {
+        this.gradeList = gradeList;
         this.rollup = rollup;
         this.parents = parents;
         this.persons = persons;
@@ -75,7 +75,14 @@ public class ConsolidatedController {
         List<BigDecimal> overdueFigures = new ArrayList<>();
         List<Set<String>> known = new ArrayList<>();
         Map<String, BigDecimal> grades = new LinkedHashMap<>();
-        GRADES.forEach(g -> grades.put(g, BigDecimal.ZERO.setScale(2)));
+        // The grades of every sheet of the tree: A, B and C, then those added, in the order met.
+        for (String id : ids) {
+            if (sheets.existsById(id)) {
+                gradeList.grades(id).forEach(g -> grades.putIfAbsent(g, BigDecimal.ZERO.setScale(2)));
+            } else {
+                net.officefloor.hq.app.grade.GradeService.GRADES.forEach(g -> grades.putIfAbsent(g, BigDecimal.ZERO.setScale(2)));
+            }
+        }
         Map<String, Integer> statuses = new LinkedHashMap<>();
         for (ClaimStatus st : ClaimStatus.values()) {
             statuses.put(st.name(), 0);

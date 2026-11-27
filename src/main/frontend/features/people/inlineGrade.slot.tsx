@@ -4,7 +4,8 @@ import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { usePersonRowAction } from './usePersonRowAction';
-import { GRADES, peopleKey, type Grade, type PersonView } from './usePeople';
+import { peopleKey, type Grade, type PersonView } from './usePeople';
+import { useGradeCodes } from '../grades/useGrades';
 
 function InlineGradeHead() {
   return <th>Set grade</th>;
@@ -13,6 +14,7 @@ function InlineGradeHead() {
 // A grade select and a save button on the person's row: saving records the chosen grade from the
 // sheet's today, exactly as the person form would with a blank from-date.
 function PersonInlineGrade({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const [grade, setGrade] = useState<Grade>(person.grade);
   const queryClient = useQueryClient();
 
@@ -40,7 +42,7 @@ function PersonInlineGrade({ sheetId, user, person }: { sheetId: string; user: s
           save.reset();
         }}
       >
-        {GRADES.map((g) => (
+        {gradeCodes.map((g) => (
           <option key={g} value={g}>
             {g}
           </option>

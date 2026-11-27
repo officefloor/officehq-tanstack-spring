@@ -5,13 +5,14 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
-import { GRADES, findByNameOrAlias, nameWithGrade, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
+import { findByNameOrAlias, nameWithGrade, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
 import { QuickAdd } from './QuickAdd';
 import { ColumnChooser, useColumnShown } from './columns';
 import { SortSelect, useSortedPeople } from './sort';
 import { tagsKey } from '../claims/useClaims';
 import { useRoles } from '../access/useAccess';
 import { useCrews } from '../crews/useCrews';
+import { useGradeCodes } from '../grades/useGrades';
 
 // Which of the sheet's people the user may see on the list: everyone, unless the user is given the
 // restricted role; then only the person with the user's name (by name, else alias, as the header
@@ -53,6 +54,7 @@ const body = (f: Fields) => ({ ...f, gradeFrom: f.gradeFrom || null, termsFrom: 
 // remembers the version of the person it loaded; if someone else has saved the person since, the
 // save is refused and the editor is re-filled with the person as the store now holds them.
 function People({ sheetId, user }: { sheetId: string; user: string }) {
+  const gradeCodes = useGradeCodes(sheetId);
   const people = usePeople(sheetId);
   const [editing, setEditing] = useSearchParam('editPerson', asNumber);
   // Retired people are left out of the list unless this is on. It belongs to the screen (the URL),
@@ -165,7 +167,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
             value={fields.grade}
             onChange={(e) => change({ grade: e.target.value as Grade })}
           >
-            {GRADES.map((g) => (
+            {gradeCodes.map((g) => (
               <option key={g} value={g}>
                 {g}
               </option>
