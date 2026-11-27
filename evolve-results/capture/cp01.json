@@ -1,0 +1,64 @@
+{
+  "checkpoint": 1,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp01_signin-and-sheet",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Anyone using the app first signs in by typing a name; there is no password. The signed-in\nname shows on the screen. A sheet is chosen by typing its id and loading it; the active sheet id\nshows on the screen, and everything else in the app is kept per sheet. A sheet that has never been\nloaded before starts empty. Everything happens on the one screen at /.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAnyone using the app first signs in by typing a name; there is no password. The signed-in\nname shows on the screen. A sheet is chosen by typing its id and loading it; the active sheet id\nshows on the screen, and everything else in the app is kept per sheet. A sheet that has never been\nloaded before starts empty. Everything happens on the one screen at /.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7e10b354c59adc1fa132df6116b16fa865dd3e9f",
+  "reset_sha": "",
+  "preagent_sha": "79c7d24b8dcac67694449486856ac79da2a0bee9",
+  "prev_sha": "79c7d24b8dcac67694449486856ac79da2a0bee9",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4764288,
+    "input_tokens": 24,
+    "output_tokens": 6720,
+    "cache_read_tokens": 360584,
+    "cache_creation_tokens": 33727,
+    "num_turns": 13,
+    "duration_ms": 149437,
+    "duration_api_ms": 59583,
+    "model": "claude-opus-5-5",
+    "session_id": "3368720c-d30d-434d-bac0-50c1c720bebe",
+    "stop_reason": "success",
+    "result_text": "Sign-in and sheet loading now work: `bin/e2e` passes the acceptance test, which has two users (\"uma\" and \"vic\") each sign in and load the same new sheet, and the TypeScript typecheck is clean.\n\n**Server**\n- **Stored data:** a new `sheet` table (`V1__sheet.sql`) with a matching entity and repository.\n- **`POST /api/sheets/{id}/load`:** returns the sheet, creating it the first time an id is loaded, so a new id starts empty. If two users load a brand-new id at the same moment, the second one gets the sheet the first just created.\n- **`POST /api/session`:** sign-in with `{name}`. The name is required and there is no password; the server only checks the name and trims it.\n\n**Front end**\n- I added a header area to the shell, in the same slot style the nav bar uses. It holds two pieces:\n  - **Sign-in** (`features/session/signin.slot.tsx`): the name field and button, and the signed-in name once accepted (`current-user`).\n  - **Sheet chooser** (`features/sheet/sheetPicker.slot.tsx`): the sheet-id field and Load button, and the active id (`sheet-current-id`). It only appears once someone is signed in.\n- The signed-in name and active sheet id are kept in the URL (`?user=\u2026&sheet=\u2026`), following the app's convention that lasting state lives there. Later features can read them from `features/session/session.ts`. Since nothing else records who is signed in, the server can't check a user's identity on later requests.\n- Loading a sheet refreshes any saved data kept under that sheet's id, so loading it again shows what's stored now.\n- Each form shows an error and changes nothing if it's refused (`signin-error`, `sheet-load-error`), and the error clears as soon as you type again. The spec doesn't test these errors.\n\nNo audit records are written, since the spec doesn't expect any for this change.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4764288,
+        "num_turns": 13,
+        "duration_ms": 149437,
+        "duration_api_ms": 59583,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp01.agent.jsonl",
+  "agent_diff_file": "cp01.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
