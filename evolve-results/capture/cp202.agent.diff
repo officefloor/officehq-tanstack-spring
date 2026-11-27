@@ -1,0 +1,163 @@
+diff --git a/src/main/frontend/features/snapshotLines/snapshotLines.slot.tsx b/src/main/frontend/features/snapshotLines/snapshotLines.slot.tsx
+index b2034926..b70a318b 100644
+--- a/src/main/frontend/features/snapshotLines/snapshotLines.slot.tsx
++++ b/src/main/frontend/features/snapshotLines/snapshotLines.slot.tsx
+@@ -1,6 +1,8 @@
++import { useState } from 'react';
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { SheetBody } from '../../slots/defs/sheetBody';
+ import { type PersonView } from '../people/usePeople';
+ 
+ /** One SNAPSHOT written for a person: the day being left and their due-total then. */
+@@ -34,7 +36,65 @@ function PersonSnapshotLines({ sheetId, person }: { sheetId: string; user: strin
+   );
+ }
+ 
++/** One compared line: the person and their due-total at each of the two dates, already trimmed in `text`. */
++type CompareLine = { personId: number; name: string; then: string; now: string; text: string };
++
++// Compare two snapshot dates: per person in list order, "<name> <then> <now>" — the due-total of the
++// SNAPSHOT written when today left the from-date, and the same for the to-date (or now when it is blank).
++function SnapshotCompare({ sheetId }: { sheetId: string; user: string }) {
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const [result, setResult] = useState<CompareLine[]>([]);
++  const [failed, setFailed] = useState(false);
++
++  const compare = async () => {
++    setResult([]);
++    setFailed(false);
++    const q = new URLSearchParams({ from: from.trim(), to: to.trim() });
++    try {
++      setResult(await getJson<CompareLine[]>(`/api/sheets/${encodeURIComponent(sheetId)}/snapshot-lines/compare?${q}`));
++    } catch {
++      setFailed(true);
++    }
++  };
++
++  return (
++    <section data-testid="snapshot-compare-panel">
++      <h2>Compare snapshots</h2>
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          void compare();
++        }}
++      >
++        <label>
++          From <input type="text" data-testid="snapshot-from" value={from} onChange={(e) => setFrom(e.target.value)} />
++        </label>{' '}
++        <label>
++          To <input type="text" data-testid="snapshot-to" value={to} onChange={(e) => setTo(e.target.value)} />
++        </label>{' '}
++        <button type="submit" data-testid="snapshot-compare">
++          Compare
++        </button>
++        {failed && (
++          <span role="alert" data-testid="snapshot-compare-error">
++            {' '}The snapshots could not be compared: the dates must be YYYY-MM-DD.
++          </span>
++        )}
++      </form>
++      <ul>
++        {result.map((l) => (
++          <li key={l.personId} data-testid="snapshot-line">
++            {l.text}
++          </li>
++        ))}
++      </ul>
++    </section>
++  );
++}
++
+ export const contributions = [
++  SheetBody.fill({ order: 7.7, Component: SnapshotCompare }),
+   PersonHead.fill({ order: 21, Component: SnapshotLinesHead }),
+   PersonCells.fill({ order: 21, Component: PersonSnapshotLines }),
+ ];
+diff --git a/src/main/java/net/officefloor/hq/app/person/SnapshotLineController.java b/src/main/java/net/officefloor/hq/app/person/SnapshotLineController.java
+index 8912ccc3..31208fa2 100644
+--- a/src/main/java/net/officefloor/hq/app/person/SnapshotLineController.java
++++ b/src/main/java/net/officefloor/hq/app/person/SnapshotLineController.java
+@@ -1,12 +1,18 @@
+ package net.officefloor.hq.app.person;
+ 
+ import java.time.LocalDate;
++import java.util.HashMap;
+ import java.util.List;
++import java.util.Map;
+ import org.springframework.transaction.annotation.Transactional;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
+ import org.springframework.web.bind.annotation.RestController;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
+ 
+ /** The snapshot lines written for the sheet's people. */
+ @RestController
+@@ -17,10 +23,20 @@ public class SnapshotLineController {
+     public record SnapshotLineView(long personId, LocalDate day, String dueTotal) {
+     }
+ 
++    /** One compared line: the person's name and their due-total at each of the two dates. */
++    public record CompareLine(long personId, String name, String then, String now, String text) {
++    }
++
+     private final SnapshotLineRepository lines;
+ 
+-    public SnapshotLineController(SnapshotLineRepository lines) {
++    private final RollupService rollup;
++
++    private final SheetRepository sheets;
++
++    public SnapshotLineController(SnapshotLineRepository lines, RollupService rollup, SheetRepository sheets) {
+         this.lines = lines;
++        this.rollup = rollup;
++        this.sheets = sheets;
+     }
+ 
+     /** Every snapshot line of the sheet, oldest first. */
+@@ -31,4 +47,38 @@ public class SnapshotLineController {
+                 .map(l -> new SnapshotLineView(l.getPersonId(), l.getDay(), l.getDueTotal()))
+                 .toList();
+     }
++
++    /**
++     * Compare two snapshot dates, per person in list order: the due-total of the snapshot written when the
++     * sheet's today was changed away from the from-date (the latest such, empty when there is none), and
++     * likewise for the to-date, or the person's due-total now when the to-date is blank. A blank from-date
++     * is the sheet's today.
++     */
++    @GetMapping("/compare")
++    @Transactional(readOnly = true)
++    public List<CompareLine> compare(@PathVariable String sheetId,
++            @RequestParam(required = false, defaultValue = "") String from,
++            @RequestParam(required = false, defaultValue = "") String to) {
++        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        LocalDate fromDay = from.isBlank() ? today : LocalDate.parse(from.strip());
++        LocalDate toDay = to.isBlank() ? null : LocalDate.parse(to.strip());
++        Map<Long, String> atFrom = new HashMap<>();
++        Map<Long, String> atTo = new HashMap<>();
++        for (SnapshotLine l : lines.findBySheetIdOrderByIdAsc(sheetId)) {
++            // Oldest first, so the latest snapshot for a day wins.
++            if (fromDay != null && fromDay.equals(l.getDay())) {
++                atFrom.put(l.getPersonId(), l.getDueTotal());
++            }
++            if (toDay != null && toDay.equals(l.getDay())) {
++                atTo.put(l.getPersonId(), l.getDueTotal());
++            }
++        }
++        return rollup.snapshot(sheetId).people().entrySet().stream().map(e -> {
++            long id = e.getKey();
++            String then = atFrom.getOrDefault(id, "");
++            String now = toDay == null ? e.getValue().dueTotal() : atTo.getOrDefault(id, "");
++            String text = (e.getValue().name() + " " + then + " " + now).stripTrailing();
++            return new CompareLine(id, e.getValue().name(), then, now, text);
++        }).toList();
++    }
+ }
