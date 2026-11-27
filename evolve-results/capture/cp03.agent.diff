@@ -1,0 +1,414 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+new file mode 100644
+index 00000000..4eef1c43
+--- /dev/null
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -0,0 +1,124 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { postJson, putJson } from '../../api/http';
++import { useCurrentSheet, useCurrentUser } from '../session/session';
++import { GRADES, peopleKey, usePeople } from './people';
++import type { Person } from './people';
++
++// The people on the sheet: one form that adds a person, or — once a person's editor is opened —
++// saves that person; and the list of everyone, in the order they were added.
++function People() {
++  const [sheet] = useCurrentSheet();
++  // a fresh form (nothing typed, no editor open, no old error) for each sheet loaded
++  return <PeoplePanel key={sheet} />;
++}
++
++type Form = { name: string; grade: string };
++const EMPTY: Form = { name: '', grade: 'A' };
++
++function PeoplePanel() {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const people = usePeople();
++  const queryClient = useQueryClient();
++  const [form, setForm] = useState<Form>(EMPTY);
++  const [editing, setEditing] = useState<number | null>(null);
++
++  const save = useMutation({
++    mutationFn: (v: { id: number | null } & Form) => {
++      const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
++      const body = { name: v.name, grade: v.grade, by: user };
++      return v.id === null ? postJson<Person>(base, body) : putJson<Person>(`${base}/${v.id}`, body);
++    },
++    onSuccess: async () => {
++      setForm(EMPTY);
++      setEditing(null);
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
++    },
++  });
++
++  if (!user || !sheet) return null;
++
++  const change = (patch: Partial<Form>) => {
++    setForm((f) => ({ ...f, ...patch }));
++    save.reset();
++  };
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    save.reset();
++    save.mutate({ id: editing, ...form });
++  };
++
++  const openEditor = (p: Person) => {
++    save.reset();
++    setEditing(p.id);
++    setForm({ name: p.name, grade: p.grade });
++  };
++
++  const cancel = () => {
++    save.reset();
++    setEditing(null);
++    setForm(EMPTY);
++  };
++
++  return (
++    <section data-testid="people">
++      <h2>People</h2>
++      <form onSubmit={submit} data-testid="person-form">
++        <input
++          data-testid="person-form-name"
++          placeholder="Name"
++          value={form.name}
++          onChange={(e) => change({ name: e.target.value })}
++        />
++        <select
++          data-testid="person-form-grade"
++          value={form.grade}
++          onChange={(e) => change({ grade: e.target.value })}
++        >
++          {GRADES.map((g) => (
++            <option key={g} value={g}>
++              {g}
++            </option>
++          ))}
++        </select>
++        <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
++          {editing === null ? 'Add person' : 'Save'}
++        </button>
++        {editing !== null && (
++          <button type="button" data-testid="person-form-cancel" onClick={cancel}>
++            Cancel
++          </button>
++        )}
++        {save.isError && <span data-testid="person-form-error">Enter a name and a grade (A, B or C).</span>}
++      </form>
++      <table data-testid="people-list">
++        <thead>
++          <tr>
++            <th>Name</th>
++            <th>Grade</th>
++            <th />
++          </tr>
++        </thead>
++        <tbody>
++          {(people.data ?? []).map((p) => (
++            <tr key={p.id} data-testid={`person-row-${p.id}`}>
++              <td data-testid="person-name">{p.name}</td>
++              <td data-testid="person-grade">{p.grade}</td>
++              <td>
++                <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
++                  Edit
++                </button>
++              </td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 10, Component: People });
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+new file mode 100644
+index 00000000..f97bdc83
+--- /dev/null
++++ b/src/main/frontend/features/people/people.ts
+@@ -0,0 +1,19 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { useCurrentSheet } from '../session/session';
++
++export type Person = { id: number; name: string; grade: string };
++
++export const GRADES = ['A', 'B', 'C'] as const;
++
++export const peopleKey = (sheet: string) => ['sheet', sheet, 'people'] as const;
++
++/** The active sheet's people, in the order they were added. Kept under ['sheet', id]. */
++export function usePeople() {
++  const [sheet] = useCurrentSheet();
++  return useQuery({
++    queryKey: peopleKey(sheet),
++    queryFn: () => getJson<Person[]>(`/api/sheets/${encodeURIComponent(sheet)}/people`),
++    enabled: sheet !== '',
++  });
++}
+diff --git a/src/main/frontend/routes/index.tsx b/src/main/frontend/routes/index.tsx
+index 9fb03126..a89b57f2 100644
+--- a/src/main/frontend/routes/index.tsx
++++ b/src/main/frontend/routes/index.tsx
+@@ -1,11 +1,16 @@
+ import { createFileRoute } from '@tanstack/react-router';
++import { HomeMain } from '../slots/defs/homeMain';
++import { useCurrentSheet, useCurrentUser } from '../features/session/session';
+ 
+-// The base home page (empty). A page is a file under routes/ — `createFileRoute('<its url>')` —
+-// with its nav link under features/.
++// The home page: everything for the active sheet, filled from the home.main slot. A page is a file
++// under routes/ — `createFileRoute('<its url>')` — with its nav link under features/.
+ export const Route = createFileRoute('/')({
+   component: Home,
+ });
+ 
+ function Home() {
+-  return <p data-testid="home-empty">Nothing here yet.</p>;
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  if (!user || !sheet) return <p data-testid="home-empty">Nothing here yet.</p>;
++  return <HomeMain.Slot />;
+ }
+diff --git a/src/main/frontend/slots/defs/homeMain.ts b/src/main/frontend/slots/defs/homeMain.ts
+new file mode 100644
+index 00000000..7207cd16
+--- /dev/null
++++ b/src/main/frontend/slots/defs/homeMain.ts
+@@ -0,0 +1,7 @@
++import { defineSlot } from '../Slot';
++
++/**
++ * The home page's body, for the active sheet: each panel on it (the people list, …) is its own
++ * contribution — the page never lists them.
++ */
++export const HomeMain = defineSlot('home.main');
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+new file mode 100644
+index 00000000..72260243
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -0,0 +1,60 @@
++package net.officefloor.hq.app.person;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++
++/** A person on a sheet: a name and a grade (A, B or C). */
++@Entity
++@Table(name = "person")
++public class Person {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "name", nullable = false)
++    private String name;
++
++    @Column(name = "grade", nullable = false)
++    private String grade;
++
++    protected Person() {
++    }
++
++    public Person(String sheetId, String name, String grade) {
++        this.sheetId = sheetId;
++        this.name = name;
++        this.grade = grade;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public String getSheetId() {
++        return sheetId;
++    }
++
++    public String getName() {
++        return name;
++    }
++
++    public void setName(String name) {
++        this.name = name;
++    }
++
++    public String getGrade() {
++        return grade;
++    }
++
++    public void setGrade(String grade) {
++        this.grade = grade;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+new file mode 100644
+index 00000000..6ea55cf6
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -0,0 +1,58 @@
++package net.officefloor.hq.app.person;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.util.List;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}/people")
++@Validated
++public class PersonController {
++
++    public record PersonView(Long id, String name, String grade) {
++        static PersonView of(Person p) {
++            return new PersonView(p.getId(), p.getName(), p.getGrade());
++        }
++    }
++
++    /** The person form: a name (required) and a grade, one of A, B or C. */
++    public record PersonForm(
++            @NotBlank @Size(max = 200) String name,
++            @NotNull @Pattern(regexp = "[ABC]") String grade,
++            @NotBlank @Size(max = 100) String by) {
++    }
++
++    private final PersonService service;
++
++    public PersonController(PersonService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public List<PersonView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        return service.list(sheet.trim()).stream().map(PersonView::of).toList();
++    }
++
++    @PostMapping
++    public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @Valid @RequestBody PersonForm body) {
++        return PersonView.of(service.add(sheet.trim(), body.name().trim(), body.grade(), body.by().trim()));
++    }
++
++    @PutMapping("/{id}")
++    public PersonView edit(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @Valid @RequestBody PersonForm body) {
++        return PersonView.of(service.edit(sheet.trim(), id, body.name().trim(), body.grade(), body.by().trim()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+new file mode 100644
+index 00000000..6e7089bf
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+@@ -0,0 +1,13 @@
++package net.officefloor.hq.app.person;
++
++import java.util.List;
++import java.util.Optional;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PersonRepository extends JpaRepository<Person, Long> {
++
++    /** The people on a sheet, in the order they were added. */
++    List<Person> findBySheetIdOrderByIdAsc(String sheetId);
++
++    Optional<Person> findByIdAndSheetId(Long id, String sheetId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+new file mode 100644
+index 00000000..97f4e871
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -0,0 +1,52 @@
++package net.officefloor.hq.app.person;
++
++import java.util.List;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++@Service
++public class PersonService {
++
++    private final PersonRepository people;
++    private final SheetService sheets;
++    private final Audit audit;
++
++    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
++        this.people = people;
++        this.sheets = sheets;
++        this.audit = audit;
++    }
++
++    /** The people on a sheet, in the order they were added. */
++    @Transactional(readOnly = true)
++    public List<Person> list(String sheetId) {
++        return people.findBySheetIdOrderByIdAsc(sheetId);
++    }
++
++    /** Add a person to the sheet. */
++    @Transactional
++    public Person add(String sheetId, String name, String grade, String by) {
++        sheets.load(sheetId);
++        Person saved = people.saveAndFlush(new Person(sheetId, name, grade));
++        audit.record("person.add sheet=" + sheetId + " by=" + by + " person=" + saved.getId()
++                + " name=" + name + " grade=" + grade);
++        return saved;
++    }
++
++    /** Change a person's name and grade. */
++    @Transactional
++    public Person edit(String sheetId, Long id, String name, String grade, String by) {
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        person.setName(name);
++        person.setGrade(grade);
++        Person saved = people.saveAndFlush(person);
++        audit.record("person.edit sheet=" + sheetId + " by=" + by + " person=" + id
++                + " name=" + name + " grade=" + grade);
++        return saved;
++    }
++}
+diff --git a/src/main/resources/db/migration/V3__person.sql b/src/main/resources/db/migration/V3__person.sql
+new file mode 100644
+index 00000000..e74627ea
+--- /dev/null
++++ b/src/main/resources/db/migration/V3__person.sql
+@@ -0,0 +1,9 @@
++-- People on a sheet. Each has a name and a grade (A, B or C); they are listed in the order they
++-- were added (by id, which the store assigns in increasing order).
++CREATE TABLE person (
++    id       BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    name     VARCHAR(200) NOT NULL,
++    grade    CHAR(1)      NOT NULL CHECK (grade IN ('A', 'B', 'C'))
++);
++CREATE INDEX person_sheet ON person (sheet_id, id);
