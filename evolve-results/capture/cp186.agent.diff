@@ -1,0 +1,186 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 3b7fdf64..47377fc9 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -127,10 +127,13 @@ const YEAR = /^\d{4}$/;
+ // to-date before the from-date is refused (the error). A year entry and its own button generate the
+ // twelve months of fiscal year FY<yyyy> (from the first of the sheet's fiscal start month in that year)
+ // the same way; a year that is not four digits is refused. The count the last press made shows once it
+-// is done, and goes while the next generate runs.
++// is done, and goes while the next generate runs. A second year entry and its button generate the four
++// calendar quarters of that year as periods named <yyyy>-Q1 to <yyyy>-Q4, each as the period form would
++// add it (the server leaves out a quarter whose name is taken or that overlaps a period).
+ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+   const [fields, setFields] = useState<GenerateFields>(NO_DATES);
+   const [year, setYear] = useState('');
++  const [quarterYear, setQuarterYear] = useState('');
+   const queryClient = useQueryClient();
+   const generate = useSingleFlightMutation({
+     mutationFn: (f: GenerateFields) => {
+@@ -156,19 +159,40 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+       void queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+     },
+   });
+-  const change = (key: keyof GenerateFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
+-    setFields({ ...fields, [key]: e.target.value });
++  const generateQuarters = useSingleFlightMutation({
++    mutationFn: (y: string) => {
++      if (!YEAR.test(y)) return Promise.reject(new Error('invalid year'));
++      return postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/generate-quarters`, {
++        year: y,
++        user,
++      });
++    },
++    onSettled: () => {
++      void queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
++    },
++  });
++  const resetAll = () => {
+     generate.reset();
+     generateFy.reset();
++    generateQuarters.reset();
++  };
++  const change = (key: keyof GenerateFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
++    setFields({ ...fields, [key]: e.target.value });
++    resetAll();
+   };
+-  const made = generate.isSuccess ? generate.data.made : generateFy.isSuccess ? generateFy.data.made : null;
++  const made = generate.isSuccess
++    ? generate.data.made
++    : generateFy.isSuccess
++      ? generateFy.data.made
++      : generateQuarters.isSuccess
++        ? generateQuarters.data.made
++        : null;
+   return (
+     <form
+       data-testid="period-generate-form"
+       onSubmit={(e) => {
+         e.preventDefault();
+-        generateFy.reset();
+-        generate.reset();
++        resetAll();
+         generate.mutate({ from: fields.from.trim(), to: fields.to.trim() });
+       }}
+     >
+@@ -190,8 +214,7 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+           value={year}
+           onChange={(e) => {
+             setYear(e.target.value);
+-            generate.reset();
+-            generateFy.reset();
++            resetAll();
+           }}
+         />
+       </label>{' '}
+@@ -200,12 +223,35 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+         data-testid="period-generate-fy"
+         disabled={generateFy.isPending}
+         onClick={() => {
+-          generate.reset();
+-          generateFy.reset();
++          resetAll();
+           generateFy.mutate(year.trim());
+         }}
+       >
+         Generate fiscal year
++      </button>{' '}
++      <label>
++        Quarters of
++        <input
++          data-testid="period-generate-quarters-year"
++          inputMode="numeric"
++          placeholder="yyyy"
++          value={quarterYear}
++          onChange={(e) => {
++            setQuarterYear(e.target.value);
++            resetAll();
++          }}
++        />
++      </label>{' '}
++      <button
++        type="button"
++        data-testid="period-generate-quarters"
++        disabled={generateQuarters.isPending}
++        onClick={() => {
++          resetAll();
++          generateQuarters.mutate(quarterYear.trim());
++        }}
++      >
++        Generate quarters
+       </button>
+       {made !== null && (
+         <p>
+@@ -222,6 +268,11 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+           Nothing was made: a fiscal year is named by a four-digit year.
+         </p>
+       )}
++      {generateQuarters.isError && (
++        <p role="alert" data-testid="period-generate-error">
++          Nothing was made: quarters are generated for a four-digit year.
++        </p>
++      )}
+     </form>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index e5866fc3..3ed283ba 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -141,6 +141,18 @@ public class PeriodController {
+         return new GenerateResult(service.generateFiscalYear(sheetId, year, request.user()));
+     }
+ 
++    /** Generate the four calendar quarters of a year (yyyy-Q1 to yyyy-Q4), leaving out taken or overlapping ones. */
++    @PostMapping("/generate-quarters")
++    public GenerateResult generateQuarters(@PathVariable String sheetId,
++            @Valid @RequestBody GenerateFiscalYearRequest request) {
++        access.requireEditor(sheetId, request.user());
++        int year = Integer.parseInt(request.year().strip());
++        if (year < 1) {
++            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a year");
++        }
++        return new GenerateResult(service.generateQuarters(sheetId, year, request.user()));
++    }
++
+     /** Close a period, fixing its due-total. */
+     @PostMapping("/{name}/close")
+     public PeriodView close(@PathVariable String sheetId, @PathVariable String name,
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 85ebeae6..b50a39ae 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -173,6 +173,33 @@ public class PeriodService {
+         return generate(sheetId, first, first.plusYears(1).minusDays(1), user);
+     }
+ 
++    /**
++     * Generate the four calendar quarters of {@code year} as periods named yyyy-Q1 to yyyy-Q4, each added
++     * as the period form would add it and written as PERIOD_ADDED. A quarter whose name is already a
++     * period on the sheet, or whose days overlap one, is left out. Returns how many were made.
++     */
++    @Transactional
++    public int generateQuarters(String sheetId, int year, String user) {
++        Sheet sheet = sheets.get(sheetId);
++        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
++        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromDateAsc(sheetId));
++        int made = 0;
++        for (int q = 1; q <= 4; q++) {
++            String name = year + "-Q" + q;
++            LocalDate first = LocalDate.of(year, 3 * q - 2, 1);
++            LocalDate end = first.plusMonths(3).minusDays(1);
++            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(first, end))) {
++                continue;
++            }
++            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, end));
++            existing.add(saved);
++            made++;
++            events.publishEvent(new AuditEvent("PERIOD_ADDED", sheetId, user.strip(),
++                    "period=" + saved.getName(), "from=" + saved.getFromDate(), "to=" + saved.getToDate()));
++        }
++        return made;
++    }
++
+     /** The fiscal year (FY<yyyy>) each period's from-date falls in, by period id. */
+     @Transactional(readOnly = true)
+     public java.util.Map<Long, String> fiscalYears(String sheetId, List<Period> list) {
