@@ -5,7 +5,9 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
@@ -31,9 +33,11 @@ public class ClaimService {
     private final RollupService rollup;
     private final PeriodService periods;
     private final RoleService roles;
+    private final ClaimLogRepository log;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods, RoleService roles) {
+            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log) {
+        this.log = log;
         this.roles = roles;
         this.periods = periods;
         this.rollup = rollup;
@@ -42,6 +46,28 @@ public class ClaimService {
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
+    }
+
+    /** Every claim's status log on a sheet: each claim's lines, oldest first, by claim id. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> logs(String sheetId) {
+        Map<Long, List<String>> byClaim = new HashMap<>();
+        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e.line());
+        }
+        return byClaim;
+    }
+
+    /** A claim's status log, oldest first. */
+    @Transactional(readOnly = true)
+    public List<String> log(String sheetId, Long claimId) {
+        return log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimLogEntry::line).toList();
+    }
+
+    /** Log the status a claim has just taken: by whom, on the sheet's today, with its due as computed now. */
+    private void logStatus(String sheetId, Person person, Claim claim, String by) {
+        log.save(new ClaimLogEntry(sheetId, claim.getId(), claim.getStatus(), by, sheets.today(sheetId),
+                rollup.dueShown(sheetId, person, claim)));
     }
 
     /** Every claim on a sheet, newest first. */
@@ -113,6 +139,7 @@ public class ClaimService {
         claim.setCorrects(corrects);
         claim.setDueBy(on.plusDays(sheets.termsFor(sheetId, person.gradeOn(on))));
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, person, saved, by);
         audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(),
                 "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);
         rollup.report(sheetId, by, before);
@@ -205,6 +232,7 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException("no move back to DRAFT");
         };
+        logStatus(sheetId, person, saved, by);
         if (next == ClaimStatus.SETTLED) {
             auditClaim(event, sheetId, by, person, claim, number, "due", shown(claim.getSettledDue()));
         } else {
@@ -232,6 +260,7 @@ public class ClaimService {
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, person, saved, by);
         auditClaim("CLAIM_APPROVED", sheetId, by, person, claim, claim.getNumber(), "due", shown(due));
         rollup.report(sheetId, by, before);
         return saved;
@@ -250,6 +279,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         claim.setStatus(ClaimStatus.OPEN);
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, person, saved, by);
         auditClaim("CLAIM_REJECTED", sheetId, by, person, claim, claim.getNumber(), "reason", reason);
         rollup.report(sheetId, by, before);
         return saved;

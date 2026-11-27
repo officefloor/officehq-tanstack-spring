@@ -256,6 +256,15 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
               <td data-testid="claim-period">{periodOf(periods.data ?? [], c.date)?.name ?? ''}</td>
               <td>
+                <ul data-testid="claim-log">
+                  {(c.log ?? []).map((line, i) => (
+                    <li key={i} data-testid="claim-log-line">
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              </td>
+              <td>
                 <ClaimActions
                   claim={c}
                   editing={editing === c.id}

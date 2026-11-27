@@ -145,6 +145,15 @@ public class RollupService {
                 dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
+    /** The due figure a claim of a person shows now, as the store holds the sheet now (none: n/a). */
+    @Transactional(readOnly = true)
+    public BigDecimal dueShown(String sheetId, Person p, Claim c) {
+        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ONE);
+        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        return figure(sheetRates, floor, late(sheetId), p, c, sheetClaims);
+    }
+
     /**
      * The due-total of a period (from..to, inclusive) as the screen shows it now: the due figures of
      * the counted claims dated in it, added up the same way as the sheet's due-total (a person whose

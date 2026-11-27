@@ -10,6 +10,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
@@ -30,20 +31,24 @@ public class ClaimController {
     /** A claim as the screen shows it: the amount always with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
-            String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy) {
-        public static ClaimView of(Claim c) {
-            return of(c, c.getDate());
+            String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log) {
+        /** The view, with the claim's status log (oldest first). */
+        public static ClaimView of(Claim c, List<String> log) {
+            return of(c, c.getDate(), log);
         }
 
-        /** The view, with the date its live figures round by (a correction's: its corrected claim's). */
-        public static ClaimView of(Claim c, LocalDate roundOn) {
+        /**
+         * The view, with the date its live figures round by (a correction's: its corrected claim's) and
+         * the claim's status log (oldest first).
+         */
+        public static ClaimView of(Claim c, LocalDate roundOn, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundOn, c.getDueBy());
+                    c.getCorrects(), roundOn, c.getDueBy(), log);
         }
     }
 
@@ -123,14 +128,22 @@ public class ClaimController {
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         List<Claim> all = service.list(sheet.trim());
-        return all.stream().map(c -> ClaimView.of(c, RollupService.roundOn(c, all))).toList();
+        Map<Long, List<String>> logs = service.logs(sheet.trim());
+        return all.stream()
+                .map(c -> ClaimView.of(c, RollupService.roundOn(c, all), logs.getOrDefault(c.getId(), List.of())))
+                .toList();
+    }
+
+    /** The view of a claim just changed, with its status log. */
+    private ClaimView view(String sheet, Claim c) {
+        return ClaimView.of(c, service.log(sheet.trim(), c.getId()));
     }
 
     @PostMapping("/people/{personId}/claims")
     public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @Valid @RequestBody ClaimForm body) {
         LocalDate date = body.dateValue();
-        return ClaimView.of(service.add(sheet.trim(), personId, body.amountValue(), date, body.noteValue(),
+        return view(sheet, service.add(sheet.trim(), personId, body.amountValue(), date, body.noteValue(),
                 body.correctsValue(), body.by().trim()));
     }
 
@@ -139,7 +152,7 @@ public class ClaimController {
     public ClaimView edit(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ClaimForm body) {
         LocalDate date = body.dateValue();
-        return ClaimView.of(service.edit(sheet.trim(), id, body.amountValue(), date, body.noteValue(),
+        return view(sheet, service.edit(sheet.trim(), id, body.amountValue(), date, body.noteValue(),
                 body.correctsValue(), body.by().trim()));
     }
 
@@ -147,41 +160,41 @@ public class ClaimController {
     @PostMapping("/claims/{id}/open")
     public ClaimView open(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
-        return ClaimView.of(service.changeStatus(sheet.trim(), id, ClaimStatus.OPEN, body.by().trim()));
+        return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.OPEN, body.by().trim()));
     }
 
     /** Settle an OPEN claim (a clerk above the clerk limit makes it PENDING). */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
-        return ClaimView.of(service.changeStatus(sheet.trim(), id, ClaimStatus.SETTLED, body.by().trim()));
+        return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.SETTLED, body.by().trim()));
     }
 
     /** Approve a PENDING claim (a steward other than who opened it): it becomes SETTLED. */
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
-        return ClaimView.of(service.approve(sheet.trim(), id, body.by().trim()));
+        return view(sheet, service.approve(sheet.trim(), id, body.by().trim()));
     }
 
     /** Reject a PENDING claim with a reason (a steward): it goes back to OPEN. */
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody RejectForm body) {
-        return ClaimView.of(service.reject(sheet.trim(), id, body.reason().trim(), body.by().trim()));
+        return view(sheet, service.reject(sheet.trim(), id, body.reason().trim(), body.by().trim()));
     }
 
     /** Move a DRAFT, OPEN or PENDING claim to another person (a steward). */
     @PostMapping("/claims/{id}/reassign")
     public ClaimView reassign(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ReassignForm body) {
-        return ClaimView.of(service.reassign(sheet.trim(), id, body.personId(), body.by().trim()));
+        return view(sheet, service.reassign(sheet.trim(), id, body.personId(), body.by().trim()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
-        return ClaimView.of(service.changeStatus(sheet.trim(), id, ClaimStatus.VOID, body.by().trim()));
+        return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.VOID, body.by().trim()));
     }
 }

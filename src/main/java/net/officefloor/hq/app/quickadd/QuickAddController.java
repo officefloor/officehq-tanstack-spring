@@ -7,7 +7,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimController.ClaimView;
+import net.officefloor.hq.app.claim.ClaimService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,14 +37,17 @@ public class QuickAddController {
     }
 
     private final QuickAddService service;
+    private final ClaimService claims;
 
-    public QuickAddController(QuickAddService service) {
+    public QuickAddController(QuickAddService service, ClaimService claims) {
         this.service = service;
+        this.claims = claims;
     }
 
     @PostMapping
     public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody QuickAddForm body) {
-        return ClaimView.of(service.add(sheet.trim(), body.name().trim(), body.amountValue(), body.by().trim()));
+        Claim claim = service.add(sheet.trim(), body.name().trim(), body.amountValue(), body.by().trim());
+        return ClaimView.of(claim, claims.log(sheet.trim(), claim.getId()));
     }
 }
