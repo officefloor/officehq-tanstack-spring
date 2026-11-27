@@ -38,7 +38,8 @@ public class SheetController {
      */
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
-            String cap, String proofThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms) {
+            String cap, String proofThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
+            Integer graceDays) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -59,7 +60,8 @@ public class SheetController {
                     settings.latePctOn(today).toPlainString(), s.getPolicyDate(),
                     s.getPeriodNumberingFrom(), gradeTerms,
                     cap == null ? null : cap.toPlainString(),
-                    proofThreshold == null ? null : proofThreshold.toPlainString(), settings.recorded(), perms);
+                    proofThreshold == null ? null : proofThreshold.toPlainString(), settings.recorded(), perms,
+                    settings.graceDays());
         }
     }
 
@@ -302,6 +304,14 @@ public class SheetController {
     public SheetView setPerm(@PathVariable @NotBlank @Size(max = 100) String id,
             @PathVariable String action, @Valid @RequestBody PermForm body) {
         return view(service.setUndated(id.trim(), Settings.PERM_PREFIX + action, body.rolesValue(), body.by().trim()));
+    }
+
+    /** Change the sheet's grace days (a whole number of days, 0 to 36500; blank: off); not dated. */
+    @PutMapping("/{id}/settings/grace-days")
+    public SheetView setGraceDays(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody GradeTermsForm body) {
+        return view(service.setUndated(id.trim(), Settings.GRACE_DAYS,
+                body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
     }
 
     /** Change the sheet's policy date (blank: the sheet's today). */

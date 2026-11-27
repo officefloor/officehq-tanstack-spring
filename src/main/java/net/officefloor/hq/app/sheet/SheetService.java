@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,9 +17,18 @@ public class SheetService {
     private final Audit audit;
     private final ClaimSequenceRepository sequences;
     private final SheetSettingRepository settings;
+    private final ApplicationEventPublisher events;
+
+    /**
+     * Published within the today change, once the new today is set and before its rollup lines: the
+     * sheet's grace days (none: off) go with it.
+     */
+    public record TodayChanged(String sheetId, LocalDate today, Integer graceDays, String by) {
+    }
 
     public SheetService(SheetRepository sheets, RollupService rollup, Audit audit,
-            ClaimSequenceRepository sequences, SheetSettingRepository settings) {
+            ClaimSequenceRepository sequences, SheetSettingRepository settings, ApplicationEventPublisher events) {
+        this.events = events;
         this.settings = settings;
         this.sequences = sequences;
         this.audit = audit;
@@ -39,13 +49,17 @@ public class SheetService {
         return load(sheetId).getToday();
     }
 
-    /** Change the sheet's today. */
+    /**
+     * Change the sheet's today. With grace days set, every open period whose to-date plus the grace
+     * days is before the new today is then closed (see {@link TodayChanged}).
+     */
     @Transactional
     public Sheet setToday(String id, LocalDate today, String by) {
         Sheet sheet = load(id);
         RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
+        events.publishEvent(new TodayChanged(id, today, settings(id).graceDays(), by));
         rollup.report(id, by, before);
         return saved;
     }

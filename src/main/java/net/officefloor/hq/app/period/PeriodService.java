@@ -1,12 +1,14 @@
 package net.officefloor.hq.app.period;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -82,9 +84,42 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
+        return doClose(period, by, false);
+    }
+
+    /**
+     * When the sheet's today changes with grace days set, close every open period whose to-date plus
+     * the grace days is before the new today, in order of their to-dates, each as a close by hand
+     * would, its PERIOD_CLOSED line marked auto=yes.
+     */
+    @EventListener
+    @Transactional
+    public void autoClose(SheetService.TodayChanged changed) {
+        if (changed.graceDays() == null) {
+            return;
+        }
+        sheetRows.findForUpdate(changed.sheetId()).orElseThrow();
+        List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
+                .filter(p -> !p.isClosed())
+                .filter(p -> p.getToDate().plusDays(changed.graceDays()).isBefore(changed.today()))
+                .sorted(Comparator.comparing(Period::getToDate))
+                .toList();
+        for (Period period : due) {
+            doClose(period, changed.by(), true);
+        }
+    }
+
+    private Period doClose(Period period, String by, boolean auto) {
+        String sheetId = period.getSheetId();
         period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()));
         Period saved = periods.saveAndFlush(period);
-        audit.change("PERIOD_CLOSED", sheetId, by, "period", name, "total", saved.getClosedTotal().toPlainString());
+        if (auto) {
+            audit.change("PERIOD_CLOSED", sheetId, by, "period", period.getName(), "total",
+                    saved.getClosedTotal().toPlainString(), "auto", "yes");
+        } else {
+            audit.change("PERIOD_CLOSED", sheetId, by, "period", period.getName(), "total",
+                    saved.getClosedTotal().toPlainString());
+        }
         return saved;
     }
 

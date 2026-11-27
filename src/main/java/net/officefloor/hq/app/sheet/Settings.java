@@ -20,6 +20,8 @@ public final class Settings {
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
+    /** Grace days: a whole number, not dated; none: off. */
+    public static final String GRACE_DAYS = "grace-days";
 
     /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
     public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
@@ -112,5 +114,11 @@ public final class Settings {
     public BigDecimal proofThresholdOn(LocalDate on) {
         String v = valueOn(PROOF_THRESHOLD, on);
         return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The sheet's grace days (not dated); none: off. */
+    public Integer graceDays() {
+        String v = valueOn(GRACE_DAYS, null);
+        return v == null ? null : Integer.valueOf(v);
     }
 }
