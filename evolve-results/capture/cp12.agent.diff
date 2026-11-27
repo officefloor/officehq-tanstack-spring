@@ -1,0 +1,151 @@
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 0ee155b8..c438f75b 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -7,7 +7,7 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import type { Person } from '../people/people';
+ import { claimsKey, sumAmounts, useClaims } from './claims';
+ import type { Claim } from './claims';
+-import { dueOn, useRates } from '../rates/rates';
++import { claimDue, useRates } from '../rates/rates';
+ 
+ // A person's claims: their claimed total as a column on the row, and under the row the list of
+ // their claims (newest first) with one form that adds a claim or, once a claim's editor is
+@@ -124,7 +124,7 @@ function PersonClaims({ person }: { person: Person }) {
+               <td data-testid="claim-amount">{c.amount}</td>
+               <td data-testid="claim-date">{c.date}</td>
+               <td data-testid="claim-note">{c.note}</td>
+-              <td data-testid="claim-due">{c.settledDue ?? (rates.isSuccess ? dueOn(c.amount, person.grade, rates.data, c.date) : '')}</td>
++              <td data-testid="claim-due">{rates.isSuccess ? claimDue(c, person.grade, rates.data) : (c.settledDue ?? '')}</td>
+               <td data-testid="claim-status">{c.status}</td>
+               <td>
+                 <ClaimStatusActions claim={c} />
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index d09bb785..2e6e8af6 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -7,14 +7,16 @@ import { putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { GRADES, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+-import { sumAmounts, useClaims } from '../claims/claims';
+-import { NA, dueFor, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
++import { counts, useClaims } from '../claims/claims';
++import type { Claim } from '../claims/claims';
++import { NA, claimDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
+ import { useSheetToday } from '../sheet/sheet';
+ import type { Rate } from './rates';
+ 
+ // The sheet's rates for each grade, each from a from-date (or from the start), set here; and the due
+-// they give: each person's due-total (their claimed times their grade's rate in force on the sheet's
+-// today) and the sheet's due-total (everyone's added up, skipping n/a).
++// they give: each person's due-total (their counted claims' rounded due figures added up; n/a when
++// their grade has no rate today and no settled figure) and the sheet's due-total (everyone's added
++// up, skipping n/a).
+ 
+ function Rates() {
+   const [sheet] = useCurrentSheet();
+@@ -135,9 +137,16 @@ function DueTotalHead() {
+   return <th>Due</th>;
+ }
+ 
+-/** A person's due-total: their claimed times their grade's rate, or n/a when the grade has none. */
+-function personDueTotal(person: Person, claimed: string, rates: Map<string, string>): string {
+-  return dueFor(claimed, person.grade, rates);
++/**
++ * A person's due-total: the already-rounded due figures of their claims that count, added up
++ * (0.00 with none). When their grade has no rate today it is n/a — unless a settled claim that
++ * counts keeps a figure, when it is the sum of the figures there are.
++ */
++function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>): string {
++  const mine = claims.filter((c) => c.personId === person.id && counts(c));
++  const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
++  if (noRateToday && !mine.some((c) => c.settledDue !== null)) return NA;
++  return sumKnown(mine.map((c) => claimDue(c, person.grade, rates)));
+ }
+ 
+ function DueTotal({ person }: { person: Person }) {
+@@ -146,8 +155,7 @@ function DueTotal({ person }: { person: Person }) {
+   const byGrade = useRateByGrade();
+   const today = useSheetToday();
+   if (!claims.isSuccess || !rates.isSuccess || !today) return <td data-testid="person-due-total" />;
+-  const claimed = sumAmounts(claims.data.filter((c) => c.personId === person.id));
+-  return <td data-testid="person-due-total">{personDueTotal(person, claimed, byGrade)}</td>;
++  return <td data-testid="person-due-total">{personDueTotal(person, claims.data, rates.data, byGrade)}</td>;
+ }
+ 
+ function DueRollup() {
+@@ -158,11 +166,7 @@ function DueRollup() {
+   const today = useSheetToday();
+   const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '';
+   const total = ready
+-    ? sumKnown(
+-        people.data.map((p) =>
+-          personDueTotal(p, sumAmounts(claims.data.filter((c) => c.personId === p.id)), byGrade),
+-        ),
+-      )
++    ? sumKnown(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade)))
+     : '';
+   return (
+     <section data-testid="rollup-due">
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index d04e53ef..c353fb65 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -32,12 +32,15 @@ function show(h: bigint): string {
+ }
+ 
+ /**
+- * An amount times a percent, divided by 100, rounded half up (away from zero) to two decimals —
+- * computed exactly. Both are two-decimal strings; amounts and rates are never negative.
++ * An amount times a percent, divided by 100, rounded half to even (banker's rounding) to two
++ * decimals — computed exactly. Both are two-decimal strings; amounts and rates are never negative.
+  */
+ export function applyRate(amount: string, pct: string): string {
+-  const product = hundredths(amount) * hundredths(pct); // in 1/10000 of a cent-percent
+-  return show((product + 5000n) / 10000n);
++  const product = hundredths(amount) * hundredths(pct); // in 1/10000 of a cent
++  let cents = product / 10000n;
++  const rest = product % 10000n;
++  if (rest > 5000n || (rest === 5000n && cents % 2n === 1n)) cents += 1n;
++  return show(cents);
+ }
+ 
+ /** Two-decimal values added up exactly, skipping n/a. */
+@@ -76,14 +79,17 @@ export function useRateByGrade(): Map<string, string> {
+   return ratesOn(rates.data ?? [], today);
+ }
+ 
+-/** An amount's due for a grade: n/a when the grade has no rate. */
+-export function dueFor(amount: string, grade: string | undefined, rates: Map<string, string>): string {
+-  const pct = grade === undefined ? undefined : rates.get(grade);
+-  return pct === undefined ? NA : applyRate(amount, pct);
+-}
+-
+ /** An amount's due for a grade on a date: n/a when no rate of the grade applies on that date. */
+ export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string): string {
+   const pct = rateOn(rates, grade, date);
+   return pct === undefined ? NA : applyRate(amount, pct);
+ }
++
++/** A claim's due figure: the one fixed when it was settled, else live at the rate on its date (n/a when none). */
++export function claimDue(
++  claim: { amount: string; date: string; settledDue: string | null },
++  grade: string | undefined,
++  rates: Rate[],
++): string {
++  return claim.settledDue ?? dueOn(claim.amount, grade, rates, claim.date);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 12d392c0..ea2fa647 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -89,7 +89,7 @@ public class ClaimService {
+             // in force then it stays live
+             claim.setSettledDue(rates.inForce(sheetId, person.getGrade(), claim.getDate())
+                     .map(r -> claim.getAmount().multiply(r.getPct())
+-                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP))
++                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_EVEN))
+                     .orElse(null));
+         }
+         Claim saved = claims.saveAndFlush(claim);

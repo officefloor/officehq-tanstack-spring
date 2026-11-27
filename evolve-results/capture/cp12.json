@@ -1,0 +1,81 @@
+{
+  "checkpoint": 12,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp12_half-even",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "replaced_tests": [
+    "cp07_rates-and-due.spec.ts::rates and due",
+    "cp07_rates-and-due.spec.ts::rates and due scenario 1",
+    "cp08_workflow.spec.ts::workflow scenario 1",
+    "cp08_workflow.spec.ts::workflow scenario 2",
+    "cp08_workflow.spec.ts::workflow scenario 3",
+    "cp09_numbering.spec.ts::numbering scenario 1",
+    "cp10_settle-freezes-due.spec.ts::settle freezes due",
+    "cp10_settle-freezes-due.spec.ts::settle freezes due scenario 3",
+    "cp11_rates-effective-dated.spec.ts::rates effective dated",
+    "cp11_rates-effective-dated.spec.ts::rates effective dated scenario 3"
+  ],
+  "request": {
+    "spec": "Live due now rounds half to even (1.025 becomes 1.02, 1.035 becomes 1.04). A settled claim keeps\nits frozen figure. Every due-total is now the sum of the already-rounded claim figures, not the\nrounded total amount times the rate; a person with nothing that counts shows 0.00. A person whose\ngrade has no rate today still shows n/a even with nothing that counts (n/a wins over 0.00), unless\na settled claim keeps a figure: then the total is the sum of the figures there are. The sheet's\ndue-total is still everyone's due-total added up.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nLive due now rounds half to even (1.025 becomes 1.02, 1.035 becomes 1.04). A settled claim keeps\nits frozen figure. Every due-total is now the sum of the already-rounded claim figures, not the\nrounded total amount times the rate; a person with nothing that counts shows 0.00. A person whose\ngrade has no rate today still shows n/a even with nothing that counts (n/a wins over 0.00), unless\na settled claim keeps a figure: then the total is the sum of the figures there are. The sheet's\ndue-total is still everyone's due-total added up.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "3e79fe3ff1c474e2e5896e46a02d6f4f437ba57c",
+  "reset_sha": "",
+  "preagent_sha": "1c4e17ebe55d39fd687b9efe38f45e6d36eca01e",
+  "prev_sha": "1c4e17ebe55d39fd687b9efe38f45e6d36eca01e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5565674000000002,
+    "input_tokens": 24,
+    "output_tokens": 6249,
+    "cache_read_tokens": 402017,
+    "cache_creation_tokens": 43886,
+    "num_turns": 13,
+    "duration_ms": 275063,
+    "duration_api_ms": 59132,
+    "model": "claude-opus-5-5",
+    "session_id": "f808f3a8-6ab2-4a60-8249-a1b76f6d88c2",
+    "stop_reason": "success",
+    "result_text": "I made the change, and `bin/e2e` now passes all 4 tests in the spec.\n\n- **Live due rounds half to even.** `applyRate` in `features/rates/rates.ts` now rounds that way: 1.025 becomes 1.02 and 1.035 becomes 1.04.\n- **Settling uses the same rounding.** The server rounds the figure it freezes at settlement half to even as well (`ClaimService.java`), so the frozen figure matches the live one shown just before. Claims already settled keep their stored figure.\n- **A claim's figure** is its frozen figure if it has one; otherwise it is the live due at the rate in force on the claim's date, or n/a if there was none. It comes from a new helper, `claimDue`, which both the claim row and the totals use.\n- **A person's due-total** (`features/rates/rates.slot.tsx`) is now the sum of the rounded figures of their open and settled claims, skipping any n/a, and shows 0.00 when they have none. If their grade has no rate today it shows n/a, unless one of those settled claims has a frozen figure; then it is the sum of the figures there are.\n- **The sheet's due-total** is still everyone's due-total added up, skipping n/a.\n\nI also removed `dueFor`, an old helper nothing used any more.\n\nOne reading to check: the request doesn't say which date's rate sets a live claim's figure inside the total. I used the claim's own date, as each claim row already does, and the spec's expected values match that. A grade with no rate on today's date still gives n/a as described.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5565674000000002,
+        "num_turns": 13,
+        "duration_ms": 275063,
+        "duration_api_ms": 59132,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp12.agent.jsonl",
+  "agent_diff_file": "cp12.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
