@@ -1,0 +1,147 @@
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 298d1a73..37beb9b8 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -274,13 +274,29 @@ function capFor(person: PersonView, cap: string | null | undefined, sharing?: Sh
+   return format(left < 0n ? 0n : left);
+ }
+ 
++/**
++ * A holder's part of an unsettled shared claim: its amount times their share divided by 100, times the
++ * rate of their grade divided by 100, rounded to two decimals like the claim. Exact, in whole units.
++ */
++export function holderPart(amount: string, share: string, pct: string, halfUp = false): string {
++  // amount cents x share hundredths x rate hundredths = the part in 1/100000000 of a cent.
++  const signed = hundredths(amount) * hundredths(share) * hundredths(pct);
++  const exact = signed < 0n ? -signed : signed;
++  let cents = exact / 100000000n;
++  const rest = exact % 100000000n;
++  if (rest > 50000000n || (rest === 50000000n && (halfUp || cents % 2n === 1n))) cents += 1n;
++  return format(signed < 0n ? -cents : cents);
++}
++
+ /** One part of a shared claim a person holds: the claim and the part (two decimals). */
+ export type HeldPart = { claim: ClaimView; part: string };
+ 
+ /**
+  * The parts of the sheet's shared claims that count (by the rules for the claim's own person): each
+- * holder's part is the claim's due times their share divided by 100, rounded half to even; a claim with
+- * no due (n/a) gives none. `given`: by claim id, the parts its holders hold, in hundredths (taken out of
++ * holder's part is the claim's amount times their share divided by 100, times the rate of the holder's
++ * own grade in force on the claim's date divided by 100, rounded like the claim (0.00 when their grade
++ * has no rate); a settled claim keeps its parts as frozen (its settled due times the share divided by
++ * 100); a claim with no due (n/a) gives none. `given`: by claim id, the parts its holders hold, in hundredths (taken out of
+  * its own person's figures); `held`: by holder's person id, the parts they hold.
+  */
+ export function sharedParts(
+@@ -301,8 +317,18 @@ export function sharedParts(
+     const claimDueNow = claimDue(c, rates, gradeOn(owner, c.date), floor, late);
+     if (claimDueNow === 'n/a') continue;
+     for (const s of c.shares) {
+-      if (!byId.has(s.personId)) continue;
+-      const part = due(claimDueNow, s.share);
++      const holder = byId.get(s.personId);
++      if (!holder) continue;
++      let part: string;
++      if (c.settledDue !== null) {
++        // A settled claim keeps its parts as frozen: its settled due times the share divided by 100.
++        part = due(claimDueNow, s.share);
++      } else {
++        const pct = rateForClaim(rates, gradeOn(holder, c.date), c.date, c.addedSeq);
++        // The holder's grade has no rate: their part is 0.00, and nothing is taken out.
++        if (pct === undefined) continue;
++        part = holderPart(c.amount, s.share, pct, roundsHalfUp(c, late));
++      }
+       given.set(c.id, (given.get(c.id) ?? 0n) + hundredths(part));
+       held.set(s.personId, [...(held.get(s.personId) ?? []), { claim: c, part }]);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java b/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java
+index 14fa55e8..7dae0c47 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimShare.java
+@@ -11,7 +11,8 @@ import java.math.RoundingMode;
+ 
+ /**
+  * One share of a claim: another person on the sheet (the holder) holds a percent of the claim's due.
+- * Their part is the claim's due times the share divided by 100, rounded half to even.
++ * Their part is worked out by RollupService#parts: the claim's amount times the share and the rate of
++ * the holder's own grade, while a settled claim keeps its part frozen (its settled due times the share).
+  */
+ @Entity
+ @Table(name = "claim_share")
+@@ -59,7 +60,7 @@ public class ClaimShare {
+         return share;
+     }
+ 
+-    /** The holder's part of a due (null: n/a, no part). */
++    /** The holder's frozen part of a settled due (null: n/a, no part). */
+     public BigDecimal partOf(BigDecimal due) {
+         return part(due, share);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 3af4017f..e210e4fd 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -184,8 +184,10 @@ public class RollupService {
+ 
+     /**
+      * The parts of the shared claims among {@code all} that count on {@code today} (see {@link #counts},
+-     * for the claim's own person): each holder's part is the claim's due times their share divided by 100,
+-     * rounded half to even; a claim with no due (n/a) gives no parts.
++     * for the claim's own person): each holder's part is the claim's amount times their share divided by
++     * 100, times the rate of the holder's own grade in force on the claim's date divided by 100, rounded
++     * like the claim (0.00 when their grade has no rate); a settled claim keeps its parts as frozen (its
++     * settled due times the share divided by 100); a claim with no due (n/a) gives no parts.
+      */
+     public Parts parts(String sheetId, List<Person> everyone, List<Claim> all, LocalDate today) {
+         Map<Long, BigDecimal> given = new java.util.HashMap<>();
+@@ -199,6 +201,7 @@ public class RollupService {
+         Map<Long, Claim> claimsById = new java.util.HashMap<>();
+         all.forEach(c -> claimsById.put(c.getId(), c));
+         Map<Long, BigDecimal> dues = new java.util.HashMap<>();
++        Book book = live(sheetId);
+         for (net.officefloor.hq.app.claim.ClaimShare s : list) {
+             Claim c = claimsById.get(s.getClaimId());
+             Person owner = c == null ? null : byId.get(c.getPersonId());
+@@ -206,16 +209,39 @@ public class RollupService {
+                 continue;
+             }
+             BigDecimal due = dues.computeIfAbsent(c.getId(), k -> due(sheetId, owner, c));
+-            BigDecimal part = s.partOf(due);
+-            if (part == null) {
++            if (due == null) {
+                 continue;
+             }
++            BigDecimal part;
++            if (c.getSettledDue() != null) {
++                // A settled claim keeps its parts as frozen: its settled due times the share divided by 100.
++                part = s.partOf(due);
++            } else {
++                part = holderPart(book, byId.get(s.getPersonId()), c, s.getShare());
++                if (part == null) {
++                    // The holder's grade has no rate: their part is 0.00, and nothing is taken out.
++                    continue;
++                }
++            }
+             given.merge(c.getId(), part, BigDecimal::add);
+             held.computeIfAbsent(s.getPersonId(), k -> new java.util.ArrayList<>()).add(part);
+         }
+         return new Parts(given, held);
+     }
+ 
++    /**
++     * A holder's part of an unsettled shared claim: the claim's amount times their share divided by 100,
++     * times the rate of the holder's own grade in force on the claim's date divided by 100, rounded like
++     * the claim. Null when the holder's grade has no rate (a part of 0.00).
++     */
++    private BigDecimal holderPart(Book book, Person holder, Claim c, BigDecimal share) {
++        RoundingMode mode = rounding(book, book.sheet(), c);
++        return book.rateForClaim(holder.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq())
++                .map(Rate::getPct)
++                .map(pct -> c.getAmount().multiply(share).multiply(pct).movePointLeft(4).setScale(2, mode))
++                .orElse(null);
++    }
++
+     /**
+      * A sheet's due-total or overdue-total: the people's figures added up, leaving out the single
+      * highest and the single lowest when there are three or more figures.
