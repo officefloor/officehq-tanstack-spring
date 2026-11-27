@@ -270,6 +270,16 @@ public class PersonController {
         transfers.transfer(sheetId, id, request.toSheet(), request.user());
     }
 
+    /** A steward undoes, on the day the person arrived, the transfer that brought them to this sheet. */
+    @PostMapping("/{id}/transfer-undo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transferUndo(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody UserRequest request) {
+        access.requireEditor(sheetId, request.user());
+        access.requireSteward(sheetId, request.user(), "Only a steward can undo a transfer");
+        transfers.undo(sheetId, id, request.user());
+    }
+
     @PostMapping("/{id}/watch")
     public PersonView watch(@PathVariable String sheetId, @PathVariable long id,
             @Valid @RequestBody WatchRequest request) {

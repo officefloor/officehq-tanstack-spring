@@ -163,6 +163,34 @@ public class PersonTransferService {
         });
     }
 
+    /**
+     * Undo the transfer that brought the person ({@code id}) to this sheet: on the sheet-today they
+     * arrived, a steward of this sheet transfers them back to the sheet they came from, by exactly the
+     * transfer's rules and lines. Refused for a person who did not arrive by transfer, or on a later day.
+     * This sheet then writes PERSON_TRANSFER_UNDONE, then its rollup lines.
+     */
+    @Transactional
+    public void undo(String sheetId, Long id, String user) {
+        sheets.get(sheetId);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        String origin = person.getOriginSheet();
+        if (origin == null || origin.isBlank() || person.getArrivedOn() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The person did not arrive by transfer");
+        }
+        if (!person.getArrivedOn().equals(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A transfer can be undone only on the day the person arrived");
+        }
+        String name = person.getName();
+        String by = user.strip();
+        rollup.tracking(sheetId, user, () -> {
+            transfer(sheetId, id, origin, user);
+            events.publishEvent(new AuditEvent("PERSON_TRANSFER_UNDONE", sheetId, by, "name=" + name, "to=" + origin));
+            return null;
+        });
+    }
+
     private void move(String sheetId, String target, Person person) {
         Long pid = person.getId();
         List<Claim> moving = claims.findBySheetIdAndPersonId(sheetId, pid);
@@ -207,8 +235,10 @@ public class PersonTransferService {
         // The person, their claims, logs, comments and lines move to the other sheet.
         // They join the other sheet's list at the end.
         long last = people.maxPosition(target);
-        entityManager.createNativeQuery("UPDATE person SET sheet_id = :t, origin_sheet = :o, position = :pos WHERE id = :p")
-                .setParameter("t", target).setParameter("o", sheetId).setParameter("pos", last + 1).setParameter("p", pid).executeUpdate();
+        entityManager.createNativeQuery("UPDATE person SET sheet_id = :t, origin_sheet = :o, arrived_on = :d, "
+                + "position = :pos WHERE id = :p")
+                .setParameter("t", target).setParameter("o", sheetId).setParameter("d", sheets.today(target))
+                .setParameter("pos", last + 1).setParameter("p", pid).executeUpdate();
         native_("UPDATE claim_log SET sheet_id = :t WHERE claim_id IN (SELECT id FROM claim WHERE person_id = :p)",
                 pid, target);
         native_("UPDATE claim_comment SET sheet_id = :t WHERE claim_id IN (SELECT id FROM claim WHERE person_id = :p)",

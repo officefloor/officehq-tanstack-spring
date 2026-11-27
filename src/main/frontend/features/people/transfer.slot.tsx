@@ -13,7 +13,8 @@ function TransferHead() {
 // The id of another sheet, and the button that transfers the person there. Only a steward may
 // transfer; the server refuses anyone else, a retired person and this sheet's own id. A person known
 // there by name or alias is merged into the person of the other sheet who has it. The person leaves this sheet entirely, so
-// every query of the sheet is re-read.
+// every query of the sheet is re-read. The undo button sends a person who arrived by transfer back to
+// the sheet they came from (a steward, on the sheet-today they arrived; the server refuses the rest).
 function PersonTransfer({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const [to, setTo] = useState('');
   const queryClient = useQueryClient();
@@ -30,7 +31,20 @@ function PersonTransfer({ sheetId, user, person }: { sheetId: string; user: stri
     },
   });
 
-  const announce = usePersonRowAction(person.id, transfer.reset);
+  // Undo the transfer that brought the person here: only a steward, on the sheet-today they arrived;
+  // the server refuses anything else. They go back to the sheet they came from.
+  const undo = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<unknown>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/transfer-undo`, { user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries();
+    },
+  });
+
+  const announce = usePersonRowAction(person.id, () => {
+    transfer.reset();
+    undo.reset();
+  });
 
   return (
     <td>
@@ -42,6 +56,7 @@ function PersonTransfer({ sheetId, user, person }: { sheetId: string; user: stri
         onChange={(e) => {
           setTo(e.target.value);
           transfer.reset();
+          undo.reset();
         }}
       />{' '}
       <button
@@ -51,14 +66,29 @@ function PersonTransfer({ sheetId, user, person }: { sheetId: string; user: stri
         onClick={() => {
           announce();
           transfer.reset();
+          undo.reset();
           transfer.mutate(to);
         }}
       >
         Transfer
       </button>
-      {transfer.isError && (
+      {' '}
+      <button
+        type="button"
+        data-testid="person-transfer-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          announce();
+          transfer.reset();
+          undo.reset();
+          undo.mutate(undefined);
+        }}
+      >
+        Undo transfer
+      </button>
+      {(transfer.isError || undo.isError) && (
         <p role="alert" data-testid="person-error">
-          The person could not be transferred.
+          {undo.isError ? 'The transfer could not be undone.' : 'The person could not be transferred.'}
         </p>
       )}
     </td>

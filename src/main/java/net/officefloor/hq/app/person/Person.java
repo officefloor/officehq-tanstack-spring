@@ -83,6 +83,10 @@ public class Person {
     @Column(name = "origin_sheet")
     private String originSheet;
 
+    /** The sheet's today when the person arrived by transfer, or null when they were never transferred. */
+    @Column(name = "arrived_on")
+    private LocalDate arrivedOn;
+
     /** Raised on each save; a save against an older version is refused (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -205,6 +209,10 @@ public class Person {
 
     public String getOriginSheet() {
         return originSheet;
+    }
+
+    public LocalDate getArrivedOn() {
+        return arrivedOn;
     }
 
     public long getVersion() {
