@@ -68,12 +68,13 @@ public class PlanController {
      * five after the sheet's today, on or before its end).
      */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, List<LocalDate> nextDates) {
+            LocalDate end, long generated, List<LocalDate> nextDates, boolean paused) {
         static final int NEXT = 5;
 
-        static PlanView of(Plan p, long generated, LocalDate today) {
+        static PlanView of(Plan p, long generated, LocalDate today, List<PlanPause> pauses) {
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                    p.getEvery(), p.getDay(), p.getEnd(), generated, p.datesAfter(today, NEXT));
+                    p.getEvery(), p.getDay(), p.getEnd(), generated, p.datesAfter(today, NEXT, pauses),
+                    pauses.stream().anyMatch(PlanPause::isOpen));
         }
     }
 
@@ -90,8 +91,9 @@ public class PlanController {
     public List<PlanView> list(@PathVariable String sheetId) {
         Map<Long, Long> counts = service.generated(sheetId);
         LocalDate today = service.today(sheetId);
-        return service.list(sheetId).stream()
-                .map(p -> PlanView.of(p, counts.getOrDefault(p.getId(), 0L), today)).toList();
+        Map<Long, List<PlanPause>> pauses = service.pauses(sheetId);
+        return service.list(sheetId).stream().map(p -> PlanView.of(p, counts.getOrDefault(p.getId(), 0L), today,
+                pauses.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     /** Add a plan to a person. */
@@ -103,17 +105,39 @@ public class PlanController {
         Plan p = service.add(sheetId, personId, request.amountValue(), PlanRequest.date(request.start()),
                 PlanRequest.number(request.every()), PlanRequest.number(request.day()), PlanRequest.date(request.end()),
                 request.user());
-        return PlanView.of(p, 0, service.today(sheetId));
+        return PlanView.of(p, 0, service.today(sheetId), List.of());
+    }
+
+    /** Who pauses or resumes a plan. */
+    public record PauseRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** Pause a running plan. */
+    @PostMapping("/plans/{planId}/pause")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void pause(@PathVariable String sheetId, @PathVariable long planId,
+            @Valid @RequestBody PauseRequest request) {
+        access.requireEditor(sheetId, request.user());
+        service.pause(sheetId, planId, request.user());
+    }
+
+    /** Resume a paused plan. */
+    @PostMapping("/plans/{planId}/resume")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resume(@PathVariable String sheetId, @PathVariable long planId,
+            @Valid @RequestBody PauseRequest request) {
+        access.requireEditor(sheetId, request.user());
+        service.resume(sheetId, planId, request.user());
     }
 
     /** Generate the claims every plan on the sheet is due. */
     @PostMapping("/plans/generate")
     public GenerateView generate(@PathVariable String sheetId, @Valid @RequestBody GenerateRequest request) {
-        // Nothing due: nothing would change, so there is nothing to refuse; it made none.
-        if (!service.hasDue(sheetId)) {
+        // Nothing due: nothing would change, so there is nothing to refuse; it made none. Likewise for a
+        // viewer, or on an archived sheet: the claim form refuses every date, so each is skipped.
+        if (!service.hasDue(sheetId) || access.isArchived(sheetId) || access.isViewer(sheetId, request.user())) {
             return new GenerateView(0);
         }
-        access.requireEditor(sheetId, request.user());
         return new GenerateView(service.generate(sheetId, request.user()));
     }
 }

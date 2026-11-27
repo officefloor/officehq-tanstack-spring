@@ -16,6 +16,8 @@ export type PlanView = {
   generated: number;
   // The first five plan dates after the sheet's today and on or before the end.
   nextDates: string[];
+  // Paused and not resumed yet: its dates from the pause on are skipped.
+  paused: boolean;
 };
 
 export const plansKey = (sheetId: string) => ['sheet', sheetId, 'plans'] as const;

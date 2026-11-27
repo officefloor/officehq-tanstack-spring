@@ -34,6 +34,7 @@ public class PlanService {
 
     private final PlanRepository plans;
     private final PlanClaimRepository made;
+    private final PlanPauseRepository pauses;
     private final PersonRepository people;
     private final SheetService sheets;
     private final ClaimService claims;
@@ -41,11 +42,13 @@ public class PlanService {
     private final ApplicationEventPublisher events;
     private final TransactionTemplate each;
 
-    public PlanService(PlanRepository plans, PlanClaimRepository made, PersonRepository people, SheetService sheets,
+    public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses,
+            PersonRepository people, SheetService sheets,
             ClaimService claims, EntityManager entityManager, ApplicationEventPublisher events,
             PlatformTransactionManager txManager) {
         this.plans = plans;
         this.made = made;
+        this.pauses = pauses;
         this.people = people;
         this.sheets = sheets;
         this.claims = claims;
@@ -113,6 +116,58 @@ public class PlanService {
         return saved;
     }
 
+    /** Each of the sheet's plans' pauses, by plan id (a plan never paused has none). */
+    @Transactional(readOnly = true)
+    public Map<Long, List<PlanPause>> pauses(String sheetId) {
+        List<Long> ids = plans.findBySheetIdOrderByIdAsc(sheetId).stream().map(Plan::getId).toList();
+        Map<Long, List<PlanPause>> out = new HashMap<>();
+        for (PlanPause p : pauses.findByPlanIdIn(ids)) {
+            out.computeIfAbsent(p.getPlanId(), k -> new java.util.ArrayList<>()).add(p);
+        }
+        return out;
+    }
+
+    /**
+     * Pause a plan as of the sheet's today: its dates from today until it is resumed are skipped. Pausing
+     * a paused plan is refused.
+     */
+    @Transactional
+    public Plan pause(String sheetId, Long planId, String user) {
+        Plan plan = locked(sheetId, planId);
+        if (pauses.findFirstByPlanIdAndResumedOnIsNull(planId).isPresent()) {
+            throw refused("The plan is already paused");
+        }
+        pauses.saveAndFlush(new PlanPause(planId, sheets.get(sheetId).getToday()));
+        audit("PLAN_PAUSED", plan, user);
+        return plan;
+    }
+
+    /** Resume a paused plan as of the sheet's today. Resuming a running plan is refused. */
+    @Transactional
+    public Plan resume(String sheetId, Long planId, String user) {
+        Plan plan = locked(sheetId, planId);
+        PlanPause open = pauses.findFirstByPlanIdAndResumedOnIsNull(planId)
+                .orElseThrow(() -> refused("The plan is not paused"));
+        LocalDate today = sheets.get(sheetId).getToday();
+        open.resume(today.isBefore(open.getPausedOn()) ? open.getPausedOn() : today);
+        pauses.saveAndFlush(open);
+        audit("PLAN_RESUMED", plan, user);
+        return plan;
+    }
+
+    private Plan locked(String sheetId, Long planId) {
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such plan"));
+        entityManager.lock(plan, LockModeType.PESSIMISTIC_WRITE);
+        return plan;
+    }
+
+    private void audit(String event, Plan plan, String user) {
+        String name = people.findById(plan.getPersonId()).map(Person::getName).orElse("");
+        events.publishEvent(new AuditEvent(event, plan.getSheetId(), user.strip(), "name=" + name,
+                "start=" + plan.getStart()));
+    }
+
     /**
      * Generate every plan's due claims, each claim in its own transaction (with its own audit lines),
      * so a date the claim form refuses is skipped without undoing the others. Returns how many were made.
@@ -122,7 +177,7 @@ public class PlanService {
         LocalDate today = sheet.getToday();
         int count = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
-            for (LocalDate day : plan.datesUpTo(today)) {
+            for (LocalDate day : plan.datesUpTo(today, pauses.findByPlanIdOrderByIdAsc(plan.getId()))) {
                 if (made.existsByPlanIdAndPlanDate(plan.getId(), day)) {
                     continue;
                 }
@@ -140,12 +195,12 @@ public class PlanService {
         return count;
     }
 
-    /** Whether any plan has a date up to the sheet's today with no claim made for it yet. */
+    /** Whether any plan has a date up to the sheet's today, not skipped by a pause, with no claim made for it yet. */
     @Transactional(readOnly = true)
     public boolean hasDue(String sheetId) {
         LocalDate today = sheets.get(sheetId).getToday();
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
-            for (LocalDate day : plan.datesUpTo(today)) {
+            for (LocalDate day : plan.datesUpTo(today, pauses.findByPlanIdOrderByIdAsc(plan.getId()))) {
                 if (!made.existsByPlanIdAndPlanDate(plan.getId(), day)) {
                     return true;
                 }
@@ -161,7 +216,8 @@ public class PlanService {
             return false;
         }
         entityManager.lock(plan, LockModeType.PESSIMISTIC_WRITE);
-        if (made.existsByPlanIdAndPlanDate(planId, day)) {
+        if (made.existsByPlanIdAndPlanDate(planId, day)
+                || pauses.findByPlanIdOrderByIdAsc(planId).stream().anyMatch(p -> p.covers(day))) {
             return false;
         }
         Claim claim = claims.add(sheetId, plan.getPersonId(), plan.getAmount().setScale(2), day, "", user);

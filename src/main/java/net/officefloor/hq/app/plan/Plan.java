@@ -141,4 +141,27 @@ public class Plan {
         }
         return out;
     }
+
+    /** The plan's dates up to its end and {@code upTo} that no pause skips, in order. */
+    public List<LocalDate> datesUpTo(LocalDate upTo, List<PlanPause> pauses) {
+        return datesUpTo(upTo).stream().filter(d -> !skipped(d, pauses)).toList();
+    }
+
+    /**
+     * The first {@code limit} plan dates after {@code after}, on or before the end, that no pause skips;
+     * none while the plan is paused (not resumed).
+     */
+    public List<LocalDate> datesAfter(LocalDate after, int limit, List<PlanPause> pauses) {
+        if (pauses.stream().anyMatch(PlanPause::isOpen)) {
+            return List.of();
+        }
+        if (pauses.isEmpty()) {
+            return datesAfter(after, limit);
+        }
+        return datesUpTo(end).stream().filter(d -> d.isAfter(after) && !skipped(d, pauses)).limit(limit).toList();
+    }
+
+    private static boolean skipped(LocalDate date, List<PlanPause> pauses) {
+        return pauses.stream().anyMatch(p -> p.covers(date));
+    }
 }
