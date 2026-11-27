@@ -1,0 +1,287 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 47377fc9..b3d700f0 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -113,6 +113,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+         )}
+       </form>
+       <GeneratePeriods sheetId={sheetId} user={user} />
++      <Rollover sheetId={sheetId} user={user} />
+     </section>
+   );
+ }
+@@ -277,6 +278,63 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
+   );
+ }
+ 
++// Roll a fiscal year over (a steward only): a year entry and a button. The server generates the next
++// fiscal year's twelve periods as the fiscal year generator does, and adds each person's open figure at
++// the end of the old year's last period to their opening balance for the new year's first period. A year
++// that is not four digits, a year with no periods, or a user who is not a steward is refused (the error).
++// The count of periods made shows once it is done, and goes while the next rollover runs.
++function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
++  const [year, setYear] = useState('');
++  const queryClient = useQueryClient();
++  const rollover = useSingleFlightMutation({
++    mutationFn: (y: string) => {
++      if (!YEAR.test(y)) return Promise.reject(new Error('invalid year'));
++      return postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/rollover`, { year: y, user });
++    },
++    onSettled: () => {
++      void queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
++    },
++  });
++  return (
++    <div data-testid="rollover-panel">
++      <label>
++        Roll over fiscal year FY
++        <input
++          data-testid="rollover-year"
++          inputMode="numeric"
++          placeholder="yyyy"
++          value={year}
++          onChange={(e) => {
++            setYear(e.target.value);
++            rollover.reset();
++          }}
++        />
++      </label>{' '}
++      <button
++        type="button"
++        data-testid="rollover"
++        disabled={rollover.isPending}
++        onClick={() => {
++          rollover.reset();
++          rollover.mutate(year.trim());
++        }}
++      >
++        Roll over
++      </button>
++      {rollover.isSuccess && (
++        <p>
++          Rolled over: made <span data-testid="rollover-made">{rollover.data.made}</span> periods.
++        </p>
++      )}
++      {rollover.isError && (
++        <p role="alert" data-testid="rollover-error">
++          Nothing was rolled over: only a steward may roll over a four-digit fiscal year that has periods.
++        </p>
++      )}
++    </div>
++  );
++}
++
+ // One period's row. Closing it is refused by the server (shown as the row's error) when it is
+ // already closed, and soft-closing it when it is closed or soft-closed (a soft-closed period's figures
+ // are fixed, but its claims can still change; closing it fixes them afresh); reopening it when it is not closed or the user is not a steward. The error goes as
+diff --git a/src/main/java/net/officefloor/hq/app/period/RolloverController.java b/src/main/java/net/officefloor/hq/app/period/RolloverController.java
+new file mode 100644
+index 00000000..d74aa16c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/RolloverController.java
+@@ -0,0 +1,46 @@
++package net.officefloor.hq.app.period;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import net.officefloor.hq.app.access.AccessService;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++@RestController
++@RequestMapping("/api/sheets/{sheetId}/rollover")
++public class RolloverController {
++
++    /** The fiscal year to roll over (the calendar year its first day falls in), and who rolls it. */
++    public record RolloverRequest(@NotBlank @Pattern(regexp = "\\s*\\d{4}\\s*") String year,
++            @NotBlank @Size(max = 200) String user) {
++    }
++
++    /** How many periods the rollover made for the next year. */
++    public record RolloverResult(int made) {
++    }
++
++    private final RolloverService service;
++    private final AccessService access;
++
++    public RolloverController(RolloverService service, AccessService access) {
++        this.service = service;
++        this.access = access;
++    }
++
++    @PostMapping
++    public RolloverResult rollover(@PathVariable String sheetId, @Valid @RequestBody RolloverRequest request) {
++        access.requireEditor(sheetId, request.user());
++        int year = Integer.parseInt(request.year().strip());
++        if (year < 1 || year >= 9999) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a year");
++        }
++        return new RolloverResult(service.rollover(sheetId, year, request.user()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/period/RolloverService.java b/src/main/java/net/officefloor/hq/app/period/RolloverService.java
+new file mode 100644
+index 00000000..1b158f36
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/period/RolloverService.java
+@@ -0,0 +1,100 @@
++package net.officefloor.hq.app.period;
++
++import jakarta.persistence.EntityManager;
++import jakarta.persistence.LockModeType;
++import java.math.BigDecimal;
++import java.time.LocalDate;
++import java.util.Comparator;
++import java.util.List;
++import java.util.Map;
++import net.officefloor.hq.app.AuditEvent;
++import net.officefloor.hq.app.access.AccessService;
++import net.officefloor.hq.app.access.Role;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.context.ApplicationEventPublisher;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Roll a fiscal year over: generate the next fiscal year's twelve periods exactly as the fiscal year
++ * generator does, then add each person's open figure at the end of the old year's last period (the due
++ * of their counting claims belonging to a period of the old year, OPEN or PENDING at that period's end)
++ * to their opening balance for the new year's first period, each written as OPENING_SET (a person with
++ * nothing open is left out), then write ROLLOVER. Refused unless the user acts as a steward, and when
++ * the old year has no periods on the sheet.
++ */
++@Service
++public class RolloverService {
++
++    private final SheetService sheets;
++    private final PeriodService periodService;
++    private final PeriodRepository periods;
++    private final PeriodOpeningRepository openings;
++    private final PersonRepository people;
++    private final RollupService rollup;
++    private final AccessService access;
++    private final EntityManager entityManager;
++    private final ApplicationEventPublisher events;
++
++    public RolloverService(SheetService sheets, PeriodService periodService, PeriodRepository periods,
++            PeriodOpeningRepository openings, PersonRepository people, RollupService rollup, AccessService access,
++            EntityManager entityManager, ApplicationEventPublisher events) {
++        this.sheets = sheets;
++        this.periodService = periodService;
++        this.periods = periods;
++        this.openings = openings;
++        this.people = people;
++        this.rollup = rollup;
++        this.access = access;
++        this.entityManager = entityManager;
++        this.events = events;
++    }
++
++    /** Roll fiscal year FY{@code year} over; returns how many periods were made for the next year. */
++    @Transactional
++    public int rollover(String sheetId, int year, String user) {
++        Sheet sheet = sheets.get(sheetId);
++        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
++        if (access.roleOf(sheetId, user) != Role.steward) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward may roll a year over");
++        }
++        String oldFy = "FY" + year;
++        String newFy = "FY" + (year + 1);
++        List<Period> old = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
++                .filter(p -> oldFy.equals(sheet.fiscalYearOf(p.getFromDate()))).toList();
++        if (old.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The year " + oldFy + " has no periods");
++        }
++        LocalDate end = old.stream().map(Period::getToDate).max(Comparator.naturalOrder()).orElseThrow();
++        List<LocalDate[]> ranges = old.stream().map(p -> new LocalDate[] {p.getFromDate(), p.getToDate()}).toList();
++        Map<Long, BigDecimal> open = rollup.personOpenAt(sheetId, end, ranges);
++
++        int made = periodService.generateFiscalYear(sheetId, year + 1, user);
++
++        Period first = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
++                .filter(p -> newFy.equals(sheet.fiscalYearOf(p.getFromDate()))).findFirst().orElse(null);
++        if (first != null) {
++            for (Person person : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++                BigDecimal amount = open.get(person.getId());
++                if (amount == null || amount.signum() == 0) {
++                    continue;
++                }
++                PeriodOpening opening = openings.findByPeriodIdAndPersonId(first.getId(), person.getId())
++                        .orElseGet(() -> new PeriodOpening(sheetId, first.getId(), person.getId()));
++                opening.add(amount);
++                openings.saveAndFlush(opening);
++                events.publishEvent(new AuditEvent("OPENING_SET", sheetId, user.strip(),
++                        "name=" + person.getName(), "period=" + first.getName(),
++                        "amount=" + amount.setScale(2).toPlainString()));
++            }
++        }
++        events.publishEvent(new AuditEvent("ROLLOVER", sheetId, user.strip(), "fy=" + oldFy, "periods=" + made));
++        return made;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index ef7673fa..4ebf1392 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -262,6 +262,48 @@ public class RollupService {
+         return totals;
+     }
+ 
++    /**
++     * Each person's open figure at the end of {@code end}, for every person on the sheet in list order:
++     * the due (as shown now) of their claims that belong to one of {@code periodRanges} (a claim belongs
++     * to the period of its due-by; each range is a period's from and to dates) and were still open (OPEN
++     * or PENDING) at the end of {@code end} by their status log, and counted then (see {@link #countsAsOf}),
++     * added up, skipping those with none (n/a).
++     */
++    @Transactional(readOnly = true)
++    public Map<Long, BigDecimal> personOpenAt(String sheetId, LocalDate end, List<LocalDate[]> periodRanges) {
++        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
++        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
++        Map<Long, ClaimStatus> statusAtEnd = new java.util.HashMap<>();
++        for (ClaimLog l : logs.findBySheetIdOrderByIdAsc(sheetId)) {
++            if (!l.getDate().isAfter(end)) {
++                statusAtEnd.put(l.getClaimId(), l.getStatus());
++            }
++        }
++        Map<Long, BigDecimal> totals = new LinkedHashMap<>();
++        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++            BigDecimal total = zero();
++            for (Claim c : all) {
++                if (!c.getPersonId().equals(p.getId()) || c.getDueBy() == null) {
++                    continue;
++                }
++                LocalDate dueBy = c.getDueBy();
++                if (periodRanges.stream().noneMatch(r -> !dueBy.isBefore(r[0]) && !dueBy.isAfter(r[1]))) {
++                    continue;
++                }
++                ClaimStatus status = statusAtEnd.get(c.getId());
++                if (status == null || !status.isOpen() || !countsAsOf(p, c, status, today)) {
++                    continue;
++                }
++                BigDecimal figure = due(sheetId, p, c);
++                if (figure != null) {
++                    total = total.add(figure);
++                }
++            }
++            totals.put(p.getId(), total.setScale(2));
++        }
++        return totals;
++    }
++
+     /**
+      * Publish one SNAPSHOT line per person, in list order, with the due-total as it stands now: written
+      * when the sheet's today is about to change, for the day being left. Each is also kept as the
