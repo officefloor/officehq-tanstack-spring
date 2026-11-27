@@ -1,0 +1,97 @@
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 03e78d71..5b420894 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -31,7 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
+  * A change takes a {@link #snapshot} before it alters anything, and calls {@link #report} once it has
+  * written its own audit line(s): that records one ROLLUP line per person whose figures moved (people
+  * in the order they were added, a new person counting as moved), then a TOTALS line when the sheet's
+- * totals moved.
++ * totals moved. A person's overdue-total (the due figures of their counted overdue claims) and the
++ * sheet's (over everyone) are among the figures, so a change of today that puts a claim into or out
++ * of overdue is reported too.
+  */
+ @Service
+ public class RollupService {
+@@ -42,11 +44,11 @@ public class RollupService {
+             Comparator.nullsFirst(Comparator.naturalOrder()));
+ 
+     /** A person's figures as shown: claimed with two decimals, due-total with two decimals or n/a. */
+-    public record Figures(String name, String claimed, String dueTotal) {
++    public record Figures(String name, String claimed, String dueTotal, String overdueTotal) {
+     }
+ 
+     /** The sheet's figures at one moment: each person's (by id, in the order added) and the totals. */
+-    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {
++    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {
+     }
+ 
+     /**
+@@ -69,6 +71,15 @@ public class RollupService {
+                     : RoundingMode.HALF_EVEN;
+         }
+ 
++        /** Whether a claim is overdue: OPEN (or PENDING) and its due-by is before today. */
++        public boolean overdue(Claim c) {
++            if (today == null || !c.getStatus().isOpen()) {
++                return false;
++            }
++            LocalDate dueBy = c.getDueBy() != null ? c.getDueBy() : c.getDate().plusDays(terms);
++            return dueBy.isBefore(today);
++        }
++
+         /** The late charge on a claim whose figure (bound, else floored live) is {@code base}. */
+         public BigDecimal charge(Claim c, BigDecimal base) {
+             if (base == null || today == null || !c.getStatus().isOpen() || pct.signum() == 0
+@@ -136,6 +147,7 @@ public class RollupService {
+         Map<Long, Figures> figures = new LinkedHashMap<>();
+         BigDecimal claimedTotal = zero();
+         BigDecimal dueTotal = zero();
++        BigDecimal overdueSheet = zero();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             List<Claim> counted = sheetClaims.stream()
+                     .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
+@@ -147,15 +159,20 @@ public class RollupService {
+                     : counted.stream().map(c -> figure(sheetRates, floor, late, p, c, sheetClaims)).filter(Objects::nonNull)
+                             .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
+             due = capped(cap, due);
++            BigDecimal overdue = counted.stream().filter(late::overdue)
++                    .map(c -> figure(sheetRates, floor, late, p, c, sheetClaims)).filter(Objects::nonNull)
++                    .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
++            overdueSheet = overdueSheet.add(overdue);
+             claimedTotal = claimedTotal.add(claimed);
+             if (due != null) {
+                 dueTotal = dueTotal.add(due);
+             }
+             figures.put(p.getId(), new Figures(p.getName(), claimed.toPlainString(),
+-                    due == null ? NA : due.toPlainString()));
++                    due == null ? NA : due.toPlainString(), overdue.toPlainString()));
+         }
+         return new Snapshot(figures, claimedTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+-                dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
++                dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                overdueSheet.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+     }
+ 
+     /** The due figure a claim of a person shows now, as the store holds the sheet now (none: n/a). */
+@@ -209,14 +226,16 @@ public class RollupService {
+         for (Map.Entry<Long, Figures> e : after.people().entrySet()) {
+             Figures now = e.getValue();
+             Figures was = before.people().get(e.getKey());
+-            if (was == null || !was.claimed().equals(now.claimed()) || !was.dueTotal().equals(now.dueTotal())) {
++            if (was == null || !was.claimed().equals(now.claimed()) || !was.dueTotal().equals(now.dueTotal())
++                    || !was.overdueTotal().equals(now.overdueTotal())) {
+                 audit.change("ROLLUP", sheetId, by, "person", now.name(), "claimed", now.claimed(),
+-                        "due-total", now.dueTotal());
++                        "due-total", now.dueTotal(), "overdue-total", now.overdueTotal());
+             }
+         }
+-        if (!before.claimedTotal().equals(after.claimedTotal()) || !before.dueTotal().equals(after.dueTotal())) {
++        if (!before.claimedTotal().equals(after.claimedTotal()) || !before.dueTotal().equals(after.dueTotal())
++                || !before.overdueTotal().equals(after.overdueTotal())) {
+             audit.change("TOTALS", sheetId, by, "claimed-total", after.claimedTotal(), "due-total",
+-                    after.dueTotal());
++                    after.dueTotal(), "overdue-total", after.overdueTotal());
+         }
+     }
+ 
