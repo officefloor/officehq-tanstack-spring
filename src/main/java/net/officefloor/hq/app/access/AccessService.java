@@ -208,7 +208,8 @@ public class AccessService {
             "void", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
             "close", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
             "reassign", java.util.Set.of(Role.steward),
-            "reopen", java.util.Set.of(Role.steward));
+            "reopen", java.util.Set.of(Role.steward),
+            "today", java.util.Set.of(Role.clerk, Role.restricted, Role.steward));
 
     /**
      * A permission entry as typed, normalised: its roles trimmed and joined by commas, without repeats;

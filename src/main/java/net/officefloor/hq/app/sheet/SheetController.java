@@ -89,6 +89,7 @@ public class SheetController {
     @PostMapping("/{id}/today")
     public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
         access.requireEditor(id, request.user());
+        access.require(id, request.user(), "today");
         return view(service.setToday(id, request.today(), request.user()));
     }
 

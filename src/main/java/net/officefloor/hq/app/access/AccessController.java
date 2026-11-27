@@ -121,6 +121,7 @@ public class AccessController {
             @Size(max = 100) String permReassign,
             @Size(max = 100) String permClose,
             @Size(max = 100) String permReopen,
+            @Size(max = 100) String permToday,
             @Size(max = 200) String parent,
             @NotBlank @Size(max = 200) String user) {
 
@@ -272,7 +273,7 @@ public class AccessController {
          */
         List<AccessService.Permission> permissions() {
             List<AccessService.Permission> out = new java.util.ArrayList<>();
-            String[] sent = { permOpen, permSettle, permVoid, permReassign, permClose, permReopen };
+            String[] sent = { permOpen, permSettle, permVoid, permReassign, permClose, permReopen, permToday };
             for (int i = 0; i < sent.length; i++) {
                 if (sent[i] != null) {
                     String roles = AccessService.normaliseRoles(sent[i]);
@@ -308,7 +309,7 @@ public class AccessController {
             Integer graceA, Integer graceB, Integer graceC,
             String proofThresholdA, String proofThresholdB, String proofThresholdC, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-            String clerkLimitA, String clerkLimitB, String clerkLimitC, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
+            String clerkLimitA, String clerkLimitB, String clerkLimitC, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla, String permToday) {
         static SettingsView of(AccessService.SheetSettings settings) {
             Sheet sheet = settings.sheet();
             java.time.LocalDate today = sheet.getToday();
@@ -331,7 +332,7 @@ public class AccessController {
                     money(sheet.getAlertThreshold()), Sheet.roundingName(sheet.settingOn(Sheet.ROUNDING, today)),
                     money(sheet.getReviewThreshold()), sheet.getEscalateAfter(), sheet.getReviewSla(), sheet.getProofKinds(), sheet.getDefaultGrade(),
                     money(sheet.gradeClerkLimit("A")), money(sheet.gradeClerkLimit("B")), money(sheet.gradeClerkLimit("C")),
-                    sheet.getScoreMid(), sheet.getScoreHigh(), sheet.isScoreLog() ? "on" : null, sheet.getMaxOpen(), sheet.getPendingSla());
+                    sheet.getScoreMid(), sheet.getScoreHigh(), sheet.isScoreLog() ? "on" : null, sheet.getMaxOpen(), sheet.getPendingSla(), sheet.getPermission("today"));
         }
 
         private static String money(BigDecimal value) {

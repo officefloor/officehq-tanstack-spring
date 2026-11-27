@@ -63,10 +63,11 @@ const PROOF_KINDS = /^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/;
 // Default grade (not dated): the grade quick-add gives a new person, and an import line with a blank
 // grade takes; one of the grades; blank: A.
 const DEFAULT_GRADE = /^[A-Z]{1,3}$/;
-// Its permission matrix (not dated): for each of open, settle, void, reassign, close and reopen, the
+// Its permission matrix (not dated): for each of open, settle, void, reassign, close, reopen and today, the
 // roles that may take it, comma separated (e.g. clerk,steward); blank keeps the standing rule (open,
-// settle, void and close by clerk and steward; reassign and reopen by steward).
-type Perm = 'permOpen' | 'permSettle' | 'permVoid' | 'permReassign' | 'permClose' | 'permReopen';
+// settle, void and close by clerk and steward; reassign and reopen by steward). It also covers who may
+// change the sheet's today (standing rule: anyone but a viewer).
+type Perm = 'permOpen' | 'permSettle' | 'permVoid' | 'permReassign' | 'permClose' | 'permReopen' | 'permToday';
 const PERMS: { key: Perm; action: string; standing: string }[] = [
   { key: 'permOpen', action: 'open', standing: 'clerk,steward' },
   { key: 'permSettle', action: 'settle', standing: 'clerk,steward' },
@@ -74,6 +75,7 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
   { key: 'permReassign', action: 'reassign', standing: 'steward' },
   { key: 'permClose', action: 'close', standing: 'clerk,steward' },
   { key: 'permReopen', action: 'reopen', standing: 'steward' },
+  { key: 'permToday', action: 'today', standing: 'clerk,restricted,steward' },
 ];
 const PERM_ROLES = /^\s*(clerk|steward|viewer|restricted)\s*(,\s*(clerk|steward|viewer|restricted)\s*)*$/;
 type FromKey = `${Dated}From`;
@@ -81,7 +83,7 @@ const fromKey = (k: Dated) => `${k}From` as FromKey;
 type SettingFields = { clerkLimit: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; pendingSla: string | null; maxOpen: string | null; scoreLog: string | null; scoreMid: string | null; scoreHigh: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
   clerkLimit: null, clerkLimitA: null, clerkLimitB: null, clerkLimitC: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, pendingSla: null, maxOpen: null, scoreLog: null, scoreMid: null, scoreHigh: null, proofKinds: null, defaultGrade: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
-  permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
+  permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null, permToday: null,
   clerkLimitFrom: '', clerkLimitAFrom: '', clerkLimitBFrom: '', clerkLimitCFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', reviewThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
 };
 const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
@@ -247,6 +249,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             permReassign: fields.permReassign?.trim() ?? null,
             permClose: fields.permClose?.trim() ?? null,
             permReopen: fields.permReopen?.trim() ?? null,
+            permToday: fields.permToday?.trim() ?? null,
           });
         }}
       >

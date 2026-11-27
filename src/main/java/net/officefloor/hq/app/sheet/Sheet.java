@@ -560,7 +560,7 @@ public class Sheet {
 
     /** The actions the permission matrix covers. */
     public static final java.util.List<String> PERMISSION_ACTIONS =
-            java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
+            java.util.List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
 
     /** The roles set for the action, comma separated; null when blank (the standing rule). */
     public String getPermission(String action) {
