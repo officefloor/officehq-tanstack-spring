@@ -1,7 +1,6 @@
 package net.officefloor.hq.app.sheet;
 
 import java.time.LocalDate;
-import net.officefloor.hq.app.Audit;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,11 +9,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class SheetService {
 
     private final SheetRepository sheets;
-    private final Audit audit;
 
-    public SheetService(SheetRepository sheets, Audit audit) {
+    public SheetService(SheetRepository sheets) {
         this.sheets = sheets;
-        this.audit = audit;
     }
 
     /** Load a sheet by id; an id never used before starts an empty sheet. */
@@ -36,7 +33,6 @@ public class SheetService {
         Sheet sheet = load(id);
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
-        audit.record("sheet.today sheet=" + id + " by=" + by + " today=" + today);
         return saved;
     }
 

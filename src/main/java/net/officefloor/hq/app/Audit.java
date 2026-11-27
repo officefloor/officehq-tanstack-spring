@@ -8,6 +8,8 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Audit sink: appends one record per line to a KNOWN FILE (app.audit.file, default .run/audit.log)
@@ -27,8 +29,36 @@ public class Audit {
         this.file = Path.of(path);
     }
 
-    /** Append one audit record. Tests assert the exact line(s) in the file. */
-    public synchronized void record(String entry) {
+    /**
+     * Append one audit record. Tests assert the exact line(s) in the file. Inside a transaction the
+     * record is written only once it commits, so a refused (rolled back) change writes nothing.
+     */
+    public void record(String entry) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    write(entry);
+                }
+            });
+        } else {
+            write(entry);
+        }
+    }
+
+    /**
+     * Record a change to a sheet: the event, then sheet= and by=, then the fields in order, separated
+     * by single spaces. Fields are given as name, value pairs.
+     */
+    public void change(String event, String sheetId, String by, Object... fields) {
+        StringBuilder line = new StringBuilder(event).append(" sheet=").append(sheetId).append(" by=").append(by);
+        for (int i = 0; i + 1 < fields.length; i += 2) {
+            line.append(' ').append(fields[i]).append('=').append(fields[i + 1]);
+        }
+        record(line.toString());
+    }
+
+    private synchronized void write(String entry) {
         try {
             Path parent = file.toAbsolutePath().getParent();
             if (parent != null) {

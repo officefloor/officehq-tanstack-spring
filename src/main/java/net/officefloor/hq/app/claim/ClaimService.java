@@ -1,9 +1,11 @@
 package net.officefloor.hq.app.claim;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -35,12 +37,12 @@ public class ClaimService {
     /** Add a claim to a person; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String by) {
-        people.findByIdAndSheetId(personId, sheetId)
+        Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate on = date != null ? date : sheets.today(sheetId);
         Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, on, note));
-        audit.record("claim.add sheet=" + sheetId + " by=" + by + " claim=" + saved.getId()
-                + " person=" + personId + " amount=" + amount.toPlainString() + " date=" + on);
+        audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(),
+                "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);
         return saved;
     }
 
@@ -54,8 +56,10 @@ public class ClaimService {
         claim.setDate(on);
         claim.setNote(note);
         Claim saved = claims.saveAndFlush(claim);
-        audit.record("claim.edit sheet=" + sheetId + " by=" + by + " claim=" + id
-                + " person=" + claim.getPersonId() + " amount=" + amount.toPlainString() + " date=" + on);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        audit.change("CLAIM_EDITED", sheetId, by, "person", person.getName(),
+                "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);
         return saved;
     }
 }

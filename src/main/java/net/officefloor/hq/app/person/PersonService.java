@@ -36,8 +36,7 @@ public class PersonService {
             throw nameInUse();
         }
         Person saved = save(new Person(sheetId, name, grade));
-        audit.record("person.add sheet=" + sheetId + " by=" + by + " person=" + saved.getId()
-                + " name=" + name + " grade=" + grade);
+        audit.change("PERSON_ADDED", sheetId, by, "name", name, "grade", grade);
         return saved;
     }
 
@@ -52,8 +51,7 @@ public class PersonService {
         person.setName(name);
         person.setGrade(grade);
         Person saved = save(person);
-        audit.record("person.edit sheet=" + sheetId + " by=" + by + " person=" + id
-                + " name=" + name + " grade=" + grade);
+        audit.change("PERSON_EDITED", sheetId, by, "name", name, "grade", grade);
         return saved;
     }
 
