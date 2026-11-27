@@ -1,7 +1,8 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { findByNameOrAlias, usePeople } from '../people/usePeople';
 import { useStatusCounts } from '../summary/summary.slot';
-import { usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
+import { usePeopleDueSum, usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
+import { useWatched } from '../people/useWatched';
 import { usePersonOverdueTotal, useSheetOverdue } from '../claims/overdue.slot';
 import { useCrews } from '../crews/useCrews';
 import { useClaims } from '../claims/useClaims';
@@ -13,6 +14,8 @@ import { useClaims } from '../claims/useClaims';
 // the user's name (by name, else alias, as names are compared), blank when there is no such person.
 // Last, the user's crew total: the due-totals of the crews that person leads, added up; blank when
 // there is no such person or they lead no crew. Then how many REVIEW claims are assigned to the user.
+// Last, the user's watched total: the due-totals of the people the user watches, added up (0.00
+// when watching no one).
 function Header({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const statusCounts = useStatusCounts(sheetId);
@@ -31,6 +34,8 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
   const myReviews = (claims.data ?? []).filter(
     (c) => c.status === 'REVIEW' && c.reviewAssigned != null && c.reviewAssigned === user.trim(),
   ).length;
+  const watched = useWatched(sheetId, user);
+  const watchedDue = usePeopleDueSum(sheetId, watched.data);
   return (
     <header data-testid="sheet-header">
       <span>
@@ -65,6 +70,10 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
       {' · '}
       <span>
         My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
+      </span>
+      {' · '}
+      <span>
+        Watched total: <strong data-testid="watched-due-total">{watchedDue}</strong>
       </span>
     </header>
   );

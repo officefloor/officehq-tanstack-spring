@@ -1,12 +1,10 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { getJson, postJson } from '../../api/http';
+import { useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { usePersonRowAction } from './usePersonRowAction';
 import { type PersonView } from './usePeople';
-
-// Keyed under the sheet, so re-loading the sheet re-reads who the signed-in user watches.
-const watchedKey = (sheetId: string, user: string) => ['sheet', sheetId, 'watched', user] as const;
+import { useWatched, watchedKey } from './useWatched';
 
 function WatchHead() {
   return <th>Watched</th>;
@@ -16,13 +14,7 @@ function WatchHead() {
 // their own watches; a watcher is told (in the audit file) when the person's claim is settled.
 function PersonWatch({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const queryClient = useQueryClient();
-  const watched = useQuery({
-    queryKey: watchedKey(sheetId, user),
-    queryFn: () =>
-      getJson<number[]>(
-        `/api/sheets/${encodeURIComponent(sheetId)}/people/watched?user=${encodeURIComponent(user)}`,
-      ),
-  });
+  const watched = useWatched(sheetId, user);
   const on = (watched.data ?? []).includes(person.id);
 
   const watch = useSingleFlightMutation({

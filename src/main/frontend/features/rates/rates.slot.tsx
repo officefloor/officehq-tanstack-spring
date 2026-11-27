@@ -385,6 +385,27 @@ export function useSheetDueTotal(sheetId: string): string {
   return sumTrimmed(totals);
 }
 
+/** The due-totals of the given people added up (n/a skipped, not trimmed); 0.00 for no one. */
+export function usePeopleDueSum(sheetId: string, ids: number[] | undefined): string {
+  const people = usePeople(sheetId);
+  const claims = useClaims(sheetId);
+  const rates = useRates(sheetId);
+  const today = useSheetToday(sheetId);
+  const floor = useSettings(sheetId).data?.floor;
+  const late = useLate(sheetId);
+  const cap = useSettings(sheetId).data?.cap;
+  const chosen = new Set(ids ?? []);
+  const cents = (people.data ?? [])
+    .filter((p) => chosen.has(p.id))
+    .map((p) =>
+      personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap,
+        { claims: claims.data ?? [], people: people.data ?? [] }),
+    )
+    .filter((v) => v !== 'n/a')
+    .reduce((s, v) => s + hundredths(v), 0n);
+  return format(cents);
+}
+
 function DueTotal({ sheetId }: { sheetId: string; user: string }) {
   const total = useSheetDueTotal(sheetId);
   return (
