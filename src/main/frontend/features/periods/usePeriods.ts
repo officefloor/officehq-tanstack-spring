@@ -25,6 +25,8 @@ export type PeriodView = {
   fy: string;
   /** The most OPEN or PENDING claims a person may have in it; null for no cap. */
   cap: number | null;
+  /** Each person's opening balance for it (by person id; missing: none), counted into their carried figure. */
+  openings: Record<string, string> | null;
 };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
@@ -119,7 +121,7 @@ export function classicPeriodDueTotal(
  * A person's carried figure for a period: the due (as shown now) of their claims that count (see countsAsOf) which
  * belong to a period ending before this one starts (a claim belongs to the period of its due-by) and were still OPEN
  * or PENDING at the end of this period's last day by their status log, added up, skipping those with none (n/a);
- * 0.00 when nothing is carried. For a closed (or soft-closed) period, the one fixed when it was closed (0.00 for a
+ * plus their opening balance for it (see `openings`); 0.00 when nothing is carried. For a closed (or soft-closed) period, the one fixed when it was closed (0.00 for a
  * person added since).
  */
 export function personPeriodCarried(
@@ -142,5 +144,7 @@ export function personPeriodCarried(
     if ((status !== 'OPEN' && status !== 'PENDING') || !countsAsOf(c, p.to, holds)) continue;
     dues.push(claimDue(c, rates, gradeOn(person, c.date), floor, late));
   }
+  const opening = p.openings?.[String(person.id)];
+  if (opening) dues.push(opening);
   return sumSkippingNa(dues);
 }

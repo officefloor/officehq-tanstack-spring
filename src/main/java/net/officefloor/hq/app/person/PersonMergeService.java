@@ -144,6 +144,16 @@ public class PersonMergeService {
                     fromId, toId);
             native_("UPDATE period_person_total SET person_id = :to WHERE person_id = :from", fromId, toId);
 
+            // Opening balances: added to the other's.
+            native_("UPDATE period_opening t SET amount = amount + (SELECT f.amount FROM period_opening f "
+                    + "WHERE f.period_id = t.period_id AND f.person_id = :from) WHERE t.person_id = :to "
+                    + "AND EXISTS (SELECT 1 FROM period_opening f WHERE f.period_id = t.period_id "
+                    + "AND f.person_id = :from)", fromId, toId);
+            native_("DELETE FROM period_opening f WHERE f.person_id = :from AND EXISTS (SELECT 1 "
+                    + "FROM period_opening t WHERE t.period_id = f.period_id AND t.person_id = :to)",
+                    fromId, toId);
+            native_("UPDATE period_opening SET person_id = :to WHERE person_id = :from", fromId, toId);
+
             // Plans: the merged person's plans become the other's.
             native_("UPDATE plan SET person_id = :to WHERE person_id = :from", fromId, toId);
 

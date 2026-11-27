@@ -28,10 +28,12 @@ public class PeriodService {
     private final RollupService rollup;
     private final AccessService access;
     private final PeriodPersonTotalRepository personTotals;
+    private final PeriodOpeningRepository openings;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, EntityManager entityManager,
             ApplicationEventPublisher events, RollupService rollup, AccessService access,
-            PeriodPersonTotalRepository personTotals) {
+            PeriodPersonTotalRepository personTotals, PeriodOpeningRepository openings) {
+        this.openings = openings;
         this.personTotals = personTotals;
         this.access = access;
         this.rollup = rollup;
@@ -72,6 +74,16 @@ public class PeriodService {
         }
         for (PeriodPersonTotal t : personTotals.findByPeriodIdIn(ids)) {
             byPeriod.computeIfAbsent(t.getPeriodId(), k -> new java.util.LinkedHashMap<>()).put(t.getPersonId(), t.getTotal());
+        }
+        return byPeriod;
+    }
+
+    /** Each period's opening balances, by period id then person id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> openings(String sheetId) {
+        java.util.Map<Long, java.util.Map<Long, java.math.BigDecimal>> byPeriod = new java.util.HashMap<>();
+        for (PeriodOpening o : openings.findBySheetId(sheetId)) {
+            byPeriod.computeIfAbsent(o.getPeriodId(), k -> new java.util.LinkedHashMap<>()).put(o.getPersonId(), o.getAmount());
         }
         return byPeriod;
     }
@@ -247,7 +259,11 @@ public class PeriodService {
         List<LocalDate[]> ranges = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
                 .map(p -> new LocalDate[] {p.getFromDate(), p.getToDate()}).toList();
         java.util.Map<Long, java.math.BigDecimal> carried =
-                rollup.personCarried(sheetId, period.getFromDate(), period.getToDate(), ranges);
+                new java.util.HashMap<>(rollup.personCarried(sheetId, period.getFromDate(), period.getToDate(), ranges));
+        // Opening balances pasted for the period count into the carried figure.
+        for (PeriodOpening o : openings.findByPeriodId(period.getId())) {
+            carried.computeIfPresent(o.getPersonId(), (k, v) -> v.add(o.getAmount()).setScale(2));
+        }
         java.math.BigDecimal total =
                 figures.values().stream().reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).setScale(2);
         if (soft) {
