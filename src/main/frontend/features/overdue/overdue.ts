@@ -1,5 +1,5 @@
 import type { Claim } from '../claims/claims';
-import { counts, isOpen } from '../claims/claims';
+import { counts, heldIds, isOpen } from '../claims/claims';
 import type { Person } from '../people/people';
 import { claimDue, sumKnown } from '../rates/rates';
 import type { Rate } from '../rates/rates';
@@ -26,8 +26,8 @@ export function isOverdue(claim: Claim, terms: number, today: string): boolean {
 }
 
 /**
- * A person's overdue figures: how many of their claims that count are overdue (a held person's
- * OPEN claims count in none), and those claims' due figures added up (skipping n/a).
+ * A person's overdue figures: how many of their claims that count are overdue (a person's OPEN claims
+ * dated within a hold count in none), and those claims' due figures added up (skipping n/a).
  */
 export function personOverdue(
   person: Person,
@@ -38,7 +38,7 @@ export function personOverdue(
   today: string,
   late: Late,
 ): { count: number; total: string } {
-  const held = new Set(person.held ? [person.id] : []);
+  const held = heldIds([person]);
   const overdue = claims.filter(
     (c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today),
   );

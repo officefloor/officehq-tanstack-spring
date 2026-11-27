@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import type { ChangeEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
 import { postJson } from '../../api/http';
@@ -6,8 +8,10 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { peopleKey } from './people';
 import type { Person } from './people';
 
-// Hold: on a person's row whether they are on hold, and a button that puts them on hold or takes
-// them off it. While held, their OPEN (and PENDING) claims count in no live total (their settled ones still do).
+// Holds: on a person's row whether they have any hold, each hold (from-date to to-date), and a form
+// that adds a hold from a date (blank takes the sheet's today) to an optional to-date. Only their
+// OPEN (and PENDING) claims dated within a hold, and not bound by a statement, count in no live
+// total. A hold ends on its to-date; there is no separate release.
 
 function HoldHead() {
   return (
@@ -18,38 +22,50 @@ function HoldHead() {
   );
 }
 
+type Form = { from: string; to: string };
+const EMPTY: Form = { from: '', to: '' };
+
 function PersonHold({ person }: { person: Person }) {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
-  const toggle = useMutation({
-    mutationFn: (hold: boolean) =>
-      postJson<Person>(
-        `/api/sheets/${encodeURIComponent(sheet)}/people/${person.id}/${hold ? 'hold' : 'release'}`,
-        { by: user },
-      ),
+  const [form, setForm] = useState<Form>(EMPTY);
+  const hold = useMutation({
+    mutationFn: (f: Form) =>
+      postJson<Person>(`/api/sheets/${encodeURIComponent(sheet)}/people/${person.id}/hold`, {
+        from: f.from.trim(),
+        to: f.to.trim(),
+        by: user,
+      }),
     onSuccess: async () => {
+      setForm(EMPTY);
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
-  const run = useSubmitOnce(toggle);
+  const run = useSubmitOnce(hold);
+  const change = (field: keyof Form) => (e: ChangeEvent<HTMLInputElement>) => {
+    setForm((f) => ({ ...f, [field]: e.target.value }));
+    hold.reset();
+  };
 
   return (
     <>
       <td data-testid="person-hold">{person.held ? 'yes' : 'no'}</td>
       <td>
-        <button
-          type="button"
-          data-testid="person-hold-toggle"
-          disabled={toggle.isPending}
-          onClick={() => run(!person.held)}
-        >
-          {person.held ? 'Release' : 'Hold'}
+        <ul>
+          {(person.holds ?? []).map((h, i) => (
+            <li key={i} data-testid="person-hold-line">
+              {h.from ?? '…'} – {h.to ?? '…'}
+            </li>
+          ))}
+        </ul>
+        <input data-testid="person-hold-from" placeholder="from yyyy-mm-dd" value={form.from} onChange={change('from')} />
+        <input data-testid="person-hold-to" placeholder="to yyyy-mm-dd" value={form.to} onChange={change('to')} />
+        <button type="button" data-testid="person-hold-toggle" disabled={hold.isPending} onClick={() => run(form)}>
+          Hold
         </button>
-        {toggle.isError && (
-          <span data-testid="person-error">
-            The hold could not be changed (someone else may have changed it; re-load the sheet).
-          </span>
+        {hold.isError && (
+          <span data-testid="person-error">The hold could not be added (check the dates).</span>
         )}
       </td>
     </>

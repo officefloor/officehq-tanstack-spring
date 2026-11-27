@@ -143,21 +143,21 @@ public class PersonService {
     }
 
     /**
-     * Put a person on hold, or take them off it. Refused (409) when they already are as asked (someone
-     * else held or released them meanwhile).
+     * Put a person on hold from a date (a missing date takes the sheet's today) to an optional to-date.
+     * Refused (400) when the to-date is before the from-date.
      */
     @Transactional
-    public Person setHeld(String sheetId, Long id, boolean held, String by) {
+    public Person hold(String sheetId, Long id, LocalDate from, LocalDate to, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        if (person.isHeld() == held) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    held ? "the person is already on hold" : "the person is not on hold");
+        LocalDate on = from != null ? from : sheets.today(sheetId);
+        if (to != null && to.isBefore(on)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the to-date is before the from-date");
         }
-        person.setHeld(held);
+        person.addHold(on, to);
         Person saved = save(person);
-        audit.change(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, by, "name", person.getName());
+        audit.change("PERSON_HELD", sheetId, by, "name", person.getName(), "from", on);
         rollup.report(sheetId, by, before);
         return saved;
     }

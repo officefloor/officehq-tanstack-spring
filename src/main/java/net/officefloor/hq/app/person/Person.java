@@ -9,9 +9,12 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -43,9 +46,12 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** Whether the person is on hold: their OPEN claims then count in no live total. */
-    @Column(name = "held", nullable = false)
-    private boolean held;
+    /** The person's holds: their OPEN claims dated within one count in no live total. */
+    @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "person_id", nullable = false)
+    @Fetch(FetchMode.SUBSELECT)
+    @OrderBy("id")
+    private List<PersonHold> holds = new ArrayList<>();
 
     /** Raised on every save; an edit made from an older version is refused. */
     @Version
@@ -114,12 +120,24 @@ public class Person {
         this.retiredFrom = retiredFrom;
     }
 
+    /** Whether the person has any hold. */
     public boolean isHeld() {
-        return held;
+        return !holds.isEmpty();
     }
 
-    public void setHeld(boolean held) {
-        this.held = held;
+    /** The person's holds, in the order they were made. */
+    public List<PersonHold> getHolds() {
+        return List.copyOf(holds);
+    }
+
+    /** Whether a date falls within any of the person's holds. */
+    public boolean heldOn(LocalDate on) {
+        return holds.stream().anyMatch(h -> h.covers(on));
+    }
+
+    /** Put the person on hold from a date to an optional to-date. */
+    public void addHold(LocalDate from, LocalDate to) {
+        holds.add(new PersonHold(from, to));
     }
 
     public boolean isRetired() {

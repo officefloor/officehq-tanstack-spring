@@ -208,11 +208,11 @@ public class RollupService {
     }
 
     /**
-     * Whether a person's claim counts toward live totals: OPEN and SETTLED claims do, except that a
-     * held person's OPEN (and PENDING) claims do not.
+     * Whether a person's claim counts toward live totals: OPEN and SETTLED claims do, except a
+     * person's OPEN (and PENDING) claims dated within one of their holds, unless bound by a statement.
      */
     public static boolean counts(Person p, Claim c) {
-        return c.getStatus().counts() && !(p.isHeld() && c.getStatus().isOpen());
+        return c.getStatus().counts() && !(c.getStatus().isOpen() && !c.isBound() && p.heldOn(c.getDate()));
     }
 
     private static BigDecimal zero() {

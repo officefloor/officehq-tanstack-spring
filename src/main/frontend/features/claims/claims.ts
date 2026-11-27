@@ -11,20 +11,34 @@ export function isOpen(status: string): boolean {
 
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[] };
 
-/** The ids of the people on hold (from the sheet's people). */
-export function heldIds(people: ReadonlyArray<{ id: number; held: boolean }>): ReadonlySet<number> {
-  return new Set(people.filter((p) => p.held).map((p) => p.id));
+/** One hold on a person: from its from-date to its to-date, both inclusive (null: open-ended). */
+export type Hold = { from: string | null; to: string | null };
+
+/** The holds of each person on hold, by person id (from the sheet's people). */
+export type Held = ReadonlyMap<number, ReadonlyArray<Hold>>;
+
+/** The holds of the people on hold (from the sheet's people), by person id. */
+export function heldIds(people: ReadonlyArray<{ id: number; holds?: Hold[] }>): Held {
+  return new Map(people.filter((p) => (p.holds ?? []).length > 0).map((p) => [p.id, p.holds ?? []]));
 }
 
-const NONE_HELD: ReadonlySet<number> = new Set();
+const NONE_HELD: Held = new Map();
+
+/** Whether a date (yyyy-mm-dd) falls within a hold. */
+function covers(h: Hold, date: string): boolean {
+  return (h.from === null || date >= h.from) && (h.to === null || date <= h.to);
+}
 
 /**
- * Only OPEN (and PENDING) and SETTLED claims count toward claimed, due-total and every total — except that the
- * OPEN claims of a person on hold (their id in `held`) count in none of them.
+ * Only OPEN (and PENDING) and SETTLED claims count toward claimed, due-total and every total — except that a
+ * person's OPEN claims dated within one of their holds (in `held`) count in none of them, unless bound by a
+ * statement.
  */
-export function counts(c: Claim, held: ReadonlySet<number> = NONE_HELD): boolean {
+export function counts(c: Claim, held: Held = NONE_HELD): boolean {
   if (c.status === 'SETTLED') return true;
-  return isOpen(c.status) && !held.has(c.personId);
+  if (!isOpen(c.status)) return false;
+  const bound = c.stated && c.status !== 'PENDING';
+  return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
 }
 
 export const claimsKey = (sheet: string) => ['sheet', sheet, 'claims'] as const;
@@ -39,8 +53,8 @@ export function useClaims() {
   });
 }
 
-/** The amounts of the claims that count (SETTLED, and OPEN unless their person is held) added up exactly (in cents), shown with two decimals. */
-export function sumAmounts(claims: Claim[], held: ReadonlySet<number> = NONE_HELD): string {
+/** The amounts of the claims that count (SETTLED, and OPEN unless dated within a hold of their person) added up exactly (in cents), shown with two decimals. */
+export function sumAmounts(claims: Claim[], held: Held = NONE_HELD): string {
   const cents = claims.filter((c) => counts(c, held)).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
 }

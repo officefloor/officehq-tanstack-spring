@@ -29,12 +29,18 @@ public class PersonController {
     public record GradeView(String grade, LocalDate from) {
     }
 
+    /** One hold on a person, from its from-date to its to-date (null: open-ended). */
+    public record HoldView(LocalDate from, LocalDate to) {
+    }
+
     /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom, boolean held, List<Long> patronIds, List<GradeView> grades) {
+            LocalDate retiredFrom, boolean held, List<HoldView> holds, List<Long> patronIds,
+            List<GradeView> grades) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom(), p.isHeld(), patronIds,
+                    p.getRetiredFrom(), p.isHeld(),
+                    p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList());
         }
     }
@@ -83,8 +89,28 @@ public class PersonController {
         }
     }
 
-    /** The hold / release form: who is acting. */
-    public record ByForm(@NotBlank @Size(max = 100) String by) {
+    /** The hold form: the from-date (blank takes the sheet's today) and an optional to-date. */
+    public record HoldForm(@Size(max = 20) String from, @Size(max = 20) String to,
+            @NotBlank @Size(max = 100) String by) {
+
+        LocalDate fromValue() {
+            return date(from, "from");
+        }
+
+        LocalDate toValue() {
+            return date(to, "to");
+        }
+    }
+
+    private static LocalDate date(String value, String field) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " must be yyyy-mm-dd");
+        }
     }
 
     private final PersonService service;
@@ -134,14 +160,10 @@ public class PersonController {
 
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
-            @Valid @RequestBody ByForm body) {
-        return view(service.setHeld(sheet.trim(), id, true, body.by().trim()));
-    }
-
-    @PostMapping("/{id}/release")
-    public PersonView release(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
-            @Valid @RequestBody ByForm body) {
-        return view(service.setHeld(sheet.trim(), id, false, body.by().trim()));
+            @Valid @RequestBody HoldForm body) {
+        LocalDate from = body.fromValue();
+        LocalDate to = body.toValue();
+        return view(service.hold(sheet.trim(), id, from, to, body.by().trim()));
     }
 
     private PersonView view(Person p) {

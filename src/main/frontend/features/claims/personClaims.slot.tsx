@@ -6,7 +6,7 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import type { Person } from '../people/people';
-import { claimsKey, sumAmounts, useClaims } from './claims';
+import { claimsKey, heldIds, sumAmounts, useClaims } from './claims';
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
 import { periodOf, usePeriods } from '../periods/periods';
@@ -26,7 +26,7 @@ function ClaimedHead() {
 function Claimed({ person }: { person: Person }) {
   const claims = useClaims();
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  return <td data-testid="person-claimed">{sumAmounts(mine, person.held ? new Set([person.id]) : undefined)}</td>;
+  return <td data-testid="person-claimed">{sumAmounts(mine, heldIds([person]))}</td>;
 }
 
 type Form = { amount: string; date: string; note: string; corrects: string };
