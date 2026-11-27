@@ -3,6 +3,10 @@ package net.officefloor.hq.app.consolidated;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +38,10 @@ public class ConsolidatedController {
     static final List<String> GRADES = List.of("A", "B", "C");
 
     /**
-     * The number of people, and each sheet's due-total and overdue-total added up (two decimals); per
+     * The number of people (each person once across the tree: people whose names or aliases match, as
+     * names are compared, are one person); the due-total and overdue-total over every person of the tree,
+     * leaving out the single highest and the single lowest figure when three or more people have one (two
+     * decimals); per
      * grade, the due-totals of the people on it on each sheet's today (retired people and n/a left out)
      * added up over the tree (two decimals); and per claim status, how many claims of the tree have it.
      */
@@ -63,9 +70,9 @@ public class ConsolidatedController {
         List<String> ids = new ArrayList<>();
         ids.add(sheetId);
         ids.addAll(parents.descendants(sheetId));
-        int people = 0;
-        BigDecimal due = BigDecimal.ZERO.setScale(2);
-        BigDecimal overdue = BigDecimal.ZERO.setScale(2);
+        List<BigDecimal> dueFigures = new ArrayList<>();
+        List<BigDecimal> overdueFigures = new ArrayList<>();
+        List<Set<String>> known = new ArrayList<>();
         Map<String, BigDecimal> grades = new LinkedHashMap<>();
         GRADES.forEach(g -> grades.put(g, BigDecimal.ZERO.setScale(2)));
         Map<String, Integer> statuses = new LinkedHashMap<>();
@@ -74,12 +81,18 @@ public class ConsolidatedController {
         }
         for (String id : ids) {
             RollupService.Snapshot s = rollup.snapshot(id);
-            people += s.people().size();
-            due = due.add(new BigDecimal(s.dueTotal()));
-            overdue = overdue.add(new BigDecimal(s.overdueTotal()));
+            s.people().values().forEach(f -> {
+                if (!"n/a".equals(f.dueTotal())) {
+                    dueFigures.add(new BigDecimal(f.dueTotal()));
+                }
+                overdueFigures.add(new BigDecimal(f.overdueTotal()));
+            });
             LocalDate today = sheets.findById(id).map(Sheet::getToday).orElse(null);
             for (Person p : persons.findBySheetIdOrderByPositionAscIdAsc(id)) {
                 RollupService.Figures f = s.people().get(p.getId());
+                if (f != null) {
+                    known.add(names(p));
+                }
                 if (p.isRetired() || f == null || "n/a".equals(f.dueTotal())) {
                     continue;
                 }
@@ -91,6 +104,55 @@ public class ConsolidatedController {
         }
         Map<String, String> gradeDueTotals = new LinkedHashMap<>();
         grades.forEach((g, t) -> gradeDueTotals.put(g, t.setScale(2).toPlainString()));
-        return new ConsolidatedView(people, due.toPlainString(), overdue.toPlainString(), gradeDueTotals, statuses);
+        return new ConsolidatedView(distinctPeople(known), RollupService.trimmedSum(dueFigures).toPlainString(),
+                RollupService.trimmedSum(overdueFigures).toPlainString(), gradeDueTotals, statuses);
+    }
+
+    /** A person's name and aliases as names are compared: trimmed, ignoring case. */
+    private static Set<String> names(Person p) {
+        Set<String> names = new HashSet<>();
+        names.add(key(p.getName()));
+        p.getAliases().forEach(a -> names.add(key(a)));
+        names.remove("");
+        return names;
+    }
+
+    private static String key(String name) {
+        return name == null ? "" : name.strip().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * How many people there are when people whose names or aliases match are one person (a match joins
+     * them however it is reached: through a third person too).
+     */
+    static int distinctPeople(List<Set<String>> known) {
+        int[] root = new int[known.size()];
+        for (int i = 0; i < root.length; i++) {
+            root[i] = i;
+        }
+        Map<String, Integer> owner = new HashMap<>();
+        for (int i = 0; i < known.size(); i++) {
+            for (String n : known.get(i)) {
+                Integer j = owner.putIfAbsent(n, i);
+                if (j != null) {
+                    root[find(root, i)] = find(root, j);
+                }
+            }
+        }
+        int count = 0;
+        for (int i = 0; i < root.length; i++) {
+            if (find(root, i) == i) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static int find(int[] root, int i) {
+        while (root[i] != i) {
+            root[i] = root[root[i]];
+            i = root[i];
+        }
+        return i;
     }
 }

@@ -148,7 +148,7 @@ public class RollupService {
      * A sheet's due-total or overdue-total: the people's figures added up, leaving out the single
      * highest and the single lowest when there are three or more figures.
      */
-    static BigDecimal trimmedSum(List<BigDecimal> figures) {
+    public static BigDecimal trimmedSum(List<BigDecimal> figures) {
         List<BigDecimal> sorted = figures.stream().sorted().toList();
         List<BigDecimal> kept = sorted.size() >= 3 ? sorted.subList(1, sorted.size() - 1) : sorted;
         return kept.stream().reduce(zero(), BigDecimal::add).setScale(2);

@@ -111,7 +111,9 @@ public class PersonService {
     public Person regrade(String sheetId, Long id, String grade, String user) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        return update(sheetId, id, person.getName(), grade, null, person.getTerms(), person.getContact(), user, null);
+        // The terms are kept exactly as recorded (dated ones too), so they are not on the audit line.
+        return update(sheetId, id, person.getName(), grade, null, person.getTerms(), null, true, person.getContact(),
+                null, true, user, null);
     }
 
     /**
@@ -132,6 +134,14 @@ public class PersonService {
     @Transactional
     public Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, Integer terms,
             LocalDate termsFrom, String contact, String tagText, boolean keepTags, String user, Long version) {
+        return update(sheetId, id, name, grade, gradeFrom, terms, termsFrom, false, contact, tagText, keepTags, user,
+                version);
+    }
+
+    /** As above, leaving the terms as they are recorded when {@code keepTerms}. */
+    private Person update(String sheetId, Long id, String name, String grade, LocalDate gradeFrom, Integer terms,
+            LocalDate termsFrom, boolean keepTerms, String contact, String tagText, boolean keepTags, String user,
+            Long version) {
         return rollup.tracking(sheetId, user, () -> {
             Person person = people.findByIdAndSheetId(id, sheetId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
@@ -151,7 +161,9 @@ public class PersonService {
             // audit line (blank when none); so does a save from the beginning of time whose terms are not
             // the ones in force on the sheet's today (a later dated entry overrides them).
             boolean termsChanged;
-            if (termsFrom != null) {
+            if (keepTerms) {
+                termsChanged = false;
+            } else if (termsFrom != null) {
                 termsChanged = person.setTermsFrom(termsFrom, terms);
             } else {
                 Integer inForce = person.termsOn(sheets.today(sheetId));
