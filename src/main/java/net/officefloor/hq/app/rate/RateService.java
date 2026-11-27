@@ -63,7 +63,7 @@ public class RateService {
      */
     @Transactional(readOnly = true)
     public BigDecimal dueOn(String sheetId, String grade, BigDecimal amount, LocalDate on, RoundingMode rounding) {
-        BigDecimal floor = sheets.floor(sheetId);
+        BigDecimal floor = sheets.floor(sheetId, on);
         return inForce(sheetId, grade, on)
                 .map(r -> RollupService.applyRate(amount, r.getPct(), floor, rounding))
                 .orElse(null);

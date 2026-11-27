@@ -8,6 +8,7 @@ import type { Claim } from '../claims/claims';
 import { ratesOn } from '../rates/rates';
 import type { Rate } from '../rates/rates';
 import { personDueTotal } from '../rates/rates.slot';
+import { lateOf } from '../sheet/sheet';
 import type { SheetInfo } from '../sheet/sheet';
 
 // Downloads the sheet's people as a CSV file: name, grade in force today, retired-from (or nothing)
@@ -21,7 +22,7 @@ export function csvValue(v: string): string {
 
 /** The people as CSV: a header line, then one line per person; every line ends with a line feed. */
 export function peopleCsv(info: SheetInfo, people: Person[], claims: Claim[], rates: Rate[]): string {
-  const late = { pct: info.latePct, terms: info.terms, today: info.today, policy: info.policyDate ?? info.today, cap: info.cap };
+  const late = lateOf(info);
   const byGrade = ratesOn(rates, info.today);
   const lines = [['name', 'grade', 'retired-from', 'due-total']];
   for (const p of people) {

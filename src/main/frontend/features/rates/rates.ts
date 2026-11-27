@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
+import { datedOn, START_FLOOR, START_LATE_PCT } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 
 /**
@@ -162,16 +163,26 @@ export function lateCharge(claim: DueClaim, base: string, late: Late): string {
   const overdueDays = claim.dueBy ? daysBetween(claim.dueBy, late.today) : daysBetween(claim.date, late.today) - late.terms;
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
   if (periods === 0) return '0.00';
-  return applyRate(base, show(hundredths(late.pct) * BigInt(periods)), roundingOf(claim, late));
+  return applyRate(base, show(hundredths(latePctOn(claim, late)) * BigInt(periods)), roundingOf(claim, late));
+}
+
+/** A claim's late percent: the one in force on its date (the sheet's starting one before any recorded). */
+function latePctOn(claim: DueClaim, late: Late): string {
+  return late.pcts ? datedOn(late.pcts, claim.date, START_LATE_PCT) : late.pct;
+}
+
+/** A claim's floor: the one in force on its date (the sheet's starting one before any recorded). */
+function floorOn(claim: DueClaim, late: Late, floor: string): string {
+  return late.floors ? datedOn(late.floors, claim.date, START_FLOOR) : floor;
 }
 
 /**
  * A claim's due figure: the one fixed when it was settled (its late charge frozen in), else the one
  * its person's last statement bound (n/a when it was), else live at the rate on its date, at least
- * the sheet's floor (n/a when no rate) — with its late charge on top.
+ * the sheet's floor in force on its date (n/a when no rate) — with its late charge on top.
  */
 export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
-  const base = isBound(claim) ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, floor, roundingOf(claim, late));
+  const base = isBound(claim) ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, floorOn(claim, late, floor), roundingOf(claim, late));
   return base === NA ? NA : sumKnown([base, lateCharge(claim, base, late)]);
 }

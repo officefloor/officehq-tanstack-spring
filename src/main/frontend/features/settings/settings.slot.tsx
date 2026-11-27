@@ -21,10 +21,19 @@ import type { SheetInfo } from '../sheet/sheet';
 // A grade (A, B or C) may have its own terms (whole days; blank: the sheet's terms). A claim's due-by is
 // fixed when it is created: its date plus the terms of its person's grade on that date.
 
+// Settings that carry a figure (the clerk limit, the floor, the terms — the sheet's and each grade's —, the
+// late percent and the cap) are dated: each is saved from a from-date (yyyy-mm-dd; blank: the sheet's today),
+// keeping the values already recorded. A claim's floor, late percent and terms are those in force on its date;
+// the clerk limit and the cap those in force on the sheet's today. Each "now" shows the value in force on the
+// sheet's today.
+
 const GRADES = ['A', 'B', 'C'] as const;
 type Key = 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap';
 const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap'];
 const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '' };
+/** The settings saved from a from-date; the policy date and the period numbering from-date are not dated. */
+const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap']);
+type Change = { key: Key; value: string; from?: string };
 
 function Settings() {
   const [sheet] = useCurrentSheet();
@@ -38,13 +47,14 @@ function SettingsPanel() {
   const info = useSheetInfo();
   const queryClient = useQueryClient();
   const [values, setValues] = useState<Record<Key, string>>(EMPTY);
+  const [froms, setFroms] = useState<Record<Key, string>>(EMPTY);
   const [touched, setTouched] = useState<Set<Key>>(new Set());
 
   const save = useMutation({
-    mutationFn: async (changes: [Key, string][]) => {
+    mutationFn: async (changes: Change[]) => {
       try {
-        for (const [key, value] of changes) {
-          await putJson<SheetInfo>(`/api/sheets/${encodeURIComponent(sheet)}/settings/${key}`, { value, by: user });
+        for (const { key, value, from } of changes) {
+          await putJson<SheetInfo>(`/api/sheets/${encodeURIComponent(sheet)}/settings/${key}`, { value, from, by: user });
         }
       } finally {
         await queryClient.invalidateQueries({ queryKey: sheetInfoKey(sheet) });
@@ -52,6 +62,7 @@ function SettingsPanel() {
     },
     onSuccess: () => {
       setValues(EMPTY);
+      setFroms(EMPTY);
       setTouched(new Set());
     },
   });
@@ -65,7 +76,9 @@ function SettingsPanel() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    submitSave(KEYS.filter((k) => touched.has(k)).map((k): [Key, string] => [k, values[k].trim()]));
+    submitSave(
+      KEYS.filter((k) => touched.has(k)).map((k): Change => ({ key: k, value: values[k].trim(), ...(DATED.has(k) ? { from: froms[k].trim() } : {}) })),
+    );
   };
 
   const field = (key: Key, placeholder: string, inputMode: 'decimal' | 'numeric' | 'text' = 'decimal') => (
@@ -83,33 +96,47 @@ function SettingsPanel() {
     />
   );
 
+  // a dated setting's from-date (blank: the sheet's today)
+  const from = (key: Key) => (
+    <input
+      data-testid={`setting-${key}-from`}
+      placeholder="from yyyy-mm-dd (blank: today)"
+      inputMode="text"
+      value={froms[key]}
+      onChange={(e) => {
+        setFroms({ ...froms, [key]: e.target.value });
+        save.reset();
+      }}
+    />
+  );
+
   return (
     <section data-testid="settings">
       <h2>Settings</h2>
       <form onSubmit={submit} data-testid="settings-form">
         <label>
           Clerk limit {field('clerk-limit', 'Amount (blank: no limit)')}
-        </label>{' '}
+         {from('clerk-limit')}</label>{' '}
         now <span data-testid="setting-clerk-limit-current">{info.data?.clerkLimit ?? ''}</span>{' '}
         <label>
           Floor {field('floor', 'Amount')}
-        </label>{' '}
+         {from('floor')}</label>{' '}
         now <span data-testid="setting-floor-current">{info.data?.floor ?? ''}</span>{' '}
         <label>
           Terms (days) {field('terms', 'Days', 'numeric')}
-        </label>{' '}
+         {from('terms')}</label>{' '}
         now <span data-testid="setting-terms-current">{info.data?.terms ?? ''}</span>{' '}
         {GRADES.map((g) => (
           <span key={g}>
             <label>
-              Terms for grade {g} {field(`terms-${g}`, 'Days (blank: sheet terms)', 'numeric')}
+              Terms for grade {g} {field(`terms-${g}`, 'Days (blank: sheet terms)', 'numeric')} {from(`terms-${g}`)}
             </label>{' '}
             now <span data-testid={`setting-terms-${g}-current`}>{info.data?.gradeTerms?.[g] ?? ''}</span>{' '}
           </span>
         ))}
         <label>
           Late % {field('late-pct', 'Percent')}
-        </label>{' '}
+         {from('late-pct')}</label>{' '}
         now <span data-testid="setting-late-pct-current">{info.data?.latePct ?? ''}</span>{' '}
         <label>
           Policy date {field('policy-date', 'yyyy-mm-dd (blank: today)', 'text')}
@@ -121,7 +148,7 @@ function SettingsPanel() {
         now <span data-testid="setting-period-numbering-from-current">{info.data?.periodNumberingFrom ?? ''}</span>{' '}
         <label>
           Cap {field('cap', 'Amount (blank: no cap)')}
-        </label>{' '}
+         {from('cap')}</label>{' '}
         now <span data-testid="setting-cap-current">{info.data?.cap ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
@@ -129,7 +156,7 @@ function SettingsPanel() {
         {save.isError && (
           <span data-testid="settings-error">
             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap.
+            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap; a from-date (yyyy-mm-dd) or blank for the sheet's today.
           </span>
         )}
       </form>

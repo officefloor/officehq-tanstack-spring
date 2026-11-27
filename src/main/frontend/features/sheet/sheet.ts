@@ -2,8 +2,30 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 
-/** The sheet: its today, its clerk limit (two decimals; null: no limit), its floor (two decimals), its terms (days), its late percent (two decimals) and its policy date (null: the sheet's today) and each grade's own terms (null: the sheet's terms). */
-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null };
+/** One recorded value of a dated setting: in force from its from-date (yyyy-mm-dd); null: none. */
+export type Dated = { from: string; value: string | null };
+
+/**
+ * The sheet: its today, and the value in force on its today of each dated setting — its clerk limit
+ * (two decimals; null: no limit), its floor (two decimals), its terms (days), its late percent (two
+ * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
+ * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
+ */
+export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null; dated?: Record<string, Dated[]> };
+
+/** The sheet's starting floor and late percent: in force before every from-date recorded. */
+export const START_FLOOR = '1.00';
+export const START_LATE_PCT = '0.00';
+
+/** A dated setting's value in force on a date: the latest from-date on or before it; else `start`. */
+export function datedOn(entries: Dated[] | undefined, date: string, start: string): string {
+  let value: string | null = null;
+  for (const e of entries ?? []) {
+    if (e.from > date) break;
+    value = e.value;
+  }
+  return value == null || value === '' ? start : value;
+}
 
 export const sheetInfoKey = (sheet: string) => ['sheet', sheet, 'info'] as const;
 
@@ -42,10 +64,18 @@ export function useSheetTerms(): number | undefined {
  * set) — a claim rounding by a date before it rounds half up, else half to even — and the sheet's cap
  * (two decimals; null: none): a person's due-total is at most it.
  */
-export type Late = { pct: string; terms: number; today: string; policy: string; cap?: string | null };
+export type Late = { pct: string; terms: number; today: string; policy: string; cap?: string | null; floors?: Dated[]; pcts?: Dated[] };
+
+/** The late charge settings of a sheet as read: the dated floor and late percent go with them. */
+export function lateOf(data: SheetInfo): Late {
+  return {
+    pct: data.latePct, terms: data.terms, today: data.today, policy: data.policyDate ?? data.today, cap: data.cap,
+    floors: data.dated?.floor ?? [], pcts: data.dated?.['late-pct'] ?? [],
+  };
+}
 
 /** The active sheet's late charge settings, or undefined until read. */
 export function useSheetLate(): Late | undefined {
   const data = useSheetInfo().data;
-  return data ? { pct: data.latePct, terms: data.terms, today: data.today, policy: data.policyDate ?? data.today, cap: data.cap } : undefined;
+  return data ? lateOf(data) : undefined;
 }

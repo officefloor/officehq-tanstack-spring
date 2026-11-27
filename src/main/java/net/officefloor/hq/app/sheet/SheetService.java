@@ -15,9 +15,11 @@ public class SheetService {
     private final RollupService rollup;
     private final Audit audit;
     private final ClaimSequenceRepository sequences;
+    private final SheetSettingRepository settings;
 
     public SheetService(SheetRepository sheets, RollupService rollup, Audit audit,
-            ClaimSequenceRepository sequences) {
+            ClaimSequenceRepository sequences, SheetSettingRepository settings) {
+        this.settings = settings;
         this.sequences = sequences;
         this.audit = audit;
         this.rollup = rollup;
@@ -48,98 +50,56 @@ public class SheetService {
         return saved;
     }
 
-    /** The sheet's clerk limit; none means no limit. */
-    public BigDecimal clerkLimit(String sheetId) {
-        return load(sheetId).getClerkLimit();
-    }
-
-    /** Change the sheet's clerk limit (none: no limit). */
-    @Transactional
-    public Sheet setClerkLimit(String id, BigDecimal limit, String by) {
-        load(id);
-        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
-        sheet.setClerkLimit(limit);
-        Sheet saved = sheets.saveAndFlush(sheet);
-        audit.change("SETTING_CHANGED", id, by, "key", "clerk-limit", "value",
-                limit == null ? "" : limit.toPlainString());
-        return saved;
-    }
-
-    /** Change the sheet's cap (none: no cap); due-totals (and so the figures) move with it. */
-    @Transactional
-    public Sheet setCap(String id, BigDecimal cap, String by) {
-        load(id);
-        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
-        RollupService.Snapshot before = rollup.snapshot(id);
-        sheet.setCap(cap);
-        Sheet saved = sheets.saveAndFlush(sheet);
-        audit.change("SETTING_CHANGED", id, by, "key", "cap", "value", cap == null ? "" : cap.toPlainString());
-        rollup.report(id, by, before);
-        return saved;
-    }
-
-    /** The sheet's floor: a claim's live due is at least it. */
-    public BigDecimal floor(String sheetId) {
-        return load(sheetId).getFloor();
-    }
-
-    /** Change the sheet's floor; live dues (and so the figures) move with it. */
-    @Transactional
-    public Sheet setFloor(String id, BigDecimal floor, String by) {
-        load(id);
-        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
-        RollupService.Snapshot before = rollup.snapshot(id);
-        sheet.setFloor(floor);
-        Sheet saved = sheets.saveAndFlush(sheet);
-        audit.change("SETTING_CHANGED", id, by, "key", "floor", "value", floor.toPlainString());
-        rollup.report(id, by, before);
-        return saved;
-    }
-
-    /** Change the sheet's terms (days): the terms of every grade without its own. A claim's due-by is fixed when it is created. */
-    @Transactional
-    public Sheet setTerms(String id, int terms, String by) {
-        load(id);
-        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
-        RollupService.Snapshot before = rollup.snapshot(id);
-        sheet.setTerms(terms);
-        Sheet saved = sheets.saveAndFlush(sheet);
-        audit.change("SETTING_CHANGED", id, by, "key", "terms", "value", Integer.toString(terms));
-        rollup.report(id, by, before);
-        return saved;
-    }
-
-    /** Give a grade (A, B or C) its own terms (days), or none: the grade uses the sheet's terms. */
-    @Transactional
-    public Sheet setGradeTerms(String id, String grade, Integer terms, String by) {
-        load(id);
-        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
-        RollupService.Snapshot before = rollup.snapshot(id);
-        sheet.setGradeTerms(grade, terms);
-        Sheet saved = sheets.saveAndFlush(sheet);
-        audit.change("SETTING_CHANGED", id, by, "key", "terms-" + grade, "value",
-                terms == null ? "" : Integer.toString(terms));
-        rollup.report(id, by, before);
-        return saved;
-    }
-
-    /** The terms (days) for a grade on a sheet: the grade's own, else the sheet's. */
+    /** The sheet's dated settings as the store holds them now. */
     @Transactional(readOnly = true)
-    public int termsFor(String id, String grade) {
-        return sheets.findById(id).map(s -> s.termsFor(grade)).orElse(14);
+    public Settings settings(String sheetId) {
+        return new Settings(settings.findBySheetIdOrderByKeyAscFromAsc(sheetId));
     }
 
-    /** Change the sheet's late percent; late charges (and so the figures) move with it. */
+    /** The sheet's clerk limit in force on its today; none means no limit. */
+    @Transactional(readOnly = true)
+    public BigDecimal clerkLimit(String sheetId) {
+        return settings(sheetId).clerkLimitOn(today(sheetId));
+    }
+
+    /** The sheet's floor in force on a date: a claim's live due is at least it. */
+    @Transactional(readOnly = true)
+    public BigDecimal floor(String sheetId, LocalDate on) {
+        return settings(sheetId).floorOn(on);
+    }
+
+    /** The terms (days) for a grade on a sheet on a date: the grade's own in force then, else the sheet's. */
+    @Transactional(readOnly = true)
+    public int termsFor(String id, String grade, LocalDate on) {
+        return settings(id).termsFor(grade, on);
+    }
+
+    /**
+     * Record a dated setting's value (none: the setting's none — no clerk limit, no cap, a grade on the
+     * sheet's terms) from a from-date (none given: the sheet's today), keeping the values already
+     * recorded; a from-date already recorded has its value replaced. Figures move with it, except for
+     * the clerk limit, which moves none.
+     */
     @Transactional
-    public Sheet setLatePct(String id, BigDecimal latePct, String by) {
+    public Sheet setDated(String id, String key, String value, LocalDate from, String by) {
         load(id);
         Sheet sheet = sheets.findForUpdate(id).orElseThrow();
-        RollupService.Snapshot before = rollup.snapshot(id);
-        sheet.setLatePct(latePct);
-        Sheet saved = sheets.saveAndFlush(sheet);
-        audit.change("SETTING_CHANGED", id, by, "key", "late-pct", "value", latePct.toPlainString());
-        rollup.report(id, by, before);
-        return saved;
+        boolean figures = !Settings.CLERK_LIMIT.equals(key);
+        RollupService.Snapshot before = figures ? rollup.snapshot(id) : null;
+        LocalDate on = from != null ? from : sheet.getToday();
+        SheetSetting setting = settings.findBySheetIdAndKeyAndFrom(id, key, on)
+                .orElseGet(() -> new SheetSetting(id, key, on));
+        setting.setValue(value);
+        settings.saveAndFlush(setting);
+        if (from != null) {
+            audit.change("SETTING_CHANGED", id, by, "key", key, "value", value == null ? "" : value, "from", from);
+        } else {
+            audit.change("SETTING_CHANGED", id, by, "key", key, "value", value == null ? "" : value);
+        }
+        if (figures) {
+            rollup.report(id, by, before);
+        }
+        return sheet;
     }
 
     /** Change the sheet's policy date (none: the sheet's today); live figures' rounding moves with it. */

@@ -1,0 +1,97 @@
+package net.officefloor.hq.app.sheet;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A sheet's dated settings as recorded: for each key, its values by from-date. The value in force on a
+ * date is the one with the latest from-date on or before it; before every from-date the sheet's
+ * starting value (floor 1.00, late percent 0.00, terms 14 days; none for the rest).
+ */
+public final class Settings {
+
+    public static final String FLOOR = "floor";
+    public static final String LATE_PCT = "late-pct";
+    public static final String TERMS = "terms";
+    public static final String CLERK_LIMIT = "clerk-limit";
+    public static final String CAP = "cap";
+
+    public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
+    public static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
+    public static final int START_TERMS = 14;
+
+    public static final Settings NONE = new Settings(List.of());
+
+    /** One recorded value: from its from-date (none when the setting allows none). */
+    public record Entry(LocalDate from, String value) {
+    }
+
+    private final Map<String, List<Entry>> byKey = new LinkedHashMap<>();
+
+    public Settings(List<SheetSetting> recorded) {
+        for (SheetSetting s : recorded) {
+            byKey.computeIfAbsent(s.getKey(), k -> new ArrayList<>()).add(new Entry(s.getFrom(), s.getValue()));
+        }
+        byKey.values().forEach(l -> l.sort((a, b) -> a.from().compareTo(b.from())));
+    }
+
+    /** Every recorded value, by key, each list in from-date order. */
+    public Map<String, List<Entry>> recorded() {
+        return byKey;
+    }
+
+    /** The recorded value in force on a date; none when nothing is recorded on or before it (or it is blank). */
+    public String valueOn(String key, LocalDate on) {
+        String value = null;
+        for (Entry e : byKey.getOrDefault(key, List.of())) {
+            if (on != null && e.from().isAfter(on)) {
+                break;
+            }
+            value = e.value();
+        }
+        return value == null || value.isBlank() ? null : value;
+    }
+
+    public BigDecimal floorOn(LocalDate on) {
+        String v = valueOn(FLOOR, on);
+        return v == null ? START_FLOOR : new BigDecimal(v).setScale(2);
+    }
+
+    public BigDecimal latePctOn(LocalDate on) {
+        String v = valueOn(LATE_PCT, on);
+        return v == null ? START_LATE_PCT : new BigDecimal(v).setScale(2);
+    }
+
+    public int termsOn(LocalDate on) {
+        String v = valueOn(TERMS, on);
+        return v == null ? START_TERMS : Integer.parseInt(v);
+    }
+
+    /** A grade's own terms in force on a date; none: the sheet's terms then. */
+    public Integer gradeTermsOn(String grade, LocalDate on) {
+        String v = valueOn(TERMS + "-" + grade, on);
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The terms (days) for a grade on a date: its own in force then, else the sheet's. */
+    public int termsFor(String grade, LocalDate on) {
+        Integer own = grade == null ? null : gradeTermsOn(grade, on);
+        return own != null ? own : termsOn(on);
+    }
+
+    /** The clerk limit in force on a date; none: no limit. */
+    public BigDecimal clerkLimitOn(LocalDate on) {
+        String v = valueOn(CLERK_LIMIT, on);
+        return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The cap in force on a date; none: no cap. */
+    public BigDecimal capOn(LocalDate on) {
+        String v = valueOn(CAP, on);
+        return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+}
