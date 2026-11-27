@@ -113,6 +113,13 @@ public class PeriodService {
         return saved;
     }
 
+    /** The period of a sheet whose dates contain this date, if any. */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Period> periodOn(String sheetId, LocalDate on) {
+        return periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
+                .filter(p -> p.contains(on)).findFirst();
+    }
+
     /** Refuse a change to a claim dated inside a closed period of the sheet. */
     @Transactional(readOnly = true)
     public void requireOpenOn(String sheetId, LocalDate on) {

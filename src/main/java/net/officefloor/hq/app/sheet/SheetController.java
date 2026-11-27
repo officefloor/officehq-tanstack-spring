@@ -28,12 +28,13 @@ public class SheetController {
      * its terms (days), its late percent (two decimals) and its policy date (null: the sheet's today).
      */
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
-            String latePct, LocalDate policyDate) {
+            String latePct, LocalDate policyDate, LocalDate periodNumberingFrom) {
         static SheetView of(Sheet s) {
             return new SheetView(s.getId(), s.getToday(),
                     s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
                     s.getFloor().setScale(2).toPlainString(), s.getTerms(),
-                    s.getLatePct().setScale(2).toPlainString(), s.getPolicyDate());
+                    s.getLatePct().setScale(2).toPlainString(), s.getPolicyDate(),
+                    s.getPeriodNumberingFrom());
         }
     }
 
@@ -73,12 +74,12 @@ public class SheetController {
         }
     }
 
-    /** The policy date's new value: a date (yyyy-mm-dd), or blank: the sheet's today. */
+    /** A date setting's new value (the policy date, period numbering from): a date (yyyy-mm-dd), or blank: the sheet's today. */
     public record DateForm(
             @Size(max = 30) @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String value,
             @NotBlank @Size(max = 100) String by) {
 
-        @AssertTrue(message = "the policy date must be a date")
+        @AssertTrue(message = "the date must be a date")
         public boolean isDate() {
             try {
                 dateValue();
@@ -154,5 +155,12 @@ public class SheetController {
     public SheetView setPolicyDate(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody DateForm body) {
         return SheetView.of(service.setPolicyDate(id.trim(), body.dateValue(), body.by().trim()));
+    }
+
+    /** Change the sheet's period numbering from-date (blank: off). */
+    @PutMapping("/{id}/settings/period-numbering-from")
+    public SheetView setPeriodNumberingFrom(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody DateForm body) {
+        return SheetView.of(service.setPeriodNumberingFrom(id.trim(), body.dateValue(), body.by().trim()));
     }
 }

@@ -50,6 +50,13 @@ public class Sheet {
     @Column(name = "policy_date")
     private LocalDate policyDate;
 
+    /**
+     * Period numbering from: while set and the sheet's today is on or after it, a claim opened is
+     * numbered within its period; none: off.
+     */
+    @Column(name = "period_numbering_from")
+    private LocalDate periodNumberingFrom;
+
     protected Sheet() {
     }
 
@@ -118,6 +125,19 @@ public class Sheet {
 
     public void setPolicyDate(LocalDate policyDate) {
         this.policyDate = policyDate;
+    }
+
+    public LocalDate getPeriodNumberingFrom() {
+        return periodNumberingFrom;
+    }
+
+    public void setPeriodNumberingFrom(LocalDate periodNumberingFrom) {
+        this.periodNumberingFrom = periodNumberingFrom;
+    }
+
+    /** Whether period numbering is in force: its from-date set and the sheet's today on or after it. */
+    public boolean periodNumberingInForce() {
+        return periodNumberingFrom != null && !today.isBefore(periodNumberingFrom);
     }
 
     /** The policy date in force: the one set, else the sheet's today. */

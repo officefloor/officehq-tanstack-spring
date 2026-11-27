@@ -13,12 +13,14 @@ import type { SheetInfo } from '../sheet/sheet';
 // least it — its terms (whole days; a claim's due-by is its date plus them) and its late percent
 // (two decimals; an overdue claim's due gains it of its figure for every full 30 days overdue) and its
 // policy date (yyyy-mm-dd; blank: the sheet's today — a claim dated before it rounds its live figures
-// half up, one dated on or after it half to even). Saving saves each setting whose field was visited since the last save, each its own
+// half up, one dated on or after it half to even) and its period numbering from-date (yyyy-mm-dd; blank:
+// off — while the sheet's today is on or after it, a claim opened is numbered within its period, <period>-<n>,
+// or X-<n> in no period). Saving saves each setting whose field was visited since the last save, each its own
 // change.
 
-type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'policy-date';
-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'late-pct', 'policy-date'];
-const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'late-pct': '', 'policy-date': '' };
+type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'policy-date' | 'period-numbering-from';
+const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'late-pct', 'policy-date', 'period-numbering-from'];
+const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
 
 function Settings() {
   const [sheet] = useCurrentSheet();
@@ -101,13 +103,17 @@ function SettingsPanel() {
           Policy date {field('policy-date', 'yyyy-mm-dd (blank: today)', 'text')}
         </label>{' '}
         now <span data-testid="setting-policy-date-current">{info.data?.policyDate ?? ''}</span>{' '}
+        <label>
+          Period numbering from {field('period-numbering-from', 'yyyy-mm-dd (blank: off)', 'text')}
+        </label>{' '}
+        now <span data-testid="setting-period-numbering-from-current">{info.data?.periodNumberingFrom ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error">
             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today.
+            0.00 or more (up to two decimals), terms of 0 to 36500 whole days, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off.
           </span>
         )}
       </form>

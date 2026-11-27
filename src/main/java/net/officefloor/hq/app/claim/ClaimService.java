@@ -59,7 +59,7 @@ public class ClaimService {
      * it must name, by number, a SETTLED claim of the same person ({@code corrects}); else it is refused.
      */
     @Transactional
-    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, Long corrects,
+    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
             String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
@@ -82,7 +82,7 @@ public class ClaimService {
      * that is no longer a draft cannot be edited (409): to change an open claim, void it and add a new one.
      */
     @Transactional
-    public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, Long corrects,
+    public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String corrects,
             String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -127,7 +127,8 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
         }
         // the number the claim has: given when it is opened, and kept when it is voided (never reused)
-        Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.nextClaimNumber(sheetId)) : claim.getNumber();
+        // (within its period when period numbering is in force)
+        String number = next == ClaimStatus.OPEN ? nextNumber(sheetId, claim.getDate()) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         // the due the claim has now, while still OPEN (so with its late charge)
@@ -197,7 +198,7 @@ public class ClaimService {
      * A negative amount (a correction) must name, by number, a SETTLED claim of the same person; a
      * claim that is not a correction names none. Anything else is refused (409).
      */
-    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, Long corrects) {
+    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, String corrects) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "only a negative amount corrects a claim");
@@ -216,6 +217,20 @@ public class ClaimService {
         }
     }
 
+    /**
+     * The number an opened claim takes: the next sheet-wide one, or, while period numbering is in force
+     * (its from-date set and the sheet's today on or after it), the next in the claim's period
+     * ({@code <period name>-<n>}), or for a claim in no period the next of its own sequence ({@code X-<n>}).
+     */
+    private String nextNumber(String sheetId, LocalDate claimDate) {
+        if (!sheets.periodNumberingInForce(sheetId)) {
+            return Long.toString(sheets.nextClaimNumber(sheetId));
+        }
+        return periods.periodOn(sheetId, claimDate)
+                .map(p -> p.getName() + "-" + sheets.nextSequenceNumber(sheetId, "period:" + p.getId()))
+                .orElseGet(() -> "X-" + sheets.nextSequenceNumber(sheetId, "none"));
+    }
+
     /** A claim dated after its person's retirement date is refused (409). */
     private static void requireNotAfterRetirement(Person person, LocalDate on) {
         if (person.getRetiredFrom() != null && on.isAfter(person.getRetiredFrom())) {
@@ -225,7 +240,7 @@ public class ClaimService {
     }
 
     /** Record a change to a claim; a claim with a number carries number= at the end of the line. */
-    private void auditClaim(String event, String sheetId, String by, Person person, Claim claim, Long number) {
+    private void auditClaim(String event, String sheetId, String by, Person person, Claim claim, String number) {
         String amount = claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
         if (number == null) {
             audit.change(event, sheetId, by, "person", person.getName(), "amount", amount, "date", claim.getDate());

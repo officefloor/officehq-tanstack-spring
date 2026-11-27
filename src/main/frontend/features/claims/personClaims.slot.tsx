@@ -153,7 +153,7 @@ function PersonClaims({ person }: { person: Person }) {
   const openEditor = (c: Claim) => {
     save.reset();
     setEditing(c.id);
-    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
+    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '' });
   };
 
   const cancel = () => {
@@ -223,7 +223,6 @@ function PersonClaims({ person }: { person: Person }) {
         <input
           data-testid="claim-form-corrects"
           placeholder="Corrects claim no."
-          inputMode="numeric"
           value={form.corrects}
           onChange={(e) => change({ corrects: e.target.value })}
         />

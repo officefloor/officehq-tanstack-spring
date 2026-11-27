@@ -14,8 +14,11 @@ public class SheetService {
     private final SheetRepository sheets;
     private final RollupService rollup;
     private final Audit audit;
+    private final ClaimSequenceRepository sequences;
 
-    public SheetService(SheetRepository sheets, RollupService rollup, Audit audit) {
+    public SheetService(SheetRepository sheets, RollupService rollup, Audit audit,
+            ClaimSequenceRepository sequences) {
+        this.sequences = sequences;
         this.audit = audit;
         this.rollup = rollup;
         this.sheets = sheets;
@@ -118,6 +121,38 @@ public class SheetService {
                 policyDate == null ? "" : policyDate.toString());
         rollup.report(id, by, before);
         return saved;
+    }
+
+    /** Change the sheet's period numbering from-date (none: off). */
+    @Transactional
+    public Sheet setPeriodNumberingFrom(String id, LocalDate from, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        sheet.setPeriodNumberingFrom(from);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SETTING_CHANGED", id, by, "key", "period-numbering-from", "value",
+                from == null ? "" : from.toString());
+        return saved;
+    }
+
+    /** Whether a claim opened now on this sheet is numbered within its period. */
+    public boolean periodNumberingInForce(String sheetId) {
+        return load(sheetId).periodNumberingInForce();
+    }
+
+    /**
+     * Give out the next number of one of the sheet's per-period sequences (1, 2, ...), with no gaps and
+     * never reused; the sheet row is locked until the caller's transaction ends.
+     */
+    @Transactional
+    public long nextSequenceNumber(String id, String seqKey) {
+        load(id);
+        sheets.findForUpdate(id).orElseThrow();
+        ClaimSequence seq = sequences.findById(new ClaimSequence.Key(id, seqKey))
+                .orElseGet(() -> new ClaimSequence(id, seqKey));
+        long number = seq.takeNext();
+        sequences.saveAndFlush(seq);
+        return number;
     }
 
     /**

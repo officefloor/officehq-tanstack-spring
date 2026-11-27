@@ -41,7 +41,7 @@ public class Claim {
 
     /** Given when the claim is opened; none for a draft, kept when the claim is voided. */
     @Column(name = "claim_number")
-    private Long number;
+    private String number;
 
     /** The due fixed when the claim was settled; none otherwise (or when there was no rate). */
     @Column(name = "settled_due", precision = 19, scale = 2)
@@ -61,7 +61,7 @@ public class Claim {
 
     /** The number of the SETTLED claim this one corrects; none unless the claim is a correction. */
     @Column(name = "corrects_number")
-    private Long corrects;
+    private String corrects;
 
     protected Claim() {
     }
@@ -118,11 +118,11 @@ public class Claim {
         this.status = status;
     }
 
-    public Long getNumber() {
+    public String getNumber() {
         return number;
     }
 
-    public void setNumber(Long number) {
+    public void setNumber(String number) {
         this.number = number;
     }
 
@@ -142,11 +142,11 @@ public class Claim {
         this.openedBy = openedBy;
     }
 
-    public Long getCorrects() {
+    public String getCorrects() {
         return corrects;
     }
 
-    public void setCorrects(Long corrects) {
+    public void setCorrects(String corrects) {
         this.corrects = corrects;
     }
 

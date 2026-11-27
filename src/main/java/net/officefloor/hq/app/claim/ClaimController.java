@@ -29,8 +29,8 @@ public class ClaimController {
 
     /** A claim as the screen shows it: the amount always with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
-            ClaimStatus status, Long number, String settledDue, String openedBy, boolean stated,
-            String statedDue, Long corrects, LocalDate roundOn) {
+            ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
+            String statedDue, String corrects, LocalDate roundOn) {
         public static ClaimView of(Claim c) {
             return of(c, c.getDate());
         }
@@ -56,7 +56,7 @@ public class ClaimController {
             @NotNull @Pattern(regexp = "\\s*-?\\d+(\\.\\d{1,2})?\\s*") String amount,
             @Size(max = 20) String date,
             @Size(max = 1000) String note,
-            @Pattern(regexp = "\\s*(\\d{1,15})?\\s*") String corrects,
+            @Size(max = 120) String corrects,
             @NotBlank @Size(max = 100) String by) {
 
         BigDecimal amountValue() {
@@ -74,8 +74,8 @@ public class ClaimController {
             }
         }
 
-        Long correctsValue() {
-            return corrects == null || corrects.isBlank() ? null : Long.valueOf(corrects.trim());
+        String correctsValue() {
+            return corrects == null || corrects.isBlank() ? null : corrects.trim();
         }
 
         String noteValue() {
