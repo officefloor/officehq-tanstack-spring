@@ -51,6 +51,7 @@ public class SheetTables {
             new Table("delegation", BY_SHEET),
             new Table("holiday", BY_SHEET),
             new Table("void_reason", BY_SHEET),
+            new Table("claim_template", BY_SHEET),
             new Table("sheet_role", BY_SHEET));
 
     private static final String SHEET = "sheet";

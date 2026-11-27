@@ -15,6 +15,7 @@ import { dueBy, isOverdue } from '../overdue/overdue';
 import { gradeOn, usePeople } from '../people/people';
 import { useSelectedClaims } from './selection';
 import { useVoidReasons } from '../voidReasons/voidReasons';
+import { useTemplates } from '../templates/templates';
 
 // A person's claims: their claimed total as a column on the row, and under the row the list of
 // their claims (newest first) with one form that adds a claim or, once a claim's editor is
@@ -549,19 +550,37 @@ function PersonClaims({ person }: { person: Person }) {
   });
   const submitSave = useSubmitOnce(save);
 
+  // a DRAFT claim from a template: its amount and note as they are now, dated as a claim with no date
+  const templates = useTemplates();
+  const [template, setTemplate] = useState('');
+  const fromTemplate = useMutation({
+    mutationFn: (name: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/people/${person.id}/claims/from-template`, {
+        template: name,
+        by: user,
+      }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitFromTemplate = useSubmitOnce(fromTemplate);
+
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
 
   const change = (patch: Partial<Form>) => {
     setForm((f) => ({ ...f, ...patch }));
     save.reset();
+    fromTemplate.reset();
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    fromTemplate.reset();
     submitSave({ id: editing, ...form });
   };
 
   const openEditor = (c: Claim) => {
+    fromTemplate.reset();
     save.reset();
     setEditing(c.id);
     setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '', ref: c.ref ?? '', tags: tagsOf(c).join(', ') });
@@ -577,6 +596,7 @@ function PersonClaims({ person }: { person: Person }) {
   });
 
   const cancel = () => {
+    fromTemplate.reset();
     save.reset();
     if (editing !== null) unlock.mutate(editing);
     setEditing(null);
@@ -711,7 +731,34 @@ function PersonClaims({ person }: { person: Person }) {
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing === null ? 'Add claim' : 'Save claim'}
         </button>
-        {save.isError && (
+        <select
+          data-testid="claim-template-select"
+          value={template}
+          onChange={(e) => {
+            setTemplate(e.target.value);
+            fromTemplate.reset();
+            save.reset();
+          }}
+        >
+          <option value="">Template…</option>
+          {(templates.data ?? []).map((t) => (
+            <option key={t.id} value={t.name}>
+              {t.name}
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          data-testid="claim-template-add"
+          disabled={fromTemplate.isPending}
+          onClick={() => {
+            save.reset();
+            submitFromTemplate(template);
+          }}
+        >
+          Add from template
+        </button>
+        {(save.isError || fromTemplate.isError) && (
           <span data-testid="claim-form-error">
             Enter an amount (up to two decimals; a negative amount is a correction and must give the number of a settled claim of this person it corrects) and a date as yyyy-mm-dd not after the person retired; only a draft claim can be edited (not one whose due-by is in a closed period). An external reference must not already be used on the sheet.
           </span>
