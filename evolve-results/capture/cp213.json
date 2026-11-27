@@ -1,0 +1,64 @@
+{
+  "checkpoint": 213,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp213_parent-plans",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A plan on a sheet may name one of the sheet's descendants (a sheet id on the plan form; PLAN_ADDED\ngains sheet=<id> at its end; a sheet that is not a descendant is refused). Its claims are then\ngenerated for the person of the same name on that sheet (none when there is no such person), by\nthat sheet's rules and written in that sheet's audit; the plan still counts what it made.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA plan on a sheet may name one of the sheet's descendants (a sheet id on the plan form; PLAN_ADDED\ngains sheet=<id> at its end; a sheet that is not a descendant is refused). Its claims are then\ngenerated for the person of the same name on that sheet (none when there is no such person), by\nthat sheet's rules and written in that sheet's audit; the plan still counts what it made.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2a0120e8319604202578fe70c6073f7a70eee399",
+  "reset_sha": "",
+  "preagent_sha": "f53c3f6c7543c040e7278a3ee24840bae4b3257f",
+  "prev_sha": "f53c3f6c7543c040e7278a3ee24840bae4b3257f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7943875999999999,
+    "input_tokens": 36,
+    "output_tokens": 9425,
+    "cache_read_tokens": 783518,
+    "cache_creation_tokens": 56130,
+    "num_turns": 19,
+    "duration_ms": 325492,
+    "duration_api_ms": 92662,
+    "model": "claude-opus-5-5",
+    "session_id": "43578388-c74a-47ba-869c-726cab7b868b",
+    "stop_reason": "success",
+    "result_text": "A plan can now name one of its sheet's descendants, and `bin/e2e` passes all 4 acceptance tests.\n\n**How it behaves**\n- The plan form has a new optional **sheet** field (`plan-form-sheet`). If you name a sheet that isn't a descendant, the plan is refused: `plan-error` shows and nothing is stored or written to the audit file.\n- When a sheet is named, `PLAN_ADDED` ends with `sheet=<id>`. Plans without one write the same line as before.\n- When you generate, a plan with a named sheet makes its claims for the person of the same name on that sheet. It uses that sheet's claim rules and writes `CLAIM_ADDED` to that sheet's audit.\n- If that sheet has no one of that name, nothing is made. Generate tries again next time, so the claims appear once the person exists.\n- The plan's \"made\" count on the original sheet includes claims it made on the other sheet.\n- Each plan row shows its named sheet (`plan-sheet`).\n\n**Decisions you may want to check**\n- **Name matching:** an exact name match is used first. If there is none, a match that ignores upper/lower case is used.\n- **Archived or no edit rights:** no claims are made on the named sheet if it is archived or the user is only a viewer there. They're tried again on the next generate, like any other date the claim form refuses. The request didn't cover this case.\n- **Changed sheet tree:** the descendant check only happens when the plan is added. If the parent links change later, the plan keeps generating to the sheet it named.\n\n**Where the changes are**\n- New migration `V107__plan_target_sheet.sql` adds a `target_sheet` column.\n- `Plan.java`, `PlanService.java` and `PlanController.java` hold the server changes.\n- `plans.slot.tsx` and `usePlans.ts` hold the front-end changes.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7943875999999999,
+        "num_turns": 19,
+        "duration_ms": 325492,
+        "duration_api_ms": 92662,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp213.agent.jsonl",
+  "agent_diff_file": "cp213.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
