@@ -1,0 +1,64 @@
+{
+  "checkpoint": 75,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp75_bulk-grade",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "People can be selected (a checkbox on each row) and given a grade together: a grade, a from-date\n(default the sheet's today) and a button. Each selected person, in list order, gets that grade\nfrom that date exactly as the person form would, with the same PERSON_EDITED and rollup lines.\nShow how many were changed.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nPeople can be selected (a checkbox on each row) and given a grade together: a grade, a from-date\n(default the sheet's today) and a button. Each selected person, in list order, gets that grade\nfrom that date exactly as the person form would, with the same PERSON_EDITED and rollup lines.\nShow how many were changed.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "da73794713342f723c6dcb5296134d2bef679754",
+  "reset_sha": "",
+  "preagent_sha": "868789341042b53097a48bb0e9802cb54d4dd730",
+  "prev_sha": "868789341042b53097a48bb0e9802cb54d4dd730",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8691692000000001,
+    "input_tokens": 6,
+    "output_tokens": 824,
+    "cache_read_tokens": 148842,
+    "cache_creation_tokens": 1492,
+    "num_turns": 2,
+    "duration_ms": 9591,
+    "duration_api_ms": 88490,
+    "model": "claude-opus-5-5",
+    "session_id": "2afa72fc-2376-4d3f-9035-1552153db781",
+    "stop_reason": "success",
+    "result_text": "You can now tick people and give them all a grade at once. All 4 tests in the spec pass when run with `bin/e2e`.\n\n**Server**\n- **New endpoint:** `POST /api/sheets/{sheet}/people/bulk-grade` takes the selected ids, a grade (A, B or C), an optional from-date and who is acting. It returns how many people were changed. The new pieces are in `PersonController.java`, plus a new `PersonBulkService.java`.\n- **Same path as the person form:** it goes through the selected people in list order, which is the order they were added, not the order they were ticked. Each one is saved with the existing `PersonService.edit`, keeping their current name and terms. So the `PERSON_EDITED` line and any `ROLLUP`/`TOTALS` lines come out exactly as a normal edit writes them.\n- **From-date:** a blank date behaves like a blank grade date on the person form. It means the sheet's today, and if the person already has that grade nothing new is recorded for them.\n- **Who is refused:** viewers and archived sheets are refused as a whole by the existing guard, which shows `person-error`. If one person's save is refused, they are left as they were and not counted, and the rest still go through.\n\n**Front end** (`features/people/bulkGrade.slot.tsx` and a new `features/people/selection.ts`)\n- There is a new `person-select` checkbox on each person's row.\n- A bar under the people list has the `bulk-grade` select, a `bulk-grade-from` date field and the `bulk-grade-apply` button. The result shows in `bulk-graded`, and a refusal shows `person-error`.\n- The count disappears while the next press runs.\n- After a successful run the ticks are cleared, so the next bulk action doesn't pick up the same people again. The sheet's data is then reloaded so due totals and rollups update.\n\nNo database change was needed, because the grade history table already holds grades with from-dates. I didn't touch the test, `bin/*`, `e2e/support/` or the docs.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8691692000000001,
+        "num_turns": 2,
+        "duration_ms": 9591,
+        "duration_api_ms": 88490,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp75.agent.jsonl",
+  "agent_diff_file": "cp75.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
