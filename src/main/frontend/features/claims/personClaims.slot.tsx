@@ -205,7 +205,7 @@ function PersonClaims({ person }: { person: Person }) {
         </button>
         {save.isError && (
           <span data-testid="claim-form-error">
-            Enter an amount of 0.00 or more (up to two decimals) and a date as yyyy-mm-dd outside any closed period; only a draft claim can be edited (a claim dated in a closed period cannot be).
+            Enter an amount of 0.00 or more (up to two decimals) and a date as yyyy-mm-dd outside any closed period and not after the person retired; only a draft claim can be edited (a claim dated in a closed period cannot be).
           </span>
         )}
       </form>

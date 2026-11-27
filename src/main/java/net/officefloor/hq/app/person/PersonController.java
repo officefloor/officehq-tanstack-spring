@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
@@ -22,9 +24,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Validated
 public class PersonController {
 
-    public record PersonView(Long id, String name, String grade, long version) {
+    public record PersonView(Long id, String name, String grade, long version, boolean retired,
+            LocalDate retiredFrom) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
+                    p.getRetiredFrom());
         }
     }
 
@@ -37,6 +41,21 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @NotBlank @Size(max = 100) String by,
             Long version) {
+    }
+
+    /** The retire form: the date the person is retired from (blank takes the sheet's today). */
+    public record RetireForm(@Size(max = 20) String from, @NotBlank @Size(max = 100) String by) {
+
+        LocalDate fromValue() {
+            if (from == null || from.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(from.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must be yyyy-mm-dd");
+            }
+        }
     }
 
     private final PersonService service;
@@ -64,5 +83,11 @@ public class PersonController {
         }
         return PersonView.of(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
                 body.by().trim()));
+    }
+
+    @PostMapping("/{id}/retire")
+    public PersonView retire(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody RetireForm body) {
+        return PersonView.of(service.retire(sheet.trim(), id, body.fromValue(), body.by().trim()));
     }
 }

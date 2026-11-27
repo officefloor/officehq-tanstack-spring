@@ -7,6 +7,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.LocalDate;
 
 /** A person on a sheet: a name and a grade (A, B or C). */
 @Entity
@@ -25,6 +26,10 @@ public class Person {
 
     @Column(name = "grade", nullable = false)
     private String grade;
+
+    /** The date the person is retired from; set means retired, whatever the date. */
+    @Column(name = "retired_from")
+    private LocalDate retiredFrom;
 
     /** Raised on every save; an edit made from an older version is refused. */
     @Version
@@ -66,5 +71,17 @@ public class Person {
 
     public void setGrade(String grade) {
         this.grade = grade;
+    }
+
+    public LocalDate getRetiredFrom() {
+        return retiredFrom;
+    }
+
+    public void setRetiredFrom(LocalDate retiredFrom) {
+        this.retiredFrom = retiredFrom;
+    }
+
+    public boolean isRetired() {
+        return retiredFrom != null;
     }
 }

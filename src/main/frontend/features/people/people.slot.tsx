@@ -6,15 +6,31 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { HttpError, getJson, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES, peopleKey, usePeople } from './people';
+import { GRADES, peopleKey, usePeople, useShowRetired } from './people';
 import type { Person } from './people';
 
 // The people on the sheet: one form that adds a person, or — once a person's editor is opened —
-// saves that person; and the list of everyone, in the order they were added.
+// saves that person; and the list of everyone, in the order they were added (retired people only
+// when "show retired" is on).
 function People() {
   const [sheet] = useCurrentSheet();
-  // a fresh form (nothing typed, no editor open, no old error) for each sheet loaded
-  return <PeoplePanel key={sheet} />;
+  const [showRetired, setShowRetired] = useShowRetired();
+  // a fresh form (nothing typed, no editor open, no old error) for each sheet loaded; the
+  // show-retired box belongs to the screen, so loading a sheet leaves it as it is
+  return (
+    <>
+      <label>
+        <input
+          type="checkbox"
+          data-testid="show-retired"
+          checked={showRetired}
+          onChange={(e) => setShowRetired(e.target.checked)}
+        />{' '}
+        Show retired
+      </label>
+      <PeoplePanel key={sheet} />
+    </>
+  );
 }
 
 type Form = { name: string; grade: string };
@@ -24,6 +40,7 @@ function PeoplePanel() {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const people = usePeople();
+  const [showRetired] = useShowRetired();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
   // the person whose editor is open, and the version of them it loaded
@@ -131,7 +148,7 @@ function PeoplePanel() {
             <th />
           </tr>
         </thead>
-        {(people.data ?? []).map((p) => (
+        {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => (
           // one body per person: their row, and under it what features show for them (inside the
           // person's row element, so it belongs to that person)
           <tbody key={p.id} data-testid={`person-row-${p.id}`}>
