@@ -1,4 +1,5 @@
 import { getAsOf } from './asOf';
+import { getPreview } from './preview';
 
 // The app's fetch surface. A non-2xx REJECTS, so useQuery/useMutation surface the failure instead
 // of a silent `if (res.ok)` that leaves the UI showing stale data.
@@ -12,10 +13,19 @@ export class HttpError extends Error {
 /** The header that carries this screen's as-of date on every request about a sheet. */
 const AS_OF_HEADER = 'X-As-Of';
 
+/** The header that carries this screen's preview date on every read about a sheet. */
+const PREVIEW_HEADER = 'X-Preview';
+
 async function send<T>(path: string, init?: RequestInit, asOfOverride?: string): Promise<T> {
   const asOf = asOfOverride ?? getAsOf();
-  if (asOf !== '' && ((path.startsWith('/api/sheets/') && path !== '/api/sheets/load') || path.startsWith('/api/consolidated/'))) {
+  const aboutSheet = (path.startsWith('/api/sheets/') && path !== '/api/sheets/load') || path.startsWith('/api/consolidated/');
+  if (asOf !== '' && aboutSheet) {
     init = { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), [AS_OF_HEADER]: asOf } };
+  }
+  // A preview applies to reads only (and not to a read asked for as of a date): every change uses the real today.
+  const preview = getPreview();
+  if (preview !== '' && asOf === '' && aboutSheet && (init?.method ?? 'GET') === 'GET') {
+    init = { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), [PREVIEW_HEADER]: preview } };
   }
   const res = await fetch(path, init);
   if (!res.ok) {

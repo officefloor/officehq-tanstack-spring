@@ -96,6 +96,11 @@ public class StatementService {
                 then = new LinkedHashMap<>();
                 mine.forEach(c -> then.put(c.getId(), c));
             }
+            // The parts of shared claims, as the screen shows them now (none on a day before today).
+            RollupService.Parts parts = day.isBefore(today)
+                    ? new RollupService.Parts(Map.of(), Map.of())
+                    : rollup.parts(sheetId, people.findBySheetIdOrderByPositionAscIdAsc(sheetId),
+                            claims.findBySheetIdOrderByIdDesc(sheetId), day);
             boolean anyFixed = false;
             BigDecimal total = BigDecimal.ZERO.setScale(2);
             Map<Long, BigDecimal> bound = new HashMap<>();
@@ -108,7 +113,8 @@ public class StatementService {
                 // already bound stays as it is); the total is those dues.
                 BigDecimal shown = rollup.due(book, person, c);
                 if (shown != null) {
-                    total = total.add(shown);
+                    // The holders' parts of a shared claim are left out of its own person's due-total.
+                    total = total.add(shown.subtract(parts.given().getOrDefault(c.getId(), BigDecimal.ZERO)));
                 }
                 if (c.getSettledDue() != null || (c.isBound() && c.getStatedDue() != null)
                         || (shown != null && !c.getDate().isAfter(day))) {
@@ -116,6 +122,11 @@ public class StatementService {
                     anyFixed = true;
                 }
                 bound.put(e.getKey(), shown);
+            }
+            for (BigDecimal part : parts.held().getOrDefault(personId, List.of())) {
+                // A part of a claim shared with them is a figure that keeps the total.
+                total = total.add(part);
+                anyFixed = true;
             }
             for (Claim c : mine) {
                 if (bound.containsKey(c.getId())) {

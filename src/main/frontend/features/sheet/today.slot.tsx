@@ -55,7 +55,7 @@ function SheetToday({ sheetId, user }: { sheetId: string; user: string }) {
         }}
       >
         <p>
-          Today: <strong data-testid="sheet-today">{sheet.data?.today ?? ''}</strong>
+          Today: <strong data-testid="sheet-today">{sheet.data?.realToday ?? sheet.data?.today ?? ''}</strong>
         </p>
         <label>
           Change today{' '}

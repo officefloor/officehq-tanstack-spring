@@ -8,7 +8,7 @@ import { gradeOn, holdsOf, retiredAround, usePeople, type Grade, type PersonView
 import { claimed, claimsKey, isReviewLate, commentLine, lineLine, logLine, sharesLine, tagsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
-import { useSheetToday } from '../sheet/useSheet';
+import { useSheetRealToday, useSheetToday } from '../sheet/useSheet';
 import { useDelegations, useRoles, useSettings } from '../access/useAccess';
 import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
@@ -57,13 +57,14 @@ function PersonClaims({ sheetId, user, person }: { sheetId: string; user: string
   const rates = useRates(sheetId);
   const periods = usePeriods(sheetId);
   const today = useSheetToday(sheetId);
+  const realToday = useSheetRealToday(sheetId);
   const settings = useSettings(sheetId);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [editing, setEditing] = useState<number | undefined>(undefined);
   const queryClient = useQueryClient();
   const sheet = `/api/sheets/${encodeURIComponent(sheetId)}`;
   // The date a blank date field stands for.
-  const blankDate = editing === undefined ? settings.data?.entryDate ?? today : today;
+  const blankDate = editing === undefined ? settings.data?.entryDate ?? realToday : realToday;
 
   const save = useSingleFlightMutation({
     mutationFn: ({ id, f }: { id: number | undefined; f: Fields }) => {

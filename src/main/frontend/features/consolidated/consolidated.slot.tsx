@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useAsOf } from '../../api/asOf';
+import { usePreview } from '../../api/preview';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES } from '../people/usePeople';
 import { STATUSES } from '../summary/summary.slot';
@@ -21,6 +22,7 @@ type ConsolidatedView = {
  */
 export function useConsolidated(sheetId: string) {
   const asOf = useAsOf();
+  const preview = usePreview();
   const queryClient = useQueryClient();
   // Any other figure on the screen re-read (after a change made anywhere) re-reads these too.
   useEffect(
@@ -33,7 +35,7 @@ export function useConsolidated(sheetId: string) {
     [queryClient, sheetId],
   );
   return useQuery({
-    queryKey: ['consolidated', sheetId, asOf],
+    queryKey: ['consolidated', sheetId, asOf, preview],
     queryFn: () => getJson<ConsolidatedView>(`/api/consolidated/${encodeURIComponent(sheetId)}`),
   });
 }

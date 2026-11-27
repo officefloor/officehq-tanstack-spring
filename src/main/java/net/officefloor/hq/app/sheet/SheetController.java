@@ -39,11 +39,17 @@ public class SheetController {
     }
 
     /** The sheet as the screen shows it; {@code lastSettleBatch} the number of its last bulk settle batch, null when none. */
-    public record SheetView(String id, LocalDate today, boolean archived, Long lastSettleBatch) {
+    /** {@code realToday} the sheet's real today: its today, unless the screen previews another date. */
+    public record SheetView(String id, LocalDate today, boolean archived, Long lastSettleBatch, LocalDate realToday) {
     }
 
     private SheetView view(Sheet sheet) {
-        return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(), service.lastSettleBatch(sheet.getId()));
+        return view(sheet, sheet.getToday());
+    }
+
+    private SheetView view(Sheet sheet, LocalDate realToday) {
+        return new SheetView(sheet.getId(), sheet.getToday(), sheet.isArchived(), service.lastSettleBatch(sheet.getId()),
+                realToday);
     }
 
     private final SheetService service;
@@ -73,8 +79,10 @@ public class SheetController {
 
     /** Read the sheet as the store holds it now. */
     @GetMapping("/{id}")
-    public SheetView get(@PathVariable String id) {
-        return view(service.get(id));
+    public SheetView get(@PathVariable String id, jakarta.servlet.http.HttpServletRequest request) {
+        Sheet sheet = service.get(id);
+        Object real = request.getAttribute(net.officefloor.hq.app.preview.PreviewFilter.REAL_TODAY);
+        return view(sheet, real instanceof LocalDate d ? d : sheet.getToday());
     }
 
     /** Change the sheet's today. */
