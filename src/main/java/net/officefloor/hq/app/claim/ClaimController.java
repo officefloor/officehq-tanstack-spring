@@ -38,17 +38,18 @@ public class ClaimController {
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
-            boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason) {
+            boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason, List<String> comments) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
-        public static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
-            return of(c, c.getDate(), log, today);
+        public static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
+            return of(c, c.getDate(), log, comments, today);
         }
 
         /**
          * The view, with the date its live figures round by (a correction's: its corrected claim's) and
          * the claim's status log (oldest first).
          */
-        public static ClaimView of(Claim c, LocalDate roundOn, List<ClaimLogEntry> log, LocalDate today) {
+        public static ClaimView of(Claim c, LocalDate roundOn, List<ClaimLogEntry> log, List<ClaimComment> comments,
+                LocalDate today) {
             boolean deferred = c.isDeferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
@@ -59,7 +60,8 @@ public class ClaimController {
                     c.getCorrects(), roundOn, c.getDueBy(), log.stream().map(ClaimLogEntry::line).toList(), deferred,
                     c.getDeferredUntil(), c.getProofs(),
                     log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
-                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason());
+                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason(),
+                    comments.stream().map(ClaimComment::line).toList());
         }
     }
 
@@ -217,10 +219,11 @@ public class ClaimController {
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         List<Claim> all = service.list(sheet.trim());
         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheet.trim());
+        Map<Long, List<ClaimComment>> comments = service.comments(sheet.trim());
         LocalDate today = service.todayOf(sheet.trim());
         return all.stream()
                 .map(c -> ClaimView.of(c, RollupService.roundOn(c, all), logs.getOrDefault(c.getId(), List.of()),
-                        today))
+                        comments.getOrDefault(c.getId(), List.of()), today))
                 .toList();
     }
 
@@ -232,7 +235,8 @@ public class ClaimController {
 
     /** The view of a claim just changed, with its status log. */
     private ClaimView view(String sheet, Claim c) {
-        return ClaimView.of(c, service.log(sheet.trim(), c.getId()), service.todayOf(sheet.trim()));
+        return ClaimView.of(c, service.log(sheet.trim(), c.getId()), service.comments(sheet.trim(), c.getId()),
+                service.todayOf(sheet.trim()));
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -289,6 +293,17 @@ public class ClaimController {
     public ClaimView addProof(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
         return view(sheet, service.addProof(sheet.trim(), id, body.by().trim()));
+    }
+
+    /** A comment on a claim: its text (blank is refused) and who writes it. */
+    public record CommentForm(@Size(max = 1000) String text, @NotBlank @Size(max = 100) String by) {
+    }
+
+    /** Comment a claim: kept with who wrote it and the sheet's today. A blank comment is refused. */
+    @PostMapping("/claims/{id}/comments")
+    public ClaimView comment(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody CommentForm body) {
+        return view(sheet, service.comment(sheet.trim(), id, body.text(), body.by().trim()));
     }
 
     /** Remind an OPEN or PENDING claim, once per sheet-today. */

@@ -122,6 +122,17 @@ function ClaimActions({
     },
   });
   const submitRemind = useSubmitOnce(remind);
+  // comment the claim: kept with who wrote it and the sheet's today (an empty comment is refused)
+  const [commentText, setCommentText] = useState('');
+  const comment = useMutation({
+    mutationFn: (text: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/comments`, { by: user, text }),
+    onSuccess: () => setCommentText(''),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitComment = useSubmitOnce(comment);
   // split an amount off an OPEN claim into a new OPEN claim (listed newest under the person)
   const [splitAmount, setSplitAmount] = useState('');
   const split = useMutation({
@@ -183,6 +194,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -195,6 +207,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -207,10 +220,24 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
     submitProof(undefined);
+  };
+  const commentClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    comment.reset();
+    split.reset();
+    redate.reset();
+    inline.reset();
+    submitComment(commentText);
   };
   const remindClaim = () => {
     setEditRefused(false);
@@ -219,6 +246,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -231,6 +259,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -242,6 +271,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -254,6 +284,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -267,6 +298,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -278,6 +310,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -395,6 +428,18 @@ function ClaimActions({
         Remind
       </button>
       <input
+        data-testid="claim-comment-text"
+        placeholder="Comment"
+        value={commentText}
+        onChange={(e) => {
+          setCommentText(e.target.value);
+          comment.reset();
+        }}
+      />
+      <button type="button" data-testid="claim-comment-add" disabled={comment.isPending} onClick={commentClaim}>
+        Comment
+      </button>
+      <input
         data-testid="claim-split-amount"
         placeholder="Split off amount"
         inputMode="decimal"
@@ -437,6 +482,11 @@ function ClaimActions({
       {proof.isError && (
         <span data-testid="claim-error">
           A settled or void claim takes no more proofs, nor does a claim whose due-by is in a closed period.
+        </span>
+      )}
+      {comment.isError && (
+        <span data-testid="claim-error">
+          A comment cannot be empty, and cannot be added by a viewer, on an archived sheet or while the sheet is shown as of a date.
         </span>
       )}
       {remind.isError && (
@@ -592,6 +642,15 @@ function PersonClaims({ person }: { person: Person }) {
                 <ul data-testid="claim-log">
                   {(c.log ?? []).map((line, i) => (
                     <li key={i} data-testid="claim-log-line">
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              </td>
+              <td>
+                <ul data-testid="claim-comments">
+                  {(c.comments ?? []).map((line, i) => (
+                    <li key={i} data-testid="claim-comments-line">
                       {line}
                     </li>
                   ))}

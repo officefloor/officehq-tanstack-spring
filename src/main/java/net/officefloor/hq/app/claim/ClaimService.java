@@ -42,11 +42,13 @@ public class ClaimService {
     private final HolidayService holidays;
     private final SheetTagRepository tags;
     private final VoidReasonService voidReasons;
+    private final ClaimCommentRepository comments;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
             WatchService watches, HolidayService holidays, SheetTagRepository tags,
-            VoidReasonService voidReasons) {
+            VoidReasonService voidReasons, ClaimCommentRepository comments) {
+        this.comments = comments;
         this.voidReasons = voidReasons;
         this.tags = tags;
         this.holidays = holidays;
@@ -76,6 +78,41 @@ public class ClaimService {
     @Transactional(readOnly = true)
     public List<ClaimLogEntry> log(String sheetId, Long claimId) {
         return log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+    }
+
+    /** Every claim's comments on a sheet: each claim's comments, oldest first, by claim id. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimComment>> comments(String sheetId) {
+        Map<Long, List<ClaimComment>> byClaim = new HashMap<>();
+        for (ClaimComment c : comments.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(c.getClaimId(), k -> new ArrayList<>()).add(c);
+        }
+        return byClaim;
+    }
+
+    /** A claim's comments, oldest first. */
+    @Transactional(readOnly = true)
+    public List<ClaimComment> comments(String sheetId, Long claimId) {
+        return comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+    }
+
+    /**
+     * Comment a claim (in any status): kept with who wrote it and the sheet's today, and written as
+     * COMMENT_ADDED ending text=. Refused (400) for a blank comment.
+     */
+    @Transactional
+    public Claim comment(String sheetId, Long id, String text, String by) {
+        String t = text == null ? "" : text.trim();
+        if (t.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a comment cannot be empty");
+        }
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        comments.save(new ClaimComment(sheetId, claim.getId(), by, sheets.today(sheetId), t));
+        auditClaim("COMMENT_ADDED", sheetId, by, person, claim, claim.getNumber(), "text", t);
+        return claim;
     }
 
     /** Log the status a claim has just taken: by whom, on the sheet's today, with its due as computed now. */
