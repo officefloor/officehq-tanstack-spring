@@ -1,0 +1,81 @@
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 8d2389e1..bc9052b4 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -169,11 +169,17 @@ export function useClaims(sheetId: string) {
+   return useQuery(claimsQuery(sheetId));
+ }
+ 
+-/** The sum of the amounts of those of these claims that count (open and SETTLED), with two
+- *  decimals; added in whole cents, so the sum is exact. A correction (a claim that corrects another)
+- *  is left out. */
+-export function claimed(claims: ClaimView[], holds?: Holds): string {
+-  return format(claims.filter((c) => counts(c, holds) && c.corrects == null).reduce((sum, c) => sum + hundredths(c.amount), 0n));
++/** Whether the claim counts toward claimed: as {@link counts}, but a hold (its person's or its own)
++ *  does not take it out — only the due figures leave the totals while held. */
++export function countsClaimed(c: ClaimView): boolean {
++  return c.status === 'SETTLED' || (isOpen(c) && !c.deferred);
++}
++
++/** The sum of the amounts of those of these claims that count toward claimed (open and SETTLED, held
++ *  ones included), with two decimals; added in whole cents, so the sum is exact. A correction (a claim
++ *  that corrects another) is left out. */
++export function claimed(claims: ClaimView[], _holds?: Holds): string {
++  return format(claims.filter((c) => countsClaimed(c) && c.corrects == null).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+ }
+ 
+ export const tagsKey = (sheetId: string) => ['sheet', sheetId, 'tags'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 7e1fa170..0c72fd39 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -106,7 +106,7 @@ public class Person {
+ 
+     /**
+      * The person's holds, earliest first: their open (OPEN or PENDING) claims dated within one, unless
+-     * bound by a statement, count in no live total.
++     * bound by a statement, count in no live due figure (they still count in claimed).
+      */
+     @ElementCollection(fetch = FetchType.EAGER)
+     @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index f0af7a61..70e0f6bc 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -102,13 +102,17 @@ public class RollupService {
+             BigDecimal overdue = zero();
+             boolean anyFixed = false;
+             for (Claim c : all) {
+-                if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)) {
++                if (!c.getPersonId().equals(p.getId())) {
+                     continue;
+                 }
+-                if (c.getCorrects() == null) {
+-                    // A correction is left out of claimed; its due still counts.
++                if (c.getCorrects() == null && countsClaimed(p, c, today)) {
++                    // A correction is left out of claimed; its due still counts. A hold does not
++                    // take a claim out of claimed — only its due leaves the totals while held.
+                     claimed = claimed.add(c.getAmount());
+                 }
++                if (!counts(p, c, today)) {
++                    continue;
++                }
+                 BigDecimal figure = due(sheetId, p, c);
+                 if (figure != null) {
+                     due = due.add(figure);
+@@ -339,6 +343,15 @@ public class RollupService {
+                 || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !leftOut(p, c, today)));
+     }
+ 
++    /**
++     * Whether a claim counts toward claimed: as {@link #counts}, but a hold (its person's or its own)
++     * does not take it out.
++     */
++    public static boolean countsClaimed(Person p, Claim c, LocalDate today) {
++        return c.getStatus() == ClaimStatus.SETTLED
++                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.retiredOn(today)));
++    }
++
+     /**
+      * Whether an open claim is left out: it is held itself, or its person leaves it out (it is dated within
+      * a hold, or they are retired on {@code today}).
