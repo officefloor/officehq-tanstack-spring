@@ -2,6 +2,7 @@ package net.officefloor.hq.app.pool;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,14 +40,14 @@ public class PoolService {
      * A member as shown: the person (or, for a pool that is a member, the pool, with person null),
      * their share, and their cut of the pool's pot (null: none).
      */
-    public record Member(Person person, Pool pool, BigDecimal share, BigDecimal cut) {
+    public record Member(Person person, Pool pool, BigDecimal share, BigDecimal cut, boolean held) {
 
-        Member(Person person, BigDecimal share) {
-            this(person, null, share, null);
+        Member(Person person, BigDecimal share, boolean held) {
+            this(person, null, share, null, held);
         }
 
         Member(Pool pool, BigDecimal share) {
-            this(null, pool, share, null);
+            this(null, pool, share, null, false);
         }
 
         /** A retired person counts 0.00; a pool never retires. */
@@ -54,8 +55,13 @@ public class PoolService {
             return person != null && person.isRetired();
         }
 
+        /** Whether the member gets a cut: neither retired nor on a hold in force on the sheet's today. */
+        boolean cuts() {
+            return !retired() && !held;
+        }
+
         Member withCut(BigDecimal cut) {
-            return new Member(person, pool, share, cut);
+            return new Member(person, pool, share, cut, held);
         }
     }
 
@@ -94,6 +100,7 @@ public class PoolService {
         for (Pool p : all) {
             poolsById.put(p.getId(), p);
         }
+        LocalDate today = sheets.today(sheetId);
         Map<Long, List<Member>> byPool = new LinkedHashMap<>();
         Map<Long, Long> parent = new HashMap<>();
         for (PoolMember m : members.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -107,7 +114,7 @@ public class PoolService {
             } else {
                 Person p = byId.get(m.getPersonId());
                 if (p != null) {
-                    member = new Member(p, m.getShare());
+                    member = new Member(p, m.getShare(), p.heldOn(today));
                 }
             }
             if (member != null) {
@@ -148,19 +155,24 @@ public class PoolService {
     }
 
     /**
-     * Each member's cut of the pot: the pot times their share / 100, rounded half to even to two
-     * decimals (a retired member cuts 0.00); the remainder (the pot minus the cuts added up) goes to
-     * the member with the largest share, the earliest added on a tie, so the cuts total the pot.
+     * Each member's cut of the pot: the pot times their share divided by the shares of the members
+     * with a cut added up, rounded half to even to two decimals (a retired member, or a person on a
+     * hold in force on the sheet's today, cuts 0.00 and their share is spread over the others); the
+     * remainder (the pot minus the cuts added up) goes to the member with a cut with the largest share,
+     * the earliest added on a tie, so the cuts total the pot. With no member left with a cut, each
+     * cuts 0.00.
      */
     static List<Member> cuts(List<Member> ms, BigDecimal pot) {
         List<Member> out = new java.util.ArrayList<>();
+        BigDecimal shares = ms.stream().filter(Member::cuts).map(Member::share)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal sum = BigDecimal.ZERO;
         int largest = -1;
         for (int i = 0; i < ms.size(); i++) {
             Member m = ms.get(i);
-            BigDecimal cut = m.retired() ? BigDecimal.ZERO.setScale(2)
-                    : pot.multiply(m.share()).divide(HUNDRED, 2, RoundingMode.HALF_EVEN);
-            if (!m.retired() && (largest < 0 || m.share().compareTo(ms.get(largest).share()) > 0)) {
+            BigDecimal cut = !m.cuts() ? BigDecimal.ZERO.setScale(2)
+                    : pot.multiply(m.share()).divide(shares, 2, RoundingMode.HALF_EVEN);
+            if (m.cuts() && (largest < 0 || m.share().compareTo(ms.get(largest).share()) > 0)) {
                 largest = i;
             }
             sum = sum.add(cut);
