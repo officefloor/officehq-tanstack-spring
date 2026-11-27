@@ -136,15 +136,13 @@ export function useRateByGrade(): Map<string, string> {
 }
 
 /**
- * An amount's due for a grade on a date, raised to the floor (two decimals) when below it (a
- * negative amount, a correction, has no floor): n/a when no rate of the grade applies on that date.
+ * An amount's due for a grade on a date at the rate alone (two decimals; the floor is applied last,
+ * after the late charge — see `claimDue`): n/a when no rate of the grade applies on that date.
  */
-export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, floor: string, rounding: Rounding = 'HALF_EVEN'): string {
+export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, rounding: Rounding = 'HALF_EVEN'): string {
   const pct = rateOn(rates, grade, date);
   if (pct === undefined) return NA;
-  const due = applyRate(amount, pct, rounding);
-  if (hundredths(amount) < 0n) return due;
-  return hundredths(due) < hundredths(floor) ? show(hundredths(floor)) : due;
+  return applyRate(amount, pct, rounding);
 }
 
 type DueClaim = { amount: string; date: string; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null; dueBy?: string | null };
@@ -175,7 +173,7 @@ function addDays(date: string, days: number): string {
 }
 
 /**
- * The late charge on a claim whose figure (bound, else floored live) is `base`: an OPEN (or PENDING) claim whose
+ * The late charge on a claim whose figure (bound, else the live rate figure alone) is `base`: an OPEN (or PENDING) claim whose
  * due-by (fixed when it was created; else its date plus the terms) is before today gains, for every full 30 days
  * it is overdue, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of its
  * figure, each rounded to two decimals by the claim's rounding, added up; a boundary at 0.00 adds nothing.
@@ -206,11 +204,16 @@ function floorOn(claim: DueClaim, late: Late, floor: string): string {
 
 /**
  * A claim's due figure: the one fixed when it was settled (its late charge frozen in), else the one
- * its person's last statement bound (n/a when it was), else live at the rate on its date, at least
- * the sheet's floor in force on its date (n/a when no rate) — with its late charge on top.
+ * its person's last statement bound (n/a when it was), else live at the rate on its date (n/a when no
+ * rate) — with its late charge on top, then raised to the sheet's floor in force on its date when
+ * below it (a correction has no floor and no charge).
  */
 export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
-  const base = isBound(claim) ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, floorOn(claim, late, floor), roundingOf(claim, late));
-  return base === NA ? NA : sumKnown([base, lateCharge(claim, base, late)]);
+  const base = isBound(claim) ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, roundingOf(claim, late));
+  if (base === NA) return NA;
+  const due = sumKnown([base, lateCharge(claim, base, late)]);
+  if (isCorrection(claim)) return due;
+  const min = floorOn(claim, late, floor);
+  return hundredths(due) < hundredths(min) ? show(hundredths(min)) : due;
 }

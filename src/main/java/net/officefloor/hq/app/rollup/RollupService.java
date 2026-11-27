@@ -93,7 +93,7 @@ public class RollupService {
             return dueBy(c).isBefore(today);
         }
 
-        /** The late charge on a claim whose figure (bound, else floored live) is {@code base}. */
+        /** The late charge on a claim whose figure (bound, else the rate figure alone) is {@code base}. */
         public BigDecimal charge(Claim c, BigDecimal base) {
             if (!c.getStatus().isOpen()) {
                 return zero();
@@ -126,6 +126,24 @@ public class RollupService {
         /** A figure with the claim's late charge added on top (none stays none). */
         public BigDecimal withCharge(Claim c, BigDecimal base) {
             return base == null ? null : base.add(charge(c, base));
+        }
+
+        /**
+         * A claim's due from its figure (bound, else the rate figure alone): the greater of the floor in
+         * force on its date and the figure plus its late charge; a correction has neither (none stays none).
+         */
+        public BigDecimal due(Claim c, BigDecimal base) {
+            return floored(c, withCharge(c, base));
+        }
+
+        /** As {@link #due}, with the late charge the claim would have were it OPEN. */
+        public BigDecimal dueAsOpen(Claim c, BigDecimal base) {
+            return floored(c, base == null ? null : base.add(chargeAsOpen(c, base)));
+        }
+
+        /** A figure raised to the claim's floor when below it; a correction has no floor. */
+        public BigDecimal floored(Claim c, BigDecimal figure) {
+            return figure == null || c.isCorrection() ? figure : figure.max(floor(c));
         }
     }
 
@@ -232,8 +250,8 @@ public class RollupService {
 
     /**
      * The figure a claim would have now as an OPEN claim bound by no statement: the rate in force on
-     * its date for the grade its person had then, at least the floor, with its late charge on top as
-     * of the sheet's today (none: n/a when no rate applies).
+     * its date for the grade its person had then with its late charge on top as of the sheet's today,
+     * at least the floor (none: n/a when no rate applies).
      */
     @Transactional(readOnly = true)
     public BigDecimal dueAsOpenUnbound(String sheetId, Person p, Claim c) {
@@ -241,9 +259,9 @@ public class RollupService {
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Late late = late(sheetId);
         BigDecimal base = inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
-                .map(r -> applyRate(c.getAmount(), r.getPct(), late.floor(c), late.rounding(roundOn(c, sheetClaims))))
+                .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))
                 .orElse(null);
-        return base == null ? null : base.add(late.chargeAsOpen(c, base));
+        return late.dueAsOpen(c, base);
     }
 
     /**
@@ -361,8 +379,8 @@ public class RollupService {
     }
 
     /**
-     * The due figure a claim shows now (none: n/a): settled, else its bound or live figure (a live one
-     * at least the floor) with its late charge on top.
+     * The due figure a claim shows now (none: n/a): settled, else its bound or live rate figure with its
+     * late charge on top, at least the floor in force on its date.
      */
     private static BigDecimal figure(List<Rate> sheetRates, Late late, Person p, Claim c,
             List<Claim> sheetClaims) {
@@ -370,22 +388,20 @@ public class RollupService {
             return c.getSettledDue();
         }
         if (c.isBound()) {
-            return late.withCharge(c, c.getStatedDue());
+            return late.due(c, c.getStatedDue());
         }
-        return late.withCharge(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
-                .map(r -> applyRate(c.getAmount(), r.getPct(), late.floor(c),
-                        late.rounding(roundOn(c, sheetClaims))))
+        return late.due(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
+                .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))
                 .orElse(null));
     }
 
     /**
      * An amount's live due at a rate: the amount times the percent, divided by 100 and rounded to two
-     * decimals the given way (by size: a half rounds away from zero when rounding half up), raised to
-     * the floor when below it — except a negative amount (a correction), which has no floor.
+     * decimals the given way (by size: a half rounds away from zero when rounding half up) — the rate
+     * figure alone; the floor is applied last, after the late charge (see {@link Late#due}).
      */
-    public static BigDecimal applyRate(BigDecimal amount, BigDecimal pct, BigDecimal floor, RoundingMode rounding) {
-        BigDecimal due = amount.multiply(pct).divide(BigDecimal.valueOf(100), 2, rounding);
-        return amount.signum() < 0 ? due : due.max(floor);
+    public static BigDecimal applyRate(BigDecimal amount, BigDecimal pct, RoundingMode rounding) {
+        return amount.multiply(pct).divide(BigDecimal.valueOf(100), 2, rounding);
     }
 
     /**
