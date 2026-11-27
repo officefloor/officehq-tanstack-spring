@@ -86,6 +86,16 @@ export function periodDueTotal(
 }
 
 /**
+ * How many claims belong to a period (a claim belongs to the period of its due-by), leaving out
+ * those whose status now is VOID or DELETED.
+ */
+export function periodClaimsCount(p: PeriodView, claims: ClaimView[] | undefined): number {
+  return (claims ?? []).filter(
+    (c) => c.status !== 'VOID' && c.status !== 'DELETED' && c.dueBy >= p.from && c.dueBy <= p.to,
+  ).length;
+}
+
+/**
  * A person's classic due-total for a period: for a closed (or soft-closed) period the one fixed when it was
  * closed (0.00 for a person added since), else the due (as shown now) of their claims due in it (a claim belongs
  * to the period of its due-by) that count by their status now (OPEN, PENDING and SETTLED; see counts), added up,

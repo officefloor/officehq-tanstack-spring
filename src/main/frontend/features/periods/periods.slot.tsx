@@ -7,7 +7,7 @@ import { usePeople } from '../people/usePeople';
 import { useClaims } from '../claims/useClaims';
 import { useLate, useRates } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
-import { periodDueTotal, periodsKey, usePeriods, type PeriodView } from './usePeriods';
+import { periodClaimsCount, periodDueTotal, periodsKey, usePeriods, type PeriodView } from './usePeriods';
 
 type Fields = { name: string; from: string; to: string; cap: string };
 const EMPTY: Fields = { name: '', from: '', to: '', cap: '' };
@@ -72,12 +72,14 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
             <th>Fiscal year</th>
             <th>Claim cap</th>
             <th>Locked</th>
+            <th>Claims</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
           {(periods.data ?? []).map((p) => (
-            <PeriodRow key={p.id} sheetId={sheetId} user={user} period={p} dueTotal={dueTotal(p)} />
+            <PeriodRow key={p.id} sheetId={sheetId} user={user} period={p} dueTotal={dueTotal(p)}
+              claimsCount={periodClaimsCount(p, claims.data)} />
           ))}
         </tbody>
       </table>
@@ -370,7 +372,13 @@ function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
 // already closed, and soft-closing it when it is closed or soft-closed (a soft-closed period's figures
 // are fixed, but its claims can still change; closing it fixes them afresh); reopening it when it is not closed or the user is not a steward. The error goes as
 // soon as the next action on the row is taken.
-function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; user: string; period: PeriodView; dueTotal: string }) {
+function PeriodRow({
+  sheetId,
+  user,
+  period: p,
+  dueTotal,
+  claimsCount,
+}: { sheetId: string; user: string; period: PeriodView; dueTotal: string; claimsCount: number }) {
   const queryClient = useQueryClient();
   const close = useSingleFlightMutation({
     mutationFn: () =>
@@ -430,6 +438,7 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
       <td data-testid="period-fy">{p.fy}</td>
       <td data-testid="period-cap">{p.cap ?? ''}</td>
       <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
+      <td data-testid="period-claims-count">{claimsCount}</td>
       <td>
         <button
           type="button"
