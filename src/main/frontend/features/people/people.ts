@@ -56,7 +56,7 @@ export const GRADES = ['A', 'B', 'C'] as const;
 
 export const peopleKey = (sheet: string) => ['sheet', sheet, 'people'] as const;
 
-/** The active sheet's people, in the order they were added. Kept under ['sheet', id]. */
+/** The active sheet's people, in list order (by position; new people go to the end). Kept under ['sheet', id]. */
 export function usePeople() {
   const [sheet] = useCurrentSheet();
   return useQuery({

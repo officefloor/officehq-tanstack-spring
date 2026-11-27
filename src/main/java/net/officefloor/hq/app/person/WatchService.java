@@ -26,7 +26,7 @@ public class WatchService {
     /** The ids of the people on the sheet the user watches. */
     @Transactional(readOnly = true)
     public Set<Long> watchedBy(String sheetId, String user) {
-        List<Long> ids = people.findBySheetIdOrderByIdAsc(sheetId).stream().map(Person::getId).toList();
+        List<Long> ids = people.findBySheetIdOrderByPositionAscIdAsc(sheetId).stream().map(Person::getId).toList();
         if (ids.isEmpty()) {
             return Set.of();
         }

@@ -61,7 +61,7 @@ public class HistoryService {
     public void record(Sheet sheet, LocalDate before, LocalDate after) {
         String id = sheet.getId();
         State state = new State(sheet, settings.findBySheetIdOrderByKeyAscFromAsc(id),
-                rates.findBySheetIdOrderByGradeAscFromDateAsc(id), people.findBySheetIdOrderByIdAsc(id),
+                rates.findBySheetIdOrderByGradeAscFromDateAsc(id), people.findBySheetIdOrderByPositionAscIdAsc(id),
                 claims.findBySheetIdOrderByIdDesc(id));
         history.saveAndFlush(new SheetHistory(id, before, after, JSON.writeValueAsString(state),
                 tables.dump(id)));

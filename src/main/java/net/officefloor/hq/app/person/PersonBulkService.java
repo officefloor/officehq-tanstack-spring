@@ -41,7 +41,7 @@ public class PersonBulkService {
         }
         Set<Long> selected = new LinkedHashSet<>(ids);
         int changed = 0;
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             if (!selected.contains(p.getId())) {
                 continue;
             }

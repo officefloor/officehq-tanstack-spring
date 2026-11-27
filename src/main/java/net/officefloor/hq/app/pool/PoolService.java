@@ -86,7 +86,7 @@ public class PoolService {
     @Transactional(readOnly = true)
     public List<PoolState> list(String sheetId) {
         Map<Long, Person> byId = new LinkedHashMap<>();
-        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             byId.put(p.getId(), p);
         }
         List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);

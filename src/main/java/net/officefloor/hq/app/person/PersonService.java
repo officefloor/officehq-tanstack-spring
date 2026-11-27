@@ -40,10 +40,10 @@ public class PersonService {
         return sheets.today(sheetId);
     }
 
-    /** The people on a sheet, in the order they were added. */
+    /** The people on a sheet, in list order (by position; new people go to the end). */
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
-        return people.findBySheetIdOrderByIdAsc(sheetId);
+        return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
     }
 
     /** The ids of the patrons each of these people has named, by person id, in the order named. */
@@ -103,6 +103,7 @@ public class PersonService {
         Person person = new Person(sheetId, name, grade);
         person.setTerms(terms);
         person.setContact(contact);
+        person.setPosition(people.nextPosition(sheetId));
         Person saved = save(person);
         List<Object> fields = new ArrayList<>(List.of("name", name, "grade", grade));
         if (terms != null) {
@@ -186,6 +187,43 @@ public class PersonService {
         Person saved = save(person);
         audit.change("PERSON_ALIAS_ADDED", sheetId, by, "name", person.getName(), "alias", alias);
         return saved;
+    }
+
+    /**
+     * Swap a person with the one above ({@code up}) or below them in the list. Refused (409) for the
+     * top row moving up or the bottom row moving down. The person's version is left as it is: their
+     * place in the list is not part of what their editor saves.
+     */
+    @Transactional
+    public Person move(String sheetId, Long id, boolean up, String by) {
+        List<Person> all = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        int at = -1;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).getId().equals(id)) {
+                at = i;
+            }
+        }
+        if (at < 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person");
+        }
+        int to = up ? at - 1 : at + 1;
+        if (to < 0 || to >= all.size()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    up ? "the top person cannot move up" : "the bottom person cannot move down");
+        }
+        Person person = all.get(at);
+        Person other = all.get(to);
+        // renumber the whole list in its new order, so equal or missing positions cannot tie
+        all.set(at, other);
+        all.set(to, person);
+        for (int i = 0; i < all.size(); i++) {
+            Person p = all.get(i);
+            if (p.getPosition() != i + 1) {
+                people.setPosition(p.getId(), i + 1);
+            }
+        }
+        audit.change("PERSON_MOVED", sheetId, by, "name", person.getName(), "position", to + 1);
+        return people.findByIdAndSheetId(id, sheetId).orElseThrow();
     }
 
     /** Retire a person from a date (a missing date takes the sheet's today). */

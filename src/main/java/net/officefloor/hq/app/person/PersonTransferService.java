@@ -128,7 +128,9 @@ public class PersonTransferService {
         RollupService.Snapshot beforeThere = rollup.snapshot(to);
 
         // the person arrives on the other sheet
-        Person arrived = people.saveAndFlush(from.copyTo(to));
+        Person newcomer = from.copyTo(to);
+        newcomer.setPosition(people.nextPosition(to));
+        Person arrived = people.saveAndFlush(newcomer);
 
         // their claims, in the order they were added, each with its log
         List<Claim> moving = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, from.getId()).stream()

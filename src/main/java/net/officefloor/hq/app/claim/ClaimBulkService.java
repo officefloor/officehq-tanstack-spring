@@ -114,7 +114,7 @@ public class ClaimBulkService {
 
     private Map<Long, Integer> personOrder(String sheetId) {
         Map<Long, Integer> personOrder = new HashMap<>();
-        List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
+        List<Person> all = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
         for (int i = 0; i < all.size(); i++) {
             personOrder.put(all.get(i).getId(), i);
         }

@@ -68,6 +68,10 @@ public class Person {
     @OrderBy("id")
     private List<PersonAlias> aliases = new ArrayList<>();
 
+    /** The person's place in the sheet's list: people are listed by position, lowest first. */
+    @Column(name = "list_position", nullable = false)
+    private long position;
+
     /** Raised on every save; an edit made from an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -96,6 +100,14 @@ public class Person {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public long getPosition() {
+        return position;
+    }
+
+    public void setPosition(long position) {
+        this.position = position;
     }
 
     public long getVersion() {

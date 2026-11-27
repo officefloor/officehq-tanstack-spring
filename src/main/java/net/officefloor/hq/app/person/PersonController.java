@@ -122,6 +122,11 @@ public class PersonController {
         }
     }
 
+    /** The move form: the direction, up or down, and who is acting. */
+    public record MoveForm(@NotNull @Pattern(regexp = "up|down") String direction,
+            @NotBlank @Size(max = 100) String by) {
+    }
+
     /** The hold form: the from-date (blank takes the sheet's today) and an optional to-date. */
     public record HoldForm(@Size(max = 20) String from, @Size(max = 20) String to,
             @NotBlank @Size(max = 100) String by) {
@@ -243,6 +248,13 @@ public class PersonController {
             @Valid @RequestBody AliasForm body) {
         return view(service.addAlias(sheet.trim(), id, body.alias() == null ? null : body.alias().trim(),
                 body.by().trim()));
+    }
+
+    /** Swap the person with the one above or below them in the list. */
+    @PostMapping("/{id}/move")
+    public PersonView move(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody MoveForm body) {
+        return view(service.move(sheet.trim(), id, "up".equals(body.direction()), body.by().trim()));
     }
 
     @PostMapping("/{id}/hold")
