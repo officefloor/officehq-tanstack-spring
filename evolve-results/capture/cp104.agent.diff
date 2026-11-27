@@ -1,0 +1,25 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index aa3e67c4..d34c15c1 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -129,7 +129,8 @@ public class ClaimService {
+ 
+     /**
+      * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. The claim keeps its
+-     * number and date, loses any figure a statement bound it to (it is live again until its new person's
++     * date and, if it has a number, takes the next one of the sequence it is numbered in (its old number
++     * is never used again; a draft gets none), loses any figure a statement bound it to (it is live again until its new person's
+      * next statement) and is listed as its new person's newest claim. Refused (409) for a user who is not
+      * a steward, a SETTLED or VOID claim, the claim's own person, a claim dated in a closed period or
+      * after the new person retired, and a correction the new person has no settled claim for.
+@@ -166,6 +167,10 @@ public class ClaimService {
+         Long top = claims.maxListRank(sheetId);
+         claim.moveTo(to.getId(), (top == null ? 0 : top) + 1);
+         claim.unbind();
++        // a numbered claim takes the next number of the sequence it is numbered in; its old one is never reused
++        if (claim.getNumber() != null) {
++            claim.setNumber(nextNumber(sheetId, claim.getPeriodDate()));
++        }
+         Claim saved = claims.saveAndFlush(claim);
+         auditClaim("CLAIM_REASSIGNED", sheetId, by, to, claim, claim.getNumber(),
+                 "from", from.getName(), "to", to.getName());
