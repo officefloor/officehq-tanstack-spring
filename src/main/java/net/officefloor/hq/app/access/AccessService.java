@@ -6,6 +6,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.PolicyVersion;
 import net.officefloor.hq.app.sheet.PolicyVersionRepository;
@@ -33,11 +35,13 @@ public class AccessService {
     private final SheetParentRepository parents;
     private final SheetRepository sheetRows;
     private final PolicyVersionRepository policyVersions;
+    private final ClaimRepository claims;
 
     public AccessService(SheetRoleRepository roles, SheetService sheets, EntityManager entityManager,
             ApplicationEventPublisher events, RollupService rollup, DelegationRepository delegations,
-            SheetParentRepository parents, SheetRepository sheetRows, PolicyVersionRepository policyVersions) {
+            SheetParentRepository parents, SheetRepository sheetRows, PolicyVersionRepository policyVersions, ClaimRepository claims) {
         this.policyVersions = policyVersions;
+        this.claims = claims;
         this.parents = parents;
         this.sheetRows = sheetRows;
         this.rollup = rollup;
@@ -169,6 +173,27 @@ public class AccessService {
     public SheetSettings settings(String sheetId) {
         return new SheetSettings(sheets.get(sheetId), parents.parentOf(sheetId),
                 policyVersions.findBySheetIdOrderByNumberAsc(sheetId));
+    }
+
+    /** A policy version as listed: its number, from-date (null: in force always), key, value, and how many of the sheet's claims it is the policy version of. */
+    public record PolicyVersionLine(int number, LocalDate from, String key, String value, long claims) {
+    }
+
+    /**
+     * The sheet's policy versions in the order made, each with how many of the sheet's claims have it
+     * as their policy version: the claim's policy version is the number of versions in force on its
+     * date.
+     */
+    @Transactional(readOnly = true)
+    public List<PolicyVersionLine> policyVersionLines(String sheetId) {
+        List<PolicyVersion> versions = policyVersions.findBySheetIdOrderByNumberAsc(sheetId);
+        long[] counts = new long[versions.size() + 1];
+        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            int on = (int) versions.stream().filter(v -> v.inForceOn(c.getDate())).count();
+            counts[on]++;
+        }
+        return versions.stream().map(v -> new PolicyVersionLine(v.getNumber(), v.getFromDate(), v.getKey(),
+                v.getValue(), v.getNumber() < counts.length ? counts[v.getNumber()] : 0)).toList();
     }
 
     /**
@@ -315,7 +340,7 @@ public class AccessService {
                 if (Sheet.POLICY_KEYS.contains(d.key())) {
                     // Every change to a policy setting is a new policy version, numbered in the order made.
                     int number = (int) policyVersions.countBySheetId(sheetId) + 1;
-                    policyVersions.save(new PolicyVersion(sheetId, number, d.key(), from));
+                    policyVersions.save(new PolicyVersion(sheetId, number, d.key(), from, d.text()));
                 }
                 entityManager.flush();
                 if (d.from() == null) {

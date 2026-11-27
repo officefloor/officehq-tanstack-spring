@@ -33,14 +33,23 @@ public class PolicyVersion {
     @Column(name = "from_date", updatable = false)
     private LocalDate fromDate;
 
+    /** The value the setting was given, as shown; null for a version made before values were kept. */
+    @Column(name = "setting_value", updatable = false)
+    private String value;
+
     protected PolicyVersion() {
     }
 
-    public PolicyVersion(String sheetId, int number, String key, LocalDate fromDate) {
+    public PolicyVersion(String sheetId, int number, String key, LocalDate fromDate, String value) {
         this.sheetId = sheetId;
         this.number = number;
         this.key = key;
         this.fromDate = fromDate;
+        this.value = value;
+    }
+
+    public String getValue() {
+        return value;
     }
 
     public String getSheetId() {

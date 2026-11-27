@@ -386,6 +386,20 @@ public class AccessController {
                 SettingsRequest.date(request.from()), SettingsRequest.date(request.to()), request.user()));
     }
 
+    /** A policy version line: number, from-date (null: in force always), key, value and the count of claims whose policy version it is. */
+    public record PolicyVersionView(int number, String from, String key, String value, long claims) {
+        static PolicyVersionView of(AccessService.PolicyVersionLine l) {
+            return new PolicyVersionView(l.number(), l.from() == null ? null : l.from().toString(), l.key(),
+                    l.value() == null ? "" : l.value(), l.claims());
+        }
+    }
+
+    /** The sheet's policy versions, oldest first. */
+    @GetMapping("/policy-versions")
+    public List<PolicyVersionView> policyVersions(@PathVariable String sheetId) {
+        return service.policyVersionLines(sheetId).stream().map(PolicyVersionView::of).toList();
+    }
+
     @GetMapping("/settings")
     public SettingsView settings(@PathVariable String sheetId) {
         return SettingsView.of(service.settings(sheetId));
