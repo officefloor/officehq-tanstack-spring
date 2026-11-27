@@ -1,0 +1,64 @@
+{
+  "checkpoint": 171,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp171_review-sla",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a review SLA (settings, days, not dated; SETTING_CHANGED key=review-sla\nvalue=<days>; blank means none). A REVIEW claim whose review day (the sheet's today when it went to\nREVIEW) plus the SLA days is before the sheet's today shows review-late yes; the summary counts\nsuch claims.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a review SLA (settings, days, not dated; SETTING_CHANGED key=review-sla\nvalue=<days>; blank means none). A REVIEW claim whose review day (the sheet's today when it went to\nREVIEW) plus the SLA days is before the sheet's today shows review-late yes; the summary counts\nsuch claims.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ca94c023420a8100a340c34ccc57ec5ab73d9e8d",
+  "reset_sha": "",
+  "preagent_sha": "def8972e6ebcadae059899473e59817e2afecc62",
+  "prev_sha": "def8972e6ebcadae059899473e59817e2afecc62",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0000837999999999,
+    "input_tokens": 50,
+    "output_tokens": 9989,
+    "cache_read_tokens": 1273719,
+    "cache_creation_tokens": 68170,
+    "num_turns": 26,
+    "duration_ms": 337110,
+    "duration_api_ms": 97876,
+    "model": "claude-opus-5-5",
+    "session_id": "dc0fd927-8998-4bf4-ac89-655f227fc036",
+    "stop_reason": "success",
+    "result_text": "I've added the review SLA, and all 4 Playwright tests in `bin/e2e` pass on the first run.\n\n**What it does**\n- **New setting:** the sheet has a \"review SLA\" in days, not dated. Blank means none. Saving it writes `SETTING_CHANGED key=review-sla value=<days>`, with an empty value when cleared.\n- **Review day:** each claim now records the sheet's today on the day it goes to REVIEW.\n- **Late flag:** a claim row shows `claim-review-late` as `yes` when the claim is REVIEW, an SLA is set, and its review day plus the SLA days is before the sheet's today. Otherwise it shows `no`.\n- **Summary:** shows `summary-review-late-count`, the number of claims that are late.\n\n**Changes by layer**\n- **Stored data:** a new migration, `V90__review_sla.sql`, adds `sheet.review_sla` and `claim.review_on`. Claims already in REVIEW get their review day filled in from the latest REVIEW entry in their status log.\n- **Server:**\n  - `Sheet` and `Claim` have the two new fields.\n  - `ClaimService` stamps the review day at the one place a claim is put into REVIEW.\n  - The settings save and settings view handle `reviewSla`; I copied how the existing \"escalate after\" setting works.\n  - The claim view returns `reviewOn`.\n- **Front end:**\n  - The settings panel has an input and a current-value display for the SLA.\n  - `isReviewLate` in `useClaims.ts` decides lateness. The claim row and the summary both call it, so they always agree.\n\nThe server only stores the review day; the screen decides whether a claim is late. So changing the sheet's today or the SLA changes the flag without rewriting any claims, and nothing extra goes to the audit file.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0000837999999999,
+        "num_turns": 26,
+        "duration_ms": 337110,
+        "duration_api_ms": 97876,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp171.agent.jsonl",
+  "agent_diff_file": "cp171.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
