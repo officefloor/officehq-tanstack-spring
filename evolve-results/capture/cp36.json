@@ -1,0 +1,74 @@
+{
+  "checkpoint": 36,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp36_approvals",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    23,
+    26,
+    27,
+    32
+  ],
+  "replaced_tests": [
+    "cp23_roles-and-clerk-limit.spec.ts::roles and clerk limit",
+    "cp26_late-charge.spec.ts::late charge scenario 3",
+    "cp27_patrons-and-backing.spec.ts::patrons and backing scenario 2",
+    "cp32_rounding-policy-date.spec.ts::rounding policy date scenario 1"
+  ],
+  "request": {
+    "spec": "When a clerk settles a claim whose due is above the clerk limit, the claim now goes to PENDING\ninstead of being refused (CLAIM_PENDING, naming the claim like every claim line). A PENDING claim\ncounts as open in every total, but is not bound by a statement: while PENDING it shows and totals\nits live figure. A steward approves it (it becomes SETTLED, frozen at that moment, CLAIM_APPROVED\nwith due=<due> at the end like CLAIM_SETTLED) or rejects it with a reason (back to OPEN, bound\nagain by the last statement if that statement included it, CLAIM_REJECTED with reason=<reason> at\nthe end). The opener cannot approve their own claim. In every other way a PENDING claim is handled\nlike an OPEN one: it cannot be edited, it can be voided (CLAIM_VOIDED), it goes overdue and bears\nthe late charge, and a hold takes it out of the totals.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a clerk settles a claim whose due is above the clerk limit, the claim now goes to PENDING\ninstead of being refused (CLAIM_PENDING, naming the claim like every claim line). A PENDING claim\ncounts as open in every total, but is not bound by a statement: while PENDING it shows and totals\nits live figure. A steward approves it (it becomes SETTLED, frozen at that moment, CLAIM_APPROVED\nwith due=<due> at the end like CLAIM_SETTLED) or rejects it with a reason (back to OPEN, bound\nagain by the last statement if that statement included it, CLAIM_REJECTED with reason=<reason> at\nthe end). The opener cannot approve their own claim. In every other way a PENDING claim is handled\nlike an OPEN one: it cannot be edited, it can be voided (CLAIM_VOIDED), it goes overdue and bears\nthe late charge, and a hold takes it out of the totals.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "528abc875e2a46fe7ebc395b25dc3ad361fb7a0a",
+  "reset_sha": "",
+  "preagent_sha": "2a97287f6a4beae523ceabd7f2a6b3637cced2cf",
+  "prev_sha": "2a97287f6a4beae523ceabd7f2a6b3637cced2cf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.3384905999999999,
+    "input_tokens": 50,
+    "output_tokens": 15779,
+    "cache_read_tokens": 1615633,
+    "cache_creation_tokens": 87448,
+    "num_turns": 26,
+    "duration_ms": 270708,
+    "duration_api_ms": 147429,
+    "model": "claude-opus-5-5",
+    "session_id": "d4d48cb9-b1b2-4970-8d5d-eea78890e36d",
+    "stop_reason": "success",
+    "result_text": "The PENDING approval flow is in. `bin/e2e` passed all 4 tests in the spec. After that run I only edited code comments, so I didn't run it again.\n\n**How it behaves now**\n- **Settling:** when a clerk settles an OPEN claim whose due is above the clerk limit, the claim now goes to PENDING and writes `CLAIM_PENDING` (person, amount, date, number), where it used to be refused. Within the limit, or when a steward settles, it still settles straight away.\n- **While PENDING:** the claim counts as open everywhere. It shows and totals its live figure even if a statement bound it, and still shows \"stated: yes\". It goes overdue, bears the late charge, drops out of totals while its person is held, can be voided, and can't be edited.\n- **Approve:** only a steward who isn't the claim's opener can approve. The claim becomes SETTLED with its due frozen at that moment and writes `CLAIM_APPROVED \u2026 due=<due>`.\n- **Reject:** only a steward can reject, and a reason is required. The claim goes back to OPEN, is bound again by the last statement's figure if that statement included it, and writes `CLAIM_REJECTED \u2026 reason=<reason>`.\n- **Refusals:** approve or reject on a claim that isn't PENDING, or by a non-steward, is refused with the claim's error.\n\n**Where the changes are**\n- **Stored data:** `V27__claim_pending.sql` adds PENDING to the allowed claim statuses.\n- **Server:**\n  - `ClaimStatus` has the new status and the moves it allows.\n  - `Claim.isBound()` treats a PENDING claim as not bound by its statement. The totals, statement and due-at-settle code use it.\n  - `ClaimService` has the new `approve` and `reject` actions, and the endpoints are `POST \u2026/claims/{id}/approve` and `\u2026/reject`.\n- **Front end:** each claim row now has Approve, a reason box and Reject buttons (`claim-approve`, `claim-reject-reason`, `claim-reject`). The front end also gives PENDING the same totals, due figure, late charge, overdue and hold rules as the server.\n\n**Choices the request didn't settle \u2014 tell me if you want them different:**\n- A PENDING claim can't be settled again; it has to be approved or rejected.\n- The opener can't approve their own claim but can reject it, since the request only restricts approval.\n- A statement taken while a claim is PENDING stores the claim's live figure. That becomes the claim's bound figure if it's later rejected.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.3384905999999999,
+        "num_turns": 26,
+        "duration_ms": 270708,
+        "duration_api_ms": 147429,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp36.agent.jsonl",
+  "agent_diff_file": "cp36.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
