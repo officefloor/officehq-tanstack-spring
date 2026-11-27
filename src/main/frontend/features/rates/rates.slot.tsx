@@ -1,0 +1,157 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { HomeMain } from '../../slots/defs/homeMain';
+import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
+import { putJson } from '../../api/http';
+import { useCurrentSheet, useCurrentUser } from '../session/session';
+import { GRADES, usePeople } from '../people/people';
+import type { Person } from '../people/people';
+import { sumAmounts, useClaims } from '../claims/claims';
+import { NA, dueFor, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
+import type { Rate } from './rates';
+
+// The sheet's rate for each grade, set here; and the due it gives: each person's due-total (their
+// claimed times their grade's rate) and the sheet's due-total (everyone's added up, skipping n/a).
+
+function Rates() {
+  const [sheet] = useCurrentSheet();
+  // a fresh form (nothing typed, no old error) for each sheet loaded
+  return <RatesPanel key={sheet} />;
+}
+
+type Form = { grade: string; pct: string };
+const EMPTY: Form = { grade: 'A', pct: '' };
+
+function RatesPanel() {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const rates = useRates();
+  const byGrade = useRateByGrade();
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState<Form>(EMPTY);
+
+  const save = useMutation({
+    mutationFn: (v: Form) =>
+      putJson<Rate>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${encodeURIComponent(v.grade)}`, {
+        pct: v.pct.trim(),
+        by: user,
+      }),
+    onSuccess: async () => {
+      setForm((f) => ({ ...f, pct: '' }));
+      await queryClient.invalidateQueries({ queryKey: ratesKey(sheet) });
+    },
+  });
+
+  if (!user || !sheet) return null;
+
+  const change = (patch: Partial<Form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    save.reset();
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.reset();
+    save.mutate(form);
+  };
+
+  return (
+    <section data-testid="rates">
+      <h2>Rates</h2>
+      <form onSubmit={submit} data-testid="rate-form">
+        <select data-testid="rate-form-grade" value={form.grade} onChange={(e) => change({ grade: e.target.value })}>
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+        <input
+          data-testid="rate-form-pct"
+          placeholder="Percent"
+          inputMode="decimal"
+          value={form.pct}
+          onChange={(e) => change({ pct: e.target.value })}
+        />
+        <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
+          Set rate
+        </button>
+        {save.isError && (
+          <span data-testid="rate-form-error">Enter a percent of 0.00 or more (up to two decimals).</span>
+        )}
+      </form>
+      <table data-testid="rates-list">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>Rate %</th>
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g} data-testid={`rate-current-row-${g}`}>
+              <td>{g}</td>
+              <td data-testid={`rate-current-${g}`}>{rates.isSuccess ? (byGrade.get(g) ?? NA) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="rate-rows">
+        <tbody>
+          {(rates.data ?? []).map((r) => (
+            <tr key={r.grade} data-testid={`rate-row-${r.grade}-start`}>
+              <td data-testid="rate-grade">{r.grade}</td>
+              <td data-testid="rate-pct">{r.pct}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function DueTotalHead() {
+  return <th>Due</th>;
+}
+
+/** A person's due-total: their claimed times their grade's rate, or n/a when the grade has none. */
+function personDueTotal(person: Person, claimed: string, rates: Map<string, string>): string {
+  return dueFor(claimed, person.grade, rates);
+}
+
+function DueTotal({ person }: { person: Person }) {
+  const claims = useClaims();
+  const rates = useRates();
+  const byGrade = useRateByGrade();
+  if (!claims.isSuccess || !rates.isSuccess) return <td data-testid="person-due-total" />;
+  const claimed = sumAmounts(claims.data.filter((c) => c.personId === person.id));
+  return <td data-testid="person-due-total">{personDueTotal(person, claimed, byGrade)}</td>;
+}
+
+function DueRollup() {
+  const claims = useClaims();
+  const people = usePeople();
+  const rates = useRates();
+  const byGrade = useRateByGrade();
+  const ready = claims.isSuccess && people.isSuccess && rates.isSuccess;
+  const total = ready
+    ? sumKnown(
+        people.data.map((p) =>
+          personDueTotal(p, sumAmounts(claims.data.filter((c) => c.personId === p.id)), byGrade),
+        ),
+      )
+    : '';
+  return (
+    <section data-testid="rollup-due">
+      Due total <strong data-testid="rollup-due-total">{total}</strong>
+    </section>
+  );
+}
+
+export const contributions = [
+  HomeMain.fill({ order: 5, Component: Rates }),
+  HomeMain.fill({ order: 25, Component: DueRollup }),
+  PersonColumnHeads.fill({ order: 20, Component: DueTotalHead }),
+  PersonColumns.fill({ order: 20, Component: DueTotal }),
+];
