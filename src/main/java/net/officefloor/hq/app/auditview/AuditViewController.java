@@ -23,6 +23,12 @@ public class AuditViewController {
         return service.lines(sheetId, filter);
     }
 
+    /** The sheet's activity: one line {@code <user> <EVENT> <count>} per user and event, by user then event. */
+    @GetMapping("/activity")
+    public List<String> activity(@PathVariable String sheetId) {
+        return service.activity(sheetId);
+    }
+
     /** A claim's timeline: the audit lines about it, newest first, as the file holds them. */
     @GetMapping("/claims/{claimId}")
     public List<String> claimTimeline(@PathVariable String sheetId, @PathVariable Long claimId) {
