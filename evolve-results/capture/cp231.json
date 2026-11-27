@@ -1,0 +1,64 @@
+{
+  "checkpoint": 231,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp231_period-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the period figures as a CSV file: a header line person,period,figure,carried\nthen one line per person and period, people in list order and periods in the order added, with the\nfigures as the rows show them.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the period figures as a CSV file: a header line person,period,figure,carried\nthen one line per person and period, people in list order and periods in the order added, with the\nfigures as the rows show them.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "04d495be72e10e11b5fafc876582dcba13dfda2c",
+  "reset_sha": "",
+  "preagent_sha": "96143da119a25247bfcecccd8f27b18c01535e6b",
+  "prev_sha": "96143da119a25247bfcecccd8f27b18c01535e6b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3595858,
+    "input_tokens": 22,
+    "output_tokens": 4121,
+    "cache_read_tokens": 290269,
+    "cache_creation_tokens": 27378,
+    "num_turns": 11,
+    "duration_ms": 336466,
+    "duration_api_ms": 40248,
+    "model": "claude-opus-5-5",
+    "session_id": "2b6cc1e3-5dbc-4223-9c02-77bb7faff56d",
+    "stop_reason": "success",
+    "result_text": "I added an \"Export period figures (CSV)\" button, and all 4 acceptance tests pass in `bin/e2e`.\n\nThe change is one new front-end file, `src/main/frontend/features/periods/export.slot.tsx`. No server or stored-data changes were needed, because the period figures are already worked out in the browser.\n\n- **What it does:** pressing the button (`data-testid=\"export-periods\"`) first re-reads the sheet from the store, then builds the CSV and downloads it as `periods-<sheet>.csv`.\n- **File contents:** the header line `person,period,figure,carried`, then one line per person and period. For each line, \"figure\" is the period's due-total and \"carried\" is the carried figure. Both are worked out with the same functions the person rows use, so a closed period gives the figures fixed when it was closed.\n- **Order:** people come in list order, not the order the screen happens to be sorted in. Periods come in the order they were added, by id, not by from-date.\n- **Quoting:** values are quoted the same way as the existing people export, so `Lee, Jo` comes out as `\"Lee, Jo\"`.\n\n**Decisions for you:**\n- **Retired people:** the export includes them, as the people export does. The request didn't say either way, and the tests don't cover it. If it should only list the people the screen currently shows, it's a one-line filter.\n- **Period order:** \"order added\" relies on the app giving each new period a higher id than the last one.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3595858,
+        "num_turns": 11,
+        "duration_ms": 336466,
+        "duration_api_ms": 40248,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp231.agent.jsonl",
+  "agent_diff_file": "cp231.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
