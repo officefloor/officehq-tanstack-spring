@@ -1,0 +1,64 @@
+{
+  "checkpoint": 67,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp67_active-people",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person whether they are active: yes when they have an OPEN or PENDING claim that\ncounts dated within the 30 days up to and including the sheet's today. The summary shows per\ngrade the number of active people on that grade (retired people excluded).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person whether they are active: yes when they have an OPEN or PENDING claim that\ncounts dated within the 30 days up to and including the sheet's today. The summary shows per\ngrade the number of active people on that grade (retired people excluded).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7620dbce23a455553c77afa930b723fde261dfb2",
+  "reset_sha": "",
+  "preagent_sha": "68bc064d396dda9a8040cc86895f0c4875671a61",
+  "prev_sha": "68bc064d396dda9a8040cc86895f0c4875671a61",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5278647999999999,
+    "input_tokens": 24,
+    "output_tokens": 4384,
+    "cache_read_tokens": 408524,
+    "cache_creation_tokens": 44798,
+    "num_turns": 12,
+    "duration_ms": 149941,
+    "duration_api_ms": 42779,
+    "model": "claude-opus-5-5",
+    "session_id": "39af229f-2d76-48ba-9579-57de3c2bd0a2",
+    "stop_reason": "success",
+    "result_text": "Each person's row now has an Active column showing yes or no, and the summary shows how many active people are on each grade. All 4 tests in `bin/e2e` pass. My last edit after that run only rewrapped a code comment, so I didn't run the tests again.\n\nA person is active when they have an OPEN or PENDING claim that counts, dated from 29 days before the sheet's today up to today. So with today at 2026-03-10, a claim dated 2026-02-09 makes someone active but one dated 2026-02-08 does not. \"Counts\" uses the app's existing rule, so claims that are deferred, or dated inside one of the person's holds, don't make anyone active.\n\nThe figure is worked out in the browser from the claims and people the screen already loads, the same way the summary's other numbers are. I made no server, database or audit changes.\n\n- **Rule:** the new `isActive` check is in `features/claims/claims.ts`.\n- **Person column:** a new `features/people/active.slot.tsx` adds it (`person-active`).\n- **Summary:** `features/summary/summary.slot.tsx` gains an Active count per grade (`summary-grade-<G>-active`). Like the other grade figures it leaves out retired people.\n\nA retired person can still show \"yes\" on their own row, because retirement only affects the summary; the tests expect this.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5278647999999999,
+        "num_turns": 12,
+        "duration_ms": 149941,
+        "duration_api_ms": 42779,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp67.agent.jsonl",
+  "agent_diff_file": "cp67.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
