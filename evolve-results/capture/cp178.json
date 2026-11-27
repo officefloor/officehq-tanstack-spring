@@ -1,0 +1,64 @@
+{
+  "checkpoint": 178,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp178_steward-dashboard",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The screen shows a steward's dashboard: the count of PENDING claims, of REVIEW claims and of overdue\nclaims that count, over the sheet. A user who is not a steward sees the three cells empty. Under an\nas-of date the cells show the counts as they stood then, for the role the user had then.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe screen shows a steward's dashboard: the count of PENDING claims, of REVIEW claims and of overdue\nclaims that count, over the sheet. A user who is not a steward sees the three cells empty. Under an\nas-of date the cells show the counts as they stood then, for the role the user had then.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "cbb243fc80547658b90ded43eb94262c08e9a809",
+  "reset_sha": "",
+  "preagent_sha": "d534530df2f06f4297ce1c1a4483b638e4e10ab9",
+  "prev_sha": "d534530df2f06f4297ce1c1a4483b638e4e10ab9",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.5605406000000002,
+    "input_tokens": 84,
+    "output_tokens": 17477,
+    "cache_read_tokens": 2642843,
+    "cache_creation_tokens": 85262,
+    "num_turns": 43,
+    "duration_ms": 824701,
+    "duration_api_ms": 198798,
+    "model": "claude-opus-5-5",
+    "session_id": "4c658a5b-84c9-45e2-9588-22c133af92de",
+    "stop_reason": "success",
+    "result_text": "I've added the steward's dashboard, but `bin/e2e` does not pass yet: 2 of the 4 tests fail. Both fail on checks outside the dashboard, where the spec expects the opposite of behaviour the app already has on purpose. I haven't changed that behaviour without asking you.\n\n**What I built:** one new file, `src/main/frontend/features/dashboard/dashboard.slot.tsx`. It adds three cells near the top of the sheet:\n- `dash-pending-count`: how many claims on the sheet are PENDING.\n- `dash-review-count`: how many are in REVIEW.\n- `dash-overdue-count`: how many claims that count are overdue (people on hold left out). It's the same figure the overdue roll-up already shows.\n\nA user counts as a steward if they were given the steward role, or if a delegation to them covers the sheet's today; this matches the server's rule. Anyone else sees the three cells empty. With an as-of date set, the roles, delegations and today come back as they stood on that date, so the cells show the counts and the user's role as of then. No server or database change was needed.\n\n**Test results:**\n- `bin/e2e`: 2 passed, 2 failed (scenarios 1 and 3).\n- Every dashboard check and every audit record passed when I ran a temporary copy of the spec with only the two conflicting kinds of check taken out. I deleted that copy afterwards, and the real spec is untouched.\n\n**The two conflicts:**\n1. **Scenario 1, line 216:** with the as-of date at 2026-04-02, the spec expects `rate-current-A` (and the `rate-month-*` cells) to show `n/a`. The app shows `5.00`, the parent sheet's rate. The as-of code says this is deliberate: a parent sheet with nothing saved on or before the date is left as it stands. I confirmed through the API that this happens whatever the clock date is.\n2. **Scenario 3, line 1336:** the spec expects `person-statement-line-line` in the order the statements were taken (03-10, 05-04, 04-02). The app sorts them by date (03-10, 04-02, 05-04), and the code comment in `statements.slot.tsx` says that's intended.\n\nDecision for you: should I change either of these existing behaviours so the full spec passes? Each one would undo something an earlier change set up on purpose.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.5605406000000002,
+        "num_turns": 43,
+        "duration_ms": 824701,
+        "duration_api_ms": 198798,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp178.agent.jsonl",
+  "agent_diff_file": "cp178.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
