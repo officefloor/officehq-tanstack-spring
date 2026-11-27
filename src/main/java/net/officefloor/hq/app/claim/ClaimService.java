@@ -62,4 +62,32 @@ public class ClaimService {
                 "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);
         return saved;
     }
+
+    /**
+     * Move a claim to a new status (OPEN, SETTLED or VOID); a move the claim's status does not allow
+     * is refused (409) and changes nothing.
+     */
+    @Transactional
+    public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().canMoveTo(next)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot become " + next);
+        }
+        claim.setStatus(next);
+        Claim saved = claims.saveAndFlush(claim);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String event = switch (next) {
+            case OPEN -> "CLAIM_OPENED";
+            case SETTLED -> "CLAIM_SETTLED";
+            case VOID -> "CLAIM_VOIDED";
+            case DRAFT -> throw new IllegalStateException("no move back to DRAFT");
+        };
+        audit.change(event, sheetId, by, "person", person.getName(),
+                "amount", claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                "date", claim.getDate());
+        return saved;
+    }
 }

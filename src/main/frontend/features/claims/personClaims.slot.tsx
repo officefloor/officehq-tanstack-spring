@@ -26,6 +26,45 @@ function Claimed({ person }: { person: Person }) {
 type Form = { amount: string; date: string; note: string };
 const EMPTY: Form = { amount: '', date: '', note: '' };
 
+type StatusAction = 'open' | 'settle' | 'void';
+
+// A claim's status buttons. Every button is offered; one the claim's status does not allow is
+// refused by the server and shows the claim's error, which goes with the next action on the claim.
+function ClaimStatusActions({ claim }: { claim: Claim }) {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const queryClient = useQueryClient();
+  const act = useMutation({
+    mutationFn: (action: StatusAction) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/${action}`, { by: user }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const run = (action: StatusAction) => {
+    act.reset();
+    act.mutate(action);
+  };
+  return (
+    <>
+      <button type="button" data-testid="claim-open" disabled={act.isPending} onClick={() => run('open')}>
+        Open
+      </button>
+      <button type="button" data-testid="claim-settle" disabled={act.isPending} onClick={() => run('settle')}>
+        Settle
+      </button>
+      <button type="button" data-testid="claim-void" disabled={act.isPending} onClick={() => run('void')}>
+        Void
+      </button>
+      {act.isError && (
+        <span data-testid="claim-error">
+          A draft claim can be opened or voided, an open claim settled or voided; a settled or void claim cannot change.
+        </span>
+      )}
+    </>
+  );
+}
+
 function PersonClaims({ person }: { person: Person }) {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
@@ -86,7 +125,9 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-date">{c.date}</td>
               <td data-testid="claim-note">{c.note}</td>
               <td data-testid="claim-due">{rates.isSuccess ? dueFor(c.amount, person.grade, rateByGrade) : ''}</td>
+              <td data-testid="claim-status">{c.status}</td>
               <td>
+                <ClaimStatusActions claim={c} />
                 <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
                   Edit
                 </button>

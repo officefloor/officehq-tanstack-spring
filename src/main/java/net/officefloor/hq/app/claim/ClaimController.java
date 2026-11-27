@@ -27,10 +27,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class ClaimController {
 
     /** A claim as the screen shows it: the amount always with two decimals. */
-    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note) {
+    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
+            ClaimStatus status) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(),
-                    c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote());
+                    c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
+                    c.getStatus());
         }
     }
 
@@ -64,6 +66,10 @@ public class ClaimController {
         }
     }
 
+    /** Who is changing a claim's status. */
+    public record ByForm(@NotBlank @Size(max = 100) String by) {
+    }
+
     private final ClaimService service;
 
     public ClaimController(ClaimService service) {
@@ -90,5 +96,26 @@ public class ClaimController {
         LocalDate date = body.dateValue();
         return ClaimView.of(service.edit(sheet.trim(), id, body.amountValue(), date, body.noteValue(),
                 body.by().trim()));
+    }
+
+    /** Open a DRAFT claim. */
+    @PostMapping("/claims/{id}/open")
+    public ClaimView open(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return ClaimView.of(service.changeStatus(sheet.trim(), id, ClaimStatus.OPEN, body.by().trim()));
+    }
+
+    /** Settle an OPEN claim. */
+    @PostMapping("/claims/{id}/settle")
+    public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return ClaimView.of(service.changeStatus(sheet.trim(), id, ClaimStatus.SETTLED, body.by().trim()));
+    }
+
+    /** Void a DRAFT or OPEN claim. */
+    @PostMapping("/claims/{id}/void")
+    public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return ClaimView.of(service.changeStatus(sheet.trim(), id, ClaimStatus.VOID, body.by().trim()));
     }
 }
