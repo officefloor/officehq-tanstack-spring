@@ -295,6 +295,10 @@ public class ClaimService {
                         "A claim deferred until " + claim.getDeferredUntil() + " cannot be settled");
             }
             Person person = person(sheetId, claim);
+            if (next == ClaimStatus.OPEN && person.flaggedOn(sheets.today(sheetId)) && !access.isSteward(sheetId, user)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Only a steward can open a claim of a flagged person");
+            }
             if (next == ClaimStatus.SETTLED) {
                 // Settled one at a time: no batch (a bulk settle sets its batch afterwards, see settleInBatch).
                 claim.setSettleBatch(null);

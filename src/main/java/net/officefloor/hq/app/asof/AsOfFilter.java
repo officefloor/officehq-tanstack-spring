@@ -85,17 +85,21 @@ public class AsOfFilter extends OncePerRequestFilter {
                 }
                 // The rates each sheet falls back on are its ancestors' as they stood on the date too; an
                 // ancestor with nothing kept on or before the date (its own today always after it) is
-                // left as it stands, rather than shown as not yet made.
+                // left as it stands, rather than shown as not yet made
+                // (unless the sheet shown had nothing made on or before the date itself).
                 java.util.Set<String> ancestors = new java.util.LinkedHashSet<>();
                 for (String id : shown) {
                     ancestors.addAll(parents.ancestors(id, SheetParentRepository.RATE_LEVELS));
                 }
                 ancestors.removeAll(shown);
+                // While no sheet shown had anything made on or before the date, it falls back on no
+                // ancestor's rates either: its ancestors are shown as not yet made, too.
+                boolean made = false;
                 for (String id : shown) {
-                    history.showAsOf(id, day, false);
+                    made |= history.showAsOf(id, day, false);
                 }
                 for (String id : ancestors) {
-                    history.showAsOf(id, day, true);
+                    history.showAsOf(id, day, made);
                 }
                 try {
                     chain.doFilter(request, response);

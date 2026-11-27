@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/people")
@@ -53,6 +54,10 @@ public class PersonController {
 
     /** Put the person on hold from {@code from} (missing: the sheet's today) to {@code to} (missing: open-ended). */
     public record HoldRequest(LocalDate from, LocalDate to, @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** A steward flags the person with a reason (blank: refused) until a date (missing: the sheet's today). */
+    public record FlagRequest(@Size(max = 200) String reason, LocalDate until, @NotBlank @Size(max = 200) String user) {
     }
 
     /** A hold on a person, both dates inclusive ({@code to} null: open-ended). */
@@ -97,7 +102,7 @@ public class PersonController {
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
             Integer terms, String contact, String tags, List<String> aliases, boolean clashing, String origin,
-            List<HoldView> pastRetirements, Integer ownTerms, List<TermsView> termsHistory) {
+            List<HoldView> pastRetirements, Integer ownTerms, List<TermsView> termsHistory, String flag) {
         static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean clashing) {
             List<GradeView> grades = p.grades().entrySet().stream()
                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
@@ -107,7 +112,8 @@ public class PersonController {
                     p.termsOn(today), p.getContact(),
                     p.getTags() == null ? "" : p.getTags().replace(",", ", "), p.getAliases(), clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new HoldView(r.getFrom(), r.getTo())).toList(),
-                    p.getTerms(), p.getTermsFrom().stream().map(t -> new TermsView(t.getFrom(), t.getTerms())).toList());
+                    p.getTerms(), p.getTermsFrom().stream().map(t -> new TermsView(t.getFrom(), t.getTerms())).toList(),
+                    p.flagShownOn(today));
         }
     }
 
@@ -227,6 +233,17 @@ public class PersonController {
             @Valid @RequestBody HoldRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.hold(sheetId, id, request.from(), request.to(), request.user()));
+    }
+
+    /** A steward flags the person: while the sheet's today is on or before the until date, only a steward opens their claims. */
+    @PostMapping("/{id}/flag")
+    public PersonView flag(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody FlagRequest request) {
+        access.requireEditor(sheetId, request.user());
+        if (!access.isSteward(sheetId, request.user())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can flag a person");
+        }
+        return view(sheetId, service.flag(sheetId, id, request.reason(), request.until(), request.user()));
     }
 
     /** Swap the person with the one above or below; the top cannot move up nor the bottom down. */

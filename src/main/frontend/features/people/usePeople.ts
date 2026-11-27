@@ -38,6 +38,8 @@ export type PersonView = {
   ownTerms: number | null;
   /** The terms recorded since, earliest first, each in force from its from-date (null terms: none). */
   termsHistory: { from: string; terms: number | null }[];
+  /** The reason of the person's flag while the sheet's today is on or before its until date, else "". */
+  flag: string;
   /** The person's contact, trimmed and lower-cased, or null when they have none. */
   contact: string | null;
   /** The person's tags: sorted, comma and space separated; blank when none. */

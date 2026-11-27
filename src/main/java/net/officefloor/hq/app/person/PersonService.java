@@ -148,12 +148,15 @@ public class PersonService {
             }
             person.setName(trimmed);
             // A save that changes the terms recorded puts the terms in force on the sheet's today on the
-            // audit line (blank when none).
+            // audit line (blank when none); so does a save from the beginning of time whose terms are not
+            // the ones in force on the sheet's today (a later dated entry overrides them).
             boolean termsChanged;
             if (termsFrom != null) {
                 termsChanged = person.setTermsFrom(termsFrom, terms);
             } else {
-                termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+                Integer inForce = person.termsOn(sheets.today(sheetId));
+                termsChanged = !java.util.Objects.equals(terms, person.getTerms())
+                        || !java.util.Objects.equals(terms, inForce);
                 person.setTerms(terms);
             }
             // A contact changed from the stored one is recorded on the audit line (blank when cleared).
@@ -273,6 +276,27 @@ public class PersonService {
                     "name=" + saved.getName(), "from=" + start));
             return saved;
         });
+    }
+
+    /**
+     * Flag the person with a reason until a date (a missing one takes the sheet's today); a blank reason is
+     * refused. Only a steward may flag (checked by the caller).
+     */
+    @Transactional
+    public Person flag(String sheetId, Long id, String reason, LocalDate until, String user) {
+        sheets.get(sheetId);
+        String clean = reason == null ? "" : reason.strip();
+        if (clean.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "A flag needs a reason");
+        }
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        LocalDate end = until != null ? until : sheets.today(sheetId);
+        person.flag(clean, end);
+        Person saved = people.saveAndFlush(person);
+        events.publishEvent(new AuditEvent("PERSON_FLAGGED", sheetId, user.strip(),
+                "name=" + saved.getName(), "reason=" + clean, "until=" + end));
+        return saved;
     }
 
     /** Each person's patrons (by id), keyed by the person's id, in the order they were named. */

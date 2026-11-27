@@ -87,6 +87,14 @@ public class Person {
     @Column(name = "arrived_on")
     private LocalDate arrivedOn;
 
+    /** The reason a steward flagged the person, or null when never flagged. */
+    @Column(name = "flag_reason")
+    private String flagReason;
+
+    /** The last day (inclusive) the person's flag is in force, or null when never flagged. */
+    @Column(name = "flag_until")
+    private LocalDate flagUntil;
+
     /** Raised on each save; a save against an older version is refused (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -321,5 +329,21 @@ public class Person {
 
     public void addHold(Hold hold) {
         holds.add(hold);
+    }
+
+    /** Flag the person with a reason until a date (inclusive). */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+
+    /** Whether the person's flag is in force on the day: on or before its until date. */
+    public boolean flaggedOn(LocalDate day) {
+        return flagReason != null && flagUntil != null && !day.isAfter(flagUntil);
+    }
+
+    /** The flag's reason while it is in force on the day, else "". */
+    public String flagShownOn(LocalDate day) {
+        return flaggedOn(day) ? flagReason : "";
     }
 }

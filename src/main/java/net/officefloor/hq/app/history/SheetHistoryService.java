@@ -89,14 +89,16 @@ public class SheetHistoryService {
 
     /**
      * As {@link #showAsOf(String, LocalDate)}; with {@code keepIfNone}, a sheet with nothing kept on or before
-     * the date (its today always after it) is left as it stands rather than emptied.
+     * the date (its today always after it) is left as it stands rather than emptied. Returns false when the
+     * sheet is shown as not yet made on the date (emptied, or left as it stands for want of anything kept),
+     * true otherwise (and for a sheet that does not exist).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @SuppressWarnings("unchecked")
-    public void showAsOf(String sheetId, LocalDate day, boolean keepIfNone) {
+    public boolean showAsOf(String sheetId, LocalDate day, boolean keepIfNone) {
         // Taking the sheet's row first keeps two such views of one sheet from interleaving.
         if (jdbc.update("UPDATE sheet SET today = today WHERE id = ?", sheetId) == 0) {
-            return;
+            return true;
         }
         LocalDate today = jdbc.queryForObject("SELECT today FROM sheet WHERE id = ?", LocalDate.class, sheetId);
         if (today.isAfter(day)) {
@@ -107,10 +109,15 @@ public class SheetHistoryService {
                             java.util.Map.class))
                     .orElse(null);
             if (rows == null && keepIfNone) {
-                return;
+                return false;
             }
             tables.write(sheetId, rows);
+            if (rows == null) {
+                jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", day, sheetId);
+                return false;
+            }
         }
         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", day, sheetId);
+        return true;
     }
 }
