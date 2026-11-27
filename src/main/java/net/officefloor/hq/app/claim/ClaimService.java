@@ -331,6 +331,7 @@ public class ClaimService {
                     && sheets.get(sheetId).needsReview(claim.getDate(), rollup.due(sheetId, person, claim))) {
                 // Above the review threshold in force on its date: it waits, unnumbered, for a steward's review.
                 claim.setStatus(ClaimStatus.REVIEW);
+                claim.setReviewOn(sheets.today(sheetId));
                 claim.setOpenedBy(user.strip());
                 Claim saved = claims.save(claim);
                 log(sheetId, user, person, saved);

@@ -60,6 +60,10 @@ public class Sheet {
     @Column(name = "escalate_after")
     private Integer escalateAfter;
 
+    /** The review SLA in whole days; null: none (not dated). */
+    @Column(name = "review_sla")
+    private Integer reviewSla;
+
     /** The sheet's pot (not dated, two decimals): shared out as the cuts of each balanced pool; null: none. */
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
@@ -133,6 +137,14 @@ public class Sheet {
 
     public void setEscalateAfter(Integer escalateAfter) {
         this.escalateAfter = escalateAfter;
+    }
+
+    public Integer getReviewSla() {
+        return reviewSla;
+    }
+
+    public void setReviewSla(Integer reviewSla) {
+        this.reviewSla = reviewSla;
     }
 
     public Integer getGraceDays() {

@@ -1,6 +1,6 @@
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { GRADES, usePeople } from '../people/usePeople';
-import { useClaims } from '../claims/useClaims';
+import { isReviewLate, useClaims } from '../claims/useClaims';
 import { format, hundredths, personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
@@ -20,7 +20,7 @@ export function useStatusCounts(sheetId: string): { status: (typeof STATUSES)[nu
 // The sheet at a glance, worked out with the very functions the lists use so every figure agrees
 // with them. Per grade: the people on it today (retired people left out) and their due-totals
 // added up (skipping n/a), and how many of them are active. Per period: its due-total and its change from the period before it. Per status: how many claims have it.
-// Per void reason on the list: how many VOID claims were voided with it.
+// Per void reason on the list: how many VOID claims were voided with it. And how many REVIEW claims are late for review.
 function Summary({ sheetId }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const claims = useClaims(sheetId);
@@ -33,6 +33,8 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
   const allClaims = claims.data ?? [];
   const statusCounts = useStatusCounts(sheetId);
   const voidReasons = useVoidReasons(sheetId).data ?? [];
+  const reviewSla = useSettings(sheetId).data?.reviewSla;
+  const reviewLate = allClaims.filter((c) => isReviewLate(c, reviewSla, today)).length;
 
   const current = (people.data ?? []).filter((p) => !p.retired);
   const grades = GRADES.map((g) => {
@@ -114,6 +116,9 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
           ))}
         </tbody>
       </table>
+      <p>
+        Late for review: <strong data-testid="summary-review-late-count">{reviewLate}</strong>
+      </p>
       <table data-testid="summary-void-reasons">
         <thead>
           <tr>

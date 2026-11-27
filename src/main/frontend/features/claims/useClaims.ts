@@ -1,6 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
-import { format, hundredths } from '../rates/useRates';
+import { addDays, format, hundredths } from '../rates/useRates';
 import { heldOn, type Holds } from '../people/usePeople';
 
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
@@ -65,7 +65,16 @@ export type ClaimView = {
   comments?: ClaimComment[];
   /** A DRAFT claim's lines, in the order they were added; with lines, the claim's amount is their total. */
   lines?: ClaimLine[];
+  /** The sheet's today when the claim last went to REVIEW (YYYY-MM-DD); null when it never has. */
+  reviewOn?: string | null;
 };
+
+/** Whether a claim is late for review: REVIEW, with a review SLA (whole days; null: none), and its review
+ *  day plus the SLA before the sheet's today. */
+export function isReviewLate(c: ClaimView, sla: number | null | undefined, today: string | undefined): boolean {
+  if (c.status !== 'REVIEW' || sla === null || sla === undefined || !c.reviewOn || !today) return false;
+  return addDays(c.reviewOn, sla) < today;
+}
 
 /** One line of a claim: its label, quantity and unit amount (two decimals). */
 export type ClaimLine = { label: string; qty: number; unit: string };

@@ -5,7 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { useColumnShown } from '../people/columns';
 import { gradeOn, holdsOf, retiredAround, usePeople, type Grade, type PersonView } from '../people/usePeople';
-import { claimed, claimsKey, commentLine, lineLine, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
+import { claimed, claimsKey, isReviewLate, commentLine, lineLine, logLine, tagsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
@@ -660,6 +660,7 @@ function ClaimRow({
       <span data-testid="claim-due">{claimDue(c, rates, grade, settings.data?.floor, late)}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
+      <span data-testid="claim-review-late">{isReviewLate(c, settings.data?.reviewSla, today) ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}

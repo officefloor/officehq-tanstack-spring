@@ -42,6 +42,8 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // its date cannot be opened while its note is empty.
 // Its review threshold (two decimals; blank: none): a claim whose due is above the threshold in force on
 // its date goes to REVIEW when opened, for a steward to review before it is OPEN.
+// Its review SLA (whole days; blank: none; not dated): a REVIEW claim whose review day plus the SLA is
+// before the sheet's today is late for review.
 // The settings that carry a figure are dated: each is saved from a from-date (blank: the sheet's
 // today), keeping the values recorded from other dates; the panel shows the value in force on the
 // sheet's today. The policy date, the period-numbering-from date, the entry date and the grace days are not dated.
@@ -69,9 +71,9 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
 const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
   clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', reviewThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
 };
@@ -88,7 +90,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'escalateAfter', 'pot', 'alertThreshold', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
+      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'escalateAfter', 'reviewSla', 'pot', 'alertThreshold', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
@@ -107,6 +109,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.entryDate !== null && f.entryDate !== '' && !DATE.test(f.entryDate)) return Promise.reject(new Error('invalid entry date'));
       if (f.graceDays !== null && f.graceDays !== '' && !TERMS.test(f.graceDays)) return Promise.reject(new Error('invalid grace days'));
       if (f.escalateAfter !== null && f.escalateAfter !== '' && !TERMS.test(f.escalateAfter)) return Promise.reject(new Error('invalid escalation gap'));
+      if (f.reviewSla !== null && f.reviewSla !== '' && !TERMS.test(f.reviewSla)) return Promise.reject(new Error('invalid review SLA'));
       if (f.pot !== null && f.pot !== '' && !LIMIT.test(f.pot)) return Promise.reject(new Error('invalid pot'));
       if (f.alertThreshold !== null && f.alertThreshold !== '' && !LIMIT.test(f.alertThreshold)) return Promise.reject(new Error('invalid alert threshold'));
       if (f.fiscalStartMonth !== null && !MONTH.test(f.fiscalStartMonth)) return Promise.reject(new Error('invalid fiscal start month'));
@@ -171,6 +174,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             entryDate: fields.entryDate?.trim() ?? null,
             graceDays: fields.graceDays?.trim() ?? null,
             escalateAfter: fields.escalateAfter?.trim() ?? null,
+            reviewSla: fields.reviewSla?.trim() ?? null,
             pot: fields.pot?.trim() ?? null,
             alertThreshold: fields.alertThreshold?.trim() ?? null,
             fiscalStartMonth: fields.fiscalStartMonth?.trim() ?? null,
@@ -241,6 +245,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           Grace days: <strong data-testid="setting-grace-days-current">{settings.data?.graceDays ?? ''}</strong>
           {' · '}
           Escalate after: <strong data-testid="setting-escalate-after-current">{settings.data?.escalateAfter ?? ''}</strong>
+          {' · '}
+          Review SLA: <strong data-testid="setting-review-sla-current">{settings.data?.reviewSla ?? ''}</strong>
           {' · '}
           Pot: <strong data-testid="setting-pot-current">{settings.data?.pot ?? ''}</strong>
           {' · '}
@@ -409,6 +415,17 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             value={fields.escalateAfter ?? ''}
             onFocus={touch('escalateAfter')}
             onChange={change('escalateAfter')}
+          />
+        </label>{' '}
+        <label>
+          New review SLA{' '}
+          <input
+            data-testid="setting-review-sla"
+            inputMode="numeric"
+            placeholder="whole days; blank: none"
+            value={fields.reviewSla ?? ''}
+            onFocus={touch('reviewSla')}
+            onChange={change('reviewSla')}
           />
         </label>{' '}
         <label>

@@ -131,6 +131,10 @@ public class Claim {
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
 
+    /** The sheet's today when the claim last went to REVIEW; none when it never has. */
+    @Column(name = "review_on")
+    private LocalDate reviewOn;
+
     /** The claim's external reference, unique on its sheet without regard to case; none when not given. */
     @Column(name = "ref")
     private String ref;
@@ -381,6 +385,14 @@ public class Claim {
 
     public LocalDate getRemindedOn() {
         return remindedOn;
+    }
+
+    public LocalDate getReviewOn() {
+        return reviewOn;
+    }
+
+    public void setReviewOn(LocalDate reviewOn) {
+        this.reviewOn = reviewOn;
     }
 
     public boolean isEscalated() {
