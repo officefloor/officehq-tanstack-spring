@@ -9,6 +9,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,9 +23,11 @@ public class ClaimService {
     private final RateService rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
-            Audit audit) {
+            Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.claims = claims;
         this.people = people;
         this.rates = rates;
@@ -41,18 +44,21 @@ public class ClaimService {
     /** Add a claim to a person; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate on = date != null ? date : sheets.today(sheetId);
         Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, on, note));
         audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(),
                 "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);
+        rollup.report(sheetId, by, before);
         return saved;
     }
 
     /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
     @Transactional
     public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         LocalDate on = date != null ? date : sheets.today(sheetId);
@@ -63,6 +69,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         auditClaim("CLAIM_EDITED", sheetId, by, person, claim, claim.getNumber());
+        rollup.report(sheetId, by, before);
         return saved;
     }
 
@@ -72,6 +79,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         if (!claim.getStatus().canMoveTo(next)) {
@@ -111,6 +119,7 @@ public class ClaimService {
         } else {
             auditClaim(event, sheetId, by, person, claim, number);
         }
+        rollup.report(sheetId, by, before);
         return saved;
     }
 

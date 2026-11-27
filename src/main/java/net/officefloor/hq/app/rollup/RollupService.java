@@ -1,0 +1,148 @@
+package net.officefloor.hq.app.rollup;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.Rate;
+import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The sheet's figures as the screen shows them — each person's claimed and due-total, and the sheet's
+ * claimed-total and due-total — and the audit of how a change moved them.
+ *
+ * A change takes a {@link #snapshot} before it alters anything, and calls {@link #report} once it has
+ * written its own audit line(s): that records one ROLLUP line per person whose figures moved (people
+ * in the order they were added, a new person counting as moved), then a TOTALS line when the sheet's
+ * totals moved.
+ */
+@Service
+public class RollupService {
+
+    public static final String NA = "n/a";
+
+    private static final Comparator<Rate> BY_FROM = Comparator.comparing(Rate::getFromDate,
+            Comparator.nullsFirst(Comparator.naturalOrder()));
+
+    /** A person's figures as shown: claimed with two decimals, due-total with two decimals or n/a. */
+    public record Figures(String name, String claimed, String dueTotal) {
+    }
+
+    /** The sheet's figures at one moment: each person's (by id, in the order added) and the totals. */
+    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {
+    }
+
+    private final PersonRepository people;
+    private final ClaimRepository claims;
+    private final RateRepository rates;
+    private final SheetRepository sheets;
+    private final Audit audit;
+
+    public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
+            SheetRepository sheets, Audit audit) {
+        this.people = people;
+        this.claims = claims;
+        this.rates = rates;
+        this.sheets = sheets;
+        this.audit = audit;
+    }
+
+    /** The sheet's figures as the store holds them now. */
+    @Transactional(readOnly = true)
+    public Snapshot snapshot(String sheetId) {
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Map<Long, Figures> figures = new LinkedHashMap<>();
+        BigDecimal claimedTotal = zero();
+        BigDecimal dueTotal = zero();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            List<Claim> counted = sheetClaims.stream()
+                    .filter(c -> c.getPersonId().equals(p.getId()) && c.getStatus().counts()).toList();
+            BigDecimal claimed = counted.stream().map(Claim::getAmount).reduce(zero(), BigDecimal::add)
+                    .setScale(2, RoundingMode.UNNECESSARY);
+            boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
+            boolean anyFixed = counted.stream().anyMatch(c -> fixed(c) != null);
+            BigDecimal due = noRateToday && !anyFixed ? null
+                    : counted.stream().map(c -> figure(sheetRates, p, c)).filter(Objects::nonNull)
+                            .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
+            claimedTotal = claimedTotal.add(claimed);
+            if (due != null) {
+                dueTotal = dueTotal.add(due);
+            }
+            figures.put(p.getId(), new Figures(p.getName(), claimed.toPlainString(),
+                    due == null ? NA : due.toPlainString()));
+        }
+        return new Snapshot(figures, claimedTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+    }
+
+    /**
+     * Record how the figures moved since {@code before}: a ROLLUP line per person whose figures
+     * changed (or who is new), then TOTALS when the sheet's totals changed. Nothing when none moved.
+     */
+    @Transactional(readOnly = true)
+    public void report(String sheetId, String by, Snapshot before) {
+        Snapshot after = snapshot(sheetId);
+        for (Map.Entry<Long, Figures> e : after.people().entrySet()) {
+            Figures now = e.getValue();
+            Figures was = before.people().get(e.getKey());
+            if (was == null || !was.claimed().equals(now.claimed()) || !was.dueTotal().equals(now.dueTotal())) {
+                audit.change("ROLLUP", sheetId, by, "person", now.name(), "claimed", now.claimed(),
+                        "due-total", now.dueTotal());
+            }
+        }
+        if (!before.claimedTotal().equals(after.claimedTotal()) || !before.dueTotal().equals(after.dueTotal())) {
+            audit.change("TOTALS", sheetId, by, "claimed-total", after.claimedTotal(), "due-total",
+                    after.dueTotal());
+        }
+    }
+
+    private static BigDecimal zero() {
+        return BigDecimal.ZERO.setScale(2);
+    }
+
+    /** The figure a claim keeps whatever rates do: settled, else bound by a statement; none if live. */
+    private static BigDecimal fixed(Claim c) {
+        return c.getSettledDue() != null ? c.getSettledDue() : c.isStated() ? c.getStatedDue() : null;
+    }
+
+    /** The due figure a claim shows now (none: n/a). */
+    private static BigDecimal figure(List<Rate> sheetRates, Person p, Claim c) {
+        if (c.getSettledDue() != null) {
+            return c.getSettledDue();
+        }
+        if (c.isStated()) {
+            return c.getStatedDue();
+        }
+        return inForce(sheetRates, p.getGrade(), c.getDate())
+                .map(r -> c.getAmount().multiply(r.getPct()).divide(BigDecimal.valueOf(100), 2,
+                        RoundingMode.HALF_EVEN))
+                .orElse(null);
+    }
+
+    private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on) {
+        List<Rate> mine = new ArrayList<>();
+        for (Rate r : sheetRates) {
+            if (r.getGrade().equals(grade) && r.appliesOn(on)) {
+                mine.add(r);
+            }
+        }
+        return mine.stream().max(BY_FROM);
+    }
+}

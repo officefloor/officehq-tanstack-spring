@@ -3,6 +3,7 @@ package net.officefloor.hq.app.person;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -16,8 +17,10 @@ public class PersonService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.people = people;
         this.sheets = sheets;
         this.audit = audit;
@@ -32,12 +35,14 @@ public class PersonService {
     /** Add a person to the sheet. */
     @Transactional
     public Person add(String sheetId, String name, String grade, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheets.load(sheetId);
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name)) {
             throw nameInUse();
         }
         Person saved = save(new Person(sheetId, name, grade));
         audit.change("PERSON_ADDED", sheetId, by, "name", name, "grade", grade);
+        rollup.report(sheetId, by, before);
         return saved;
     }
 
@@ -47,6 +52,7 @@ public class PersonService {
      */
     @Transactional
     public Person edit(String sheetId, Long id, long version, String name, String grade, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         if (person.getVersion() != version) {
@@ -59,6 +65,7 @@ public class PersonService {
         person.setGrade(grade);
         Person saved = save(person);
         audit.change("PERSON_EDITED", sheetId, by, "name", name, "grade", grade);
+        rollup.report(sheetId, by, before);
         return saved;
     }
 

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,8 +26,10 @@ public class RateService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit) {
+    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
@@ -65,6 +68,7 @@ public class RateService {
     /** Set a grade's rate from a from-date (none: from the beginning of time), replacing any rate it had there. */
     @Transactional
     public Rate set(String sheetId, String grade, BigDecimal pct, LocalDate from, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheets.load(sheetId);
         Rate rate = (from == null
                 ? rates.findBySheetIdAndGradeAndFromDateIsNull(sheetId, grade)
@@ -87,6 +91,7 @@ public class RateService {
         } else {
             audit.change("RATE_SET", sheetId, by, "grade", grade, "rate", shown, "from", from);
         }
+        rollup.report(sheetId, by, before);
         return saved;
     }
 }

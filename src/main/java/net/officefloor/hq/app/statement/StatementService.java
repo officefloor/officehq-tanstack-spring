@@ -11,6 +11,7 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,9 +26,11 @@ public class StatementService {
     private final RateService rates;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
-            RateService rates, SheetService sheets, Audit audit) {
+            RateService rates, SheetService sheets, Audit audit, RollupService rollup) {
+        this.rollup = rollup;
         this.statements = statements;
         this.claims = claims;
         this.people = people;
@@ -48,6 +51,7 @@ public class StatementService {
      */
     @Transactional
     public Statement take(String sheetId, Long personId, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate today = sheets.today(sheetId);
@@ -73,6 +77,7 @@ public class StatementService {
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted.size(), today));
         audit.change("STATEMENT", sheetId, by, "name", person.getName(),
                 "due-total", dueTotal == null ? "n/a" : dueTotal.toPlainString(), "claims", counted.size());
+        rollup.report(sheetId, by, before);
         return saved;
     }
 
