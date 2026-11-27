@@ -188,6 +188,15 @@ public class ClaimController {
     public record BulkSettleResult(int settled, int refused) {
     }
 
+    /** The claims selected to move together, the person they move to, and who moves them. */
+    public record BulkReassignForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull Long personId,
+            @NotBlank @Size(max = 100) String by) {
+    }
+
+    /** What a bulk reassign did: how many it moved and how many it refused. */
+    public record BulkReassignResult(int reassigned, int refused) {
+    }
+
     private final ClaimService service;
     private final ClaimBulkService bulk;
 
@@ -212,6 +221,15 @@ public class ClaimController {
             @Valid @RequestBody BulkForm body) {
         ClaimBulkService.Result r = bulk.settle(sheet.trim(), body.ids(), body.by().trim());
         return new BulkSettleResult(r.done(), r.refused());
+    }
+
+    /** Move the selected claims to another person together, in list order; each that cannot move is refused. */
+    @ViewerGoesThrough
+    @PostMapping("/claims/bulk-reassign")
+    public BulkReassignResult bulkReassign(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody BulkReassignForm body) {
+        ClaimBulkService.Result r = bulk.reassign(sheet.trim(), body.ids(), body.personId(), body.by().trim());
+        return new BulkReassignResult(r.done(), r.refused());
     }
 
     /** Every claim on the sheet, newest first. */

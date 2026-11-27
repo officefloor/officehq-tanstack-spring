@@ -57,6 +57,36 @@ public class ClaimBulkService {
         return each(sheetId, ids, by, ClaimStatus.SETTLED);
     }
 
+    /**
+     * Move each selected claim to another person by exactly the rules of moving one claim, in list
+     * order (as listed when the action starts); each that cannot be moved is left as it is.
+     */
+    public Result reassign(String sheetId, Collection<Long> ids, Long toPersonId, String by) {
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
+            return new Result(0, selected.size());
+        }
+        int done = 0;
+        for (Claim c : inListOrder(sheetId, selected)) {
+            try {
+                service.reassign(sheetId, c.getId(), toPersonId, by, true);
+                done++;
+            } catch (ResponseStatusException refused) {
+                // left as it is
+            }
+        }
+        return new Result(done, selected.size() - done);
+    }
+
+    private Map<Long, Integer> personOrder(String sheetId) {
+        Map<Long, Integer> personOrder = new HashMap<>();
+        List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
+        for (int i = 0; i < all.size(); i++) {
+            personOrder.put(all.get(i).getId(), i);
+        }
+        return personOrder;
+    }
+
     /** Move each selected claim to a status, in list order; each that is refused is left as it is. */
     private Result each(String sheetId, Collection<Long> ids, String by, ClaimStatus to) {
         Set<Long> selected = new LinkedHashSet<>(ids);
@@ -77,17 +107,16 @@ public class ClaimBulkService {
         return new Result(done, selected.size() - done);
     }
 
-    /** The selected claims of the sheet in list order: people as added, newest claim first within a person. */
+    /**
+     * The selected claims of the sheet in list order: people as added, each person's claims as they
+     * are listed, newest first (a moved claim by its list rank).
+     */
     private List<Claim> inListOrder(String sheetId, Set<Long> selected) {
-        Map<Long, Integer> personOrder = new HashMap<>();
-        List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
-        for (int i = 0; i < all.size(); i++) {
-            personOrder.put(all.get(i).getId(), i);
-        }
-        List<Claim> chosen = new ArrayList<>(claims.findBySheetIdOrderByIdDesc(sheetId).stream()
+        Map<Long, Integer> personOrder = personOrder(sheetId);
+        List<Claim> chosen = new ArrayList<>(claims.findListedBySheetId(sheetId).stream()
                 .filter(c -> selected.contains(c.getId())).toList());
-        chosen.sort(Comparator.<Claim>comparingInt(c -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
-                .thenComparing(Claim::getId, Comparator.reverseOrder()));
+        // a stable sort keeps each person's claims as listed
+        chosen.sort(Comparator.comparingInt(c -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE)));
         return chosen;
     }
 }

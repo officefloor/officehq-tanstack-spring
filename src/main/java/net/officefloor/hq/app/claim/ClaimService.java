@@ -136,6 +136,15 @@ public class ClaimService {
      */
     @Transactional
     public Claim reassign(String sheetId, Long id, Long toPersonId, String by) {
+        return reassign(sheetId, id, toPersonId, by, false);
+    }
+
+    /**
+     * Move a claim as above; a bulk move ({@code bulk}) also moves a claim already its new person's,
+     * listing it as their newest, rather than refusing it.
+     */
+    @Transactional
+    public Claim reassign(String sheetId, Long id, Long toPersonId, String by, boolean bulk) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -148,7 +157,7 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         Person to = people.findByIdAndSheetId(toPersonId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no such person on the sheet"));
-        if (from.getId().equals(to.getId())) {
+        if (!bulk && from.getId().equals(to.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is already " + to.getName() + "'s");
         }
         periods.requireOpenOn(sheetId, claim.getPeriodDate());
