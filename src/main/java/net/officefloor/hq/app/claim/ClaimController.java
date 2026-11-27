@@ -192,6 +192,15 @@ public class ClaimController {
             @NotBlank @Size(max = 200) String user) {
     }
 
+    /** The claims (by id) a bulk void applies to, the reason from the sheet's list (null: none), and who asks for it. */
+    public record BulkVoidRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 200) String reason,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** How many claims a bulk void voided and how many it refused. */
+    public record BulkVoidView(int voided, int refused) {
+    }
+
     /** How many claims a bulk re-date re-dated and how many it refused. */
     public record BulkRedateView(int redated, int refused) {
     }
@@ -323,6 +332,14 @@ public class ClaimController {
     public BulkRedateView bulkRedate(@PathVariable String sheetId, @Valid @RequestBody BulkRedateRequest request) {
         BulkClaimService.Result r = bulk.redate(sheetId, request.ids(), request.date(), request.user());
         return new BulkRedateView(r.done(), r.refused());
+    }
+
+    /** Void each of the selected claims in list order, as a single void would; the rest are refused. */
+    @PostMapping("/claims/bulk-void")
+    public BulkVoidView bulkVoid(@PathVariable String sheetId, @Valid @RequestBody BulkVoidRequest request) {
+        String reason = request.reason() == null || request.reason().isBlank() ? null : request.reason();
+        BulkClaimService.Result r = bulk.voidAll(sheetId, request.ids(), reason, request.user());
+        return new BulkVoidView(r.done(), r.refused());
     }
 
     /** Move each of the selected claims to the person in list order, as a single move would; the rest are refused. */

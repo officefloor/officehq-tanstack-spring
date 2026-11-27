@@ -97,6 +97,11 @@ export function holdsOf(people: PersonView[] | undefined): Holds {
   return new Map((people ?? []).map((p) => [p.id, p.retiredNow ? [...(p.holds ?? []), RETIRED_HOLD] : p.holds ?? []]));
 }
 
+/** Whether these holds (from `holdsOf`) mark a person whose retirement date is reached. */
+export function retiredIn(holds: HoldView[] | undefined): boolean {
+  return (holds ?? []).includes(RETIRED_HOLD);
+}
+
 /** Whether one of the holds covers the date (an ISO date). */
 export function heldOn(holds: HoldView[] | undefined, date: string): boolean {
   return (holds ?? []).some((h) => h.from <= date && (h.to === null || date <= h.to));

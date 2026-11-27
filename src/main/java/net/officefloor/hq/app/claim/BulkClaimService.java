@@ -114,6 +114,15 @@ public class BulkClaimService {
         return each(sheetId, ids, user, c -> service.redate(sheetId, c.getId(), date, user));
     }
 
+    /**
+     * Void each of the claims, with the reason (null: none), in list order, by exactly the rules of
+     * voiding one claim (each in its own transaction, with its own CLAIM_VOIDED and rollup lines); one
+     * that cannot be voided is left as it is and refused.
+     */
+    public Result voidAll(String sheetId, Collection<Long> ids, String reason, String user) {
+        return each(sheetId, ids, user, c -> service.changeStatus(sheetId, c.getId(), ClaimStatus.VOID, user, reason));
+    }
+
     /** Move each claim to {@code next} in list order, each in its own transaction. */
     private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
         return each(sheetId, ids, user, c -> service.changeStatus(sheetId, c.getId(), next, user));

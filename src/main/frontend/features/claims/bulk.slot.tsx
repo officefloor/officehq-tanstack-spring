@@ -7,11 +7,13 @@ import { usePeople } from '../people/usePeople';
 import { useSheet } from '../sheet/useSheet';
 import { claimsKey } from './useClaims';
 import { useClaimSelection } from './useClaimSelection';
+import { useVoidReasons } from '../voidReasons/useVoidReasons';
 
 type BulkOpenResult = { opened: number; refused: number };
 type BulkSettleResult = { settled: number; refused: number };
 type BulkReassignResult = { reassigned: number; refused: number };
 type BulkRedateResult = { redated: number; refused: number };
+type BulkVoidResult = { voided: number; refused: number };
 
 // Bulk actions on the claims ticked in the list. Open opens each ticked claim that can be opened,
 // numbered in list order (people in order, newest claim first within a person), leaves the rest as
@@ -20,7 +22,9 @@ type BulkRedateResult = { redated: number; refused: number };
 // they are, and shows how many were settled and how many refused. Move moves each ticked claim to the
 // picked person in list order by the rules of moving one, leaves the rest, and shows both counts.
 // Re-date re-dates each ticked claim to the entered date in list order by the rules of re-dating one,
-// leaves the rest, and shows how many were re-dated and how many refused. The counts go while each runs.
+// leaves the rest, and shows how many were re-dated and how many refused. Void voids each ticked claim
+// in list order by the rules of voiding one (with the reason picked, while the sheet has void reasons),
+// leaves the rest, and shows how many were voided and how many refused. The counts go while each runs.
 function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const { selected, clear } = useClaimSelection(sheetId);
@@ -54,6 +58,18 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
       postJson<BulkRedateResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-redate`,
         { ids, date: redateTo.trim() === '' ? null : redateTo.trim(), user }),
     onSuccess: () => clear(),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
+  });
+  const voidReasons = useVoidReasons(sheetId).data ?? [];
+  const [voidReason, setVoidReason] = useState('');
+  const voidAll = useSingleFlightMutation({
+    mutationFn: (ids: number[]) =>
+      postJson<BulkVoidResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-void`,
+        { ids, reason: voidReason === '' ? null : voidReason, user }),
+    onSuccess: () => {
+      clear();
+      setVoidReason('');
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
   });
 
@@ -132,6 +148,37 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
           }}
         >
           Re-date selected
+        </button>{' '}
+        {voidReasons.length > 0 && (
+          <>
+            <select
+              data-testid="bulk-void-reason"
+              aria-label="Reason for voiding selected claims"
+              value={voidReason}
+              onChange={(e) => {
+                setVoidReason(e.target.value);
+                voidAll.reset();
+              }}
+            >
+              <option value="">Void reason…</option>
+              {voidReasons.map((v) => (
+                <option key={v.id} value={v.reason}>
+                  {v.reason}
+                </option>
+              ))}
+            </select>{' '}
+          </>
+        )}
+        <button
+          type="button"
+          data-testid="bulk-void"
+          disabled={voidAll.isPending}
+          onClick={() => {
+            voidAll.reset();
+            voidAll.mutate([...selected]);
+          }}
+        >
+          Void selected
         </button>
       </p>
       {open.isSuccess && (
@@ -156,6 +203,17 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
         <p>
           Re-dated <span data-testid="bulk-redated">{redate.data.redated}</span>, refused{' '}
           <span data-testid="bulk-redate-refused">{redate.data.refused}</span>.
+        </p>
+      )}
+      {voidAll.isSuccess && (
+        <p>
+          Voided <span data-testid="bulk-voided">{voidAll.data.voided}</span>, refused{' '}
+          <span data-testid="bulk-void-refused">{voidAll.data.refused}</span>.
+        </p>
+      )}
+      {voidAll.isError && (
+        <p role="alert" data-testid="bulk-void-error">
+          The selected claims could not be voided.
         </p>
       )}
       {redate.isError && (

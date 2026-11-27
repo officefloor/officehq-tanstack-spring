@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { addDays, format, hundredths } from '../rates/useRates';
-import { heldOn, type Holds } from '../people/usePeople';
+import { heldOn, retiredIn, type Holds } from '../people/usePeople';
 
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
 
@@ -176,10 +176,14 @@ export function countsClaimed(c: ClaimView): boolean {
 }
 
 /** The sum of the amounts of those of these claims that count toward claimed (open and SETTLED, held
- *  ones included), with two decimals; added in whole cents, so the sum is exact. A correction (a claim
- *  that corrects another) is left out. */
-export function claimed(claims: ClaimView[], _holds?: Holds): string {
-  return format(claims.filter((c) => countsClaimed(c) && c.corrects == null).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+ *  ones included, but the open ones of a person whose retirement date is reached left out unless a
+ *  statement binds them), with two decimals; added in whole cents, so the sum is exact. A correction (a
+ *  claim that corrects another) is left out. */
+export function claimed(claims: ClaimView[], holds?: Holds): string {
+  return format(claims
+    .filter((c) => countsClaimed(c) && c.corrects == null)
+    .filter((c) => c.status === 'SETTLED' || isBound(c) || !retiredIn(holds?.get(c.personId)))
+    .reduce((sum, c) => sum + hundredths(c.amount), 0n));
 }
 
 export const tagsKey = (sheetId: string) => ['sheet', sheetId, 'tags'] as const;
