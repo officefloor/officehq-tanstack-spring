@@ -88,14 +88,20 @@ public class PersonService {
 
     /** Add a person to the sheet. */
     @Transactional
-    public Person add(String sheetId, String name, String grade, String by) {
+    public Person add(String sheetId, String name, String grade, Integer terms, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheets.load(sheetId);
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name)) {
             throw nameInUse();
         }
-        Person saved = save(new Person(sheetId, name, grade));
-        audit.change("PERSON_ADDED", sheetId, by, "name", name, "grade", grade);
+        Person person = new Person(sheetId, name, grade);
+        person.setTerms(terms);
+        Person saved = save(person);
+        if (terms != null) {
+            audit.change("PERSON_ADDED", sheetId, by, "name", name, "grade", grade, "terms", terms);
+        } else {
+            audit.change("PERSON_ADDED", sheetId, by, "name", name, "grade", grade);
+        }
         rollup.report(sheetId, by, before);
         return saved;
     }
@@ -105,11 +111,11 @@ public class PersonService {
      * today), as edited from the given version of the person; the grades already recorded are kept.
      * A save leaving the grade as the row showed it (the grade in force on the sheet's today), with no
      * from-date, records no grade. Refused (412) when someone else has saved the person since that
-     * version was loaded.
+     * version was loaded. The person's own terms are set to those given (none: cleared).
      */
     @Transactional
     public Person edit(String sheetId, Long id, long version, String name, String grade, LocalDate gradeFrom,
-            String by) {
+            Integer terms, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -124,8 +130,15 @@ public class PersonService {
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
         }
+        boolean termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+        person.setTerms(terms);
         Person saved = save(person);
-        audit.change("PERSON_EDITED", sheetId, by, "name", name, "grade", saved.gradeOn(today));
+        if (termsChanged) {
+            audit.change("PERSON_EDITED", sheetId, by, "name", name, "grade", saved.gradeOn(today),
+                    "terms", terms == null ? "" : terms);
+        } else {
+            audit.change("PERSON_EDITED", sheetId, by, "name", name, "grade", saved.gradeOn(today));
+        }
         rollup.report(sheetId, by, before);
         return saved;
     }

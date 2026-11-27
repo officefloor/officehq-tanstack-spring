@@ -23,6 +23,8 @@ export type Person = {
   holds: PersonHold[];
   patronIds: number[];
   grades: PersonGrade[];
+  /** The person's own terms (days); null: none (their grade's, else the sheet's, apply). */
+  terms: number | null;
 };
 
 /** One hold on a person: from its from-date to its to-date, both inclusive (null: open-ended). */

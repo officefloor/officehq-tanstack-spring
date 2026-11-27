@@ -42,6 +42,10 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private List<PersonGrade> grades = new ArrayList<>();
 
+    /** The person's own terms (days); none: their grade's, else the sheet's. */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** The date the person is retired from; set means retired, whatever the date. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
@@ -111,6 +115,14 @@ public class Person {
 
     private static final Comparator<PersonGrade> BY_FROM = Comparator.comparing(PersonGrade::getFromDate,
             Comparator.nullsFirst(Comparator.naturalOrder()));
+
+    public Integer getTerms() {
+        return terms;
+    }
+
+    public void setTerms(Integer terms) {
+        this.terms = terms;
+    }
 
     public LocalDate getRetiredFrom() {
         return retiredFrom;

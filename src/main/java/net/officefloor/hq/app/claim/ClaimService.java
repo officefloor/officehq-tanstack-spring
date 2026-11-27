@@ -117,6 +117,11 @@ public class ClaimService {
         return saved;
     }
 
+    /** The terms (days) for a person's claim dated on a date: their own, else their grade's then, else the sheet's then. */
+    private int termsFor(String sheetId, Person person, LocalDate on) {
+        return person.getTerms() != null ? person.getTerms() : sheets.termsFor(sheetId, person.gradeOn(on), on);
+    }
+
     /** Add a claim (not a correction) to a person; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String by) {
@@ -139,7 +144,7 @@ public class ClaimService {
         requireCorrects(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, amount, on, note);
         claim.setCorrects(corrects);
-        claim.setDueBy(on.plusDays(sheets.termsFor(sheetId, person.gradeOn(on), on)));
+        claim.setDueBy(on.plusDays(termsFor(sheetId, person, on)));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, person, saved, by);
         audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(),
@@ -294,8 +299,7 @@ public class ClaimService {
         part.setNumber(number);
         part.setOpenedBy(by);
         part.setSplitFrom(claim.getNumber());
-        part.setDueBy(claim.getDate().plusDays(sheets.termsFor(sheetId, person.gradeOn(claim.getDate()),
-                claim.getDate())));
+        part.setDueBy(claim.getDate().plusDays(termsFor(sheetId, person, claim.getDate())));
         Claim saved = claims.saveAndFlush(part);
         logStatus(sheetId, person, saved, by);
         auditClaim("CLAIM_SPLIT", sheetId, by, person, claim, claim.getNumber(), "into", number);

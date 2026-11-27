@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.person;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -36,12 +37,13 @@ public class PersonController {
     /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean held, List<HoldView> holds, List<Long> patronIds,
-            List<GradeView> grades) {
+            List<GradeView> grades, Integer terms) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
-                    p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList());
+                    p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
+                    p.getTerms());
         }
     }
 
@@ -53,14 +55,26 @@ public class PersonController {
      * The person form: a name (required), a grade, one of A, B or C, and the date the grade applies
      * from (blank takes the sheet's today; ignored on an add, whose grade applies from the beginning of
      * time). An edit also carries the version of the person its editor loaded (required for an edit,
-     * ignored on an add).
+     * ignored on an add). Terms are the person's own terms: a whole number of days, 0 to 36500, or blank
+     * for none.
      */
     public record PersonForm(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Size(max = 20) String gradeFrom,
+            @Size(max = 20) String terms,
             @NotBlank @Size(max = 100) String by,
             Long version) {
+
+        @AssertTrue(message = "terms must be 0 to 36500 days, or blank")
+        public boolean isTermsValid() {
+            return terms == null || terms.isBlank()
+                    || (terms.trim().matches("\\d{1,5}") && Integer.parseInt(terms.trim()) <= 36500);
+        }
+
+        Integer termsValue() {
+            return terms == null || terms.isBlank() ? null : Integer.valueOf(terms.trim());
+        }
 
         LocalDate gradeFromValue() {
             if (gradeFrom == null || gradeFrom.isBlank()) {
@@ -132,7 +146,8 @@ public class PersonController {
     @PostMapping
     public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody PersonForm body) {
-        return view(service.add(sheet.trim(), body.name().trim(), body.grade(), body.by().trim()));
+        return view(service.add(sheet.trim(), body.name().trim(), body.grade(), body.termsValue(),
+                body.by().trim()));
     }
 
     @PutMapping("/{id}")
@@ -143,7 +158,7 @@ public class PersonController {
         }
         LocalDate gradeFrom = body.gradeFromValue();
         return view(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
-                gradeFrom, body.by().trim()));
+                gradeFrom, body.termsValue(), body.by().trim()));
     }
 
     @PostMapping("/{id}/retire")
