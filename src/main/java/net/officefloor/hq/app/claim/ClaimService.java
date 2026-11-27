@@ -261,7 +261,7 @@ public class ClaimService {
     }
 
     /** Keep each of a claim's tags (comma separated; none: no tags) as used on the sheet. */
-    private void useTags(String sheetId, String claimTags) {
+    public void useTags(String sheetId, String claimTags) {
         if (claimTags == null) {
             return;
         }
@@ -878,7 +878,7 @@ public class ClaimService {
      * (its from-date set and the sheet's today on or after it), the next in the claim's period
      * ({@code <period name>-<n>}), or for a claim in no period the next of its own sequence ({@code X-<n>}).
      */
-    private String nextNumber(String sheetId, LocalDate periodDate) {
+    public String nextNumber(String sheetId, LocalDate periodDate) {
         if (!sheets.periodNumberingInForce(sheetId)) {
             return Long.toString(sheets.nextClaimNumber(sheetId));
         }

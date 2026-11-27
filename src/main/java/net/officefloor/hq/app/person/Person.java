@@ -188,6 +188,25 @@ public class Person {
                 .toList();
     }
 
+    /**
+     * A copy of the person for another sheet: every grade they were given (with its from-date), their
+     * terms, contact and aliases; not their holds, nor any retirement.
+     */
+    public Person copyTo(String sheetId) {
+        Person p = new Person();
+        p.sheetId = sheetId;
+        p.name = name;
+        for (PersonGrade g : getGrades()) {
+            p.grades.add(new PersonGrade(g.getGrade(), g.getFromDate()));
+        }
+        p.terms = terms;
+        p.contact = contact;
+        for (PersonAlias a : aliases) {
+            p.aliases.add(new PersonAlias(a.getAlias()));
+        }
+        return p;
+    }
+
     /** Give the person another name they go by. */
     public void addAlias(String alias) {
         aliases.add(new PersonAlias(alias));

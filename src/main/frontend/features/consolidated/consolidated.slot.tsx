@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
-import { getJson } from '../../api/http';
+import { getJsonLive } from '../../api/http';
+import { asString, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
@@ -15,19 +16,20 @@ import type { SheetInfo } from '../sheet/sheet';
 // Consolidated figures: over the sheet and all its descendants (a sheet's children are the sheets
 // naming it as their parent) — the number of people, and the due-total and overdue-total, each
 // sheet's as that sheet shows it (with its own today, settings and rates), added up. A sheet with no
-// children shows its own figures.
+// children shows its own figures. They are always the figures as the sheets stand now: an as-of
+// date on this screen leaves them as they are.
 
 type Figures = { people: number; due: string; overdue: string };
 
 const sheetPath = (id: string) => `/api/sheets/${encodeURIComponent(id)}`;
 
-/** One sheet's own figures, read and computed exactly as that sheet's screen computes them. */
+/** One sheet's own figures now, read and computed exactly as that sheet's screen computes them. */
 async function figuresOf(id: string): Promise<Figures> {
   const [info, people, claims, rates] = await Promise.all([
-    getJson<SheetInfo>(sheetPath(id)),
-    getJson<Person[]>(`${sheetPath(id)}/people`),
-    getJson<Claim[]>(`${sheetPath(id)}/claims`),
-    getJson<Rate[]>(`${sheetPath(id)}/rates`),
+    getJsonLive<SheetInfo>(sheetPath(id)),
+    getJsonLive<Person[]>(`${sheetPath(id)}/people`),
+    getJsonLive<Claim[]>(`${sheetPath(id)}/claims`),
+    getJsonLive<Rate[]>(`${sheetPath(id)}/rates`),
   ]);
   const late = lateOf(info);
   const due = sheetDueTotalOf(people, claims, rates, ratesOn(rates, info.today), info.floor, late);
@@ -37,14 +39,17 @@ async function figuresOf(id: string): Promise<Figures> {
   return { people: people.length, due, overdue: overdue.total };
 }
 
-/** The descendants' figures, kept under the sheet's key so re-loading the sheet re-reads them. */
-function useDescendantFigures() {
+/**
+ * The descendants' figures now — and, while this screen is shown as of a date, the sheet's own too
+ * (first) — kept under the sheet's key so re-loading the sheet re-reads them.
+ */
+function useLiveFigures(asOf: string) {
   const [sheet] = useCurrentSheet();
   return useQuery({
-    queryKey: ['sheet', sheet, 'consolidated'] as const,
+    queryKey: ['sheet', sheet, 'consolidated', asOf] as const,
     queryFn: async () => {
-      const ids = await getJson<string[]>(`${sheetPath(sheet)}/descendants`);
-      return Promise.all(ids.map(figuresOf));
+      const ids = await getJsonLive<string[]>(`${sheetPath(sheet)}/descendants`);
+      return Promise.all((asOf !== '' ? [sheet, ...ids] : ids).map(figuresOf));
     },
     enabled: sheet !== '',
   });
@@ -53,13 +58,16 @@ function useDescendantFigures() {
 function Consolidated() {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
+  const [asOf] = useSearchParam('asof', asString);
   const people = usePeople();
   const due = useSheetDueTotal();
   const overdue = useSheetOverdue();
-  const descendants = useDescendantFigures();
+  const live = useLiveFigures(asOf);
   if (!user || !sheet) return null;
-  const ready = descendants.isSuccess && people.isSuccess && due !== '' && overdue.total !== '';
-  const all = ready ? [{ people: people.data.length, due, overdue: overdue.total }, ...descendants.data] : [];
+  // shown as of a date: the sheet's own figures are read as it stands now, with the descendants'
+  const ready = live.isSuccess && (asOf !== '' || (people.isSuccess && due !== '' && overdue.total !== ''));
+  const all = !ready ? [] : asOf !== '' ? live.data
+    : [{ people: people.data!.length, due, overdue: overdue.total }, ...live.data];
   return (
     <section data-testid="consolidated">
       Consolidated: people{' '}

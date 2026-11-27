@@ -99,6 +99,10 @@ public class PersonController {
     public record MergeForm(Long intoId, @NotBlank @Size(max = 100) String by) {
     }
 
+    /** The transfer form: the id of the sheet to transfer the person to, and who is acting. */
+    public record TransferForm(@Size(max = 100) String toSheet, @NotBlank @Size(max = 100) String by) {
+    }
+
     /** The alias form: the alias (blank is refused) and who is acting. */
     public record AliasForm(@Size(max = 200) String alias, @NotBlank @Size(max = 100) String by) {
     }
@@ -159,8 +163,11 @@ public class PersonController {
     private final PersonService service;
     private final PersonBulkService bulk;
     private final PersonMergeService merges;
+    private final PersonTransferService transfers;
 
-    public PersonController(PersonService service, PersonBulkService bulk, PersonMergeService merges) {
+    public PersonController(PersonService service, PersonBulkService bulk, PersonMergeService merges,
+            PersonTransferService transfers) {
+        this.transfers = transfers;
         this.service = service;
         this.bulk = bulk;
         this.merges = merges;
@@ -220,6 +227,14 @@ public class PersonController {
     public PersonView merge(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody MergeForm body) {
         return view(merges.merge(sheet.trim(), id, body.intoId(), body.by().trim()));
+    }
+
+    /** Transfer the person to another sheet; they leave this one. */
+    @PostMapping("/{id}/transfer")
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NO_CONTENT)
+    public void transfer(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody TransferForm body) {
+        transfers.transfer(sheet.trim(), id, body.toSheet(), body.by().trim());
     }
 
     @PostMapping("/{id}/aliases")

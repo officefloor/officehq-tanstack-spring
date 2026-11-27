@@ -134,6 +134,29 @@ public class Claim {
         return id;
     }
 
+    /**
+     * A copy of the claim for a person on another sheet: everything it carries but its number (given
+     * there), its reference, any figure a statement bound, its editor lock and its settle batch.
+     */
+    public Claim copyTo(String sheetId, Long personId) {
+        Claim c = new Claim(sheetId, personId, amount, date, note);
+        c.status = status;
+        c.settledDue = settledDue;
+        c.openedBy = openedBy;
+        c.editedBy = editedBy;
+        c.corrects = corrects;
+        c.dueBy = dueBy;
+        c.dueTerms = dueTerms;
+        c.deferredUntil = deferredUntil;
+        c.proofs = proofs;
+        c.splitFrom = splitFrom;
+        c.lateEntry = lateEntry;
+        c.remindedOn = remindedOn;
+        c.voidReason = voidReason;
+        c.tags = tags;
+        return c;
+    }
+
     public String getSheetId() {
         return sheetId;
     }

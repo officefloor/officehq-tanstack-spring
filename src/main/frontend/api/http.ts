@@ -19,9 +19,9 @@ export function setRequestAsOf(date: string): void {
   asOf = date;
 }
 
-async function send<T>(path: string, init?: RequestInit): Promise<T> {
+async function send<T>(path: string, init?: RequestInit, live = false): Promise<T> {
   const headers = new Headers(init?.headers);
-  if (asOf !== '') headers.set('X-As-Of', asOf);
+  if (asOf !== '' && !live) headers.set('X-As-Of', asOf);
   const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
@@ -31,6 +31,11 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getJson<T>(path: string): Promise<T> {
   return send<T>(path);
+}
+
+/** A read of the sheet as it stands now, whatever this screen's as-of date. */
+export function getJsonLive<T>(path: string): Promise<T> {
+  return send<T>(path, undefined, true);
 }
 
 export function postJson<T>(path: string, body: unknown): Promise<T> {

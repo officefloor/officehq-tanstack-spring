@@ -52,6 +52,11 @@ public class ClaimLogEntry {
         this.due = due;
     }
 
+    /** This line, for the copy of its claim on another sheet. */
+    public ClaimLogEntry copyTo(String sheetId, Long claimId) {
+        return new ClaimLogEntry(sheetId, claimId, status, by, on, due);
+    }
+
     public Long getClaimId() {
         return claimId;
     }
