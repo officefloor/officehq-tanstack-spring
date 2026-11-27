@@ -14,4 +14,7 @@ public interface PoolMemberRepository extends JpaRepository<PoolMember, Long> {
     java.util.Optional<PoolMember> findByPoolIdAndPersonId(Long poolId, Long personId);
 
     boolean existsByPoolIdAndPersonId(Long poolId, Long personId);
+
+    /** Whether a pool is already a member of some pool. */
+    boolean existsByMemberPoolId(Long memberPoolId);
 }

@@ -13,6 +13,8 @@ import type { PoolRow } from './pools';
 // decimals, more than 0.00, at most 100.00). Each pool shows its total share (a retired member
 // counts 0.00) and whether it is balanced (the total is exactly 100.00). With the sheet's pot set, each
 // member of a balanced pool shows their cut of it (worked out by the server); otherwise the cut is empty.
+// A member may be another pool, chosen as pool:<name> (the server refuses one already in a pool, a
+// cycle, or a chain more than three pools deep); its pot is its cut in the pool above.
 
 function Pools() {
   const [sheet] = useCurrentSheet();
@@ -75,13 +77,16 @@ function PoolItem({ pool }: { pool: PoolRow }) {
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
   const people = usePeople();
-  const [personId, setPersonId] = useState('');
+  const pools = usePools();
+  // the chosen member: a person's id, or pool:<id> for a pool
+  const [member, setMember] = useState('');
   const [share, setShare] = useState('');
 
   const add = useMutation({
-    mutationFn: (v: { personId: string; share: string }) =>
+    mutationFn: (v: { member: string; share: string }) =>
       postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/pools/${pool.id}/members`, {
-        personId: v.personId === '' ? null : Number(v.personId),
+        personId: v.member === '' || v.member.startsWith('pool:') ? null : Number(v.member),
+        memberPoolId: v.member.startsWith('pool:') ? Number(v.member.slice(5)) : null,
         share: v.share,
         by: user,
       }),
@@ -94,7 +99,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    submitAdd({ personId, share });
+    submitAdd({ member, share });
   };
 
   return (
@@ -104,8 +109,11 @@ function PoolItem({ pool }: { pool: PoolRow }) {
       <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
       <ul>
         {pool.members.map((m) => (
-          <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
-            <span data-testid="pool-member-name">{m.name}</span>{' '}
+          <li
+            key={m.poolId != null ? `pool-${m.poolId}` : m.personId}
+            data-testid={m.poolId != null ? `pool-member-${pool.name}-pool-${m.name}` : `pool-member-${pool.name}-${m.personId}`}
+          >
+            <span data-testid="pool-member-name">{m.poolId != null ? `pool:${m.name}` : m.name}</span>{' '}
             <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''} cut{' '}
             <span data-testid="pool-cut">{m.cut ?? ''}</span>
           </li>
@@ -114,16 +122,21 @@ function PoolItem({ pool }: { pool: PoolRow }) {
       <form onSubmit={submit}>
         <select
           data-testid="pool-member-select"
-          value={personId}
+          value={member}
           onChange={(e) => {
-            setPersonId(e.target.value);
+            setMember(e.target.value);
             add.reset();
           }}
         >
-          <option value="">Choose a person</option>
+          <option value="">Choose a person or pool</option>
           {(people.data ?? []).map((p) => (
             <option key={p.id} value={String(p.id)}>
               {p.name}
+            </option>
+          ))}
+          {(pools.data ?? []).map((p) => (
+            <option key={`pool-${p.id}`} value={`pool:${p.id}`}>
+              {`pool:${p.name}`}
             </option>
           ))}
         </select>
@@ -139,7 +152,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
         <button type="submit" data-testid="pool-member-add" disabled={add.isPending}>
           Add member
         </button>
-        {add.isError && <span data-testid="pool-error">Choose a person not already in the pool, and a share over 0.00 and at most 100.00.</span>}
+        {add.isError && <span data-testid="pool-error">Choose a person not already in the pool, or a pool not already in one, that does not contain this pool and keeps chains at most three pools deep, and a share over 0.00 and at most 100.00.</span>}
       </form>
     </li>
   );

@@ -8,7 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 
-/** A person's membership of a pool, with their share percent. */
+/** A person's (or another pool's) membership of a pool, with their share percent. */
 @Entity
 @Table(name = "pool_member")
 public class PoolMember {
@@ -23,8 +23,12 @@ public class PoolMember {
     @Column(name = "pool_id", nullable = false)
     private Long poolId;
 
-    @Column(name = "person_id", nullable = false)
+    @Column(name = "person_id")
     private Long personId;
+
+    /** The pool that is this member, when the member is a pool rather than a person. */
+    @Column(name = "member_pool_id")
+    private Long memberPoolId;
 
     @Column(name = "share", nullable = false, precision = 5, scale = 2)
     private BigDecimal share;
@@ -37,6 +41,17 @@ public class PoolMember {
         this.poolId = poolId;
         this.personId = personId;
         this.share = share;
+    }
+
+    /** A pool as a member of another pool, with its share. */
+    public static PoolMember ofPool(String sheetId, Long poolId, Long memberPoolId, BigDecimal share) {
+        PoolMember m = new PoolMember(sheetId, poolId, null, share);
+        m.memberPoolId = memberPoolId;
+        return m;
+    }
+
+    public Long getMemberPoolId() {
+        return memberPoolId;
     }
 
     public Long getId() {

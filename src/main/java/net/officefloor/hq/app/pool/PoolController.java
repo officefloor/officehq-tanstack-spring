@@ -20,16 +20,22 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class PoolController {
 
-    /** A member as the screen shows it: the person, their share with two decimals, and their cut of the pot (null: none). */
-    public record MemberView(Long personId, String name, String share, boolean retired, String cut) {
+    /**
+     * A member as the screen shows it: the person (or, poolId set and personId null, a pool), their
+     * share with two decimals, and their cut of the pot (null: none).
+     */
+    public record MemberView(Long personId, Long poolId, String name, String share, boolean retired, String cut) {
     }
 
     /** A pool as the screen shows it: its members, total share (two decimals) and whether balanced. */
     public record PoolView(Long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
         static PoolView of(PoolService.PoolState s) {
             return new PoolView(s.pool().getId(), s.pool().getName(),
-                    s.members().stream().map(m -> new MemberView(m.person().getId(), m.person().getName(),
-                            m.share().toPlainString(), m.person().isRetired(),
+                    s.members().stream().map(m -> new MemberView(
+                            m.person() == null ? null : m.person().getId(),
+                            m.pool() == null ? null : m.pool().getId(),
+                            m.person() == null ? m.pool().getName() : m.person().getName(),
+                            m.share().toPlainString(), m.retired(),
                             m.cut() == null ? null : m.cut().toPlainString())).toList(),
                     s.total().toPlainString(), s.balanced());
         }
@@ -39,8 +45,8 @@ public class PoolController {
     public record PoolForm(@NotNull @Size(max = 200) String name, @NotBlank @Size(max = 100) String by) {
     }
 
-    /** The add-member form: the person, and the share as typed (checked by the service). */
-    public record MemberForm(Long personId, @Size(max = 20) String share, @NotBlank @Size(max = 100) String by) {
+    /** The add-member form: the person or (memberPoolId) the pool, and the share as typed (checked by the service). */
+    public record MemberForm(Long personId, Long memberPoolId, @Size(max = 20) String share, @NotBlank @Size(max = 100) String by) {
     }
 
     private final PoolService service;
@@ -64,6 +70,6 @@ public class PoolController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void addMember(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long poolId,
             @Valid @RequestBody MemberForm body) {
-        service.addMember(sheet.trim(), poolId, body.personId(), body.share(), body.by().trim());
+        service.addMember(sheet.trim(), poolId, body.personId(), body.memberPoolId(), body.share(), body.by().trim());
     }
 }
