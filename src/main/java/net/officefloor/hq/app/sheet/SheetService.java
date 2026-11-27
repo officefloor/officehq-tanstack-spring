@@ -80,6 +80,17 @@ public class SheetService {
         return saved;
     }
 
+    /** Change the sheet's terms (days); a claim's due-by is its date plus them. */
+    @Transactional
+    public Sheet setTerms(String id, int terms, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        sheet.setTerms(terms);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SETTING_CHANGED", id, by, "key", "terms", "value", Integer.toString(terms));
+        return saved;
+    }
+
     /**
      * Give out the next claim number on a sheet: 1, 2, ... with no gaps and never reused. The sheet
      * row is locked until the caller's transaction ends, so users opening claims at the same moment

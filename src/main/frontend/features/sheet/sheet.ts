@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 
-/** The sheet: its today, its clerk limit (two decimals; null: no limit) and its floor (two decimals). */
-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string };
+/** The sheet: its today, its clerk limit (two decimals; null: no limit), its floor (two decimals) and its terms (days). */
+export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number };
 
 export const sheetInfoKey = (sheet: string) => ['sheet', sheet, 'info'] as const;
 
@@ -29,4 +29,9 @@ export function useSheetFloor(): string {
 /** The active sheet's today (yyyy-mm-dd), or '' until it has been read. */
 export function useSheetToday(): string {
   return useSheetInfo().data?.today ?? '';
+}
+
+/** The active sheet's terms in days (a claim's due-by is its date plus them), or undefined until read. */
+export function useSheetTerms(): number | undefined {
+  return useSheetInfo().data?.terms;
 }

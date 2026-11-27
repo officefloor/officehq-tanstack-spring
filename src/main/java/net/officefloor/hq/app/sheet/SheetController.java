@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.sheet;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -22,12 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class SheetController {
 
-    /** The sheet: its today, its clerk limit (two decimals; null: no limit) and its floor (two decimals). */
-    public record SheetView(String id, LocalDate today, String clerkLimit, String floor) {
+    /**
+     * The sheet: its today, its clerk limit (two decimals; null: no limit), its floor (two decimals)
+     * and its terms (days).
+     */
+    public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms) {
         static SheetView of(Sheet s) {
             return new SheetView(s.getId(), s.getToday(),
                     s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
-                    s.getFloor().setScale(2).toPlainString());
+                    s.getFloor().setScale(2).toPlainString(), s.getTerms());
         }
     }
 
@@ -49,6 +53,21 @@ public class SheetController {
 
         BigDecimal floorValue() {
             return new BigDecimal(value.trim()).setScale(2, RoundingMode.UNNECESSARY);
+        }
+    }
+
+    /** The terms' new value: a whole number of days, 0 to 36500. */
+    public record TermsForm(
+            @NotNull @Size(max = 30) @Pattern(regexp = "\\s*\\d{1,5}\\s*") String value,
+            @NotBlank @Size(max = 100) String by) {
+
+        @AssertTrue(message = "terms must be 0 to 36500 days")
+        public boolean isInRange() {
+            return value == null || !value.trim().matches("\\d{1,5}") || termsValue() <= 36500;
+        }
+
+        int termsValue() {
+            return Integer.parseInt(value.trim());
         }
     }
 
@@ -92,5 +111,12 @@ public class SheetController {
     public SheetView setFloor(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody FloorForm body) {
         return SheetView.of(service.setFloor(id.trim(), body.floorValue(), body.by().trim()));
+    }
+
+    /** Change the sheet's terms (days). */
+    @PutMapping("/{id}/settings/terms")
+    public SheetView setTerms(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody TermsForm body) {
+        return SheetView.of(service.setTerms(id.trim(), body.termsValue(), body.by().trim()));
     }
 }

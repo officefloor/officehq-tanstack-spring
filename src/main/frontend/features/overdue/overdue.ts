@@ -1,0 +1,40 @@
+import type { Claim } from '../claims/claims';
+import { counts } from '../claims/claims';
+import type { Person } from '../people/people';
+import { claimDue, sumKnown } from '../rates/rates';
+import type { Rate } from '../rates/rates';
+
+/** A date (yyyy-mm-dd) plus a number of days, as yyyy-mm-dd. */
+export function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** A claim's due-by: its date plus the sheet's terms (days). */
+export function dueBy(claim: Claim, terms: number): string {
+  return addDays(claim.date, terms);
+}
+
+/** A claim is overdue when it is OPEN and its due-by is before the sheet's today. */
+export function isOverdue(claim: Claim, terms: number, today: string): boolean {
+  return claim.status === 'OPEN' && dueBy(claim, terms) < today;
+}
+
+/**
+ * A person's overdue figures: how many of their claims that count are overdue (a held person's
+ * OPEN claims count in none), and those claims' due figures added up (skipping n/a).
+ */
+export function personOverdue(
+  person: Person,
+  claims: Claim[],
+  rates: Rate[],
+  floor: string,
+  terms: number,
+  today: string,
+): { count: number; total: string } {
+  const held = new Set(person.held ? [person.id] : []);
+  const overdue = claims.filter(
+    (c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today),
+  );
+  return { count: overdue.length, total: sumKnown(overdue.map((c) => claimDue(c, person.grade, rates, floor))) };
+}

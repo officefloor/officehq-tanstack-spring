@@ -10,7 +10,8 @@ import { claimsKey, sumAmounts, useClaims } from './claims';
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
 import { periodOf, usePeriods } from '../periods/periods';
-import { useSheetFloor } from '../sheet/sheet';
+import { useSheetFloor, useSheetTerms, useSheetToday } from '../sheet/sheet';
+import { dueBy, isOverdue } from '../overdue/overdue';
 
 // A person's claims: their claimed total as a column on the row, and under the row the list of
 // their claims (newest first) with one form that adds a claim or, once a claim's editor is
@@ -110,6 +111,8 @@ function PersonClaims({ person }: { person: Person }) {
   const claims = useClaims();
   const rates = useRates();
   const floor = useSheetFloor();
+  const terms = useSheetTerms();
+  const today = useSheetToday();
   const periods = usePeriods();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
@@ -166,6 +169,8 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-date">{c.date}</td>
               <td data-testid="claim-note">{c.note}</td>
               <td data-testid="claim-due">{rates.isSuccess && floor ? claimDue(c, person.grade, rates.data, floor) : (c.settledDue ?? '')}</td>
+              <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>
+              <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today) ? 'yes' : 'no') : ''}</td>
               <td data-testid="claim-status">{c.status}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
