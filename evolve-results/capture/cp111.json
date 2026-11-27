@@ -1,0 +1,64 @@
+{
+  "checkpoint": 111,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp111_transfer-person",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can transfer a person to another sheet by id (an entry and a button on the row; anyone\nelse, a retired person, this sheet's own id, is refused with an error on the row). The person\narrives on the other sheet with every grade they were given (and its from-date), their terms,\ncontact, aliases and tags, and their claims with their status, dates, notes, frozen figures and\nlogs; each claim that had a number receives the next number of the other sheet, in the order the\nclaims were opened (by the sheet's today when each was opened, then by the order they were added);\nfigures a statement bound are lost and the statement count starts at 0; references are not carried.\nA name, alias or contact already on the other sheet refuses the transfer. The person leaves this\nsheet entirely (patron links, pool memberships, plans and watches dropped). This sheet writes\nPERSON_TRANSFERRED name=<name> to=<sheet id>, the other PERSON_TRANSFERRED name=<name> from=<sheet\nid>, each followed by that sheet's rollup lines.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can transfer a person to another sheet by id (an entry and a button on the row; anyone\nelse, a retired person, this sheet's own id, is refused with an error on the row). The person\narrives on the other sheet with every grade they were given (and its from-date), their terms,\ncontact, aliases and tags, and their claims with their status, dates, notes, frozen figures and\nlogs; each claim that had a number receives the next number of the other sheet, in the order the\nclaims were opened (by the sheet's today when each was opened, then by the order they were added);\nfigures a statement bound are lost and the statement count starts at 0; references are not carried.\nA name, alias or contact already on the other sheet refuses the transfer. The person leaves this\nsheet entirely (patron links, pool memberships, plans and watches dropped). This sheet writes\nPERSON_TRANSFERRED name=<name> to=<sheet id>, the other PERSON_TRANSFERRED name=<name> from=<sheet\nid>, each followed by that sheet's rollup lines.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b9f7f139b9879e18ac23aba2d573576f9ce0e3a1",
+  "reset_sha": "",
+  "preagent_sha": "3903adc186940d4d34b0f1d016971ec15566f1df",
+  "prev_sha": "3903adc186940d4d34b0f1d016971ec15566f1df",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.6275708000000004,
+    "input_tokens": 100,
+    "output_tokens": 26903,
+    "cache_read_tokens": 4895674,
+    "cache_creation_tokens": 138747,
+    "num_turns": 52,
+    "duration_ms": 1036846,
+    "duration_api_ms": 270617,
+    "model": "claude-opus-5-5",
+    "session_id": "96292361-80f3-4350-894e-1a4851d095de",
+    "stop_reason": "success",
+    "result_text": "The transfer feature is in, and `bin/e2e` now passes all 4 tests in the spec.\n\n**What I built**\n- **Server:** a new `person/PersonTransferService.java` behind `POST /api/sheets/{sheet}/people/{id}/transfer`. It refuses the transfer with a 409, writing nothing, when:\n  - the user isn't a steward,\n  - the person is retired,\n  - the target id is blank or this sheet's own id,\n  - the other sheet is archived,\n  - or the person's name, an alias or their contact is already on the other sheet.\n- **On the other sheet:** the person is created as a new row, and each claim is copied with its log. Claims that had a number get the other sheet's next numbers, ordered by the sheet's today when each was opened and then by the order they were added. Statement-bound figures are cleared, references aren't carried, and the claims' tags are added to that sheet's tag list.\n- **On this sheet:** the person's claims, logs, comments, patron links (both directions), pool memberships, watches and statements are deleted, then the person.\n- **Audit:** each sheet gets its `PERSON_TRANSFERRED` line followed by its rollup lines.\n- **Why new rows instead of moving the existing ones:** the as-of view rebuilds a sheet's past rows by their ids. If the person and claims kept their ids on the other sheet, viewing this sheet's past would clash with them.\n- **Front end:** `features/people/transfer.slot.tsx` adds the `person-transfer-to` entry and `person-transfer` button on each row, and shows `person-error` when the transfer is refused.\n\n**A fix outside the request:** scenarios 2 and 3 were already failing before my change. While the screen is shown as of a date, the spec expects the consolidated figures to stay at their current values, but the app showed the as-of ones. I changed `consolidated.slot.tsx` to read current figures while an as-of date is set, using a new `getJsonLive` helper in `api/http.ts`. With no as-of date it works exactly as before.\n\n**Choices the request didn't settle**\n- **Dropped:** claim comments and holds, since neither is in the list of things that travel.\n- **Renumbered links:** a claim that corrects or was split from another transferred claim now points at that claim's new number.\n- **Closed periods:** the leaving person's entry in each closed period's per-person totals is removed.\n- **Plans:** there's no plans feature in the app, so nothing to drop there.\n\nSmall supporting edits: `copyTo` methods on `Person`, `Claim` and `ClaimLogEntry`, and `ClaimService.nextNumber` and `useTags` made public.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.6275708000000004,
+        "num_turns": 52,
+        "duration_ms": 1036846,
+        "duration_api_ms": 270617,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp111.agent.jsonl",
+  "agent_diff_file": "cp111.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
