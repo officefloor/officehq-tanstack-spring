@@ -1,0 +1,64 @@
+{
+  "checkpoint": 87,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp87_external-reference",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A claim may carry an external reference: a text on the claim form (surrounding spaces removed),\nshown on the claim. A reference already used on the sheet, comparing without regard to case, is\nrefused with an error on the form, and nothing is saved; a blank reference is no reference. A\npasted line gives it at the end of its note as ` #<reference>` (a space, a hash, the reference:\nthat part is the reference, not part of the note), checked the same way and refusing the whole\npaste on a repeat, within the paste too. CLAIM_ADDED gains ref=<reference> at its end when one was\ngiven.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim may carry an external reference: a text on the claim form (surrounding spaces removed),\nshown on the claim. A reference already used on the sheet, comparing without regard to case, is\nrefused with an error on the form, and nothing is saved; a blank reference is no reference. A\npasted line gives it at the end of its note as ` #<reference>` (a space, a hash, the reference:\nthat part is the reference, not part of the note), checked the same way and refusing the whole\npaste on a repeat, within the paste too. CLAIM_ADDED gains ref=<reference> at its end when one was\ngiven.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "739d6d34384518aa133b25e414fdc23db79d04c1",
+  "reset_sha": "",
+  "preagent_sha": "bf997f91da21ea4683183ea3b131616107adc6ff",
+  "prev_sha": "bf997f91da21ea4683183ea3b131616107adc6ff",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0014016,
+    "input_tokens": 44,
+    "output_tokens": 10033,
+    "cache_read_tokens": 1097268,
+    "cache_creation_tokens": 72639,
+    "num_turns": 23,
+    "duration_ms": 400652,
+    "duration_api_ms": 97537,
+    "model": "claude-opus-5-5",
+    "session_id": "40564bab-14ad-43d3-8498-919c21de6d24",
+    "stop_reason": "success",
+    "result_text": "Claims can now carry an external reference, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it works now:**\n- **Claim form:** there's a new reference field. Spaces around it are trimmed and a blank one means no reference. The reference is shown on each claim row.\n- **Duplicates:** a reference already used by any claim on the sheet is refused, ignoring case. The form shows its error and nothing is saved or written to the audit file. When editing, the claim's own reference doesn't count as a duplicate.\n- **Paste:** if a line's note ends in ` #<reference>`, that part becomes the reference and is removed from the note. If it's the last ` #` in the note, that's the one used. A note that starts with `#` (no space before it) stays as plain note text. A repeated reference, whether already on the sheet or earlier in the same paste, refuses the whole paste and nothing is written.\n- **Audit:** `CLAIM_ADDED` ends with `ref=<reference>` only when the claim has one. `CLAIM_EDITED` is unchanged.\n\nTwo behaviours you might not assume:\n- **Voided claims still hold their reference**, so it can't be reused on the sheet.\n- **Some claims never get a reference:** split-off parts, quick-add and template claims are added without one. The spec expects split-off parts to show an empty reference. Changing a claim's amount inline keeps its reference.\n\n**Files changed:**\n- **Database:** new migration `V51__claim_ref.sql` adds a nullable `ref` column to `claim`.\n- **Server:** `Claim.java`, `ClaimRepository.java` (new duplicate check), `ClaimService.java`, `ClaimController.java` and `PasteService.java`.\n- **Front end:** `personClaims.slot.tsx` (the `claim-form-ref` input and `claim-ref` cell), `claims.ts` and a doc comment in `pasteClaims.slot.tsx`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0014016,
+        "num_turns": 23,
+        "duration_ms": 400652,
+        "duration_api_ms": 97537,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp87.agent.jsonl",
+  "agent_diff_file": "cp87.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
