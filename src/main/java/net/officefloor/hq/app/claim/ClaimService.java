@@ -50,18 +50,18 @@ public class ClaimService {
 
     /** Every claim's status log on a sheet: each claim's lines, oldest first, by claim id. */
     @Transactional(readOnly = true)
-    public Map<Long, List<String>> logs(String sheetId) {
-        Map<Long, List<String>> byClaim = new HashMap<>();
+    public Map<Long, List<ClaimLogEntry>> logs(String sheetId) {
+        Map<Long, List<ClaimLogEntry>> byClaim = new HashMap<>();
         for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
-            byClaim.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e.line());
+            byClaim.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e);
         }
         return byClaim;
     }
 
     /** A claim's status log, oldest first. */
     @Transactional(readOnly = true)
-    public List<String> log(String sheetId, Long claimId) {
-        return log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimLogEntry::line).toList();
+    public List<ClaimLogEntry> log(String sheetId, Long claimId) {
+        return log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
     }
 
     /** Log the status a claim has just taken: by whom, on the sheet's today, with its due as computed now. */

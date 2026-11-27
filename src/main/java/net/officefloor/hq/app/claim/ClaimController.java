@@ -28,13 +28,17 @@ import org.springframework.web.server.ResponseStatusException;
 @Validated
 public class ClaimController {
 
+    /** One status a claim took, on the sheet's today then. */
+    public record StatusChange(ClaimStatus status, LocalDate on) {
+    }
+
     /** A claim as the screen shows it: the amount always with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
-            LocalDate deferredUntil, int proofs) {
+            LocalDate deferredUntil, int proofs, List<StatusChange> history) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
-        public static ClaimView of(Claim c, List<String> log, LocalDate today) {
+        public static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return of(c, c.getDate(), log, today);
         }
 
@@ -42,7 +46,7 @@ public class ClaimController {
          * The view, with the date its live figures round by (a correction's: its corrected claim's) and
          * the claim's status log (oldest first).
          */
-        public static ClaimView of(Claim c, LocalDate roundOn, List<String> log, LocalDate today) {
+        public static ClaimView of(Claim c, LocalDate roundOn, List<ClaimLogEntry> log, LocalDate today) {
             boolean deferred = c.isDeferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
@@ -50,8 +54,9 @@ public class ClaimController {
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundOn, c.getDueBy(), log, deferred, c.getDeferredUntil(),
-                    c.getProofs());
+                    c.getCorrects(), roundOn, c.getDueBy(), log.stream().map(ClaimLogEntry::line).toList(), deferred,
+                    c.getDeferredUntil(), c.getProofs(),
+                    log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList());
         }
     }
 
@@ -158,7 +163,7 @@ public class ClaimController {
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         List<Claim> all = service.list(sheet.trim());
-        Map<Long, List<String>> logs = service.logs(sheet.trim());
+        Map<Long, List<ClaimLogEntry>> logs = service.logs(sheet.trim());
         LocalDate today = service.todayOf(sheet.trim());
         return all.stream()
                 .map(c -> ClaimView.of(c, RollupService.roundOn(c, all), logs.getOrDefault(c.getId(), List.of()),

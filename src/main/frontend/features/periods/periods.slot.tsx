@@ -7,7 +7,7 @@ import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { counts, heldIds, useClaims } from '../claims/claims';
+import { countsAsOf, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { NA, claimDue, fixedDue, sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
@@ -18,9 +18,9 @@ import type { Period } from './periods';
 import { gradeOn } from '../people/people';
 
 // The sheet's periods, added here: a name (unique on the sheet) and a from and to date, inclusive,
-// no two overlapping. Each shows its due-total: the due figures of the claims that count whose date
-// falls in it, added up the same way as the sheet's due-total (a person whose due-total is n/a adds
-// nothing), which is the sum of each person's figure for it (shown on their row). A period can be
+// no two overlapping. Each shows its due-total: the due figures of the claims whose date falls in it
+// that counted by their status at the end of its last day, added up the same way as the sheet's
+// due-total (a person whose due-total is n/a adds nothing), which is the sum of each person's figure for it (shown on their row). A period can be
 // closed: its and every person's figures are then the ones fixed at that moment, and the
 // server refuses any change to a claim dated inside it.
 // A steward can reopen a closed period: its due-total is then live again.
@@ -35,11 +35,13 @@ type Form = { name: string; from: string; to: string };
 const EMPTY: Form = { name: '', from: '', to: '' };
 
 /**
- * A person's live due-total for a period: the due of their counted claims dated in it (0.00 when
- * their due-total is n/a; a claim whose due is n/a adds nothing).
+ * A person's live due-total for a period: the due as shown now of their claims dated in it that
+ * counted by the status each had at the end of the period's last day (by its status log; a claim
+ * added since does not count), less a deferred or held claim as the live rules say (0.00 when their
+ * due-total is n/a; a claim whose due is n/a adds nothing).
  */
 export function personPeriodDueLive(period: Period, person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
-  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
+  const mine = claims.filter((c) => c.personId === person.id && countsAsOf(c, period.to, heldIds([person])));
   const gradeToday = gradeOn(person, late.today);
   const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
   if (noRateToday && !mine.some((c) => fixedDue(c) !== null

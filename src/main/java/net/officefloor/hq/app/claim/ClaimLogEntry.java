@@ -56,6 +56,29 @@ public class ClaimLogEntry {
         return claimId;
     }
 
+    public ClaimStatus getStatus() {
+        return status;
+    }
+
+    /** The sheet's today when the change was made. */
+    public LocalDate getOn() {
+        return on;
+    }
+
+    /**
+     * The status a claim had at the end of a day, as its log (oldest first) records it: the last
+     * status it took on or before that day; none when it was added after it.
+     */
+    public static ClaimStatus statusAsOf(java.util.List<ClaimLogEntry> log, LocalDate day) {
+        ClaimStatus status = null;
+        for (ClaimLogEntry e : log) {
+            if (!e.on.isAfter(day)) {
+                status = e.status;
+            }
+        }
+        return status;
+    }
+
     /** The line as the screen shows it: {@code <STATUS> by <user> on <date> due=<due>}. */
     public String line() {
         return status + " by " + by + " on " + on + " due="

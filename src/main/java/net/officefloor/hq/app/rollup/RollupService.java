@@ -13,6 +13,8 @@ import java.util.Objects;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLogEntry;
+import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
@@ -126,9 +128,11 @@ public class RollupService {
     private final SheetRepository sheets;
     private final SheetSettingRepository settings;
     private final Audit audit;
+    private final ClaimLogRepository claimLog;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-            SheetRepository sheets, SheetSettingRepository settings, Audit audit) {
+            SheetRepository sheets, SheetSettingRepository settings, Audit audit, ClaimLogRepository claimLog) {
+        this.claimLog = claimLog;
         this.settings = settings;
         this.people = people;
         this.claims = claims;
@@ -223,21 +227,29 @@ public class RollupService {
 
     /**
      * Each person's due-total for a period (from..to, inclusive) as the screen shows it now, by person
-     * id in the order added: the due figures of their counted claims dated in it, added up the same
-     * way as the sheet's due-total (0.00 for a person whose due-total is n/a; a claim whose due is n/a
-     * adds nothing). The period's due-total is their sum.
+     * id in the order added: the due figures, as shown now, of their claims dated in it that counted by
+     * the status each had at the end of the period's last day (as its status log records it: a claim
+     * added after then does not count), less a claim deferred or held as the live rules say; added up
+     * the same way as the sheet's due-total (0.00 for a person whose due-total is n/a; a claim whose
+     * due is n/a adds nothing). The period's due-total is their sum.
      */
     @Transactional(readOnly = true)
     public Map<Long, BigDecimal> personPeriodDueTotals(String sheetId, LocalDate from, LocalDate to) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Map<Long, List<ClaimLogEntry>> logs = new LinkedHashMap<>();
+        for (ClaimLogEntry e : claimLog.findBySheetIdOrderByIdAsc(sheetId)) {
+            logs.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e);
+        }
         Late late = late(sheetId);
         Map<Long, BigDecimal> totals = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             BigDecimal total = zero();
             List<Claim> counted = sheetClaims.stream()
-                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
+                    .filter(c -> c.getPersonId().equals(p.getId())
+                            && countedAt(p, c, statusAt(c, logs.get(c.getId()), to), today))
+                    .toList();
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
             if (!noRateToday || counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims))) {
                 for (Claim c : counted) {
@@ -252,6 +264,20 @@ public class RollupService {
             totals.put(p.getId(), total.setScale(2, RoundingMode.UNNECESSARY));
         }
         return totals;
+    }
+
+    /** A claim's status at the end of a day by its log; a claim with no log is taken as it is now. */
+    private static ClaimStatus statusAt(Claim c, List<ClaimLogEntry> log, LocalDate day) {
+        return log == null || log.isEmpty() ? c.getStatus() : ClaimLogEntry.statusAsOf(log, day);
+    }
+
+    /**
+     * Whether a claim that had {@code status} counts: the status counts, it is not an open claim
+     * (then) unbound and dated within one of its person's holds, and it is not deferred on today.
+     */
+    private static boolean countedAt(Person p, Claim c, ClaimStatus status, LocalDate today) {
+        return status != null && status.counts() && !(status.isOpen() && !c.isBound() && p.heldOn(c.getDate()))
+                && !c.isDeferredOn(today);
     }
 
     /**

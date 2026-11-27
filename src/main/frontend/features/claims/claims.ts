@@ -9,7 +9,10 @@ export function isOpen(status: string): boolean {
   return status === 'OPEN' || status === 'PENDING';
 }
 
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null; proofs?: number };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null; proofs?: number; history?: StatusChange[] };
+
+/** One status a claim took (from its status log), on the sheet's today then (yyyy-mm-dd). */
+export type StatusChange = { status: ClaimStatus; on: string };
 
 /** One hold on a person: from its from-date to its to-date, both inclusive (null: open-ended). */
 export type Hold = { from: string | null; to: string | null };
@@ -37,6 +40,34 @@ function covers(h: Hold, date: string): boolean {
 export function counts(c: Claim, held: Held = NONE_HELD): boolean {
   if (c.status === 'SETTLED') return true;
   if (!isOpen(c.status)) return false;
+  if (c.deferred) return false;
+  const bound = c.stated && c.status !== 'PENDING';
+  return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
+}
+
+/**
+ * The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it: the last
+ * status it took on or before that day; undefined when it was added after it. A claim with no log is
+ * taken as it is now.
+ */
+export function statusAsOf(c: Claim, day: string): ClaimStatus | undefined {
+  const history = c.history ?? [];
+  if (history.length === 0) return c.status;
+  let status: ClaimStatus | undefined;
+  for (const h of history) if (h.on <= day) status = h.status;
+  return status;
+}
+
+/**
+ * Whether a claim counts as it stood at the end of a day: by the status it had then (SETTLED, OPEN or
+ * PENDING), less an open (then) claim dated within a hold of its person unless bound by a statement,
+ * and less a claim deferred now — the live rules.
+ */
+export function countsAsOf(c: Claim, day: string, held: Held = NONE_HELD): boolean {
+  const status = statusAsOf(c, day);
+  if (status === undefined) return false;
+  if (status === 'SETTLED') return !c.deferred;
+  if (!isOpen(status)) return false;
   if (c.deferred) return false;
   const bound = c.stated && c.status !== 'PENDING';
   return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
