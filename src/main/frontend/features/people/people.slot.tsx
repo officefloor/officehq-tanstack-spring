@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { GRADES, peopleKey, usePeople } from './people';
 import type { Person } from './people';
@@ -29,7 +29,7 @@ function PeoplePanel() {
   const save = useMutation({
     mutationFn: (v: { id: number | null } & Form) => {
       const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
-      const body = { name: v.name, grade: v.grade, by: user };
+      const body = { name: v.name.trim(), grade: v.grade, by: user };
       return v.id === null ? postJson<Person>(base, body) : putJson<Person>(`${base}/${v.id}`, body);
     },
     onSuccess: async () => {
@@ -93,7 +93,13 @@ function PeoplePanel() {
             Cancel
           </button>
         )}
-        {save.isError && <span data-testid="person-form-error">Enter a name and a grade (A, B or C).</span>}
+        {save.isError && (
+          <span data-testid="person-form-error">
+            {save.error instanceof HttpError && save.error.status === 409
+              ? 'That name is already in use on this sheet.'
+              : 'Enter a name and a grade (A, B or C).'}
+          </span>
+        )}
       </form>
       <table data-testid="people-list">
         <thead>
