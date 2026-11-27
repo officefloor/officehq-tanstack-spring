@@ -7,4 +7,7 @@ public interface StatementRepository extends JpaRepository<Statement, Long> {
 
     /** The statements taken on a sheet, in the order they were taken. */
     List<Statement> findBySheetIdOrderByIdAsc(String sheetId);
+
+    /** A person's statements on a sheet, the last taken first. */
+    List<Statement> findBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
 }

@@ -48,4 +48,11 @@ public class StatementController {
             @Valid @RequestBody ByForm body) {
         return StatementView.of(service.take(sheet.trim(), personId, body.by().trim()));
     }
+
+    /** Cancel the person's last statement (a steward). */
+    @PostMapping("/people/{personId}/statement/cancel")
+    public StatementView cancel(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @Valid @RequestBody ByForm body) {
+        return StatementView.of(service.cancel(sheet.trim(), personId, body.by().trim()));
+    }
 }

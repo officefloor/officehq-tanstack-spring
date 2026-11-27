@@ -153,7 +153,7 @@ public class PeriodService {
         }
         sheetRows.findForUpdate(changed.sheetId()).orElseThrow();
         List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
-                .filter(p -> !p.isHardClosed())
+                .filter(p -> !p.isClosed()) // open only: a soft-closed period keeps its fixed figures
                 .filter(p -> p.getToDate().plusDays(changed.graceDays()).isBefore(changed.today()))
                 .sorted(Comparator.comparing(Period::getToDate))
                 .toList();
