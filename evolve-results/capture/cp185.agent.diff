@@ -1,0 +1,277 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index c9c28239..7533f0bb 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -425,6 +425,17 @@ function ClaimRow({
+     onSuccess: () => setSplitAmount(''),
+     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+   });
++  // An amount is split off an OPEN claim and the new claim settled at once (PENDING above the clerk
++  // limit); a split or a settle that would be refused refuses the whole action, shown as the row's error.
++  const [settlePartAmount, setSettlePartAmount] = useState('');
++  const settlePart = useSingleFlightMutation({
++    mutationFn: (amount: string) => {
++      if (!AMOUNT.test(amount)) return Promise.reject(new Error('invalid amount'));
++      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/settle-part`, { amount, user });
++    },
++    onSuccess: () => setSettlePartAmount(''),
++    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
++  });
+   // A steward re-dates an OPEN or PENDING claim; any other re-date is refused by the server and shown
+   // as the row's error, which goes when the date is changed or the next action is taken.
+   const [redateTo, setRedateTo] = useState('');
+@@ -511,6 +522,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -528,6 +540,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -543,6 +556,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -561,6 +575,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -579,6 +594,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -595,6 +611,7 @@ function ClaimRow({
+     waive.reset();
+     hold.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -613,6 +630,7 @@ function ClaimRow({
+     hold.reset();
+     proof.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -631,6 +649,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -638,6 +657,25 @@ function ClaimRow({
+     split.mutate(splitAmount.trim());
+   };
+ 
++  const settlePartClaim = () => {
++    setEditRefused(false);
++    lock.reset();
++    status.reset();
++    move.reset();
++    defer.reset();
++    waive.reset();
++    hold.reset();
++    proof.reset();
++    remind.reset();
++    split.reset();
++    settlePart.reset();
++    redate.reset();
++    inline.reset();
++    comment.reset();
++    line.reset();
++    settlePart.mutate(settlePartAmount.trim());
++  };
++
+   const redateClaim = () => {
+     setEditRefused(false);
+     lock.reset();
+@@ -649,6 +687,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -667,6 +706,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -685,6 +725,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -703,6 +744,7 @@ function ClaimRow({
+     proof.reset();
+     remind.reset();
+     split.reset();
++    settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -765,6 +807,7 @@ function ClaimRow({
+             proof.reset();
+     remind.reset();
+             split.reset();
++            settlePart.reset();
+             redate.reset();
+             inline.reset();
+             comment.reset();
+@@ -934,6 +977,7 @@ function ClaimRow({
+         onChange={(e) => {
+           setSplitAmount(e.target.value);
+           split.reset();
++          settlePart.reset();
+     redate.reset();
+     inline.reset();
+     comment.reset();
+@@ -943,6 +987,20 @@ function ClaimRow({
+       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
+         Split
+       </button>{' '}
++      <input
++        data-testid="claim-settle-part-amount"
++        aria-label="Amount to settle"
++        placeholder="Settle amount"
++        inputMode="decimal"
++        value={settlePartAmount}
++        onChange={(e) => {
++          setSettlePartAmount(e.target.value);
++          settlePart.reset();
++        }}
++      />{' '}
++      <button type="button" data-testid="claim-settle-part" disabled={settlePart.isPending} onClick={settlePartClaim}>
++        Settle part
++      </button>{' '}
+       <input
+         type="date"
+         data-testid="claim-date-new"
+@@ -1133,6 +1191,23 @@ function ClaimRow({
+             : `The amount split off must be more than 0.00 and less than ${c.amount}.`}
+         </p>
+       )}
++      {settlePart.isError && (
++        <p role="alert" data-testid="claim-error">
++          {!(settlePart.error instanceof HttpError)
++            ? 'The amount to settle is a number with at most two decimals.'
++            : settlePart.error.status === 403
++            ? 'Your role may not open and settle a claim on this sheet, so it may not part-settle one.'
++            : periodOf(periods.data, c.dueBy)?.closed
++            ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
++            : c.status !== 'OPEN' || c.deferred
++            ? `Only an OPEN claim can be part-settled; this one is ${c.deferred ? 'deferred' : c.status}.`
++            : settlePart.error.status === 428
++            ? 'This claim needs a proof before any part of it can be settled.'
++            : user.trim() === c.openedBy || user.trim() === c.editedBy
++            ? 'The user who opened or last edited a claim cannot settle any part of it.'
++            : `The amount settled must be more than 0.00 and less than ${c.amount}.`}
++        </p>
++      )}
+       {redate.isError && (
+         <p role="alert" data-testid="claim-error">
+           {!(redate.error instanceof HttpError)
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 97dc23ca..9dc48c75 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -419,6 +419,18 @@ public class ClaimController {
+         return view(sheetId, service.split(sheetId, id, request.amountValue(), request.user()));
+     }
+ 
++    /**
++     * Part-settle an OPEN claim: the amount is split off it and the new claim settled at once (PENDING
++     * above the clerk limit). Answers the new claim.
++     */
++    @PostMapping("/claims/{id}/settle-part")
++    @ResponseStatus(HttpStatus.CREATED)
++    public ClaimView settlePart(@PathVariable String sheetId, @PathVariable long id,
++            @Valid @RequestBody SplitRequest request) {
++        access.requireEditor(sheetId, request.user());
++        return view(sheetId, service.settlePart(sheetId, id, request.amountValue(), request.user()));
++    }
++
+     /** A steward re-dates an OPEN or PENDING claim. */
+     @PostMapping("/claims/{id}/redate")
+     public ClaimView redate(@PathVariable String sheetId, @PathVariable long id,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 8059da62..46533f5b 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -731,6 +731,44 @@ public class ClaimService {
+         });
+     }
+ 
++    /**
++     * Part-settle an OPEN claim: the amount is split off exactly as {@link #split} does, and the new claim
++     * is settled at once by the user exactly as a settle does (PENDING when the clerk limit says so). The
++     * four-eyes rules and the proof rule are judged on the original claim as it stands before the split
++     * (the new claim's opener is the user, who may still settle it). Any refusal refuses the whole action:
++     * one transaction, so nothing is stored and nothing audited.
++     */
++    @Transactional
++    public Claim settlePart(String sheetId, Long id, BigDecimal amount, String user) {
++        Claim original = claims.lockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
++        periods.requireOpen(sheetId, original.getDueBy());
++        access.require(sheetId, user, "settle");
++        if (user.strip().equals(original.getOpenedBy())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
++        }
++        if (user.strip().equals(original.getEditedBy())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot settle it");
++        }
++        if (original.getStatus() == ClaimStatus.OPEN) {
++            requireProof(sheetId, original, rollup.due(sheetId, person(sheetId, original), original), "settled");
++        }
++        Claim part = split(sheetId, id, amount, user);
++        return rollup.tracking(sheetId, user, () -> {
++            Person person = person(sheetId, part);
++            part.setSettleBatch(null);
++            BigDecimal due = rollup.due(sheetId, person, part);
++            if (!access.maySettle(sheetId, user, due)) {
++                part.setStatus(ClaimStatus.PENDING);
++                Claim saved = claims.save(part);
++                log(sheetId, user, person, saved);
++                audit("CLAIM_PENDING", sheetId, user, person, saved);
++                return saved;
++            }
++            return settle(sheetId, user, person, part, due, "CLAIM_SETTLED");
++        });
++    }
++
+     /**
+      * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure bound by
+      * a statement stays bound; its period follows the new date. When per-period numbering is on and the
