@@ -1,0 +1,129 @@
+diff --git a/src/main/frontend/features/consolidated/consolidated.slot.tsx b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+index 5ec34a0a..6b93518d 100644
+--- a/src/main/frontend/features/consolidated/consolidated.slot.tsx
++++ b/src/main/frontend/features/consolidated/consolidated.slot.tsx
+@@ -12,13 +12,14 @@ type ConsolidatedView = {
+   overdueTotal: string;
+   gradeDueTotals: Record<string, string>;
+   statusCounts: Record<string, number>;
++  overdueCount: number;
+ };
+ 
+ /**
+  * The consolidated figures of the sheet and all its descendants, as the store holds them now — or,
+  * while the screen is shown as of a date, every sheet of the tree as it stood at the end of that day.
+  */
+-function useConsolidated(sheetId: string) {
++export function useConsolidated(sheetId: string) {
+   const asOf = useAsOf();
+   const queryClient = useQueryClient();
+   // Any other figure on the screen re-read (after a change made anywhere) re-reads these too.
+diff --git a/src/main/frontend/features/dashboard/dashboard.slot.tsx b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+index fa5d1838..9a08b2f2 100644
+--- a/src/main/frontend/features/dashboard/dashboard.slot.tsx
++++ b/src/main/frontend/features/dashboard/dashboard.slot.tsx
+@@ -1,6 +1,5 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+-import { useStatusCounts } from '../summary/summary.slot';
+-import { useSheetOverdue } from '../claims/overdue.slot';
++import { useConsolidated } from '../consolidated/consolidated.slot';
+ import { useDelegations, useRoles } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+ 
+@@ -18,22 +17,22 @@ export function useIsSteward(sheetId: string, user: string): boolean {
+   return today !== '' && (delegations.data ?? []).some((d) => d.name === me && d.from <= today && today <= d.to);
+ }
+ 
+-// A steward's dashboard: over the sheet, how many claims are PENDING, how many are in REVIEW, and
+-// how many claims that count are overdue (the same figures the summary and the overdue roll-up
+-// show). Anyone who is not a steward sees the three cells empty.
++// A steward's dashboard: over the sheet and all its descendants, how many claims are PENDING, how
++// many are in REVIEW, and how many claims that count are overdue (the consolidated figures). Anyone
++// who is not a steward sees the three cells empty.
+ function Dashboard({ sheetId, user }: { sheetId: string; user: string }) {
+   const steward = useIsSteward(sheetId, user);
+-  const statusCounts = useStatusCounts(sheetId);
+-  const overdue = useSheetOverdue(sheetId);
+-  const countOf = (status: string) => statusCounts.find((s) => s.status === status)?.count ?? 0;
++  const data = useConsolidated(sheetId).data;
++  const shown = steward && data !== undefined;
++  const countOf = (status: string) => data?.statusCounts[status] ?? 0;
+   return (
+     <section data-testid="steward-dashboard">
+       <p>
+-        Pending: <strong data-testid="dash-pending-count">{steward ? countOf('PENDING') : ''}</strong>
++        Pending: <strong data-testid="dash-pending-count">{shown ? countOf('PENDING') : ''}</strong>
+         {' · '}
+-        In review: <strong data-testid="dash-review-count">{steward ? countOf('REVIEW') : ''}</strong>
++        In review: <strong data-testid="dash-review-count">{shown ? countOf('REVIEW') : ''}</strong>
+         {' · '}
+-        Overdue: <strong data-testid="dash-overdue-count">{steward ? overdue.count : ''}</strong>
++        Overdue: <strong data-testid="dash-overdue-count">{shown ? data.overdueCount : ''}</strong>
+       </p>
+     </section>
+   );
+diff --git a/src/main/java/net/officefloor/hq/app/consolidated/ConsolidatedController.java b/src/main/java/net/officefloor/hq/app/consolidated/ConsolidatedController.java
+index 46ed9b5b..c29cb4b8 100644
+--- a/src/main/java/net/officefloor/hq/app/consolidated/ConsolidatedController.java
++++ b/src/main/java/net/officefloor/hq/app/consolidated/ConsolidatedController.java
+@@ -43,10 +43,11 @@ public class ConsolidatedController {
+      * leaving out the single highest and the single lowest figure when three or more people have one (two
+      * decimals); per
+      * grade, the due-totals of the people on it on each sheet's today (retired people and n/a left out)
+-     * added up over the tree (two decimals); and per claim status, how many claims of the tree have it.
++     * added up over the tree (two decimals); per claim status, how many claims of the tree have it; and how
++     * many claims of the tree that count are overdue.
+      */
+     public record ConsolidatedView(int people, String dueTotal, String overdueTotal, Map<String, String> gradeDueTotals,
+-            Map<String, Integer> statusCounts) {
++            Map<String, Integer> statusCounts, int overdueCount) {
+     }
+ 
+     private final RollupService rollup;
+@@ -79,7 +80,9 @@ public class ConsolidatedController {
+         for (ClaimStatus st : ClaimStatus.values()) {
+             statuses.put(st.name(), 0);
+         }
++        int overdueCount = 0;
+         for (String id : ids) {
++            overdueCount += rollup.overdueCount(id);
+             RollupService.Snapshot s = rollup.snapshot(id);
+             s.people().values().forEach(f -> {
+                 if (!"n/a".equals(f.dueTotal())) {
+@@ -105,7 +108,7 @@ public class ConsolidatedController {
+         Map<String, String> gradeDueTotals = new LinkedHashMap<>();
+         grades.forEach((g, t) -> gradeDueTotals.put(g, t.setScale(2).toPlainString()));
+         return new ConsolidatedView(distinctPeople(known), RollupService.trimmedSum(dueFigures).toPlainString(),
+-                RollupService.trimmedSum(overdueFigures).toPlainString(), gradeDueTotals, statuses);
++                RollupService.trimmedSum(overdueFigures).toPlainString(), gradeDueTotals, statuses, overdueCount);
+     }
+ 
+     /** A person's name and aliases as names are compared: trimmed, ignoring case. */
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index cabc218b..cc34a065 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -207,6 +207,23 @@ public class RollupService {
+         return kept.stream().reduce(zero(), BigDecimal::add).setScale(2);
+     }
+ 
++    /** How many of the sheet's claims that count are overdue (see {@link #overdue}), as the store holds them now. */
++    @Transactional(readOnly = true)
++    public int overdueCount(String sheetId) {
++        Sheet sheet = sheets.findById(sheetId).orElse(null);
++        LocalDate today = sheet == null ? null : sheet.getToday();
++        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
++        int count = 0;
++        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++            for (Claim c : all) {
++                if (c.getPersonId().equals(p.getId()) && counts(p, c, today) && overdue(sheet, p, c, today)) {
++                    count++;
++                }
++            }
++        }
++        return count;
++    }
++
+     /**
+      * A claim is overdue when it is open (OPEN or PENDING), not deferred, and its due-by plus the grace
+      * days (see {@link #overdueFrom}) is before the sheet's today.
