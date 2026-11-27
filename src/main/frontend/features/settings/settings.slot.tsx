@@ -27,12 +27,15 @@ import type { SheetInfo } from '../sheet/sheet';
 // the clerk limit and the cap those in force on the sheet's today. Each "now" shows the value in force on the
 // sheet's today.
 
+// The proof threshold (two decimals; blank: none) is dated too, in force on a claim's date: a claim whose due is
+// above it cannot be settled or approved while its proofs count is 0.
+
 const GRADES = ['A', 'B', 'C'] as const;
-type Key = 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap';
-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap'];
-const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '' };
+type Key = 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold';
+const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold'];
+const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '' };
 /** The settings saved from a from-date; the policy date and the period numbering from-date are not dated. */
-const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap']);
+const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap', 'proof-threshold']);
 type Change = { key: Key; value: string; from?: string };
 
 function Settings() {
@@ -150,13 +153,17 @@ function SettingsPanel() {
           Cap {field('cap', 'Amount (blank: no cap)')}
          {from('cap')}</label>{' '}
         now <span data-testid="setting-cap-current">{info.data?.cap ?? ''}</span>{' '}
+        <label>
+          Proof threshold {field('proof-threshold', 'Amount (blank: none)')}
+         {from('proof-threshold')}</label>{' '}
+        now <span data-testid="setting-proof-threshold-current">{info.data?.proofThreshold ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error">
             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap; a from-date (yyyy-mm-dd) or blank for the sheet's today.
+            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today.
           </span>
         )}
       </form>

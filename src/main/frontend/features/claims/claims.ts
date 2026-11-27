@@ -9,7 +9,7 @@ export function isOpen(status: string): boolean {
   return status === 'OPEN' || status === 'PENDING';
 }
 
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null; proofs?: number };
 
 /** One hold on a person: from its from-date to its to-date, both inclusive (null: open-ended). */
 export type Hold = { from: string | null; to: string | null };

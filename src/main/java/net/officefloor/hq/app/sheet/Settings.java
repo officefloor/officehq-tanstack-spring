@@ -19,6 +19,7 @@ public final class Settings {
     public static final String TERMS = "terms";
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
+    public static final String PROOF_THRESHOLD = "proof-threshold";
 
     public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
     public static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
@@ -92,6 +93,12 @@ public final class Settings {
     /** The cap in force on a date; none: no cap. */
     public BigDecimal capOn(LocalDate on) {
         String v = valueOn(CAP, on);
+        return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The proof threshold in force on a date; none: no threshold. */
+    public BigDecimal proofThresholdOn(LocalDate on) {
+        String v = valueOn(PROOF_THRESHOLD, on);
         return v == null ? null : new BigDecimal(v).setScale(2);
     }
 }

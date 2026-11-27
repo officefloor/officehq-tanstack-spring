@@ -31,13 +31,13 @@ public class SheetController {
     /**
      * The sheet: its today, and the value in force on its today of each dated setting — its clerk limit
      * (two decimals; null: no limit), its floor (two decimals), its terms (days), its late percent (two
-     * decimals), each grade's own terms (null: the sheet's) and its cap (null: none) — with its policy
+     * decimals), each grade's own terms (null: the sheet's), its cap (null: none) and its proof threshold (null: none) — with its policy
      * date (null: the sheet's today) and period numbering from-date; and every dated value recorded,
      * by key, in from-date order.
      */
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
-            String cap, Map<String, List<Settings.Entry>> dated) {
+            String cap, String proofThreshold, Map<String, List<Settings.Entry>> dated) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -46,12 +46,14 @@ public class SheetController {
             }
             BigDecimal limit = settings.clerkLimitOn(today);
             BigDecimal cap = settings.capOn(today);
+            BigDecimal proofThreshold = settings.proofThresholdOn(today);
             return new SheetView(s.getId(), today,
                     limit == null ? null : limit.toPlainString(),
                     settings.floorOn(today).toPlainString(), settings.termsOn(today),
                     settings.latePctOn(today).toPlainString(), s.getPolicyDate(),
                     s.getPeriodNumberingFrom(), gradeTerms,
-                    cap == null ? null : cap.toPlainString(), settings.recorded());
+                    cap == null ? null : cap.toPlainString(),
+                    proofThreshold == null ? null : proofThreshold.toPlainString(), settings.recorded());
         }
     }
 
@@ -227,6 +229,13 @@ public class SheetController {
     public SheetView setCap(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SettingForm body) {
         return view(service.setDated(id.trim(), Settings.CAP, plain(body.limitValue()), body.fromDate(), body.by().trim()));
+    }
+
+    /** Change the sheet's proof threshold (blank: none). */
+    @PutMapping("/{id}/settings/proof-threshold")
+    public SheetView setProofThreshold(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody SettingForm body) {
+        return view(service.setDated(id.trim(), Settings.PROOF_THRESHOLD, plain(body.limitValue()), body.fromDate(), body.by().trim()));
     }
 
     /** Change the sheet's floor. */

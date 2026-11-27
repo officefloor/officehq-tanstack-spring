@@ -91,17 +91,35 @@ function ClaimActions({
     },
   });
   const submitDefer = useSubmitOnce(defer);
+  // raise the claim's proofs count by one (refused for a settled or void claim, or one in a closed period)
+  const proof = useMutation({
+    mutationFn: () => postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/proof`, { by: user }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitProof = useSubmitOnce(proof);
+  const addProof = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    submitProof(undefined);
+  };
   const deferClaim = () => {
     setEditRefused(false);
     act.reset();
     move.reset();
     defer.reset();
+    proof.reset();
     submitDefer(deferUntil.trim());
   };
   const run = (action: StatusAction) => {
     setEditRefused(false);
     move.reset();
     defer.reset();
+    proof.reset();
     submitAct(action);
   };
   const reassign = () => {
@@ -109,6 +127,7 @@ function ClaimActions({
     act.reset();
     move.reset();
     defer.reset();
+    proof.reset();
     const target = Number(moveTo);
     submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
   };
@@ -116,6 +135,7 @@ function ClaimActions({
     act.reset();
     move.reset();
     defer.reset();
+    proof.reset();
     if (claim.status !== 'DRAFT') {
       setEditRefused(true);
       return;
@@ -190,6 +210,14 @@ function ClaimActions({
       <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>
         Defer
       </button>
+      <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={addProof}>
+        Add proof
+      </button>
+      {proof.isError && (
+        <span data-testid="claim-error">
+          A settled or void claim takes no more proofs, nor does a claim dated in a closed period.
+        </span>
+      )}
       {defer.isError && (
         <span data-testid="claim-error">
           Only an open claim can be deferred, to a date (yyyy-mm-dd) after the sheet's today, and not a claim dated in a closed period.
@@ -207,7 +235,7 @@ function ClaimActions({
       )}
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward; a void claim cannot change, nor can a claim dated in a closed period.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward; a void claim cannot change, nor can a claim dated in a closed period. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof.
         </span>
       )}
     </>
@@ -294,7 +322,8 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-status">{c.status}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</td>
-              <td data-testid="claim-deferred-until">{c.deferred ? (c.deferredUntil ?? '') : ''}</td>
+              <td data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</td>
+              <td data-testid="claim-proofs">{c.proofs ?? 0}</td>
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
               <td data-testid="claim-period">{periodOf(periods.data ?? [], c.date)?.name ?? ''}</td>
               <td>

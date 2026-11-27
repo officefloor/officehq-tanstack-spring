@@ -62,6 +62,12 @@ public class SheetService {
         return settings(sheetId).clerkLimitOn(today(sheetId));
     }
 
+    /** The sheet's proof threshold in force on a date (a claim's date); none means no threshold. */
+    @Transactional(readOnly = true)
+    public BigDecimal proofThreshold(String sheetId, LocalDate on) {
+        return settings(sheetId).proofThresholdOn(on);
+    }
+
     /** The sheet's floor in force on a date: a claim's live due is at least it. */
     @Transactional(readOnly = true)
     public BigDecimal floor(String sheetId, LocalDate on) {
@@ -78,13 +84,13 @@ public class SheetService {
      * Record a dated setting's value (none: the setting's none — no clerk limit, no cap, a grade on the
      * sheet's terms) from a from-date (none given: the sheet's today), keeping the values already
      * recorded; a from-date already recorded has its value replaced. Figures move with it, except for
-     * the clerk limit, which moves none.
+     * the clerk limit and the proof threshold, which move none.
      */
     @Transactional
     public Sheet setDated(String id, String key, String value, LocalDate from, String by) {
         load(id);
         Sheet sheet = sheets.findForUpdate(id).orElseThrow();
-        boolean figures = !Settings.CLERK_LIMIT.equals(key);
+        boolean figures = !Settings.CLERK_LIMIT.equals(key) && !Settings.PROOF_THRESHOLD.equals(key);
         RollupService.Snapshot before = figures ? rollup.snapshot(id) : null;
         LocalDate on = from != null ? from : sheet.getToday();
         SheetSetting setting = settings.findBySheetIdAndKeyAndFrom(id, key, on)

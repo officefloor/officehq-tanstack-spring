@@ -32,7 +32,7 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
-            LocalDate deferredUntil) {
+            LocalDate deferredUntil, int proofs) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<String> log, LocalDate today) {
             return of(c, c.getDate(), log, today);
@@ -50,7 +50,8 @@ public class ClaimController {
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundOn, c.getDueBy(), log, deferred, deferred ? c.getDeferredUntil() : null);
+                    c.getCorrects(), roundOn, c.getDueBy(), log, deferred, c.getDeferredUntil(),
+                    c.getProofs());
         }
     }
 
@@ -199,6 +200,13 @@ public class ClaimController {
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
         return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.SETTLED, body.by().trim()));
+    }
+
+    /** Raise a claim's proofs count by one (not a SETTLED or VOID claim, nor one dated in a closed period). */
+    @PostMapping("/claims/{id}/proof")
+    public ClaimView addProof(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return view(sheet, service.addProof(sheet.trim(), id, body.by().trim()));
     }
 
     /** Defer an OPEN claim until a date after the sheet's today. */

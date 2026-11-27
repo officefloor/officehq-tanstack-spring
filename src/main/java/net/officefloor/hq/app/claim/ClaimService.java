@@ -214,6 +214,9 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         // the due the claim has now, while still OPEN (so with its late charge)
         BigDecimal due = next == ClaimStatus.SETTLED ? dueNow(sheetId, person, claim) : null;
+        if (next == ClaimStatus.SETTLED) {
+            requireProofs(sheetId, claim, due);
+        }
         if (next == ClaimStatus.SETTLED && !withinClerkLimit(sheetId, by, due)) {
             // above the clerk limit: the claim waits for a steward's approval, its figure live meanwhile
             next = ClaimStatus.PENDING;
@@ -244,6 +247,39 @@ public class ClaimService {
         }
         rollup.report(sheetId, by, before);
         return saved;
+    }
+
+    /**
+     * Raise a claim's proofs count by one. Refused (409) for a SETTLED or VOID claim and a claim dated
+     * in a closed period.
+     */
+    @Transactional
+    public Claim addProof(String sheetId, Long id, String by) {
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim takes no more proofs");
+        }
+        periods.requireOpenOn(sheetId, claim.getDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.addProof();
+        Claim saved = claims.saveAndFlush(claim);
+        auditClaim("CLAIM_PROOF_ADDED", sheetId, by, person, claim, claim.getNumber(), "proofs", claim.getProofs());
+        return saved;
+    }
+
+    /**
+     * A claim whose due is above the proof threshold in force on its date cannot be settled or approved
+     * while it has no proofs (409); a due of n/a and no threshold need none.
+     */
+    private void requireProofs(String sheetId, Claim claim, BigDecimal due) {
+        BigDecimal threshold = sheets.proofThreshold(sheetId, claim.getDate());
+        if (threshold != null && due != null && due.compareTo(threshold) > 0 && claim.getProofs() == 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a claim with a due above the proof threshold needs a proof first");
+        }
     }
 
     /**
@@ -296,6 +332,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         BigDecimal due = dueNow(sheetId, person, claim);
+        requireProofs(sheetId, claim, due);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
         Claim saved = claims.saveAndFlush(claim);
