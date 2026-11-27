@@ -3,6 +3,7 @@ import { counts } from '../claims/claims';
 import type { Person } from '../people/people';
 import { claimDue, sumKnown } from '../rates/rates';
 import type { Rate } from '../rates/rates';
+import { gradeOn } from '../people/people';
 
 /** A date (yyyy-mm-dd) plus a number of days, as yyyy-mm-dd. */
 export function addDays(date: string, days: number): string {
@@ -37,5 +38,5 @@ export function personOverdue(
   const overdue = claims.filter(
     (c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today),
   );
-  return { count: overdue.length, total: sumKnown(overdue.map((c) => claimDue(c, person.grade, rates, floor, { pct: latePct, terms, today }))) };
+  return { count: overdue.length, total: sumKnown(overdue.map((c) => claimDue(c, gradeOn(person, c.date), rates, floor, { pct: latePct, terms, today }))) };
 }

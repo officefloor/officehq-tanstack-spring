@@ -25,11 +25,17 @@ import org.springframework.web.server.ResponseStatusException;
 @Validated
 public class PersonController {
 
+    /** One grade a person has been given, from its from-date (null: from the beginning of time). */
+    public record GradeView(String grade, LocalDate from) {
+    }
+
+    /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom, boolean held, List<Long> patronIds) {
-        static PersonView of(Person p, List<Long> patronIds) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom(), p.isHeld(), patronIds);
+            LocalDate retiredFrom, boolean held, List<Long> patronIds, List<GradeView> grades) {
+        static PersonView of(Person p, List<Long> patronIds, LocalDate today) {
+            return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
+                    p.getRetiredFrom(), p.isHeld(), patronIds,
+                    p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList());
         }
     }
 
@@ -38,14 +44,28 @@ public class PersonController {
     }
 
     /**
-     * The person form: a name (required) and a grade, one of A, B or C. An edit also carries the
-     * version of the person its editor loaded (required for an edit, ignored on an add).
+     * The person form: a name (required), a grade, one of A, B or C, and the date the grade applies
+     * from (blank takes the sheet's today; ignored on an add, whose grade applies from the beginning of
+     * time). An edit also carries the version of the person its editor loaded (required for an edit,
+     * ignored on an add).
      */
     public record PersonForm(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @Size(max = 20) String gradeFrom,
             @NotBlank @Size(max = 100) String by,
             Long version) {
+
+        LocalDate gradeFromValue() {
+            if (gradeFrom == null || gradeFrom.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(gradeFrom.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "gradeFrom must be yyyy-mm-dd");
+            }
+        }
     }
 
     /** The retire form: the date the person is retired from (blank takes the sheet's today). */
@@ -78,7 +98,9 @@ public class PersonController {
         String id = sheet.trim();
         List<Person> all = service.list(id);
         Map<Long, List<Long>> patrons = service.patronIds(all);
-        return all.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()))).toList();
+        LocalDate today = service.today(id);
+        return all.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()), today))
+                .toList();
     }
 
     @PostMapping
@@ -93,8 +115,9 @@ public class PersonController {
         if (body.version() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version is required");
         }
+        LocalDate gradeFrom = body.gradeFromValue();
         return view(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
-                body.by().trim()));
+                gradeFrom, body.by().trim()));
     }
 
     @PostMapping("/{id}/retire")
@@ -122,6 +145,7 @@ public class PersonController {
     }
 
     private PersonView view(Person p) {
-        return PersonView.of(p, service.patronIds(List.of(p)).getOrDefault(p.getId(), List.of()));
+        return PersonView.of(p, service.patronIds(List.of(p)).getOrDefault(p.getId(), List.of()),
+                service.today(p.getSheetId()));
     }
 }

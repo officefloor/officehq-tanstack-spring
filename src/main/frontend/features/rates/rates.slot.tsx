@@ -14,6 +14,7 @@ import { NA, claimDue, fixedDue, ratesKey, sumKnown, useRateByGrade, useRates } 
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
+import { gradeOn } from '../people/people';
 
 // The sheet's rates for each grade, each from a from-date (or from the start), set here; and the due
 // they give: each person's due-total (their counted claims' rounded due figures added up; n/a when
@@ -141,14 +142,18 @@ function DueTotalHead() {
 
 /**
  * A person's due-total: the already-rounded due figures of their claims that count, added up
- * (0.00 with none). When their grade has no rate today it is n/a — unless a settled or stated claim
- * that counts keeps a figure, when it is the sum of the figures there are.
+ * (0.00 with none), each claim at the grade in force on its date. When the grade in force today has
+ * no rate today it is n/a — unless a settled or stated claim that counts keeps a figure, or one made
+ * at another grade has a figure, when it is the sum of the figures there are.
  */
 export function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
   const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
-  const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
-  if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) return NA;
-  return sumKnown(mine.map((c) => claimDue(c, person.grade, rates, floor, late)));
+  const gradeToday = gradeOn(person, late.today);
+  const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
+  if (noRateToday && !mine.some((c) => fixedDue(c) !== null
+    // a figure at a grade the person had on the claim's date other than today's
+    || (gradeOn(person, c.date) !== gradeToday && claimDue(c, gradeOn(person, c.date), rates, floor, late) !== NA))) return NA;
+  return sumKnown(mine.map((c) => claimDue(c, gradeOn(person, c.date), rates, floor, late)));
 }
 
 function DueTotal({ person }: { person: Person }) {

@@ -117,9 +117,9 @@ public class RollupService {
                     .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
             BigDecimal claimed = counted.stream().map(Claim::getAmount).reduce(zero(), BigDecimal::add)
                     .setScale(2, RoundingMode.UNNECESSARY);
-            boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
-            boolean anyFixed = counted.stream().anyMatch(c -> fixed(c) != null);
-            BigDecimal due = noRateToday && !anyFixed ? null
+            boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
+            boolean anyFigure = counted.stream().anyMatch(c -> keepsFigure(sheetRates, floor, late, p, c, today));
+            BigDecimal due = noRateToday && !anyFigure ? null
                     : counted.stream().map(c -> figure(sheetRates, floor, late, p, c)).filter(Objects::nonNull)
                             .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
             claimedTotal = claimedTotal.add(claimed);
@@ -149,8 +149,8 @@ public class RollupService {
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = sheetClaims.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
-            boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
-            if (noRateToday && counted.stream().noneMatch(c -> fixed(c) != null)) {
+            boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
+            if (noRateToday && counted.stream().noneMatch(c -> keepsFigure(sheetRates, floor, late, p, c, today))) {
                 continue;
             }
             for (Claim c : counted) {
@@ -204,6 +204,20 @@ public class RollupService {
     }
 
     /**
+     * Whether a claim gives its person a due-total even when the grade in force on the sheet's today
+     * has no rate today: a figure it keeps whatever rates do, or a figure at a grade the person had on
+     * its date other than today's.
+     */
+    private static boolean keepsFigure(List<Rate> sheetRates, BigDecimal floor, Late late, Person p, Claim c,
+            LocalDate today) {
+        if (fixed(c) != null) {
+            return true;
+        }
+        return today != null && !Objects.equals(p.gradeOn(c.getDate()), p.gradeOn(today))
+                && figure(sheetRates, floor, late, p, c) != null;
+    }
+
+    /**
      * The due figure a claim shows now (none: n/a): settled, else its bound or live figure (a live one
      * at least the floor) with its late charge on top.
      */
@@ -214,7 +228,7 @@ public class RollupService {
         if (c.isStated()) {
             return late.withCharge(c, c.getStatedDue());
         }
-        return late.withCharge(c, inForce(sheetRates, p.getGrade(), c.getDate())
+        return late.withCharge(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
                 .map(r -> c.getAmount().multiply(r.getPct()).divide(BigDecimal.valueOf(100), 2,
                         RoundingMode.HALF_EVEN).max(floor))
                 .orElse(null));

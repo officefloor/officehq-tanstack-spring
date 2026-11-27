@@ -6,7 +6,8 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { HttpError, getJson, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES, peopleKey, usePeople, useShowRetired } from './people';
+import { GRADES, gradeOn, peopleKey, usePeople, useShowRetired } from './people';
+import { useSheetToday } from '../sheet/sheet';
 import type { Person } from './people';
 
 // The people on the sheet: one form that adds a person, or — once a person's editor is opened —
@@ -33,13 +34,15 @@ function People() {
   );
 }
 
-type Form = { name: string; grade: string };
-const EMPTY: Form = { name: '', grade: 'A' };
+// the grade's from-date: blank takes the sheet's today (an add's grade applies from the beginning of time)
+type Form = { name: string; grade: string; gradeFrom: string };
+const EMPTY: Form = { name: '', grade: 'A', gradeFrom: '' };
 
 function PeoplePanel() {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const people = usePeople();
+  const today = useSheetToday();
   const [showRetired] = useShowRetired();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
@@ -52,7 +55,11 @@ function PeoplePanel() {
       const body = { name: v.name.trim(), grade: v.grade, by: user };
       if (v.editing === null) return postJson<Person>(base, body);
       try {
-        return await putJson<Person>(`${base}/${v.editing.id}`, { ...body, version: v.editing.version });
+        return await putJson<Person>(`${base}/${v.editing.id}`, {
+          ...body,
+          gradeFrom: v.gradeFrom.trim(),
+          version: v.editing.version,
+        });
       } catch (e) {
         if (e instanceof HttpError && e.status === 412) {
           // someone else saved this person since the editor loaded them: re-read the sheet's people
@@ -62,7 +69,7 @@ function PeoplePanel() {
           const current = now.find((p) => p.id === v.editing!.id);
           if (current) {
             setEditing({ id: current.id, version: current.version });
-            setForm({ name: current.name, grade: current.grade });
+            setForm({ name: current.name, grade: current.grade, gradeFrom: '' });
           }
         }
         throw e;
@@ -91,7 +98,7 @@ function PeoplePanel() {
   const openEditor = (p: Person) => {
     save.reset();
     setEditing({ id: p.id, version: p.version });
-    setForm({ name: p.name, grade: p.grade });
+    setForm({ name: p.name, grade: gradeOn(p, today) ?? p.grade, gradeFrom: '' });
   };
 
   const cancel = () => {
@@ -121,6 +128,12 @@ function PeoplePanel() {
             </option>
           ))}
         </select>
+        <input
+          data-testid="person-form-grade-from"
+          placeholder="Grade from yyyy-mm-dd (today)"
+          value={form.gradeFrom}
+          onChange={(e) => change({ gradeFrom: e.target.value })}
+        />
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editing === null ? 'Add person' : 'Save'}
         </button>
@@ -154,7 +167,7 @@ function PeoplePanel() {
           <tbody key={p.id} data-testid={`person-row-${p.id}`}>
             <tr>
               <td data-testid="person-name">{p.name}</td>
-              <td data-testid="person-grade">{p.grade}</td>
+              <td data-testid="person-grade">{gradeOn(p, today)}</td>
               <PersonColumns.Slot person={p} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>

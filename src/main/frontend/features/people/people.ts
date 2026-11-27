@@ -7,7 +7,9 @@ import { useCurrentSheet } from '../session/session';
  * A person; `version` is raised on every save (an edit sends the version its editor loaded). A
  * person with a retirement date (`retiredFrom`) is retired, whatever the date. A person on hold
  * (`held`) has their OPEN claims counted in no live total. `patronIds` are the other people on the
- * sheet the person has named as patrons.
+ * sheet the person has named as patrons. `grades` are every grade the person has been given, each
+ * from its from-date (null: from the beginning of time); `grade` is the one in force on the sheet's
+ * today.
  */
 export type Person = {
   id: number;
@@ -18,7 +20,22 @@ export type Person = {
   retiredFrom: string | null;
   held: boolean;
   patronIds: number[];
+  grades: PersonGrade[];
 };
+
+/** One grade a person has been given, applying from its from-date (null: from the beginning of time). */
+export type PersonGrade = { grade: string; from: string | null };
+
+/** The person's grade in force on a date (yyyy-mm-dd): the one with the latest from-date on or before it. */
+export function gradeOn(person: Pick<Person, 'grade' | 'grades'>, date: string): string | undefined {
+  if (!person.grades || date === '') return person.grade;
+  let best: PersonGrade | undefined;
+  for (const g of person.grades) {
+    if (g.from !== null && g.from > date) continue;
+    if (best === undefined || (best.from ?? '') <= (g.from ?? '')) best = g;
+  }
+  return best?.grade;
+}
 
 export const GRADES = ['A', 'B', 'C'] as const;
 

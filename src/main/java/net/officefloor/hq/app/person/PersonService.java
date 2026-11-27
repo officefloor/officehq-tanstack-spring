@@ -33,6 +33,11 @@ public class PersonService {
         this.audit = audit;
     }
 
+    /** The sheet's today: the grade a person shows is the one in force on it. */
+    public LocalDate today(String sheetId) {
+        return sheets.today(sheetId);
+    }
+
     /** The people on a sheet, in the order they were added. */
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
@@ -96,11 +101,15 @@ public class PersonService {
     }
 
     /**
-     * Change a person's name and grade, as edited from the given version of the person. Refused
-     * (412) when someone else has saved the person since that version was loaded.
+     * Change a person's name and record their grade from a from-date (a missing date takes the sheet's
+     * today), as edited from the given version of the person; the grades already recorded are kept.
+     * A save leaving the grade as the row showed it (the grade in force on the sheet's today), with no
+     * from-date, records no grade. Refused (412) when someone else has saved the person since that
+     * version was loaded.
      */
     @Transactional
-    public Person edit(String sheetId, Long id, long version, String name, String grade, String by) {
+    public Person edit(String sheetId, Long id, long version, String name, String grade, LocalDate gradeFrom,
+            String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -110,10 +119,13 @@ public class PersonService {
         if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, name, id)) {
             throw nameInUse();
         }
+        LocalDate today = sheets.today(sheetId);
         person.setName(name);
-        person.setGrade(grade);
+        if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+            person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
+        }
         Person saved = save(person);
-        audit.change("PERSON_EDITED", sheetId, by, "name", name, "grade", grade);
+        audit.change("PERSON_EDITED", sheetId, by, "name", name, "grade", saved.gradeOn(today));
         rollup.report(sheetId, by, before);
         return saved;
     }

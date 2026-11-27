@@ -15,6 +15,7 @@ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import { periodsKey, usePeriods } from './periods';
 import type { Period } from './periods';
+import { gradeOn } from '../people/people';
 
 // The sheet's periods, added here: a name (unique on the sheet) and a from and to date, inclusive,
 // no two overlapping. Each shows its due-total: the due figures of the claims that count whose date
@@ -36,10 +37,13 @@ function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates
   const dues: string[] = [];
   for (const person of people) {
     const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
-    const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
-    if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) continue; // their due-total is n/a
+    const gradeToday = gradeOn(person, late.today);
+    const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
+    if (noRateToday && !mine.some((c) => fixedDue(c) !== null
+      // a figure at a grade the person had on the claim's date other than today's
+      || (gradeOn(person, c.date) !== gradeToday && claimDue(c, gradeOn(person, c.date), rates, floor, late) !== NA))) continue; // their due-total is n/a
     for (const c of mine) {
-      if (period.from <= c.date && c.date <= period.to) dues.push(claimDue(c, person.grade, rates, floor, late));
+      if (period.from <= c.date && c.date <= period.to) dues.push(claimDue(c, gradeOn(person, c.date), rates, floor, late));
     }
   }
   return sumKnown(dues.filter((d) => d !== NA));

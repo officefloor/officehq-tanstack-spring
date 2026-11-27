@@ -154,7 +154,7 @@ public class ClaimService {
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
         BigDecimal base = claim.isStated() ? claim.getStatedDue()
-                : rates.dueOn(sheetId, person.getGrade(), claim.getAmount(), claim.getDate());
+                : rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate());
         return rollup.late(sheetId).withCharge(claim, base);
     }
 
