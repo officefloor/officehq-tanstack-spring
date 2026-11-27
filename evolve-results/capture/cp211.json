@@ -1,0 +1,64 @@
+{
+  "checkpoint": 211,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp211_score-lines",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a score log switch (settings, on or blank, not dated; SETTING_CHANGED key=score-log value=on). While it is on, changing the sheet's today writes, before the SNAPSHOT\nlines, one line SCORE name=<name> score=<score> per person in list order, with the score as it\nstood on the day being left.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a score log switch (settings, on or blank, not dated; SETTING_CHANGED key=score-log value=on). While it is on, changing the sheet's today writes, before the SNAPSHOT\nlines, one line SCORE name=<name> score=<score> per person in list order, with the score as it\nstood on the day being left.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "52cec3a7e3ea54db6870ab90723d7eeaa1fe2e31",
+  "reset_sha": "",
+  "preagent_sha": "87845363c0f2578bf334224792b510fe940e7e11",
+  "prev_sha": "87845363c0f2578bf334224792b510fe940e7e11",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8380246,
+    "input_tokens": 34,
+    "output_tokens": 8677,
+    "cache_read_tokens": 763463,
+    "cache_creation_tokens": 63957,
+    "num_turns": 17,
+    "duration_ms": 423011,
+    "duration_api_ms": 84534,
+    "model": "claude-opus-5-5",
+    "session_id": "92db0550-5b46-4725-ac30-0183b6c6d0ab",
+    "stop_reason": "success",
+    "result_text": "I added the score log switch, and all 4 tests in `e2e/specs/acceptance.spec.ts` pass when run with `bin/e2e`.\n\n**What it does:** the setting is `score-log` and takes `on` or blank. Saving it writes `SETTING_CHANGED key=score-log value=on` (or `value=` when blanked). While it's on, changing the sheet's today writes one `SCORE name=<name> score=<score>` line per person, in list order, just before the SNAPSHOT lines. Each score is as it stood on the day being left.\n\n**One thing to know:** until now, scores were only calculated in the browser (in `score.slot.tsx`), but the audit lines have to come from the server. So I added a copy of the formula on the server: settled-total \u00f7 100, minus 5 for each overdue claim that counts, rounded half to even. The two copies have to be kept in step if the formula ever changes. The test results match the screen's scores (Ada 5 then 0, Ben 0 then 5).\n\n**Changes:**\n- **Stored data:** a new migration, `V106__score_log.sql`, adds a `score_log` column to the sheet, defaulting to off.\n- **Settings:** `AccessController` accepts `scoreLog` (refusing anything but `on` or blank) and returns it with the other settings. `AccessService.saveSettings` saves it and writes the `SETTING_CHANGED` line, just before score-mid.\n- **Scores:** the new `RollupService.auditScores` writes the SCORE lines. `SheetService.setToday` calls it before the SNAPSHOT lines, only when the switch is on.\n- **Front end:** the settings form has a `setting-score-log` input and shows the current value in `setting-score-log-current`. The form also refuses anything other than `on` or blank.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8380246,
+        "num_turns": 17,
+        "duration_ms": 423011,
+        "duration_api_ms": 84534,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp211.agent.jsonl",
+  "agent_diff_file": "cp211.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
