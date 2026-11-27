@@ -12,6 +12,7 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.WatchService;
 import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
@@ -34,9 +35,12 @@ public class ClaimService {
     private final PeriodService periods;
     private final RoleService roles;
     private final ClaimLogRepository log;
+    private final WatchService watches;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log) {
+            Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
+            WatchService watches) {
+        this.watches = watches;
         this.log = log;
         this.roles = roles;
         this.periods = periods;
@@ -245,6 +249,7 @@ public class ClaimService {
         logStatus(sheetId, person, saved, by);
         if (next == ClaimStatus.SETTLED) {
             auditClaim(event, sheetId, by, person, claim, number, "due", shown(claim.getSettledDue()));
+            watches.notifyWatchers(sheetId, by, person, number);
         } else {
             auditClaim(event, sheetId, by, person, claim, number);
         }
@@ -388,6 +393,7 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, person, saved, by);
         auditClaim("CLAIM_APPROVED", sheetId, by, person, claim, claim.getNumber(), "due", shown(due));
+        watches.notifyWatchers(sheetId, by, person, claim.getNumber());
         rollup.report(sheetId, by, before);
         return saved;
     }
@@ -438,6 +444,7 @@ public class ClaimService {
         logStatus(sheetId, person, saved, by);
         auditClaim("CLAIM_RESETTLED", sheetId, by, person, claim, claim.getNumber(),
                 "old", shownDue(old), "new", shownDue(due));
+        watches.notifyWatchers(sheetId, by, person, claim.getNumber());
         rollup.report(sheetId, by, before);
         return saved;
     }
