@@ -127,10 +127,34 @@ public class PersonController {
         }
     }
 
-    private final PersonService service;
+    /** The bulk grade form: the people selected, the grade, its from-date (blank: the sheet's today) and who acts. */
+    public record BulkGradeForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            @NotNull @Pattern(regexp = "[ABC]") String grade, @Size(max = 20) String from,
+            @NotBlank @Size(max = 100) String by) {
 
-    public PersonController(PersonService service) {
+        LocalDate fromValue() {
+            return date(from, "from");
+        }
+    }
+
+    /** What a bulk grade did: how many people it changed. */
+    public record BulkGradeResult(int graded) {
+    }
+
+    private final PersonService service;
+    private final PersonBulkService bulk;
+
+    public PersonController(PersonService service, PersonBulkService bulk) {
         this.service = service;
+        this.bulk = bulk;
+    }
+
+    /** Give the selected people a grade from a from-date together, in list order, as each one's form would. */
+    @PostMapping("/bulk-grade")
+    public BulkGradeResult bulkGrade(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody BulkGradeForm body) {
+        LocalDate from = body.fromValue();
+        return new BulkGradeResult(bulk.grade(sheet.trim(), body.ids(), body.grade(), from, body.by().trim()));
     }
 
     @GetMapping
