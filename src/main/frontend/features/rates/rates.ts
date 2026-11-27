@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
+import { useSheetToday } from '../sheet/sheet';
 
-export type Rate = { grade: string; pct: string };
+/** A grade's rate, applying from its from-date (null: from the beginning of time). */
+export type Rate = { grade: string; pct: string; from: string | null };
 
 export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
 
@@ -43,14 +45,45 @@ export function sumKnown(values: string[]): string {
   return show(values.filter((v) => v !== NA).reduce((t, v) => t + hundredths(v), 0n));
 }
 
-/** Each grade's rate (two-decimal percent), for grades that have one. */
+/**
+ * A grade's rate (two-decimal percent) in force on a date (yyyy-mm-dd): the one whose from-date is
+ * the latest on or before it, a rate with no from-date applying from the beginning of time.
+ * Undefined when no rate applies on that date.
+ */
+export function rateOn(rates: Rate[], grade: string | undefined, date: string): string | undefined {
+  let best: Rate | undefined;
+  for (const r of rates) {
+    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+  }
+  return best?.pct;
+}
+
+/** Each grade's rate (two-decimal percent) in force on a date, for grades that have one then. */
+export function ratesOn(rates: Rate[], date: string): Map<string, string> {
+  const byGrade = new Map<string, string>();
+  for (const g of new Set(rates.map((r) => r.grade))) {
+    const pct = rateOn(rates, g, date);
+    if (pct !== undefined) byGrade.set(g, pct);
+  }
+  return byGrade;
+}
+
+/** Each grade's rate in force on the sheet's today, for grades that have one then. */
 export function useRateByGrade(): Map<string, string> {
   const rates = useRates();
-  return new Map((rates.data ?? []).map((r) => [r.grade, r.pct]));
+  const today = useSheetToday();
+  return ratesOn(rates.data ?? [], today);
 }
 
 /** An amount's due for a grade: n/a when the grade has no rate. */
 export function dueFor(amount: string, grade: string | undefined, rates: Map<string, string>): string {
   const pct = grade === undefined ? undefined : rates.get(grade);
+  return pct === undefined ? NA : applyRate(amount, pct);
+}
+
+/** An amount's due for a grade on a date: n/a when no rate of the grade applies on that date. */
+export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string): string {
+  const pct = rateOn(rates, grade, date);
   return pct === undefined ? NA : applyRate(amount, pct);
 }

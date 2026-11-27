@@ -2,7 +2,11 @@ package net.officefloor.hq.app.rate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -14,6 +18,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class RateService {
 
+    /** Orders rates by from-date, a rate with none (the beginning of time) first. */
+    private static final Comparator<Rate> BY_FROM = Comparator.comparing(Rate::getFromDate,
+            Comparator.nullsFirst(Comparator.naturalOrder()));
+
     private final RateRepository rates;
     private final SheetService sheets;
     private final Audit audit;
@@ -24,19 +32,34 @@ public class RateService {
         this.audit = audit;
     }
 
-    /** The rates set on a sheet, by grade. */
+    /** The rates set on a sheet, by grade then from-date (none first). */
     @Transactional(readOnly = true)
     public List<Rate> list(String sheetId) {
-        return rates.findBySheetIdOrderByGradeAsc(sheetId);
+        List<Rate> all = new ArrayList<>(rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId));
+        all.sort(Comparator.comparing(Rate::getGrade).thenComparing(BY_FROM));
+        return all;
     }
 
-    /** Set a grade's rate, replacing any rate it had. */
+    /**
+     * The grade's rate in force on a date: the one whose from-date is the latest on or before it (a
+     * rate with no from-date applies from the beginning of time); none when no rate applies yet.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Rate> inForce(String sheetId, String grade, LocalDate on) {
+        return rates.findBySheetIdAndGrade(sheetId, grade).stream()
+                .filter(r -> r.appliesOn(on))
+                .max(BY_FROM);
+    }
+
+    /** Set a grade's rate from a from-date (none: from the beginning of time), replacing any rate it had there. */
     @Transactional
-    public Rate set(String sheetId, String grade, BigDecimal pct, String by) {
+    public Rate set(String sheetId, String grade, BigDecimal pct, LocalDate from, String by) {
         sheets.load(sheetId);
-        Rate rate = rates.findBySheetIdAndGrade(sheetId, grade).orElse(null);
+        Rate rate = (from == null
+                ? rates.findBySheetIdAndGradeAndFromDateIsNull(sheetId, grade)
+                : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from)).orElse(null);
         if (rate == null) {
-            rate = new Rate(sheetId, grade, pct);
+            rate = new Rate(sheetId, grade, pct, from);
         } else {
             rate.setPct(pct);
         }
@@ -44,11 +67,15 @@ public class RateService {
         try {
             saved = rates.saveAndFlush(rate);
         } catch (DataIntegrityViolationException e) {
-            // another user set this grade's first rate at the same moment
+            // another user set this grade's rate for this from-date at the same moment
             throw new ResponseStatusException(HttpStatus.CONFLICT, "rate changed meanwhile; try again");
         }
-        audit.change("RATE_SET", sheetId, by, "grade", grade,
-                "rate", pct.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+        String shown = pct.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        if (from == null) {
+            audit.change("RATE_SET", sheetId, by, "grade", grade, "rate", shown);
+        } else {
+            audit.change("RATE_SET", sheetId, by, "grade", grade, "rate", shown, "from", from);
+        }
         return saved;
     }
 }

@@ -9,10 +9,12 @@ import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { sumAmounts, useClaims } from '../claims/claims';
 import { NA, dueFor, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
+import { useSheetToday } from '../sheet/sheet';
 import type { Rate } from './rates';
 
-// The sheet's rate for each grade, set here; and the due it gives: each person's due-total (their
-// claimed times their grade's rate) and the sheet's due-total (everyone's added up, skipping n/a).
+// The sheet's rates for each grade, each from a from-date (or from the start), set here; and the due
+// they give: each person's due-total (their claimed times their grade's rate in force on the sheet's
+// today) and the sheet's due-total (everyone's added up, skipping n/a).
 
 function Rates() {
   const [sheet] = useCurrentSheet();
@@ -20,14 +22,15 @@ function Rates() {
   return <RatesPanel key={sheet} />;
 }
 
-type Form = { grade: string; pct: string };
-const EMPTY: Form = { grade: 'A', pct: '' };
+type Form = { grade: string; pct: string; from: string };
+const EMPTY: Form = { grade: 'A', pct: '', from: '' };
 
 function RatesPanel() {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const rates = useRates();
   const byGrade = useRateByGrade();
+  const today = useSheetToday();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
 
@@ -35,10 +38,11 @@ function RatesPanel() {
     mutationFn: (v: Form) =>
       putJson<Rate>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${encodeURIComponent(v.grade)}`, {
         pct: v.pct.trim(),
+        from: v.from.trim(),
         by: user,
       }),
     onSuccess: async () => {
-      setForm((f) => ({ ...f, pct: '' }));
+      setForm((f) => ({ ...f, pct: '', from: '' }));
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheet) });
     },
   });
@@ -74,34 +78,50 @@ function RatesPanel() {
           value={form.pct}
           onChange={(e) => change({ pct: e.target.value })}
         />
+        <input
+          data-testid="rate-form-from"
+          placeholder="From yyyy-mm-dd (always)"
+          value={form.from}
+          onChange={(e) => change({ from: e.target.value })}
+        />
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
         {save.isError && (
-          <span data-testid="rate-form-error">Enter a percent of 0.00 or more (up to two decimals).</span>
+          <span data-testid="rate-form-error">
+            Enter a percent of 0.00 or more (up to two decimals) and a from-date as yyyy-mm-dd (or blank).
+          </span>
         )}
       </form>
       <table data-testid="rates-list">
         <thead>
           <tr>
             <th>Grade</th>
-            <th>Rate %</th>
+            <th>Rate % today</th>
           </tr>
         </thead>
         <tbody>
           {GRADES.map((g) => (
             <tr key={g} data-testid={`rate-current-row-${g}`}>
               <td>{g}</td>
-              <td data-testid={`rate-current-${g}`}>{rates.isSuccess ? (byGrade.get(g) ?? NA) : ''}</td>
+              <td data-testid={`rate-current-${g}`}>{rates.isSuccess && today ? (byGrade.get(g) ?? NA) : ''}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <table data-testid="rate-rows">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>From</th>
+            <th>Rate %</th>
+          </tr>
+        </thead>
         <tbody>
           {(rates.data ?? []).map((r) => (
-            <tr key={r.grade} data-testid={`rate-row-${r.grade}-start`}>
+            <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td data-testid="rate-grade">{r.grade}</td>
+              <td data-testid="rate-from">{r.from ?? 'start'}</td>
               <td data-testid="rate-pct">{r.pct}</td>
             </tr>
           ))}
@@ -124,7 +144,8 @@ function DueTotal({ person }: { person: Person }) {
   const claims = useClaims();
   const rates = useRates();
   const byGrade = useRateByGrade();
-  if (!claims.isSuccess || !rates.isSuccess) return <td data-testid="person-due-total" />;
+  const today = useSheetToday();
+  if (!claims.isSuccess || !rates.isSuccess || !today) return <td data-testid="person-due-total" />;
   const claimed = sumAmounts(claims.data.filter((c) => c.personId === person.id));
   return <td data-testid="person-due-total">{personDueTotal(person, claimed, byGrade)}</td>;
 }
@@ -134,7 +155,8 @@ function DueRollup() {
   const people = usePeople();
   const rates = useRates();
   const byGrade = useRateByGrade();
-  const ready = claims.isSuccess && people.isSuccess && rates.isSuccess;
+  const today = useSheetToday();
+  const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '';
   const total = ready
     ? sumKnown(
         people.data.map((p) =>

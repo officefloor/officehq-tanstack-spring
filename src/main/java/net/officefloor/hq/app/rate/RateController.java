@@ -7,7 +7,10 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -15,26 +18,46 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/sheets/{sheet}/rates")
 @Validated
 public class RateController {
 
-    /** A grade's rate as the screen shows it: the percent always with two decimals. */
-    public record RateView(String grade, String pct) {
+    /**
+     * A grade's rate as the screen shows it: the percent always with two decimals, and its from-date
+     * (none: from the beginning of time).
+     */
+    public record RateView(String grade, String pct, LocalDate from) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getPct().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+            return new RateView(r.getGrade(), r.getPct().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    r.getFromDate());
         }
     }
 
-    /** The rate form: a percent (0.00 or more, up to two decimals). */
+    /**
+     * The rate form: a percent (0.00 or more, up to two decimals) and a from-date (yyyy-mm-dd; blank:
+     * from the beginning of time).
+     */
     public record RateForm(
             @NotNull @Pattern(regexp = "\\s*\\d{1,7}(\\.\\d{1,2})?\\s*") String pct,
+            @Size(max = 20) String from,
             @NotBlank @Size(max = 100) String by) {
 
         BigDecimal pctValue() {
             return new BigDecimal(pct.trim()).setScale(2, RoundingMode.UNNECESSARY);
+        }
+
+        LocalDate fromValue() {
+            if (from == null || from.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(from.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must be yyyy-mm-dd");
+            }
         }
     }
 
@@ -52,6 +75,6 @@ public class RateController {
     @PutMapping("/{grade}")
     public RateView set(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @Pattern(regexp = "[ABC]") String grade, @Valid @RequestBody RateForm body) {
-        return RateView.of(service.set(sheet.trim(), grade, body.pctValue(), body.by().trim()));
+        return RateView.of(service.set(sheet.trim(), grade, body.pctValue(), body.fromValue(), body.by().trim()));
     }
 }

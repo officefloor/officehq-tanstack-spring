@@ -7,7 +7,7 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
 import type { Person } from '../people/people';
 import { claimsKey, sumAmounts, useClaims } from './claims';
 import type { Claim } from './claims';
-import { dueFor, useRateByGrade, useRates } from '../rates/rates';
+import { dueOn, useRates } from '../rates/rates';
 
 // A person's claims: their claimed total as a column on the row, and under the row the list of
 // their claims (newest first) with one form that adds a claim or, once a claim's editor is
@@ -70,7 +70,6 @@ function PersonClaims({ person }: { person: Person }) {
   const [sheet] = useCurrentSheet();
   const claims = useClaims();
   const rates = useRates();
-  const rateByGrade = useRateByGrade();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
   const [editing, setEditing] = useState<number | null>(null);
@@ -125,7 +124,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-amount">{c.amount}</td>
               <td data-testid="claim-date">{c.date}</td>
               <td data-testid="claim-note">{c.note}</td>
-              <td data-testid="claim-due">{c.settledDue ?? (rates.isSuccess ? dueFor(c.amount, person.grade, rateByGrade) : '')}</td>
+              <td data-testid="claim-due">{c.settledDue ?? (rates.isSuccess ? dueOn(c.amount, person.grade, rates.data, c.date) : '')}</td>
               <td data-testid="claim-status">{c.status}</td>
               <td>
                 <ClaimStatusActions claim={c} />

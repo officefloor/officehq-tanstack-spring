@@ -7,7 +7,7 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.RateRepository;
+import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -19,11 +19,11 @@ public class ClaimService {
 
     private final ClaimRepository claims;
     private final PersonRepository people;
-    private final RateRepository rates;
+    private final RateService rates;
     private final SheetService sheets;
     private final Audit audit;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, RateRepository rates, SheetService sheets,
+    public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit) {
         this.claims = claims;
         this.people = people;
@@ -85,8 +85,9 @@ public class ClaimService {
         claim.setStatus(next);
         claim.setNumber(next == ClaimStatus.VOID ? null : number);
         if (next == ClaimStatus.SETTLED) {
-            // settling fixes the due the claim has now; with no rate for the grade it stays live
-            claim.setSettledDue(rates.findBySheetIdAndGrade(sheetId, person.getGrade())
+            // settling fixes the due the claim has now, at the rate in force on its date; with no rate
+            // in force then it stays live
+            claim.setSettledDue(rates.inForce(sheetId, person.getGrade(), claim.getDate())
                     .map(r -> claim.getAmount().multiply(r.getPct())
                             .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP))
                     .orElse(null));
