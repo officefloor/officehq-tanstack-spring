@@ -1,0 +1,97 @@
+diff --git a/src/main/frontend/features/header/counters.slot.tsx b/src/main/frontend/features/header/counters.slot.tsx
+index 77ad8de7..8d46e9cd 100644
+--- a/src/main/frontend/features/header/counters.slot.tsx
++++ b/src/main/frontend/features/header/counters.slot.tsx
+@@ -1,14 +1,24 @@
+ import { AppHeader } from '../../slots/defs/appHeader';
+ import { usePeople } from '../people/people';
++import type { Person } from '../people/people';
+ import { useClaims } from '../claims/claims';
+ import { STATUSES } from '../summary/summary.slot';
+-import { useSheetDueTotal } from '../rates/rates.slot';
+-import { useSheetOverdue } from '../overdue/overdue.slot';
++import { usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
++import { usePersonOverdueTotal, useSheetOverdue } from '../overdue/overdue.slot';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ 
+ // The header's counters, shown at all times: the sheet's people (retired included), its claims per
+ // status (as the summary counts them), and its due-total and overdue-total (as the rollups show them).
+ // Each repeats a figure computed by the same code that computes the original, so they always agree.
++// The signed-in user's own figures: those of the person on the sheet who has the user's name, by
++// name or alias, as names are compared (without regard to case); nothing when there is none.
++const nameKey = (name: string) => name.trim().toLowerCase();
++
++function findByName(people: Person[], user: string): Person | undefined {
++  const key = nameKey(user);
++  return people.find((p) => nameKey(p.name) === key || p.aliases.some((a) => nameKey(a) === key));
++}
++
+ function HeaderCounters() {
+   const [user] = useCurrentUser();
+   const [sheet] = useCurrentSheet();
+@@ -16,6 +26,9 @@ function HeaderCounters() {
+   const claims = useClaims();
+   const due = useSheetDueTotal();
+   const overdue = useSheetOverdue();
++  const me = people.isSuccess && user ? findByName(people.data, user) : undefined;
++  const myDue = usePersonDueTotal(me);
++  const myOverdue = usePersonOverdueTotal(me);
+   if (!user || !sheet) return null;
+   return (
+     <div data-testid="header-counters">
+@@ -39,6 +52,14 @@ function HeaderCounters() {
+         {' '}
+         Overdue <strong data-testid="header-overdue-total">{overdue.total}</strong>
+       </span>
++      <span>
++        {' '}
++        My due <strong data-testid="my-due-total">{myDue}</strong>
++      </span>
++      <span>
++        {' '}
++        My overdue <strong data-testid="my-overdue-total">{myOverdue}</strong>
++      </span>
+     </div>
+   );
+ }
+diff --git a/src/main/frontend/features/overdue/overdue.slot.tsx b/src/main/frontend/features/overdue/overdue.slot.tsx
+index d7d1d5b4..88471f66 100644
+--- a/src/main/frontend/features/overdue/overdue.slot.tsx
++++ b/src/main/frontend/features/overdue/overdue.slot.tsx
+@@ -53,6 +53,13 @@ function OverdueCells({ person }: { person: Person }) {
+   );
+ }
+ 
++/** One person's overdue-total as their row shows it; '' while loading or when there is no person. */
++export function usePersonOverdueTotal(person: Person | undefined): string {
++  const inputs = useOverdueInputs();
++  if (!person || !inputs) return '';
++  return personOverdue(person, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late).total;
++}
++
+ /**
+  * The sheet's overdue figures over everyone (the total less the single highest and lowest person's
+  * when three or more people); '' for each while loading.
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 5498de7a..361797ca 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -278,6 +278,18 @@ export function useSheetDueTotal(): string {
+   return ready ? sheetDueTotalOf(people.data, claims.data, rates.data, byGrade, floor, late) : '';
+ }
+ 
++/** One person's due-total as their row shows it; '' while loading or when there is no person. */
++export function usePersonDueTotal(person: Person | undefined): string {
++  const claims = useClaims();
++  const rates = useRates();
++  const byGrade = useRateByGrade();
++  const today = useSheetToday();
++  const floor = useSheetFloor();
++  const late = useSheetLate();
++  if (!person || !claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return '';
++  return personDueTotal(person, claims.data, rates.data, byGrade, floor, late);
++}
++
+ /** A sheet's due-total (see `useSheetDueTotal`) from its people, claims, rates and settings as read. */
+ export function sheetDueTotalOf(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+   return trimmedSum(people.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)));

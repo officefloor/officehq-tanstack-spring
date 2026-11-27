@@ -1,0 +1,64 @@
+{
+  "checkpoint": 127,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp127_my-figures",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The header shows the signed-in user's own figures when a person on the sheet has the user's name\n(by name or alias, as names are compared): that person's due-total and overdue-total; nothing when\nthere is no such person.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe header shows the signed-in user's own figures when a person on the sheet has the user's name\n(by name or alias, as names are compared): that person's due-total and overdue-total; nothing when\nthere is no such person.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ccad6b4c44f331325a92d604d808a2db5ba3d955",
+  "reset_sha": "",
+  "preagent_sha": "a3fea7d1e39bf77979b9ba1974c0827dc56e21e8",
+  "prev_sha": "a3fea7d1e39bf77979b9ba1974c0827dc56e21e8",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.421267,
+    "input_tokens": 28,
+    "output_tokens": 4427,
+    "cache_read_tokens": 412475,
+    "cache_creation_tokens": 31265,
+    "num_turns": 14,
+    "duration_ms": 203095,
+    "duration_api_ms": 45004,
+    "model": "claude-opus-5-5",
+    "session_id": "4e4d0786-ff73-4229-995b-e98c994b8ed3",
+    "stop_reason": "success",
+    "result_text": "The header now shows the signed-in user's own figures, and `bin/e2e` passes all 4 tests in the spec.\n\n**What it does:** the header looks for a person on the sheet whose name or alias matches the signed-in user's name, ignoring case. If it finds one, it shows that person's due-total in `my-due-total` and overdue-total in `my-overdue-total`. If not, both are empty. Retired people count as \"on the sheet\", the same as in the header's people count.\n\n**How it's built:** the change is front-end only, with no server or schema changes.\n- `src/main/frontend/features/header/counters.slot.tsx`: matches the user to a person and shows the two \"My due\" / \"My overdue\" figures after the existing sheet totals.\n- `features/rates/rates.slot.tsx`: new `usePersonDueTotal` hook.\n- `features/overdue/overdue.slot.tsx`: new `usePersonOverdueTotal` hook.\n\nBoth new hooks reuse the code that already fills that person's row, so the header figures always agree with the row.\n\n**One small difference:** my matching also trims spaces before comparing, while the server (`PersonService`) only lowercases names. This only matters if a stored name or user name has spaces at either end.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.421267,
+        "num_turns": 14,
+        "duration_ms": 203095,
+        "duration_api_ms": 45004,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp127.agent.jsonl",
+  "agent_diff_file": "cp127.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
