@@ -1,0 +1,185 @@
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index 54f62244..eaafee8a 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -10,7 +10,8 @@ import { isOverdue, overdueFrom } from '../claims/overdue';
+  * A grade's rate as the store holds it: a percent that always carries two decimals, in force from
+  * its from-date (YYYY-MM-DD), or from the beginning of time when from is null, through its to-date
+  * when it has one. `level` is 0 (or missing) for the sheet's own rate, 1 for its parent sheet's, 2 for
+- * the parent's parent's, 3 for the next one up.
++ * the parent's parent's, 3 for the next one up; past those, for a cloned sheet, the sheet it was
++ * cloned from, its parents and its own source, and so on (the server lists them in fallback order).
+  */
+ /** forwardAfter: a forward-only rate's stamp (null or absent: it applies to every claim); it applies only
+  *  to claims whose addedSeq is greater. older: the rate's older versions, newest first. */
+@@ -43,7 +44,8 @@ export function useRates(sheetId: string) {
+  * The grade's rate in force on the date: the one whose from-date is the latest on or before it (a
+  * rate with no from-date applies from the beginning of time); undefined when none applies, or when
+  * that rate's to-date is before the date. When the sheet has none in force then, its parent sheet's
+- * rate for the grade and date is used, then the parent's parent's, up to three levels up.
++ * rate for the grade and date is used, then the parent's parent's, up to three levels up, then (for a
++ * cloned sheet) the rates of the sheet it was cloned from, its parents and source, and so on.
+  */
+ export function rateOn(rates: RateView[] | undefined, grade: Grade, date: string): string | undefined {
+   const levels = [...new Set((rates ?? []).map((r) => r.level ?? 0))].sort((a, b) => a - b);
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+index 7d2da62b..58e6e03a 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+@@ -89,7 +89,7 @@ public class AsOfFilter extends OncePerRequestFilter {
+                 // (unless the sheet shown had nothing made on or before the date itself).
+                 java.util.Set<String> ancestors = new java.util.LinkedHashSet<>();
+                 for (String id : shown) {
+-                    ancestors.addAll(parents.ancestors(id, SheetParentRepository.RATE_LEVELS));
++                    ancestors.addAll(parents.rateSources(id));
+                 }
+                 ancestors.removeAll(shown);
+                 // While no sheet shown had anything made on or before the date, it falls back on no
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java b/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
+index d9f162c9..28cea29f 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
+@@ -51,7 +51,7 @@ public class SheetHistoryService {
+     @Transactional(propagation = Propagation.MANDATORY)
+     public void endOfDay(Sheet sheet) {
+         java.util.List<java.util.List<net.officefloor.hq.app.rate.Rate>> ancestorRates = parents
+-                .ancestors(sheet.getId(), SheetParentRepository.RATE_LEVELS).stream()
++                .rateSources(sheet.getId()).stream()
+                 .map(rates::findBySheetIdOrderByGradeAscFromDateAsc).toList();
+         SheetState state = SheetState.of(sheet, rates.findBySheetIdOrderByGradeAscFromDateAsc(sheet.getId()),
+                 people.findBySheetIdOrderByPositionAscIdAsc(sheet.getId()), claims.findBySheetIdOrderByIdDesc(sheet.getId()),
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index c47ed3e8..9fa15ba7 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -38,7 +38,8 @@ public class RateController {
+     /**
+      * A grade's rate as the screen shows it; the percent always carries two decimals, and from is
+      * null when the rate applies from the beginning of time; to is null when it has no to-date. Level 0
+-     * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up. Version is
++     * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up; higher levels
++     * are, for a cloned sheet, the sheet it was cloned from, its parents and its source, and so on. Version is
+      * how many versions the rate has (it shows its newest). ForwardAfter is the stamp of a forward-only
+      * rate (null: it applies to every claim): it applies only to claims whose addedSeq is greater; older
+      * lists the rate's older versions, newest first, which a claim added before a forward-only version keeps.
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index f61324ad..2012c689 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -53,7 +53,7 @@ public class RateService {
+         List<Leveled> out = new ArrayList<>();
+         list(sheetId).forEach(r -> out.add(new Leveled(r, 0)));
+         int level = 0;
+-        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
++        for (String ancestor : parents.rateSources(sheetId)) {
+             level++;
+             for (Rate r : rates.findBySheetIdOrderByGradeAscFromDateAsc(ancestor)) {
+                 out.add(new Leveled(r, level));
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 70e0f6bc..0e777de9 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -385,14 +385,15 @@ public class RollupService {
+ 
+     /**
+      * The grade's rate in force on the date on the sheet: its own, else (when it has none in force then)
+-     * its parent's for that grade and date, then its parent's parent's, up to three levels up.
++     * its parent's for that grade and date, then its parent's parent's, up to three levels up; then, for a
++     * cloned sheet, the sheet it was cloned from (its own, its parents', its source's, and so on).
+      */
+     public java.util.Optional<Rate> rateInForce(String sheetId, String grade, LocalDate date) {
+         java.util.Optional<Rate> own = rates.findInForce(sheetId, grade, date);
+         if (own.isPresent()) {
+             return own;
+         }
+-        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
++        for (String ancestor : parents.rateSources(sheetId)) {
+             java.util.Optional<Rate> r = rates.findInForce(ancestor, grade, date);
+             if (r.isPresent()) {
+                 return r;
+@@ -407,7 +408,7 @@ public class RollupService {
+         if (own.isPresent()) {
+             return own;
+         }
+-        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
++        for (String ancestor : parents.rateSources(sheetId)) {
+             java.util.Optional<Rate> r = claimRate(ancestor, grade, date, addedSeq);
+             if (r.isPresent()) {
+                 return r;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+index cc7412ea..6ccd9731 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetCloneService.java
+@@ -30,7 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
+  * aliases, holds, retirements and patrons), pools, periods (all open) and claims (with their logs and lines),
+  * the claims numbered afresh by the clone's own numbering in the order the originals were opened.
+  * Statements, watches, delegations, period totals, comments, retired numbers, the sheet's parent and
+- * its as-of history are not copied.
++ * its as-of history are not copied. The clone records the sheet it was cloned from, whose rates (and
++ * its parents' and source's) it falls back on.
+  */
+ @Service
+ public class SheetCloneService {
+@@ -76,6 +77,7 @@ public class SheetCloneService {
+         own.put("CREATED_AT", Timestamp.from(Instant.now()));
+         own.put("ARCHIVED", false);
+         own.put("LAST_CLAIM_NUMBER", 0L);
++        own.put("CLONED_FROM", sheetId);
+         try {
+             insert("SHEET", own, false);
+         } catch (DataIntegrityViolationException raced) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetParentRepository.java b/src/main/java/net/officefloor/hq/app/sheet/SheetParentRepository.java
+index 741b60b5..e0406672 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetParentRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetParentRepository.java
+@@ -3,6 +3,7 @@ package net.officefloor.hq.app.sheet;
+ import java.util.ArrayList;
+ import java.util.List;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
+ 
+ public interface SheetParentRepository extends JpaRepository<SheetParent, String> {
+ 
+@@ -47,4 +48,33 @@ public interface SheetParentRepository extends JpaRepository<SheetParent, String
+         }
+         return out;
+     }
++
++    /** The sheet the sheet was cloned from, or null when it was not made by a clone. */
++    @Query(value = "SELECT cloned_from FROM sheet WHERE id = ?1", nativeQuery = true)
++    String clonedFromOf(String sheetId);
++
++    /**
++     * The sheets whose rates the sheet falls back on, in order: its ancestors (up to {@link #RATE_LEVELS}
++     * up), then, when it was cloned, the sheet it was cloned from, that sheet's ancestors and its source,
++     * and so on; each once, never the sheet itself.
++     */
++    default List<String> rateSources(String sheetId) {
++        List<String> out = new ArrayList<>();
++        java.util.Set<String> seen = new java.util.HashSet<>(List.of(sheetId));
++        String at = sheetId;
++        while (at != null) {
++            for (String ancestor : ancestors(at, RATE_LEVELS)) {
++                if (seen.add(ancestor)) {
++                    out.add(ancestor);
++                }
++            }
++            String source = clonedFromOf(at);
++            if (source == null || !seen.add(source)) {
++                break;
++            }
++            out.add(source);
++            at = source;
++        }
++        return out;
++    }
+ }
+diff --git a/src/main/resources/db/migration/V99__sheet_cloned_from.sql b/src/main/resources/db/migration/V99__sheet_cloned_from.sql
+new file mode 100644
+index 00000000..5b2144d4
+--- /dev/null
++++ b/src/main/resources/db/migration/V99__sheet_cloned_from.sql
+@@ -0,0 +1,3 @@
++-- The sheet a sheet was cloned from (null: it was not made by a clone). A grade with no rate in force
++-- on the sheet nor its parents falls back on that sheet's rates (and so on up its parents and source).
++ALTER TABLE sheet ADD COLUMN cloned_from VARCHAR(200);
