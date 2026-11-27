@@ -1,0 +1,155 @@
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 15b10f0a..d3c6a24b 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -103,9 +103,9 @@ export function isOpen(c: ClaimView): boolean {
+   return c.status === 'OPEN' || c.status === 'PENDING';
+ }
+ 
+-/** Whether its statement's figure holds the claim now: stated, and not PENDING (which shows its live figure). */
++/** Whether its statement's figure holds the claim now: stated (a PENDING claim too, like any other that counts). */
+ export function isBound(c: ClaimView): boolean {
+-  return c.stated && c.status !== 'PENDING';
++  return c.stated;
+ }
+ 
+ /**
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index d3bf5a2b..0bce52ef 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -226,7 +226,7 @@ export function addDays(date: string, days: number): string {
+ 
+ /**
+  * A claim's due: the one fixed when it was settled (any late charge frozen in), or else the greater of the floor in
+- * force on its date and its figure — the one its person's last statement bound it to (never while PENDING), or else
++ * force on its date and its figure — the one its person's last statement bound it to (a PENDING claim too), or else
+  * its amount at the rate in force on its date for the grade its person had on that date — plus its late charge,
+  * which no statement binds.
+  * A correction (a negative amount) has neither floor nor late charge.
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+index 327541ce..f83dd0c5 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+@@ -83,12 +83,19 @@ public class AsOfFilter extends OncePerRequestFilter {
+                 if (tree(request)) {
+                     shown.addAll(parents.descendants(sheetId));
+                 }
+-                // The rates each sheet falls back on are its ancestors' as they stood on the date too.
+-                for (String id : List.copyOf(shown)) {
+-                    shown.addAll(parents.ancestors(id, SheetParentRepository.RATE_LEVELS));
++                // The rates each sheet falls back on are its ancestors' as they stood on the date too; an
++                // ancestor with nothing kept on or before the date (its own today always after it) is
++                // left as it stands, rather than shown as not yet made.
++                java.util.Set<String> ancestors = new java.util.LinkedHashSet<>();
++                for (String id : shown) {
++                    ancestors.addAll(parents.ancestors(id, SheetParentRepository.RATE_LEVELS));
+                 }
++                ancestors.removeAll(shown);
+                 for (String id : shown) {
+-                    history.showAsOf(id, day);
++                    history.showAsOf(id, day, false);
++                }
++                for (String id : ancestors) {
++                    history.showAsOf(id, day, true);
+                 }
+                 try {
+                     chain.doFilter(request, response);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index b8c04efb..56f38ec6 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -313,11 +313,11 @@ public class Claim {
+     }
+ 
+     /**
+-     * Whether its statement's figure holds the claim now: it is stated and not PENDING (a PENDING claim
+-     * shows its live figure, and is bound again if it is rejected back to OPEN).
++     * Whether its statement's figure holds the claim now: it is stated (a PENDING claim too, like any
++     * other claim that counts).
+      */
+     public boolean isBound() {
+-        return stated && status != ClaimStatus.PENDING;
++        return stated;
+     }
+ 
+     /** Bind the claim to a figure (null: n/a), or unbind it when {@code stated} is false. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 381f5c06..4bb9f328 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -305,7 +305,7 @@ public class ClaimService {
+                 requireProof(sheetId, claim, due, "settled");
+                 if (!access.maySettle(sheetId, user, due)) {
+                     // A clerk settles only a claim whose due is within the sheet's clerk limit; above it the
+-                    // claim waits, PENDING, for a steward. Its statement no longer holds it meanwhile.
++                    // claim waits, PENDING, for a steward, still held by its statement.
+                     claim.setStatus(ClaimStatus.PENDING);
+                     Claim saved = claims.save(claim);
+                     log(sheetId, user, person, saved);
+@@ -485,8 +485,8 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * A steward approves a PENDING claim: it becomes SETTLED, its due fixed now as it shows it (its live
+-     * figure with any late charge). Refused for any other claim, for a user who is not a steward, and
++     * A steward approves a PENDING claim: it becomes SETTLED, its due fixed now as it shows it (its bound
++     * or live figure with any late charge). Refused for any other claim, for a user who is not a steward, and
+      * for the user who opened the claim.
+      */
+     @Transactional
+@@ -537,7 +537,7 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * A steward rejects a PENDING claim, with a reason: it goes back to OPEN, bound again by its person's
++     * A steward rejects a PENDING claim, with a reason: it goes back to OPEN, still bound by its person's
+      * last statement if that statement included it. Refused for any other claim, a blank reason, and a
+      * user who is not a steward.
+      */
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java b/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
+index fe313140..bdac2e08 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
+@@ -84,6 +84,16 @@ public class SheetHistoryService {
+     @Transactional(propagation = Propagation.MANDATORY)
+     @SuppressWarnings("unchecked")
+     public void showAsOf(String sheetId, LocalDate day) {
++        showAsOf(sheetId, day, false);
++    }
++
++    /**
++     * As {@link #showAsOf(String, LocalDate)}; with {@code keepIfNone}, a sheet with nothing kept on or before
++     * the date (its today always after it) is left as it stands rather than emptied.
++     */
++    @Transactional(propagation = Propagation.MANDATORY)
++    @SuppressWarnings("unchecked")
++    public void showAsOf(String sheetId, LocalDate day, boolean keepIfNone) {
+         // Taking the sheet's row first keeps two such views of one sheet from interleaving.
+         if (jdbc.update("UPDATE sheet SET today = today WHERE id = ?", sheetId) == 0) {
+             return;
+@@ -96,6 +106,9 @@ public class SheetHistoryService {
+                     .map(t -> (java.util.Map<String, java.util.List<java.util.Map<String, String>>>) json.readValue(t,
+                             java.util.Map.class))
+                     .orElse(null);
++            if (rows == null && keepIfNone) {
++                return;
++            }
+             tables.write(sheetId, rows);
+         }
+         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", day, sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 83d1f26b..1dd9be8a 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -435,8 +435,8 @@ public class RollupService {
+ 
+     /**
+      * The due a claim shows: its settled due (which froze any late charge in), else the greater of the
+-     * floor in force on its date and its figure — the bound figure if a statement binds it (never while
+-     * PENDING), else its rate figure — plus its late charge; a correction has neither (null: n/a).
++     * floor in force on its date and its figure — the bound figure if a statement binds it (a PENDING
++     * claim too), else its rate figure — plus its late charge; a correction has neither (null: n/a).
+      * Runs in the caller's transaction.
+      */
+     @Transactional(readOnly = true)
