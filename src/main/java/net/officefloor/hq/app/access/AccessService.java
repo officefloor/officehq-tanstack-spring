@@ -404,11 +404,15 @@ public class AccessService {
                     "key=default-grade", "value=" + (defaultGrade == null ? "" : defaultGrade)));
         }
         if (setPot) {
-            // Decides only the pools' cuts, worked out as they are shown: no figure moves.
-            sheet.setPot(pot);
-            entityManager.flush();
-            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
-                    "key=pot", "value=" + (pot == null ? "" : pot.toPlainString())));
+            // Decides the pools' cuts, worked out as they are shown; the cap covers a person's cut total, so
+            // their due-total may move.
+            rollup.tracking(sheetId, user, () -> {
+                sheet.setPot(pot);
+                entityManager.flush();
+                events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                        "key=pot", "value=" + (pot == null ? "" : pot.toPlainString())));
+                return sheet;
+            });
         }
         if (fiscalStartMonth != null) {
             // Decides only which fiscal year a period is shown in: no figure moves.

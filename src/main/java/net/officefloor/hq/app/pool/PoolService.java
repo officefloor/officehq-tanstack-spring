@@ -31,9 +31,12 @@ public class PoolService {
     private final SheetService sheets;
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
+    private final net.officefloor.hq.app.rollup.RollupService rollup;
 
     public PoolService(PoolRepository pools, CrewRepository crews, PersonRepository people, SheetService sheets,
-            EntityManager entityManager, ApplicationEventPublisher events) {
+            EntityManager entityManager, ApplicationEventPublisher events,
+            net.officefloor.hq.app.rollup.RollupService rollup) {
+        this.rollup = rollup;
         this.pools = pools;
         this.crews = crews;
         this.people = people;
@@ -149,10 +152,17 @@ public class PoolService {
      * decimals. The member is a person of the sheet (personId) or another pool of the sheet (memberPool, by
      * name), exactly one of them. A person already in the pool is refused; so is a pool that is the pool
      * itself, already a member of a pool, would contain the pool through a chain, or would make a chain of
-     * pools more than three deep.
+     * pools more than three deep. The cuts move, and with them (the cap covering a person's cut total) any
+     * due-total held to the cap: followed by the rollup lines of the figures it moved.
      */
     @Transactional
     public Pool addMember(String sheetId, String poolName, Long personId, String memberPool, BigDecimal share,
+            java.time.LocalDate from, java.time.LocalDate to, String user) {
+        return rollup.tracking(sheetId, user,
+                () -> addMemberUntracked(sheetId, poolName, personId, memberPool, share, from, to, user));
+    }
+
+    private Pool addMemberUntracked(String sheetId, String poolName, Long personId, String memberPool, BigDecimal share,
             java.time.LocalDate from, java.time.LocalDate to, String user) {
         if (from != null && to != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A to-date is not before the from-date");

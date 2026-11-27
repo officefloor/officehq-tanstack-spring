@@ -128,7 +128,7 @@ public class StatementService {
             // As the screen shows it: n/a when the grade in force on the day has no rate in force then and no
             // counting claim keeps a fixed figure or has one dated up to the day.
             boolean rateThen = book.rateInForce(person.gradeOn(day), day).isPresent();
-            String dueTotal = !rateThen && !anyFixed ? "n/a" : book.sheet().capped(total).toPlainString();
+            String dueTotal = !rateThen && !anyFixed ? "n/a" : book.sheet().capped(total, day.isBefore(today) ? null : rollup.cutTotals(sheetId).get(personId)).toPlainString();
             Statement saved = statements.save(new Statement(sheetId, personId, day, dueTotal, bound.size(),
                     statements.nextListSeq()));
             List<String> fields = new ArrayList<>(List.of(

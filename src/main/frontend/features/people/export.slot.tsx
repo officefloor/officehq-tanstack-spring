@@ -1,3 +1,4 @@
+import { poolsKey, type PoolView } from '../pools/usePools';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { SheetBody } from '../../slots/defs/sheetBody';
@@ -19,12 +20,13 @@ export function peopleCsv(
   rates: RateView[] | undefined,
   today: string,
   settings: SettingsView | undefined,
+  pools?: PoolView[],
 ): string {
   const late: Late | undefined = lateOf(settings, today);
   const lines = [['name', 'grade', 'retired-from', 'due-total']];
   for (const p of people) {
     const mine = claims.filter((c) => c.personId === p.id);
-    lines.push([p.name, p.grade, p.retiredFrom ?? '', personDueTotal(p, mine, rates, today, settings?.floor, late, settings?.cap, { claims, people })]);
+    lines.push([p.name, p.grade, p.retiredFrom ?? '', personDueTotal(p, mine, rates, today, settings?.floor, late, settings?.cap, { claims, people, pools })]);
   }
   return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
 }
@@ -45,6 +47,7 @@ function ExportPeople({ sheetId }: { sheetId: string; user: string }) {
         queryClient.getQueryData<RateView[]>(ratesKey(sheetId)),
         queryClient.getQueryData<SheetView>(['sheet', sheetId])?.today ?? '',
         queryClient.getQueryData<SettingsView>(settingsKey(sheetId)),
+        queryClient.getQueryData<PoolView[]>(poolsKey(sheetId)),
       );
       const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
       const a = document.createElement('a');

@@ -5,6 +5,7 @@ import { counts, isBound, type ClaimView } from '../claims/useClaims';
 import { settingOn, useSettings, type DatedValue, type SettingsView } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
 import { isOverdue, overdueFrom } from '../claims/overdue';
+import type { PoolView } from '../pools/usePools';
 
 /**
  * A grade's rate as the store holds it: a percent that always carries two decimals, in force from
@@ -252,7 +253,26 @@ export function claimDue(
 }
 
 /** What a shared claim's parts are worked out from: every claim and every person on the sheet. */
-export type Sharing = { claims: ClaimView[]; people: PersonView[] };
+/** The sheet's claims and people (for shared claims), and its pools (for each person's cut total, which the cap covers). */
+export type Sharing = { claims: ClaimView[]; people: PersonView[]; pools?: PoolView[] };
+
+/** A person's cut total in cents: their cuts across every pool they are a member of (a pool showing no cuts adds nothing). */
+export function personCutCents(pools: PoolView[] | undefined, personId: number): bigint {
+  let total = 0n;
+  for (const p of pools ?? []) {
+    for (const m of p.members) {
+      if (m.personId === personId && m.cut !== null) total += hundredths(m.cut);
+    }
+  }
+  return total;
+}
+
+/** The cap a person's due-total is held to: the sheet's cap less their cut total, not below 0.00 (no cap: none). */
+function capFor(person: PersonView, cap: string | null | undefined, sharing?: Sharing): string | null | undefined {
+  if (cap == null || cap === '') return cap;
+  const left = hundredths(cap) - personCutCents(sharing?.pools, person.id);
+  return format(left < 0n ? 0n : left);
+}
 
 /** One part of a shared claim a person holds: the claim and the part (two decimals). */
 export type HeldPart = { claim: ClaimView; part: string };
@@ -338,15 +358,15 @@ export function capped(total: string, cap: string | null | undefined): string {
 
 /**
  * A person's due-total as everything shows and adds it up: the sum of their figures (see
- * uncappedDueTotal), held to the sheet's cap.
+ * uncappedDueTotal), held to the sheet's cap less their cut total (not below 0.00).
  */
 export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined, sharing?: Sharing): string {
-  return capped(uncappedDueTotal(person, mine, rates, today, floor, late, sharing), cap);
+  return capped(uncappedDueTotal(person, mine, rates, today, floor, late, sharing), capFor(person, cap, sharing));
 }
 
-/** How far the sum of a person's figures is above the sheet's cap; 0.00 when it is not (or is n/a). */
+/** How far the sum of a person's figures is above the sheet's cap less their cut total; 0.00 when it is not (or is n/a). */
 export function personExcess(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined, sharing?: Sharing): string {
   const total = uncappedDueTotal(person, mine, rates, today, floor, late, sharing);
   if (total === 'n/a') return '0.00';
-  return format(hundredths(total) - hundredths(capped(total, cap)));
+  return format(hundredths(total) - hundredths(capped(total, capFor(person, cap, sharing))));
 }

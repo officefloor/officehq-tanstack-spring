@@ -1,3 +1,4 @@
+import { usePools } from '../pools/usePools';
 import { useClaims } from '../claims/useClaims';
 import { useSheetToday } from '../sheet/useSheet';
 import { useSettings } from '../access/useAccess';
@@ -54,6 +55,7 @@ export function useSortedPeople(sheetId: string, people: PersonView[]): PersonVi
   const today = useSheetToday(sheetId);
   const settings = useSettings(sheetId).data;
   const late = useLate(sheetId);
+  const pools = usePools(sheetId);
   if (sort === 'added') return people;
   const list = [...people];
   if (sort === 'name') {
@@ -69,7 +71,7 @@ export function useSortedPeople(sheetId: string, people: PersonView[]): PersonVi
     for (const p of people) {
       const mine = (claims.data ?? []).filter((c) => c.personId === p.id);
       const shown = personDueTotal(p, mine, rates.data, today, settings?.floor, late, settings?.cap,
-        { claims: claims.data ?? [], people });
+        { claims: claims.data ?? [], people, pools: pools.data });
       const n = Number(shown);
       due.set(p.id, shown === 'n/a' || shown === '' || Number.isNaN(n) ? Number.POSITIVE_INFINITY : n);
     }

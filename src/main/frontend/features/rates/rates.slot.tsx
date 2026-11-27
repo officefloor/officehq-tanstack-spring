@@ -1,3 +1,4 @@
+import { usePools } from '../pools/usePools';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
@@ -346,7 +347,8 @@ function PersonDueTotal({ sheetId, user, person }: { sheetId: string; user: stri
   const cap = useSettings(sheetId).data?.cap;
   const people = usePeople(sheetId);
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  const sharing = { claims: claims.data ?? [], people: people.data ?? [] };
+  const pools = usePools(sheetId);
+  const sharing = { claims: claims.data ?? [], people: people.data ?? [], pools: pools.data };
   return (
     <>
       {showDue && <td data-testid="person-due-total">{personDueTotal(person, mine, rates.data, today, floor, late, cap, sharing)}</td>}
@@ -364,9 +366,10 @@ export function usePersonDueTotal(sheetId: string, person: PersonView | undefine
   const late = useLate(sheetId);
   const cap = useSettings(sheetId).data?.cap;
   const people = usePeople(sheetId);
+  const pools = usePools(sheetId);
   if (!person) return undefined;
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  return personDueTotal(person, mine, rates.data, today, floor, late, cap, { claims: claims.data ?? [], people: people.data ?? [] });
+  return personDueTotal(person, mine, rates.data, today, floor, late, cap, { claims: claims.data ?? [], people: people.data ?? [], pools: pools.data });
 }
 
 /** The sheet's due-total: everyone's (capped) due-total added up, skipping those with no rate, trimmed (see sumTrimmed). */
@@ -378,9 +381,10 @@ export function useSheetDueTotal(sheetId: string): string {
   const floor = useSettings(sheetId).data?.floor;
   const late = useLate(sheetId);
   const cap = useSettings(sheetId).data?.cap;
+  const pools = usePools(sheetId);
   const totals = (people.data ?? []).map((p) =>
     personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap,
-      { claims: claims.data ?? [], people: people.data ?? [] }),
+      { claims: claims.data ?? [], people: people.data ?? [], pools: pools.data }),
   );
   return sumTrimmed(totals);
 }
@@ -394,12 +398,13 @@ export function usePeopleDueSum(sheetId: string, ids: number[] | undefined): str
   const floor = useSettings(sheetId).data?.floor;
   const late = useLate(sheetId);
   const cap = useSettings(sheetId).data?.cap;
+  const pools = usePools(sheetId);
   const chosen = new Set(ids ?? []);
   const cents = (people.data ?? [])
     .filter((p) => chosen.has(p.id))
     .map((p) =>
       personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap,
-        { claims: claims.data ?? [], people: people.data ?? [] }),
+        { claims: claims.data ?? [], people: people.data ?? [], pools: pools.data }),
     )
     .filter((v) => v !== 'n/a')
     .reduce((s, v) => s + hundredths(v), 0n);

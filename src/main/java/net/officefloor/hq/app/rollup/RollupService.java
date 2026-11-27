@@ -58,13 +58,16 @@ public class RollupService {
     private final SnapshotLineRepository snapshotLines;
     private final net.officefloor.hq.app.rate.RateVersionRepository rateVersions;
     private final net.officefloor.hq.app.claim.ClaimShareRepository shares;
+    private final org.springframework.beans.factory.ObjectProvider<net.officefloor.hq.app.pool.PoolService> pools;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
             SheetRepository sheets, ApplicationEventPublisher events, ClaimLogRepository logs,
             SheetParentRepository parents, SnapshotLineRepository snapshotLines,
             net.officefloor.hq.app.rate.RateVersionRepository rateVersions,
-            net.officefloor.hq.app.claim.ClaimShareRepository shares) {
+            net.officefloor.hq.app.claim.ClaimShareRepository shares,
+            org.springframework.beans.factory.ObjectProvider<net.officefloor.hq.app.pool.PoolService> pools) {
         this.shares = shares;
+        this.pools = pools;
         this.rateVersions = rateVersions;
         this.snapshotLines = snapshotLines;
         this.parents = parents;
@@ -89,6 +92,21 @@ public class RollupService {
         return result;
     }
 
+    /** Each person's cut total as it stands now, by person id: their cuts across every pool (a pool showing no cuts adds nothing). */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> cutTotals(String sheetId) {
+        Map<Long, BigDecimal> out = new java.util.HashMap<>();
+        if (sheets.findById(sheetId).isEmpty()) {
+            return out;
+        }
+        for (net.officefloor.hq.app.pool.PoolService.MemberCut m : pools.getObject().currentCuts(sheetId)) {
+            if (m.personId() != null && m.cut() != null) {
+                out.merge(m.personId(), m.cut(), BigDecimal::add);
+            }
+        }
+        return out;
+    }
+
     /** The sheet's figures as the store holds them now. */
     @Transactional(readOnly = true)
     public Snapshot snapshot(String sheetId) {
@@ -101,6 +119,7 @@ public class RollupService {
         List<BigDecimal> overdueFigures = new java.util.ArrayList<>();
         List<Person> everyone = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
         Parts parts = parts(sheetId, everyone, all, today);
+        Map<Long, BigDecimal> cutTotals = sheet == null ? Map.of() : cutTotals(sheetId);
         for (Person p : everyone) {
             BigDecimal claimed = zero();
             BigDecimal due = zero();
@@ -139,9 +158,9 @@ public class RollupService {
                 anyFixed = true;
             }
             boolean rateToday = today != null && rateInForce(sheetId, p.gradeOn(today), today).isPresent();
-            // The due-total is held to the sheet's cap (n/a is never capped).
+            // The due-total is held to the sheet's cap less the person's cut total (n/a is never capped).
             if (sheet != null) {
-                due = sheet.capped(due);
+                due = sheet.capped(due, cutTotals.get(p.getId()));
             }
             String dueText = !rateToday && !anyFixed ? "n/a" : due.setScale(2).toPlainString();
             if (!"n/a".equals(dueText)) {

@@ -528,8 +528,20 @@ public class Sheet {
 
     /** A due-total held to the cap in force today: the cap when above it, else the total (null, n/a, stays null). */
     public java.math.BigDecimal capped(java.math.BigDecimal dueTotal) {
+        return capped(dueTotal, null);
+    }
+
+    /**
+     * A person's due-total held to the cap in force today less their cut total (not below 0.00): that when the
+     * total is above it, else the total (null, n/a, stays null; a null cut total is none).
+     */
+    public java.math.BigDecimal capped(java.math.BigDecimal dueTotal, java.math.BigDecimal cutTotal) {
         java.math.BigDecimal cap = getCap();
-        return dueTotal == null || cap == null || dueTotal.compareTo(cap) <= 0 ? dueTotal : cap.setScale(2);
+        if (dueTotal == null || cap == null) {
+            return dueTotal;
+        }
+        java.math.BigDecimal held = cutTotal == null ? cap : cap.subtract(cutTotal).max(java.math.BigDecimal.ZERO);
+        return dueTotal.compareTo(held) <= 0 ? dueTotal : held.setScale(2);
     }
 
     // ---- Permission matrix ----
