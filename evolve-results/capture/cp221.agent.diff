@@ -1,0 +1,132 @@
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 4d48c669..f6be6d89 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -1,7 +1,8 @@
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { findByNameOrAlias, usePeople } from '../people/usePeople';
+ import { useStatusCounts } from '../summary/summary.slot';
+-import { usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
++import { usePeopleDueSum, usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
++import { useWatched } from '../people/useWatched';
+ import { usePersonOverdueTotal, useSheetOverdue } from '../claims/overdue.slot';
+ import { useCrews } from '../crews/useCrews';
+ import { useClaims } from '../claims/useClaims';
+@@ -13,6 +14,8 @@ import { useClaims } from '../claims/useClaims';
+ // the user's name (by name, else alias, as names are compared), blank when there is no such person.
+ // Last, the user's crew total: the due-totals of the crews that person leads, added up; blank when
+ // there is no such person or they lead no crew. Then how many REVIEW claims are assigned to the user.
++// Last, the user's watched total: the due-totals of the people the user watches, added up (0.00
++// when watching no one).
+ function Header({ sheetId, user }: { sheetId: string; user: string }) {
+   const people = usePeople(sheetId);
+   const statusCounts = useStatusCounts(sheetId);
+@@ -31,6 +34,8 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
+   const myReviews = (claims.data ?? []).filter(
+     (c) => c.status === 'REVIEW' && c.reviewAssigned != null && c.reviewAssigned === user.trim(),
+   ).length;
++  const watched = useWatched(sheetId, user);
++  const watchedDue = usePeopleDueSum(sheetId, watched.data);
+   return (
+     <header data-testid="sheet-header">
+       <span>
+@@ -66,6 +71,10 @@ function Header({ sheetId, user }: { sheetId: string; user: string }) {
+       <span>
+         My reviews: <strong data-testid="my-reviews-count">{myReviews}</strong>
+       </span>
++      {' · '}
++      <span>
++        Watched total: <strong data-testid="watched-due-total">{watchedDue}</strong>
++      </span>
+     </header>
+   );
+ }
+diff --git a/src/main/frontend/features/people/useWatched.ts b/src/main/frontend/features/people/useWatched.ts
+new file mode 100644
+index 00000000..e01ddf12
+--- /dev/null
++++ b/src/main/frontend/features/people/useWatched.ts
+@@ -0,0 +1,16 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++// Keyed under the sheet, so re-loading the sheet re-reads who the signed-in user watches.
++export const watchedKey = (sheetId: string, user: string) => ['sheet', sheetId, 'watched', user] as const;
++
++/** The ids of the people the signed-in user watches on this sheet. */
++export function useWatched(sheetId: string, user: string) {
++  return useQuery({
++    queryKey: watchedKey(sheetId, user),
++    queryFn: () =>
++      getJson<number[]>(
++        `/api/sheets/${encodeURIComponent(sheetId)}/people/watched?user=${encodeURIComponent(user)}`,
++      ),
++  });
++}
+diff --git a/src/main/frontend/features/people/watch.slot.tsx b/src/main/frontend/features/people/watch.slot.tsx
+index 94d7fd8b..a6aa1e74 100644
+--- a/src/main/frontend/features/people/watch.slot.tsx
++++ b/src/main/frontend/features/people/watch.slot.tsx
+@@ -1,12 +1,10 @@
+-import { useQuery, useQueryClient } from '@tanstack/react-query';
+-import { getJson, postJson } from '../../api/http';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { usePersonRowAction } from './usePersonRowAction';
+ import { type PersonView } from './usePeople';
+-
+-// Keyed under the sheet, so re-loading the sheet re-reads who the signed-in user watches.
+-const watchedKey = (sheetId: string, user: string) => ['sheet', sheetId, 'watched', user] as const;
++import { useWatched, watchedKey } from './useWatched';
+ 
+ function WatchHead() {
+   return <th>Watched</th>;
+@@ -16,13 +14,7 @@ function WatchHead() {
+ // their own watches; a watcher is told (in the audit file) when the person's claim is settled.
+ function PersonWatch({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+   const queryClient = useQueryClient();
+-  const watched = useQuery({
+-    queryKey: watchedKey(sheetId, user),
+-    queryFn: () =>
+-      getJson<number[]>(
+-        `/api/sheets/${encodeURIComponent(sheetId)}/people/watched?user=${encodeURIComponent(user)}`,
+-      ),
+-  });
++  const watched = useWatched(sheetId, user);
+   const on = (watched.data ?? []).includes(person.id);
+ 
+   const watch = useSingleFlightMutation({
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index dbefafe1..25cd9538 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -385,6 +385,27 @@ export function useSheetDueTotal(sheetId: string): string {
+   return sumTrimmed(totals);
+ }
+ 
++/** The due-totals of the given people added up (n/a skipped, not trimmed); 0.00 for no one. */
++export function usePeopleDueSum(sheetId: string, ids: number[] | undefined): string {
++  const people = usePeople(sheetId);
++  const claims = useClaims(sheetId);
++  const rates = useRates(sheetId);
++  const today = useSheetToday(sheetId);
++  const floor = useSettings(sheetId).data?.floor;
++  const late = useLate(sheetId);
++  const cap = useSettings(sheetId).data?.cap;
++  const chosen = new Set(ids ?? []);
++  const cents = (people.data ?? [])
++    .filter((p) => chosen.has(p.id))
++    .map((p) =>
++      personDueTotal(p, (claims.data ?? []).filter((c) => c.personId === p.id), rates.data, today, floor, late, cap,
++        { claims: claims.data ?? [], people: people.data ?? [] }),
++    )
++    .filter((v) => v !== 'n/a')
++    .reduce((s, v) => s + hundredths(v), 0n);
++  return format(cents);
++}
++
+ function DueTotal({ sheetId }: { sheetId: string; user: string }) {
+   const total = useSheetDueTotal(sheetId);
+   return (
