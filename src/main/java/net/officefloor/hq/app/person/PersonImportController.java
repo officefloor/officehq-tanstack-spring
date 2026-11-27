@@ -20,10 +20,6 @@ public class PersonImportController {
     public record ImportForm(@NotNull @Size(max = 1_000_000) String text, @NotBlank @Size(max = 100) String by) {
     }
 
-    /** What an import did: how many people it added. */
-    public record ImportResult(int added) {
-    }
-
     private final PersonImportService service;
 
     public PersonImportController(PersonImportService service) {
@@ -31,8 +27,8 @@ public class PersonImportController {
     }
 
     @PostMapping
-    public ImportResult importPeople(@PathVariable @NotBlank @Size(max = 100) String sheet,
+    public PersonImportService.Result importPeople(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody ImportForm body) {
-        return new ImportResult(service.importPeople(sheet.trim(), body.text(), body.by().trim()));
+        return service.importPeople(sheet.trim(), body.text(), body.by().trim());
     }
 }

@@ -12,9 +12,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The people import box: each line {@code name,grade,terms,contact} (terms and contact may be absent or
- * blank; blank lines are skipped) adds a person, in order, as the person form would. Every line is
- * checked with the person form's rules first, a name or contact repeated within the paste being refused;
- * the whole import is one change, so if any line is refused nothing is added and nothing is written.
+ * blank; blank lines are skipped) is applied in order. A line whose name matches a person on the sheet
+ * (by name or alias, as names are compared) updates that person as the person form would: their grade
+ * is recorded from the sheet's today, and their terms and contact are set when the line gives them (kept
+ * otherwise). Any other line adds a person, as the person form would. Every line is checked with the
+ * person form's rules first, a name, contact or person repeated within the paste being refused; the whole
+ * import is one change, so if any line is refused nothing is added or updated and nothing is written.
  */
 @Service
 public class PersonImportService {
@@ -26,14 +29,20 @@ public class PersonImportService {
     }
 
     private final PersonService people;
+    private final PersonRepository repository;
 
-    public PersonImportService(PersonService people) {
+    public PersonImportService(PersonService people, PersonRepository repository) {
         this.people = people;
+        this.repository = repository;
     }
 
-    /** Add a person per pasted line; how many were added. */
+    /** What an import did: how many people it added and how many it updated. */
+    public record Result(int added, int updated) {
+    }
+
+    /** Add or update a person per pasted line. */
     @Transactional
-    public int importPeople(String sheetId, String text, String by) {
+    public Result importPeople(String sheetId, String text, String by) {
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
@@ -55,12 +64,37 @@ public class PersonImportService {
         if (lines.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "nothing to import");
         }
-        // the sheet's own rules (names, aliases, contacts in use) are checked as each is added; a refusal
-        // rolls the whole import back, writing nothing
+        // match every line to the person it names before anything changes, so one line's change cannot
+        // alter which person a later line means
+        List<Person> matches = new ArrayList<>();
+        Set<Long> matched = new HashSet<>();
+        n = 0;
         for (Line l : lines) {
-            people.add(sheetId, l.name(), l.grade(), l.terms(), l.contact(), by);
+            n++;
+            Person p = repository.findBySheetIdAndNameOrAlias(sheetId, l.name()).orElse(null);
+            if (p != null && !matched.add(p.getId())) {
+                throw refused(n, p.getName() + " is named twice in the paste");
+            }
+            matches.add(p);
         }
-        return lines.size();
+        // the sheet's own rules (names, aliases, contacts in use) are checked as each is applied; a refusal
+        // rolls the whole import back, writing nothing
+        int added = 0;
+        int updated = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            Line l = lines.get(i);
+            Person p = matches.get(i);
+            if (p == null) {
+                people.add(sheetId, l.name(), l.grade(), l.terms(), l.contact(), by);
+                added++;
+            } else {
+                people.edit(sheetId, p.getId(), p.getVersion(), p.getName(), l.grade(), null,
+                        l.terms() != null ? l.terms() : p.getTerms(),
+                        l.contact() != null ? l.contact() : p.getContact(), by);
+                updated++;
+            }
+        }
+        return new Result(added, updated);
     }
 
     private static Line parse(String raw, int n) {

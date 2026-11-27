@@ -6,12 +6,13 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 
-type Result = { added: number };
+type Result = { added: number; updated: number };
 
 // The people import box: lines of name,grade,terms,contact (terms and contact may be absent or
-// blank) each add a person, in order, as the person form would. Every line is checked with the person
+// blank) are applied in order, as the person form would: a line naming a person on the sheet (by name
+// or alias) updates them (grade from the sheet's today; terms and contact when given), any other adds. Every line is checked with the person
 // form's rules first (a name or contact repeated within the paste is refused too); if any line fails
-// nothing is added and the box shows an error. Shows how many were added; the count is gone while the
+// nothing is added and the box shows an error. Shows how many were added and updated; the count is gone while the
 // next import runs.
 function ImportPeople() {
   const [sheet] = useCurrentSheet();
@@ -59,13 +60,14 @@ function ImportBox() {
       </button>
       {importing.isSuccess && (
         <span>
-          {' '}Added <strong data-testid="import-added">{importing.data.added}</strong>
+          {' '}Added <strong data-testid="import-added">{importing.data.added}</strong>, updated{' '}
+          <strong data-testid="import-updated">{importing.data.updated}</strong>
         </span>
       )}
       {importing.isError && (
         <span data-testid="import-error">
           {' '}Each line needs a name and contact not in use (nor repeated in the paste), a grade of A, B
-          or C, and terms of 0 to 36500 days or blank; nothing was added.
+          or C, and terms of 0 to 36500 days or blank; nothing was imported.
         </span>
       )}
     </form>
