@@ -10,7 +10,7 @@ import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { counts, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { NA, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
+import { NA, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
@@ -203,7 +203,10 @@ function Excess({ person }: { person: Person }) {
   return <td data-testid="person-excess">{personExcess(person, claims.data, rates.data, byGrade, floor, late)}</td>;
 }
 
-/** The sheet's due-total: everyone's due-totals added up (an n/a adds nothing); '' while loading. */
+/**
+ * The sheet's due-total: everyone's due-totals added up (an n/a adds nothing), less the single
+ * highest and lowest when three or more have a figure; '' while loading.
+ */
 export function useSheetDueTotal(): string {
   const claims = useClaims();
   const people = usePeople();
@@ -214,7 +217,7 @@ export function useSheetDueTotal(): string {
   const late = useSheetLate();
   const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '' && floor !== '' && late;
   return ready
-    ? sumKnown(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)))
+    ? trimmedSum(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)))
     : '';
 }
 

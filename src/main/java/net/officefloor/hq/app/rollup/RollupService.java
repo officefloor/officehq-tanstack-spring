@@ -179,8 +179,8 @@ public class RollupService {
         BigDecimal cap = cap(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = zero();
-        BigDecimal dueTotal = zero();
-        BigDecimal overdueSheet = zero();
+        List<BigDecimal> dues = new ArrayList<>();
+        List<BigDecimal> overdues = new ArrayList<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = sheetClaims.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
@@ -195,17 +195,31 @@ public class RollupService {
             BigDecimal overdue = counted.stream().filter(late::overdue)
                     .map(c -> figure(sheetRates, late, p, c, sheetClaims)).filter(Objects::nonNull)
                     .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
-            overdueSheet = overdueSheet.add(overdue);
+            overdues.add(overdue);
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
-                dueTotal = dueTotal.add(due);
+                dues.add(due);
             }
             figures.put(p.getId(), new Figures(p.getName(), claimed.toPlainString(),
                     due == null ? NA : due.toPlainString(), overdue.toPlainString()));
         }
         return new Snapshot(figures, claimedTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                overdueSheet.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                trimmedSum(dues).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                trimmedSum(overdues).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+    }
+
+    /**
+     * A sheet total of people's figures: their sum, leaving out the single highest and the single
+     * lowest figure when there are three or more.
+     */
+    public static BigDecimal trimmedSum(List<BigDecimal> figures) {
+        BigDecimal sum = figures.stream().reduce(zero(), BigDecimal::add);
+        if (figures.size() >= 3) {
+            BigDecimal max = figures.stream().max(Comparator.naturalOrder()).orElseThrow();
+            BigDecimal min = figures.stream().min(Comparator.naturalOrder()).orElseThrow();
+            sum = sum.subtract(max).subtract(min);
+        }
+        return sum;
     }
 
     /** The due figure a claim of a person shows now, as the store holds the sheet now (none: n/a). */

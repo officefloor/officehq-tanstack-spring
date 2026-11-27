@@ -3,7 +3,7 @@ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useClaims } from '../claims/claims';
-import { sumKnown, useRates } from '../rates/rates';
+import { trimmedSum, useRates } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { personOverdue } from './overdue';
 
@@ -50,7 +50,10 @@ function OverdueCells({ person }: { person: Person }) {
   );
 }
 
-/** The sheet's overdue figures over everyone; '' for each while loading. */
+/**
+ * The sheet's overdue figures over everyone (the total less the single highest and lowest person's
+ * when three or more people); '' for each while loading.
+ */
 export function useSheetOverdue(): { count: string; total: string } {
   const inputs = useOverdueInputs();
   const people = usePeople();
@@ -58,7 +61,7 @@ export function useSheetOverdue(): { count: string; total: string } {
   const each = people.data.map((p) =>
     personOverdue(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late),
   );
-  return { count: String(each.reduce((n, o) => n + o.count, 0)), total: sumKnown(each.map((o) => o.total)) };
+  return { count: String(each.reduce((n, o) => n + o.count, 0)), total: trimmedSum(each.map((o) => o.total)) };
 }
 
 function OverdueRollup() {

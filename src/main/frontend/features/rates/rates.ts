@@ -70,6 +70,21 @@ export function isCorrection(claim: { amount: string }): boolean {
   return hundredths(claim.amount) < 0n;
 }
 
+/**
+ * A sheet total of people's figures: added up exactly, skipping n/a, leaving out the single highest
+ * and the single lowest figure when three or more people have one.
+ */
+export function trimmedSum(values: string[]): string {
+  const known = values.filter((v) => v !== NA).map(hundredths);
+  let total = known.reduce((t, v) => t + v, 0n);
+  if (known.length >= 3) {
+    const max = known.reduce((a, b) => (b > a ? b : a));
+    const min = known.reduce((a, b) => (b < a ? b : a));
+    total -= max + min;
+  }
+  return show(total);
+}
+
 /** Two-decimal values added up exactly, skipping n/a. */
 export function sumKnown(values: string[]): string {
   return show(values.filter((v) => v !== NA).reduce((t, v) => t + hundredths(v), 0n));
