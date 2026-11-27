@@ -1,0 +1,464 @@
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 71fa81f0..8fd48a2d 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -1,6 +1,7 @@
+ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { useSubmitOnce } from '../../query/submitOnce';
+ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs/personColumns';
+ import { postJson, putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+@@ -41,10 +42,7 @@ function ClaimStatusActions({ claim }: { claim: Claim }) {
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+     },
+   });
+-  const run = (action: StatusAction) => {
+-    act.reset();
+-    act.mutate(action);
+-  };
++  const run = useSubmitOnce(act);
+   return (
+     <>
+       <button type="button" data-testid="claim-open" disabled={act.isPending} onClick={() => run('open')}>
+@@ -88,6 +86,7 @@ function PersonClaims({ person }: { person: Person }) {
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+     },
+   });
++  const submitSave = useSubmitOnce(save);
+ 
+   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+ 
+@@ -98,8 +97,7 @@ function PersonClaims({ person }: { person: Person }) {
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+-    save.reset();
+-    save.mutate({ id: editing, ...form });
++    submitSave({ id: editing, ...form });
+   };
+ 
+   const openEditor = (c: Claim) => {
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 1e2c4874..09ccf138 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -3,7 +3,8 @@ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs/personColumns';
+-import { HttpError, postJson, putJson } from '../../api/http';
++import { HttpError, getJson, postJson, putJson } from '../../api/http';
++import { useSubmitOnce } from '../../query/submitOnce';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { GRADES, peopleKey, usePeople } from './people';
+ import type { Person } from './people';
+@@ -25,13 +26,30 @@ function PeoplePanel() {
+   const people = usePeople();
+   const queryClient = useQueryClient();
+   const [form, setForm] = useState<Form>(EMPTY);
+-  const [editing, setEditing] = useState<number | null>(null);
++  // the person whose editor is open, and the version of them it loaded
++  const [editing, setEditing] = useState<{ id: number; version: number } | null>(null);
+ 
+   const save = useMutation({
+-    mutationFn: (v: { id: number | null } & Form) => {
++    mutationFn: async (v: { editing: { id: number; version: number } | null } & Form) => {
+       const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
+       const body = { name: v.name.trim(), grade: v.grade, by: user };
+-      return v.id === null ? postJson<Person>(base, body) : putJson<Person>(`${base}/${v.id}`, body);
++      if (v.editing === null) return postJson<Person>(base, body);
++      try {
++        return await putJson<Person>(`${base}/${v.editing.id}`, { ...body, version: v.editing.version });
++      } catch (e) {
++        if (e instanceof HttpError && e.status === 412) {
++          // someone else saved this person since the editor loaded them: re-read the sheet's people
++          // (before the error shows) and put their current values in the form
++          const now = await getJson<Person[]>(base);
++          queryClient.setQueryData(peopleKey(sheet), now);
++          const current = now.find((p) => p.id === v.editing!.id);
++          if (current) {
++            setEditing({ id: current.id, version: current.version });
++            setForm({ name: current.name, grade: current.grade });
++          }
++        }
++        throw e;
++      }
+     },
+     onSuccess: async () => {
+       setForm(EMPTY);
+@@ -39,6 +57,7 @@ function PeoplePanel() {
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
+     },
+   });
++  const submitSave = useSubmitOnce(save);
+ 
+   if (!user || !sheet) return null;
+ 
+@@ -49,13 +68,12 @@ function PeoplePanel() {
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+-    save.reset();
+-    save.mutate({ id: editing, ...form });
++    submitSave({ editing, ...form });
+   };
+ 
+   const openEditor = (p: Person) => {
+     save.reset();
+-    setEditing(p.id);
++    setEditing({ id: p.id, version: p.version });
+     setForm({ name: p.name, grade: p.grade });
+   };
+ 
+@@ -96,9 +114,11 @@ function PeoplePanel() {
+         )}
+         {save.isError && (
+           <span data-testid="person-form-error">
+-            {save.error instanceof HttpError && save.error.status === 409
+-              ? 'That name is already in use on this sheet.'
+-              : 'Enter a name and a grade (A, B or C).'}
++            {save.error instanceof HttpError && save.error.status === 412
++              ? 'Someone else saved this person meanwhile; the form now shows their current values.'
++              : save.error instanceof HttpError && save.error.status === 409
++                ? 'That name is already in use on this sheet.'
++                : 'Enter a name and a grade (A, B or C).'}
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index f97bdc83..3b3877d7 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { useCurrentSheet } from '../session/session';
+ 
+-export type Person = { id: number; name: string; grade: string };
++/** A person; `version` is raised on every save (an edit sends the version its editor loaded). */
++export type Person = { id: number; name: string; grade: string; version: number };
+ 
+ export const GRADES = ['A', 'B', 'C'] as const;
+ 
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 2e6e8af6..6ecf3472 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -1,6 +1,7 @@
+ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { useSubmitOnce } from '../../query/submitOnce';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
+ import { putJson } from '../../api/http';
+@@ -48,6 +49,7 @@ function RatesPanel() {
+       await queryClient.invalidateQueries({ queryKey: ratesKey(sheet) });
+     },
+   });
++  const submitSave = useSubmitOnce(save);
+ 
+   if (!user || !sheet) return null;
+ 
+@@ -58,8 +60,7 @@ function RatesPanel() {
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+-    save.reset();
+-    save.mutate(form);
++    submitSave(form);
+   };
+ 
+   return (
+diff --git a/src/main/frontend/features/session/signin.slot.tsx b/src/main/frontend/features/session/signin.slot.tsx
+index 1175a760..91ad930b 100644
+--- a/src/main/frontend/features/session/signin.slot.tsx
++++ b/src/main/frontend/features/session/signin.slot.tsx
+@@ -1,6 +1,7 @@
+ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useMutation } from '@tanstack/react-query';
++import { useSubmitOnce } from '../../query/submitOnce';
+ import { AppHeader } from '../../slots/defs/appHeader';
+ import { postJson } from '../../api/http';
+ import { useCurrentUser } from './session';
+@@ -12,10 +13,11 @@ function SignIn() {
+     mutationFn: (n: string) => postJson<{ name: string }>('/api/session', { name: n }),
+     onSuccess: (s) => setUser(s.name),
+   });
++  const submitSignIn = useSubmitOnce(signIn);
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+-    signIn.mutate(name);
++    submitSignIn(name);
+   };
+ 
+   return (
+diff --git a/src/main/frontend/features/sheet/sheetPicker.slot.tsx b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+index 49cf2f73..f512a29c 100644
+--- a/src/main/frontend/features/sheet/sheetPicker.slot.tsx
++++ b/src/main/frontend/features/sheet/sheetPicker.slot.tsx
+@@ -1,6 +1,7 @@
+ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { useSubmitOnce } from '../../query/submitOnce';
+ import { AppHeader } from '../../slots/defs/appHeader';
+ import { postJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+@@ -24,12 +25,13 @@ function SheetPicker() {
+       await queryClient.invalidateQueries({ queryKey: ['sheet', s.id] });
+     },
+   });
++  const submitLoad = useSubmitOnce(load);
+ 
+   if (!user) return null;
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+-    load.mutate(id);
++    submitLoad(id);
+   };
+ 
+   return (
+diff --git a/src/main/frontend/features/sheet/sheetToday.slot.tsx b/src/main/frontend/features/sheet/sheetToday.slot.tsx
+index 1ab6d70c..99d14d57 100644
+--- a/src/main/frontend/features/sheet/sheetToday.slot.tsx
++++ b/src/main/frontend/features/sheet/sheetToday.slot.tsx
+@@ -1,6 +1,7 @@
+ import { useState } from 'react';
+ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { useSubmitOnce } from '../../query/submitOnce';
+ import { AppHeader } from '../../slots/defs/appHeader';
+ import { putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+@@ -29,12 +30,13 @@ function SheetTodayForm() {
+       await queryClient.invalidateQueries({ queryKey: ['sheet', s.id] });
+     },
+   });
++  const submitSave = useSubmitOnce(save);
+ 
+   if (!user || !sheet) return null;
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
+-    save.mutate(date);
++    submitSave(date);
+   };
+ 
+   return (
+diff --git a/src/main/frontend/query/submitOnce.ts b/src/main/frontend/query/submitOnce.ts
+new file mode 100644
+index 00000000..5581e519
+--- /dev/null
++++ b/src/main/frontend/query/submitOnce.ts
+@@ -0,0 +1,30 @@
++import { useRef } from 'react';
++
++type Submittable<TVars> = {
++  mutateAsync: (vars: TVars) => Promise<unknown>;
++  reset: () => void;
++};
++
++/**
++ * Submit a form's mutation at most once at a time. A second submit (a double click, Enter pressed
++ * twice) made before the first has answered is dropped, so it stores one record, not two. The guard
++ * is a ref, set synchronously, because a button's `disabled={isPending}` only takes effect once
++ * React has re-rendered — too late for a second click already queued. Submitting clears the form's
++ * old error first.
++ */
++export function useSubmitOnce<TVars>(mutation: Submittable<TVars>): (vars: TVars) => void {
++  const inFlight = useRef(false);
++  return (vars: TVars) => {
++    if (inFlight.current) return;
++    inFlight.current = true;
++    mutation.reset();
++    mutation
++      .mutateAsync(vars)
++      .catch(() => {
++        /* the mutation's state carries the error, which the form shows */
++      })
++      .finally(() => {
++        inFlight.current = false;
++      });
++  };
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 41914d72..9eaa8d1c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -47,7 +47,7 @@ public class Claim {
+     @Column(name = "settled_due", precision = 19, scale = 2)
+     private BigDecimal settledDue;
+ 
+-    /** Who opened the claim; none for a draft, cleared when the claim is voided. */
++    /** Who opened the claim; none for a draft, kept when the claim is voided. */
+     @Column(name = "opened_by", length = 100)
+     private String openedBy;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 1214f250..89d288ed 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -89,8 +89,6 @@ public class ClaimService {
+         claim.setNumber(next == ClaimStatus.VOID ? null : number);
+         if (next == ClaimStatus.OPEN) {
+             claim.setOpenedBy(by);
+-        } else if (next == ClaimStatus.VOID) {
+-            claim.setOpenedBy(null);
+         }
+         if (next == ClaimStatus.SETTLED) {
+             // settling fixes the due the claim has now, at the rate in force on its date; with no rate
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 72260243..31939d11 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
+ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
++import jakarta.persistence.Version;
+ 
+ /** A person on a sheet: a name and a grade (A, B or C). */
+ @Entity
+@@ -25,6 +26,11 @@ public class Person {
+     @Column(name = "grade", nullable = false)
+     private String grade;
+ 
++    /** Raised on every save; an edit made from an older version is refused. */
++    @Version
++    @Column(name = "version", nullable = false)
++    private long version;
++
+     protected Person() {
+     }
+ 
+@@ -50,6 +56,10 @@ public class Person {
+         this.name = name;
+     }
+ 
++    public long getVersion() {
++        return version;
++    }
++
+     public String getGrade() {
+         return grade;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 6ea55cf6..6a1866ba 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Pattern;
+ import jakarta.validation.constraints.Size;
+ import java.util.List;
++import org.springframework.http.HttpStatus;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -14,23 +15,28 @@ import org.springframework.web.bind.annotation.PutMapping;
+ import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
+ 
+ @RestController
+ @RequestMapping("/api/sheets/{sheet}/people")
+ @Validated
+ public class PersonController {
+ 
+-    public record PersonView(Long id, String name, String grade) {
++    public record PersonView(Long id, String name, String grade, long version) {
+         static PersonView of(Person p) {
+-            return new PersonView(p.getId(), p.getName(), p.getGrade());
++            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
+         }
+     }
+ 
+-    /** The person form: a name (required) and a grade, one of A, B or C. */
++    /**
++     * The person form: a name (required) and a grade, one of A, B or C. An edit also carries the
++     * version of the person its editor loaded (required for an edit, ignored on an add).
++     */
+     public record PersonForm(
+             @NotBlank @Size(max = 200) String name,
+             @NotNull @Pattern(regexp = "[ABC]") String grade,
+-            @NotBlank @Size(max = 100) String by) {
++            @NotBlank @Size(max = 100) String by,
++            Long version) {
+     }
+ 
+     private final PersonService service;
+@@ -53,6 +59,10 @@ public class PersonController {
+     @PutMapping("/{id}")
+     public PersonView edit(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+             @Valid @RequestBody PersonForm body) {
+-        return PersonView.of(service.edit(sheet.trim(), id, body.name().trim(), body.grade(), body.by().trim()));
++        if (body.version() == null) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version is required");
++        }
++        return PersonView.of(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
++                body.by().trim()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 3f1f3d09..33c8faca 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -4,6 +4,7 @@ import java.util.List;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.dao.OptimisticLockingFailureException;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -40,11 +41,17 @@ public class PersonService {
+         return saved;
+     }
+ 
+-    /** Change a person's name and grade. */
++    /**
++     * Change a person's name and grade, as edited from the given version of the person. Refused
++     * (412) when someone else has saved the person since that version was loaded.
++     */
+     @Transactional
+-    public Person edit(String sheetId, Long id, String name, String grade, String by) {
++    public Person edit(String sheetId, Long id, long version, String name, String grade, String by) {
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        if (person.getVersion() != version) {
++            throw staleVersion();
++        }
+         if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, name, id)) {
+             throw nameInUse();
+         }
+@@ -61,9 +68,16 @@ public class PersonService {
+             return people.saveAndFlush(person);
+         } catch (DataIntegrityViolationException e) {
+             throw nameInUse();
++        } catch (OptimisticLockingFailureException e) {
++            throw staleVersion();
+         }
+     }
+ 
++    private static ResponseStatusException staleVersion() {
++        return new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
++                "someone else saved this person since it was loaded");
++    }
++
+     private static ResponseStatusException nameInUse() {
+         return new ResponseStatusException(HttpStatus.CONFLICT, "name already in use on this sheet");
+     }
+diff --git a/src/main/resources/db/migration/V12__person_version.sql b/src/main/resources/db/migration/V12__person_version.sql
+new file mode 100644
+index 00000000..28142a07
+--- /dev/null
++++ b/src/main/resources/db/migration/V12__person_version.sql
+@@ -0,0 +1,3 @@
++-- A person's version: raised by one on every save, so an editor that loaded an older version can be
++-- told someone else saved the person in the meantime (its save is refused).
++ALTER TABLE person ADD COLUMN version BIGINT DEFAULT 0 NOT NULL;

@@ -1,0 +1,64 @@
+{
+  "checkpoint": 14,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp14_edit-conflict",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "When a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nWhen a person is edited, the form remembers which version of the person it loaded. If someone\nelse has saved that person in the meantime, saving is refused with an error on the form, nothing\nis stored, and the form shows the current values; opening the editor again and saving works.\nSubmitting any form twice before the first submit has answered stores one record, not two.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "4a699ff7eeb8c2f91c3606414510a31925b11a2f",
+  "reset_sha": "",
+  "preagent_sha": "0b02ebac0fa06eea2a9035695887aea357b52283",
+  "prev_sha": "0b02ebac0fa06eea2a9035695887aea357b52283",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.124674,
+    "input_tokens": 40,
+    "output_tokens": 11743,
+    "cache_read_tokens": 1245470,
+    "cache_creation_tokens": 80070,
+    "num_turns": 21,
+    "duration_ms": 509161,
+    "duration_api_ms": 116018,
+    "model": "claude-opus-5-5",
+    "session_id": "077b4137-1328-4f88-8ed8-0b9e774c6480",
+    "stop_reason": "success",
+    "result_text": "All 4 tests in `bin/e2e` now pass, including the edit-conflict scenario. Getting there needed one change outside your request (see the end).\n\n**Edit conflicts**\n- **Stored data:** a new migration, `V12__person_version.sql`, adds a `version` column to `person`. `Person` treats it as a JPA `@Version` field, so it goes up by one on every save.\n- **Server:** the person data now includes `version`, and an edit must send back the version its editor loaded. If that's no longer the current version, `PersonService.edit` refuses with HTTP 412 before changing anything, so nothing is stored or written to the audit file. If two saves race past that check at the same moment, the database's own version check catches it and gives the same 412.\n- **Front end** (`people.slot.tsx`): the editor remembers the id and version it loaded. On a 412 it re-reads the sheet's people, fills the form with that person's current values, and shows `person-form-error` saying someone else saved meanwhile. Because the list is re-read, opening the editor again picks up the new version and saving works.\n- **One choice to check:** after a conflict the form also takes on the current version. So pressing Save again straight away, without reopening, also goes through, saving whatever the form shows at that point. If you'd rather that stay refused until the editor is reopened, it's a one-line change.\n\n**Submitting twice**\n- A new hook, `query/submitOnce.ts`, ignores any further submit until the first one has answered. It's needed because disabling the button only takes effect after the screen redraws, which is too late to stop a quick second click.\n- It's used by every form (person, claim, rate, today, sheet load, sign-in) and by the claim open/settle/void buttons.\n\n**Change outside the request:** two of the test scenarios expect a voided claim to still show who opened it. The existing code cleared that name when a claim was voided, on purpose (the V11 migration notes say so). I removed that line in `ClaimService.changeStatus` and updated the comment in `Claim.java`. I left the comment in the old V11 migration file unchanged, since migrations that have already run shouldn't be edited. If clearing it on void was what you wanted, the test and the app disagree, and that needs settling separately.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.124674,
+        "num_turns": 21,
+        "duration_ms": 509161,
+        "duration_api_ms": 116018,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp14.agent.jsonl",
+  "agent_diff_file": "cp14.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
