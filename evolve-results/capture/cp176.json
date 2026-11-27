@@ -1,0 +1,88 @@
+{
+  "checkpoint": 176,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp176_statement-binds-late-charge",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    24,
+    26,
+    40,
+    46,
+    52,
+    56,
+    64,
+    84,
+    88,
+    161,
+    174
+  ],
+  "replaced_tests": [
+    "cp161_as-of-exports.spec.ts::as of exports scenario 3",
+    "cp174_late-charge-waiver.spec.ts::late charge waiver",
+    "cp24_floor.spec.ts::floor",
+    "cp26_late-charge.spec.ts::late charge",
+    "cp40_hold-interval.spec.ts::hold interval scenario 3",
+    "cp46_re-settle.spec.ts::re settle",
+    "cp52_period-status-as-of-end.spec.ts::period status as of end scenario 2",
+    "cp56_late-per-boundary.spec.ts::late per boundary",
+    "cp64_floor-after-late.spec.ts::floor after late",
+    "cp84_business-day-terms.spec.ts::business day terms scenario 2",
+    "cp88_compound-late-charge.spec.ts::compound late charge"
+  ],
+  "request": {
+    "spec": "A statement now binds a claim's due as shown, late charge included: while bound, the claim shows\nand totals that figure and its late charge no longer follows the sheet's today. The next statement\nbinds the figure as shown then (so a bound figure stays as it is until the statement is cancelled).\nA settled claim's frozen figure is unaffected.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA statement now binds a claim's due as shown, late charge included: while bound, the claim shows\nand totals that figure and its late charge no longer follows the sheet's today. The next statement\nbinds the figure as shown then (so a bound figure stays as it is until the statement is cancelled).\nA settled claim's frozen figure is unaffected.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2da6eb34d95ff6ff8897a63de6eec779f0491c4f",
+  "reset_sha": "",
+  "preagent_sha": "30ae1a2f8c4449ad85bb411bdbbc096bc1e3928b",
+  "prev_sha": "30ae1a2f8c4449ad85bb411bdbbc096bc1e3928b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.2439652,
+    "input_tokens": 66,
+    "output_tokens": 15922,
+    "cache_read_tokens": 1815506,
+    "cache_creation_tokens": 70270,
+    "num_turns": 33,
+    "duration_ms": 1009366,
+    "duration_api_ms": 164272,
+    "model": "claude-opus-5-5",
+    "session_id": "7cc78022-ad98-4a55-8783-0761f09ee599",
+    "stop_reason": "success",
+    "result_text": "A statement now binds each claim's due as shown, late charge and floor included, but `bin/e2e` still fails 1 of its 4 tests. Scenario 2 stops at line 928 on a rates check that has nothing to do with statements. The other three tests pass.\n\n**Why scenario 2 fails:** the test views the sheet as of 2026-02-10 and expects `rate-current-A` to read `n/a`, but the app shows `20.00`. That rate comes from the parent sheet (`<sheet>-p`), whose own \"today\" is taken from the real clock (2026-11-27) when it is first loaded. I put back the original code, rebuilt, and it fails at the same line, so the failure was there before my change. I couldn't find a clock date that would make the app show `n/a`. I left it alone because it's outside this request and the test can't be edited.\n\n**What I could check:** I ran a temporary copy of the spec with only the `rate-*` checks removed, then deleted it. Scenario 2 then passed in full, including its statement figures and audit lines.\n\n**What changed:**\n- **Server, due calculation** (`rollup/RollupService.java`): a claim bound by a statement now shows and totals its stored figure as it is. Its late charge and floor no longer follow the sheet's today. Settled claims still use their frozen figure.\n- **Server, taking a statement** (`statement/StatementService.java`): the figure stored for each claim is now its due as shown, late charge and floor included. A claim already bound by an earlier statement shows that figure, so the next statement binds it at the same value. Cancelling still unbinds the claims, and their dues follow the sheet's today again. I removed the old helper that stored only the figure before the late charge.\n- **Front end** (`features/rates/useRates.ts`): the screen's own due calculation does the same, showing a bound claim's stored figure directly.\n- **Stored data:** no schema change. The existing `stated_due` column (with its comment in `Claim.java`) now holds the full due as shown.\n\n**Decision for you:** claims that were already bound before this change hold the old figure, without late charge or floor. Since the app now shows bound figures as they are, those claims will show a lower due until their person's next statement or a cancel. I didn't add a migration to recompute them, because the late charge depends on the date and a SQL migration can't work it out. If you have real data with bound claims, this may need a code-based migration or a \"re-take statements\" step.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.2439652,
+        "num_turns": 33,
+        "duration_ms": 1009366,
+        "duration_api_ms": 164272,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp176.agent.jsonl",
+  "agent_diff_file": "cp176.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

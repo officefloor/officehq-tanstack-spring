@@ -1,0 +1,145 @@
+diff --git a/src/main/frontend/features/rates/useRates.ts b/src/main/frontend/features/rates/useRates.ts
+index bc1e1891..54f62244 100644
+--- a/src/main/frontend/features/rates/useRates.ts
++++ b/src/main/frontend/features/rates/useRates.ts
+@@ -226,10 +226,10 @@ export function addDays(date: string, days: number): string {
+ }
+ 
+ /**
+- * A claim's due: the one fixed when it was settled (any late charge frozen in), or else the greater of the floor in
+- * force on its date and its figure — the one its person's last statement bound it to (a PENDING claim too), or else
+- * its amount at the rate in force on its date for the grade its person had on that date — plus its late charge,
+- * which no statement binds.
++ * A claim's due: the one fixed when it was settled (any late charge frozen in), or else the due its person's last
++ * statement bound it to as it showed then, late charge and floor included (a PENDING claim too), or else the greater
++ * of the floor in force on its date and its amount at the rate in force on its date for the grade its person had on
++ * that date plus its late charge as the sheet's today makes it.
+  * A correction (a negative amount) has neither floor nor late charge.
+  */
+ export function claimDue(
+@@ -240,8 +240,9 @@ export function claimDue(
+   late?: Late,
+ ): string {
+   if (c.settledDue !== null) return c.settledDue;
+-  const live = due(c.amount, rateForClaim(rates, grade, c.date, c.addedSeq), roundsHalfUp(c, late));
+-  const figure = isBound(c) ? (c.statedDue ?? 'n/a') : live;
++  // A statement binds the due as shown then: its late charge no longer follows the sheet's today.
++  if (isBound(c)) return c.statedDue ?? 'n/a';
++  const figure = due(c.amount, rateForClaim(rates, grade, c.date, c.addedSeq), roundsHalfUp(c, late));
+   const charge = lateCharge(c, figure, late, grade);
+   const charged = charge === undefined ? figure : sumSkippingNa([figure, charge]);
+   // The floor is applied last, to the figure with its late charge.
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 4114e562..a079dae3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -67,7 +67,7 @@ public class Claim {
+     @Column(name = "stated", nullable = false)
+     private boolean stated;
+ 
+-    /** The figure the claim was bound to by that statement; none when it had none (n/a) or is unbound. */
++    /** The due the claim was bound to by that statement, as it showed then (late charge and floor included); none when it had none (n/a) or is unbound. */
+     @Column(name = "stated_due", precision = 14, scale = 2)
+     private BigDecimal statedDue;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index ba0ae1ec..f39cb0e2 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -434,9 +434,10 @@ public class RollupService {
+     }
+ 
+     /**
+-     * The due a claim shows: its settled due (which froze any late charge in), else the greater of the
+-     * floor in force on its date and its figure — the bound figure if a statement binds it (a PENDING
+-     * claim too), else its rate figure — plus its late charge; a correction has neither (null: n/a).
++     * The due a claim shows: its settled due (which froze any late charge in), else the due a statement
++     * bound it to as it showed then, late charge and floor included (a PENDING claim too), else the greater
++     * of the floor in force on its date and its rate figure plus its late charge; a correction has neither
++     * (null: n/a).
+      * Runs in the caller's transaction.
+      */
+     @Transactional(readOnly = true)
+@@ -449,7 +450,11 @@ public class RollupService {
+         if (c.getSettledDue() != null) {
+             return c.getSettledDue();
+         }
+-        BigDecimal figure = c.isBound() ? c.getStatedDue() : rateFigure(book, person, c);
++        if (c.isBound()) {
++            // A statement binds the due as shown: its late charge no longer follows the sheet's today.
++            return c.getStatedDue();
++        }
++        BigDecimal figure = rateFigure(book, person, c);
+         BigDecimal charge = lateCharge(book, person, c, figure);
+         return floored(book, c, figure == null || charge == null ? figure : figure.add(charge));
+     }
+@@ -470,8 +475,8 @@ public class RollupService {
+     /**
+      * An overdue claim's late charge: for each full 30 days it is overdue, the late percent in force on that
+      * boundary date (the due-by plus its grace days, see {@link #overdueFrom}, plus 30, 60, 90 ... days) of the figure plus the charges of the boundaries before it (compounding), rounded, the charges added up (an OPEN claim whose due-by — fixed when it was created — is before the sheet's
+-     * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. Never bound by a
+-     * statement: it follows the sheet's today. Runs in the caller's transaction.
++     * today), rounded to two decimals by the claim's rounding (see {@link #rounding}); null when there is none, as for a correction. It follows the
++     * sheet's today; a statement binds it into the due it binds (see {@link #due}). Runs in the caller's transaction.
+      */
+     @Transactional(readOnly = true)
+     public BigDecimal lateCharge(String sheetId, Person person, Claim c, BigDecimal figure) {
+@@ -536,7 +541,7 @@ public class RollupService {
+     /**
+      * A claim's rate figure: its amount at the rate in force on its date for its person's grade in force
+      * on that date, rounded by the claim's rounding (see {@link #rounding}); no floor and no late charge
+-     * (the floor is applied last, see {@link #due}). This is the figure a statement binds. Null (n/a)
++     * (the floor is applied last, see {@link #due}). Null (n/a)
+      * when no rate is in force. Runs in the caller's transaction.
+      */
+     @Transactional(readOnly = true)
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index a35815d0..80f80808 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -55,7 +55,7 @@ public class StatementService {
+ 
+     /**
+      * Take a statement for the person: record their due-total now (held to the sheet's cap), bind each of their claims that
+-     * counts to the figure it shows now, and unbind each that does not.
++     * counts to the due it shows now (late charge included), and unbind each that does not.
+      */
+     @Transactional
+     public Statement take(String sheetId, Long personId, String user) {
+@@ -104,9 +104,8 @@ public class StatementService {
+                 if (!RollupService.counts(person, c, day)) {
+                     continue;
+                 }
+-                BigDecimal figure = figure(book, person, c);
+-                // The total is the dues as shown on the day, late charges included; the claim is bound to the
+-                // rate figure under its charge and floor, which keep following the sheet's today.
++                // The claim is bound to its due as shown on the day, late charge and floor included (a figure
++                // already bound stays as it is); the total is those dues.
+                 BigDecimal shown = rollup.due(book, person, c);
+                 if (shown != null) {
+                     total = total.add(shown);
+@@ -116,7 +115,7 @@ public class StatementService {
+                     // A fixed figure, or a figure at a grade the person had up to the day, keeps the total.
+                     anyFixed = true;
+                 }
+-                bound.put(e.getKey(), figure);
++                bound.put(e.getKey(), shown);
+             }
+             for (Claim c : mine) {
+                 if (bound.containsKey(c.getId())) {
+@@ -171,15 +170,4 @@ public class StatementService {
+             return last;
+         });
+     }
+-
+-    /** The figure a claim shows now: its settled due, else its bound figure, else its rate figure — no floor, no late charge (null: n/a). */
+-    private BigDecimal figure(RollupService.Book book, Person person, Claim c) {
+-        if (c.getSettledDue() != null) {
+-            return c.getSettledDue();
+-        }
+-        if (c.isBound()) {
+-            return c.getStatedDue();
+-        }
+-        return rollup.rateFigure(book, person, c);
+-    }
+ }
