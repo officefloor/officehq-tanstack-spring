@@ -1,0 +1,64 @@
+{
+  "checkpoint": 223,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp223_grade-retire",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A grade can be retired (a select and a button; GRADE_RETIRED grade=<grade>; a retired grade is\nrefused). People on a retired grade keep it (an edit leaving it as it was, with no from-date, is\nnot a choice of it), but it cannot be chosen for a new person or in an edit, by the form, the quick-add bar (the default grade falling back to A) or an import.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA grade can be retired (a select and a button; GRADE_RETIRED grade=<grade>; a retired grade is\nrefused). People on a retired grade keep it (an edit leaving it as it was, with no from-date, is\nnot a choice of it), but it cannot be chosen for a new person or in an edit, by the form, the quick-add bar (the default grade falling back to A) or an import.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "57b1c942a35f96c6061f1f108d93141090494be4",
+  "reset_sha": "",
+  "preagent_sha": "d3aa6edc8e6b26762b6dba4ef4215f9fda963298",
+  "prev_sha": "d3aa6edc8e6b26762b6dba4ef4215f9fda963298",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8962482,
+    "input_tokens": 44,
+    "output_tokens": 12176,
+    "cache_read_tokens": 965601,
+    "cache_creation_tokens": 57429,
+    "num_turns": 24,
+    "duration_ms": 340709,
+    "duration_api_ms": 112590,
+    "model": "claude-opus-5-5",
+    "session_id": "24578ee9-f342-4112-83a1-582c7821e246",
+    "stop_reason": "success",
+    "result_text": "Grades can now be retired, and all 4 tests in `bin/e2e` pass.\n\n**Stored data:** a new table holds each sheet's retired grades, one row per grade (`V113__retired_grade.sql`).\n\n**Server:** a new `grade` package with `GradeService` and `GradeController`:\n- `GET /api/sheets/{id}/grades` lists grades A, B and C and whether each is retired.\n- `POST /api/sheets/{id}/grades/retire` retires a grade and writes `GRADE_RETIRED sheet=\u2026 by=\u2026 grade=\u2026`. Retiring a grade that is already retired, or one that isn't A, B or C, is refused and nothing is written.\n- **Adding a person** (`PersonService.add`) refuses a retired grade.\n- **Editing a person** refuses a retired grade only when the edit would record a grade, meaning there is a from-date or the grade changes. Saving someone who already has a retired grade, unchanged and with no from-date, still goes through. Because the row's grade select and bulk grade use the same edit, they refuse it too.\n- **Quick-add and import:** when the sheet's default grade is retired, they fall back to A. An import line that names a retired grade is refused, which refuses the whole import.\n- You can still set a retired grade as the default grade in settings; the test expects that.\n\n**Front end:** a new \"Grades\" panel (`features/grades/grades.slot.tsx`) lists each grade with whether it is retired, plus the select, the retire button and the error message. The person form and the other grade selects still offer retired grades. Choosing one there is refused by the server and shown through each form's existing error.\n\n**Not covered:** moving people by transfer, merge or sheet clone doesn't check for retired grades, since nobody picks a grade in those. Viewing a sheet as of a past date shows the grades as retired now, not as they were on that date.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8962482,
+        "num_turns": 24,
+        "duration_ms": 340709,
+        "duration_api_ms": 112590,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp223.agent.jsonl",
+  "agent_diff_file": "cp223.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
