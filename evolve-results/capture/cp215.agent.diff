@@ -1,0 +1,118 @@
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 93d1cfd6..bba1e958 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -7,6 +7,8 @@ import { useSheetToday } from '../sheet/useSheet';
+ import { classicPeriodDueTotal, periodDueTotal, usePeriods } from '../periods/usePeriods';
+ import { isActive } from '../people/active.slot';
+ import { useVoidReasons } from '../voidReasons/useVoidReasons';
++import { useSheet } from '../sheet/useSheet';
++import { useState } from 'react';
+ 
+ /** Every claim status the summary counts, in the order it shows them. */
+ export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
+@@ -17,6 +19,30 @@ export function useStatusCounts(sheetId: string): { status: (typeof STATUSES)[nu
+   return STATUSES.map((s) => ({ status: s, count: all.filter((c) => c.status === s).length }));
+ }
+ 
++/**
++ * The summary's per-grade figures for a sheet: the people on each grade today (retired people left
++ * out), their due-totals added up (skipping n/a), and how many of them are active.
++ */
++export function useGradeSummary(sheetId: string): { grade: string; count: number; total: string; active: number }[] {
++  const people = usePeople(sheetId);
++  const claims = useClaims(sheetId);
++  const rates = useRates(sheetId);
++  const today = useSheetToday(sheetId);
++  const floor = useSettings(sheetId).data?.floor;
++  const cap = useSettings(sheetId).data?.cap;
++  const late = useLate(sheetId);
++  const allClaims = claims.data ?? [];
++  const current = (people.data ?? []).filter((p) => !p.retired);
++  return GRADES.map((g) => {
++    const onGrade = current.filter((p) => p.grade === g);
++    const total = sumSkippingNa(
++      onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap)),
++    );
++    const active = onGrade.filter((p) => isActive(p, allClaims.filter((c) => c.personId === p.id), today)).length;
++    return { grade: g, count: onGrade.length, total, active };
++  });
++}
++
+ // The sheet at a glance, worked out with the very functions the lists use so every figure agrees
+ // with them. Per grade: the people on it today (retired people left out) and their due-totals
+ // added up (skipping n/a), and how many of them are active. Per period: its due-total and its change from the period before it. Per status: how many claims have it.
+@@ -36,15 +62,7 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+   const reviewSla = useSettings(sheetId).data?.reviewSla;
+   const reviewLate = allClaims.filter((c) => isReviewLate(c, reviewSla, today)).length;
+ 
+-  const current = (people.data ?? []).filter((p) => !p.retired);
+-  const grades = GRADES.map((g) => {
+-    const onGrade = current.filter((p) => p.grade === g);
+-    const total = sumSkippingNa(
+-      onGrade.map((p) => personDueTotal(p, allClaims.filter((c) => c.personId === p.id), rates.data, today, floor, late, cap)),
+-    );
+-    const active = onGrade.filter((p) => isActive(p, allClaims.filter((c) => c.personId === p.id), today)).length;
+-    return { grade: g, count: onGrade.length, total, active };
+-  });
++  const grades = useGradeSummary(sheetId);
+ 
+   // Each period's due-total, and its change from the period before it by from-date (none for the earliest).
+   const periodRows = (periods.data ?? []).map((p) => ({
+@@ -189,7 +207,56 @@ function ClassicSummary({ sheetId }: { sheetId: string; user: string }) {
+   );
+ }
+ 
++// Lines comparing this sheet's per-grade summary due-totals with another sheet's: one per grade of
++// this sheet, "<grade> <this> <other>", 0.00 where the other sheet has no one on the grade. A sheet
++// that does not exist gives no lines.
++function CompareLines({ sheetId, otherId }: { sheetId: string; otherId: string }) {
++  const mine = useGradeSummary(sheetId);
++  const otherSheet = useSheet(otherId);
++  const people = usePeople(otherId);
++  const claims = useClaims(otherId);
++  const rates = useRates(otherId);
++  const settings = useSettings(otherId);
++  const theirs = useGradeSummary(otherId);
++  if (!otherSheet.isSuccess || !settings.isSuccess || !people.isSuccess || !claims.isSuccess || !rates.isSuccess) return null;
++  return (
++    <ul data-testid="compare-lines">
++      {mine.map((g) => {
++        const other = theirs.find((t) => t.grade === g.grade);
++        return (
++          <li key={g.grade} data-testid="compare-line">
++            {`${g.grade} ${g.total} ${other && other.count > 0 ? other.total : '0.00'}`}
++          </li>
++        );
++      })}
++    </ul>
++  );
++}
++
++function CompareSheets({ sheetId }: { sheetId: string; user: string }) {
++  const [entry, setEntry] = useState('');
++  const [run, setRun] = useState<{ otherId: string; n: number } | null>(null);
++  return (
++    <section data-testid="compare-panel">
++      <h2>Compare with another sheet</h2>
++      <input data-testid="compare-sheet" value={entry} onChange={(e) => setEntry(e.target.value)} placeholder="Sheet id" />
++      <button
++        type="button"
++        data-testid="compare"
++        onClick={() => {
++          const otherId = entry.trim();
++          setRun((r) => (otherId === '' ? null : { otherId, n: (r?.n ?? 0) + 1 }));
++        }}
++      >
++        Compare
++      </button>
++      {run && <CompareLines key={run.n} sheetId={sheetId} otherId={run.otherId} />}
++    </section>
++  );
++}
++
+ export const contributions = [
+   SheetBody.fill({ order: 30, Component: Summary }),
+   SheetBody.fill({ order: 31, Component: ClassicSummary }),
++  SheetBody.fill({ order: 32, Component: CompareSheets }),
+ ];
