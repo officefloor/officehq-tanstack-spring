@@ -1,0 +1,64 @@
+{
+  "checkpoint": 175,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp175_transfer-undo",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "On the sheet a transfer brought a person to, a steward can undo it on the same sheet-today they\narrived (a button on the row; any later day, anyone else, or a person who did not arrive by transfer\nis refused with an error on the row): the person is transferred back to the sheet they came from by\nexactly the transfer rules and lines, and this sheet then writes PERSON_TRANSFER_UNDONE name=<name>\nto=<sheet id>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nOn the sheet a transfer brought a person to, a steward can undo it on the same sheet-today they\narrived (a button on the row; any later day, anyone else, or a person who did not arrive by transfer\nis refused with an error on the row): the person is transferred back to the sheet they came from by\nexactly the transfer rules and lines, and this sheet then writes PERSON_TRANSFER_UNDONE name=<name>\nto=<sheet id>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ea4a9585dcbddd90cd9b1d712979bbba916c01bd",
+  "reset_sha": "",
+  "preagent_sha": "eaacd9077933b8453c74c74dda30742658a0c207",
+  "prev_sha": "eaacd9077933b8453c74c74dda30742658a0c207",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7615322000000001,
+    "input_tokens": 38,
+    "output_tokens": 8232,
+    "cache_read_tokens": 810501,
+    "cache_creation_tokens": 54330,
+    "num_turns": 19,
+    "duration_ms": 600498,
+    "duration_api_ms": 82721,
+    "model": "claude-opus-5-5",
+    "session_id": "0d04446b-4a18-4444-9a0d-8cf90c60938b",
+    "stop_reason": "success",
+    "result_text": "A steward can now undo a transfer from the person's row on the sheet they arrived at. All 4 tests in `bin/e2e` pass, including after a final tidy-up of the front-end file.\n\n**What I changed:**\n- **Stored data:** a new migration `V93__person_arrived_on.sql` adds an `arrived_on` date to each person. When a transfer moves someone, it now records the receiving sheet's today there. The field is also on `Person.java`.\n- **Server:** `PersonTransferService.undo` refuses the undo if the person didn't arrive by transfer, or if the sheet's today isn't the day they arrived. Otherwise it runs the existing transfer back to the sheet they came from, so every transfer rule, refusal and audit line applies as usual. It then writes `PERSON_TRANSFER_UNDONE name=<name> to=<sheet>` followed by this sheet's totals lines. The new endpoint is `POST /api/sheets/{sheet}/people/{id}/transfer-undo` in `PersonController`, and it refuses anyone who isn't a steward on the sheet.\n- **Front end:** `transfer.slot.tsx` adds the `person-transfer-undo` button. A refusal shows in the row's existing `person-error` element, and the next action on the row clears it.\n\n**Behaviours to know about:**\n- The undo button appears on every row, not only on people who arrived by transfer. That way, pressing it for anyone else gets the error the request asks for rather than a missing button.\n- People transferred before this change have no arrival date recorded, so their transfers can't be undone.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7615322000000001,
+        "num_turns": 19,
+        "duration_ms": 600498,
+        "duration_api_ms": 82721,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp175.agent.jsonl",
+  "agent_diff_file": "cp175.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
