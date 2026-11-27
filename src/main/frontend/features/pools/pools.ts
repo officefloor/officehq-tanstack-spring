@@ -7,9 +7,11 @@ import { useCurrentSheet } from '../session/session';
 // With a pot set, each member of a balanced pool has a cut of it (null otherwise); a person on a hold in
 // force on the sheet's today cuts 0.00, their share spread over the members with a cut. A member may be
 // another pool: its pot is its cut in the pool above; a pool that is a member of none has the sheet's pot.
+// A membership may run from a from-date to a to-date (null: unbounded); a member whose dates leave out the
+// sheet's today is left out entirely: not in the total share, nor the balance, and no cut (null).
 
 // A member is a person (personId) or another pool (poolId, personId null).
-export type PoolMemberRow = { personId: number | null; poolId: number | null; name: string; share: string; retired: boolean; cut: string | null };
+export type PoolMemberRow = { personId: number | null; poolId: number | null; name: string; share: string; retired: boolean; cut: string | null; from: string | null; to: string | null };
 export type PoolRow = { id: number; name: string; members: PoolMemberRow[]; totalShare: string; balanced: boolean };
 
 export const poolsKey = (sheet: string) => ['sheet', sheet, 'pools'] as const;

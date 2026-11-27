@@ -24,7 +24,8 @@ public class PoolController {
      * A member as the screen shows it: the person (or, poolId set and personId null, a pool), their
      * share with two decimals, and their cut of the pot (null: none).
      */
-    public record MemberView(Long personId, Long poolId, String name, String share, boolean retired, String cut) {
+    public record MemberView(Long personId, Long poolId, String name, String share, boolean retired, String cut,
+            String from, String to) {
     }
 
     /** A pool as the screen shows it: its members, total share (two decimals) and whether balanced. */
@@ -36,7 +37,9 @@ public class PoolController {
                             m.pool() == null ? null : m.pool().getId(),
                             m.person() == null ? m.pool().getName() : m.person().getName(),
                             m.share().toPlainString(), m.retired(),
-                            m.cut() == null ? null : m.cut().toPlainString())).toList(),
+                            m.cut() == null ? null : m.cut().toPlainString(),
+                            m.from() == null ? null : m.from().toString(),
+                            m.to() == null ? null : m.to().toString())).toList(),
                     s.total().toPlainString(), s.balanced());
         }
     }
@@ -45,8 +48,12 @@ public class PoolController {
     public record PoolForm(@NotNull @Size(max = 200) String name, @NotBlank @Size(max = 100) String by) {
     }
 
-    /** The add-member form: the person or (memberPoolId) the pool, and the share as typed (checked by the service). */
-    public record MemberForm(Long personId, Long memberPoolId, @Size(max = 20) String share, @NotBlank @Size(max = 100) String by) {
+    /**
+     * The add-member form: the person or (memberPoolId) the pool, the share as typed, and optional from-
+     * and to-dates (yyyy-mm-dd; blank: unbounded), all checked by the service.
+     */
+    public record MemberForm(Long personId, Long memberPoolId, @Size(max = 20) String share,
+            @Size(max = 20) String from, @Size(max = 20) String to, @NotBlank @Size(max = 100) String by) {
     }
 
     private final PoolService service;
@@ -70,6 +77,7 @@ public class PoolController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void addMember(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long poolId,
             @Valid @RequestBody MemberForm body) {
-        service.addMember(sheet.trim(), poolId, body.personId(), body.memberPoolId(), body.share(), body.by().trim());
+        service.addMember(sheet.trim(), poolId, body.personId(), body.memberPoolId(), body.share(),
+                body.from(), body.to(), body.by().trim());
     }
 }
