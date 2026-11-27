@@ -351,6 +351,7 @@ public class ClaimService {
         claim.setDate(on);
         claim.setNote(note);
         claim.setLockedBy(null);
+        claim.setEditedBy(by);
         Claim saved = claims.saveAndFlush(claim);
         useTags(sheetId, claimTags);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
@@ -410,6 +411,9 @@ public class ClaimService {
         }
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
+        }
+        if (next == ClaimStatus.SETTLED && by.equals(claim.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot settle it");
         }
         // the number the claim has: given when it is opened, and kept when it is voided (never reused)
         // (within its period, by its due-by, when period numbering is in force)
@@ -665,6 +669,9 @@ public class ClaimService {
         Claim claim = pending(sheetId, id, by);
         if (by.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot approve it");
+        }
+        if (by.equals(claim.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot approve it");
         }
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));

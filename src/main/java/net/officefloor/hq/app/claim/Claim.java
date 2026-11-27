@@ -51,6 +51,10 @@ public class Claim {
     @Column(name = "opened_by", length = 100)
     private String openedBy;
 
+    /** Who last edited the claim; none for a claim never edited. May not settle or approve it. */
+    @Column(name = "edited_by", length = 100)
+    private String editedBy;
+
     /** Bound by the person's last statement: shows and totals statedDue, whatever rates or grades do. */
     @Column(name = "stated", nullable = false)
     private boolean stated;
@@ -212,6 +216,14 @@ public class Claim {
 
     public void setOpenedBy(String openedBy) {
         this.openedBy = openedBy;
+    }
+
+    public String getEditedBy() {
+        return editedBy;
+    }
+
+    public void setEditedBy(String editedBy) {
+        this.editedBy = editedBy;
     }
 
     public String getCorrects() {
