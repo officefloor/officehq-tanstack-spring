@@ -37,7 +37,7 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
-            LocalDate deferredUntil, int proofs, List<StatusChange> history) {
+            LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return of(c, c.getDate(), log, today);
@@ -57,7 +57,7 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundOn, c.getDueBy(), log.stream().map(ClaimLogEntry::line).toList(), deferred,
                     c.getDeferredUntil(), c.getProofs(),
-                    log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList());
+                    log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom());
         }
     }
 
@@ -121,6 +121,15 @@ public class ClaimController {
             } catch (DateTimeParseException e) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "date must be yyyy-mm-dd");
             }
+        }
+    }
+
+    /** Who is splitting an OPEN claim, and the amount (up to two decimals) split off it. */
+    public record SplitForm(@NotNull @Pattern(regexp = "\\s*\\d+(\\.\\d{1,2})?\\s*") String amount,
+            @NotBlank @Size(max = 100) String by) {
+
+        BigDecimal amountValue() {
+            return new BigDecimal(amount.trim()).setScale(2, RoundingMode.UNNECESSARY);
         }
     }
 
@@ -222,6 +231,13 @@ public class ClaimController {
     public ClaimView defer(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody DeferForm body) {
         return view(sheet, service.defer(sheet.trim(), id, body.untilValue(), body.by().trim()));
+    }
+
+    /** Split an amount off an OPEN claim into a new OPEN claim: the new claim. */
+    @PostMapping("/claims/{id}/split")
+    public ClaimView split(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody SplitForm body) {
+        return view(sheet, service.split(sheet.trim(), id, body.amountValue(), body.by().trim()));
     }
 
     /** Approve a PENDING claim (a steward other than who opened it): it becomes SETTLED. */

@@ -99,12 +99,33 @@ function ClaimActions({
     },
   });
   const submitProof = useSubmitOnce(proof);
+  // split an amount off an OPEN claim into a new OPEN claim (listed newest under the person)
+  const [splitAmount, setSplitAmount] = useState('');
+  const split = useMutation({
+    mutationFn: (amount: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/split`, { by: user, amount }),
+    onSuccess: () => setSplitAmount(''),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitSplit = useSubmitOnce(split);
+  const splitClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    split.reset();
+    submitSplit(splitAmount.trim());
+  };
   const addProof = () => {
     setEditRefused(false);
     act.reset();
     move.reset();
     defer.reset();
     proof.reset();
+    split.reset();
     submitProof(undefined);
   };
   const deferClaim = () => {
@@ -113,6 +134,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    split.reset();
     submitDefer(deferUntil.trim());
   };
   const run = (action: StatusAction) => {
@@ -120,6 +142,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    split.reset();
     submitAct(action);
   };
   const reassign = () => {
@@ -128,6 +151,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    split.reset();
     const target = Number(moveTo);
     submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
   };
@@ -136,6 +160,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    split.reset();
     if (claim.status !== 'DRAFT') {
       setEditRefused(true);
       return;
@@ -213,6 +238,24 @@ function ClaimActions({
       <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={addProof}>
         Add proof
       </button>
+      <input
+        data-testid="claim-split-amount"
+        placeholder="Split off amount"
+        inputMode="decimal"
+        value={splitAmount}
+        onChange={(e) => {
+          setSplitAmount(e.target.value);
+          split.reset();
+        }}
+      />
+      <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
+        Split
+      </button>
+      {split.isError && (
+        <span data-testid="claim-error">
+          Only an open claim (not pending, deferred, settled, nor dated in a closed period) can be split, by a role that may open a claim, and the amount split off must be more than 0.00 and less than the claim's amount.
+        </span>
+      )}
       {proof.isError && (
         <span data-testid="claim-error">
           A settled or void claim takes no more proofs, nor does a claim dated in a closed period.
@@ -317,6 +360,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-note">{c.note}</td>
               <td data-testid="claim-due">{rates.isSuccess && floor && late ? claimDue(c, gradeOn(person, c.date), rates.data, floor, late) : (c.settledDue ?? '')}</td>
               <td data-testid="claim-corrects">{c.corrects ?? ''}</td>
+              <td data-testid="claim-split-from">{c.splitFrom ?? ''}</td>
               <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>
               <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today) ? 'yes' : 'no') : ''}</td>
               <td data-testid="claim-status">{c.status}</td>

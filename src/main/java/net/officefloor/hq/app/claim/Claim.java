@@ -79,6 +79,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** The number of the claim this one was split from; none unless it was split off another. */
+    @Column(name = "split_from", length = 120)
+    private String splitFrom;
+
     protected Claim() {
     }
 
@@ -239,5 +243,13 @@ public class Claim {
     /** Raise the claim's proofs count by one. */
     public void addProof() {
         proofs++;
+    }
+
+    public String getSplitFrom() {
+        return splitFrom;
+    }
+
+    public void setSplitFrom(String splitFrom) {
+        this.splitFrom = splitFrom;
     }
 }
