@@ -501,7 +501,7 @@ function PersonClaims({ person }: { person: Person }) {
         />
         <input
           data-testid="claim-form-date"
-          placeholder="yyyy-mm-dd (today)"
+          placeholder="yyyy-mm-dd (entry date, else today)"
           value={form.date}
           onChange={(e) => change({ date: e.target.value })}
         />

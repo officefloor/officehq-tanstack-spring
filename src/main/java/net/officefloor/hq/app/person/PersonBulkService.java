@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Set;
 import java.util.LinkedHashSet;
+import net.officefloor.hq.app.role.RoleService;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -16,10 +18,14 @@ public class PersonBulkService {
 
     private final PersonService service;
     private final PersonRepository people;
+    private final RoleService roles;
+    private final SheetService sheets;
 
-    public PersonBulkService(PersonService service, PersonRepository people) {
+    public PersonBulkService(PersonService service, PersonRepository people, RoleService roles, SheetService sheets) {
         this.service = service;
         this.people = people;
+        this.roles = roles;
+        this.sheets = sheets;
     }
 
     /**
@@ -29,6 +35,10 @@ public class PersonBulkService {
      * of this sheet, or a person whose save is refused, is left as it is.
      */
     public int grade(String sheetId, Collection<Long> ids, String grade, LocalDate from, String by) {
+        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
+            // a viewer's (or an archived sheet's) bulk action goes through with nothing done
+            return 0;
+        }
         Set<Long> selected = new LinkedHashSet<>(ids);
         int changed = 0;
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {

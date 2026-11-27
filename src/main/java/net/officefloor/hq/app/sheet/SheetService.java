@@ -99,6 +99,16 @@ public class SheetService {
         return saved;
     }
 
+    /**
+     * The default date of a new claim (the claim form, the quick-add bar, a pasted line with a blank
+     * date, a correction): the sheet's entry date while it is set, else the sheet's today.
+     */
+    @Transactional(readOnly = true)
+    public LocalDate entryDefault(String sheetId) {
+        LocalDate entry = settings(sheetId).entryDate();
+        return entry != null ? entry : today(sheetId);
+    }
+
     /** The sheet's dated settings as the store holds them now. */
     @Transactional(readOnly = true)
     public Settings settings(String sheetId) {

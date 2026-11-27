@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The paste box: each line {@code name,amount,date,note} (the note may hold commas; a blank date takes
- * the sheet's today; the note may be absent) adds a DRAFT claim for the named person, in order. Every
+ * the sheet's entry date, else its today; the note may be absent) adds a DRAFT claim for the named person, in order. Every
  * line is checked with the claim form's rules first; the whole paste is one change, so if any line is
  * refused nothing is added and nothing is written.
  */

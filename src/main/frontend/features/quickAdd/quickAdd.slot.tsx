@@ -10,7 +10,7 @@ import { claimsKey } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 
 // The quick-add bar over the people list: a name and an amount make a DRAFT claim dated the
-// sheet's today with an empty note; a name not on the sheet adds that person first (grade A).
+// sheet's entry date (else its today) with an empty note; a name not on the sheet adds that person first (grade A).
 function QuickAdd() {
   const [sheet] = useCurrentSheet();
   // a fresh bar (nothing typed, no old error) for each sheet loaded

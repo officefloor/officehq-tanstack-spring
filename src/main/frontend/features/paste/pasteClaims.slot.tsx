@@ -9,7 +9,7 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
 type Result = { added: number };
 
 // The paste box: lines of name,amount,date,note (the note may hold commas; a blank date takes the
-// sheet's today; the note may be absent) each add a DRAFT claim for the named person, in order. If
+// sheet's entry date (else its today); the note may be absent) each add a DRAFT claim for the named person, in order. If
 // any line breaks the claim form's rules nothing is added and the box shows an error. Shows how many
 // were added; the count is gone while the next paste runs.
 function PasteClaims() {

@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.role.ViewerGoesThrough;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -150,6 +151,7 @@ public class PersonController {
     }
 
     /** Give the selected people a grade from a from-date together, in list order, as each one's form would. */
+    @ViewerGoesThrough
     @PostMapping("/bulk-grade")
     public BulkGradeResult bulkGrade(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody BulkGradeForm body) {

@@ -42,7 +42,7 @@ public class SheetController {
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
             String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
-            Integer graceDays, boolean archived) {
+            Integer graceDays, boolean archived, LocalDate entryDate) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -66,7 +66,7 @@ public class SheetController {
                     cap == null ? null : cap.toPlainString(),
                     proofThreshold == null ? null : proofThreshold.toPlainString(),
                     noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
-                    settings.graceDays(), s.isArchived());
+                    settings.graceDays(), s.isArchived(), settings.entryDate());
         }
     }
 
@@ -342,6 +342,15 @@ public class SheetController {
             @Valid @RequestBody GradeTermsForm body) {
         return view(service.setUndated(id.trim(), Settings.GRACE_DAYS,
                 body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
+    }
+
+    /** Change the sheet's entry date (blank: off — a new claim defaults to the sheet's today); not dated. */
+    @PutMapping("/{id}/settings/entry-date")
+    public SheetView setEntryDate(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody DateForm body) {
+        LocalDate date = body.dateValue();
+        return view(service.setUndated(id.trim(), Settings.ENTRY_DATE, date == null ? null : date.toString(),
+                body.by().trim()));
     }
 
     /** Change the sheet's policy date (blank: the sheet's today). */

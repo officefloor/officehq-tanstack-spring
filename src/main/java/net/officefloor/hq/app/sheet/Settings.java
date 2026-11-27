@@ -23,6 +23,8 @@ public final class Settings {
     public static final String NOTE_THRESHOLD = "note-threshold";
     /** Grace days: a whole number, not dated; none: off. */
     public static final String GRACE_DAYS = "grace-days";
+    /** Entry date: a date, not dated; none: off (a new claim's default date is the sheet's today). */
+    public static final String ENTRY_DATE = "entry-date";
 
     /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
     public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
@@ -127,5 +129,11 @@ public final class Settings {
     public Integer graceDays() {
         String v = valueOn(GRACE_DAYS, null);
         return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The sheet's entry date (not dated); none: off. */
+    public LocalDate entryDate() {
+        String v = valueOn(ENTRY_DATE, null);
+        return v == null ? null : LocalDate.parse(v);
     }
 }

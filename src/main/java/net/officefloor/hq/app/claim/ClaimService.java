@@ -123,14 +123,14 @@ public class ClaimService {
         return person.getTerms() != null ? person.getTerms() : sheets.termsFor(sheetId, person.gradeOn(on), on);
     }
 
-    /** Add a claim (not a correction) to a person; a missing date takes the sheet's today. */
+    /** Add a claim (not a correction) to a person; a missing date takes the sheet's entry date, else its today. */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String by) {
         return add(sheetId, personId, amount, date, note, null, by);
     }
 
     /**
-     * Add a claim to a person; a missing date takes the sheet's today. A negative amount is a correction:
+     * Add a claim to a person; a missing date takes the sheet's entry date, else its today. A negative amount is a correction:
      * it must name, by number, a SETTLED claim of the same person ({@code corrects}); else it is refused.
      */
     @Transactional
@@ -139,7 +139,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        LocalDate on = date != null ? date : sheets.today(sheetId);
+        LocalDate on = date != null ? date : sheets.entryDefault(sheetId);
         periods.requireOpenOn(sheetId, on);
         requireNotAfterRetirement(person, on);
         requireCorrects(sheetId, personId, amount, corrects);
