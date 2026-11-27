@@ -19,6 +19,8 @@ export type Person = {
   version: number;
   retired: boolean;
   retiredFrom: string | null;
+  /** Whether the retirement date is reached on the sheet's today: their open, unbound claims count in no live total. */
+  retiredNow: boolean;
   held: boolean;
   holds: PersonHold[];
   patronIds: number[];

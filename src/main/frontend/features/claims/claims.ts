@@ -20,9 +20,20 @@ export type Hold = { from: string | null; to: string | null };
 /** The holds of each person on hold, by person id (from the sheet's people). */
 export type Held = ReadonlyMap<number, ReadonlyArray<Hold>>;
 
-/** The holds of the people on hold (from the sheet's people), by person id. */
-export function heldIds(people: ReadonlyArray<{ id: number; holds?: Hold[] }>): Held {
-  return new Map(people.filter((p) => (p.holds ?? []).length > 0).map((p) => [p.id, p.holds ?? []]));
+/** A hold that covers every date. */
+const WHOLE: Hold = { from: null, to: null };
+
+/**
+ * The holds of the people on hold (from the sheet's people), by person id. A person whose retirement
+ * date is reached on the sheet's today (`retiredNow`) is held as if by a hold covering every date: their
+ * OPEN (and PENDING) claims, unless bound by a statement, leave every live total.
+ */
+export function heldIds(people: ReadonlyArray<{ id: number; holds?: Hold[]; retiredNow?: boolean }>): Held {
+  return new Map(
+    people
+      .filter((p) => p.retiredNow || (p.holds ?? []).length > 0)
+      .map((p) => [p.id, p.retiredNow ? [WHOLE] : p.holds ?? []]),
+  );
 }
 
 const NONE_HELD: Held = new Map();

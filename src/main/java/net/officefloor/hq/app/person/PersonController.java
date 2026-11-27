@@ -36,11 +36,11 @@ public class PersonController {
 
     /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom, boolean held, List<HoldView> holds, List<Long> patronIds,
+            LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
             List<GradeView> grades, Integer terms) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom(), p.isHeld(),
+                    p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
                     p.getTerms());

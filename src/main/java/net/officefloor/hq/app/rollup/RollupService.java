@@ -317,7 +317,7 @@ public class RollupService {
      */
     private static boolean countedAt(Person p, Claim c, ClaimStatus status, LocalDate today) {
         return status != null && status.counts()
-                && !(status.isOpen() && c.getStatus().isOpen() && !c.isBound() && p.heldOn(c.getDate()))
+                && !(status.isOpen() && c.getStatus().isOpen() && !c.isBound() && leftOut(p, c, today))
                 && !c.isDeferredOn(today);
     }
 
@@ -346,12 +346,20 @@ public class RollupService {
 
     /**
      * Whether a person's claim counts toward live totals: OPEN and SETTLED claims do, except a
-     * person's OPEN (and PENDING) claims dated within one of their holds, unless bound by a statement,
-     * and a claim deferred on the sheet's {@code today}.
+     * person's OPEN (and PENDING) claims dated within one of their holds or once their retirement
+     * date is reached on {@code today}, unless bound by a statement, and a claim deferred on the sheet's {@code today}.
      */
     public static boolean counts(Person p, Claim c, LocalDate today) {
-        return c.getStatus().counts() && !(c.getStatus().isOpen() && !c.isBound() && p.heldOn(c.getDate()))
+        return c.getStatus().counts() && !(c.getStatus().isOpen() && !c.isBound() && leftOut(p, c, today))
                 && !c.isDeferredOn(today);
+    }
+
+    /**
+     * Whether a person's open, unbound claim is left out of the live totals: it is dated within one of
+     * their holds, or their retirement date is reached on the sheet's {@code today}.
+     */
+    private static boolean leftOut(Person p, Claim c, LocalDate today) {
+        return p.heldOn(c.getDate()) || p.retiredOn(today);
     }
 
     private static BigDecimal zero() {
