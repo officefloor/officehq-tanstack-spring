@@ -20,7 +20,8 @@ import { gradeOn } from '../people/people';
 // The sheet's periods, added here: a name (unique on the sheet) and a from and to date, inclusive,
 // no two overlapping. Each shows its due-total: the due figures of the claims that count whose date
 // falls in it, added up the same way as the sheet's due-total (a person whose due-total is n/a adds
-// nothing). A period can be closed: its due-total is then the one fixed at that moment, and the
+// nothing), which is the sum of each person's figure for it (shown on their row). A period can be
+// closed: its and every person's figures are then the ones fixed at that moment, and the
 // server refuses any change to a claim dated inside it.
 // A steward can reopen a closed period: its due-total is then live again.
 
@@ -33,22 +34,39 @@ function Periods() {
 type Form = { name: string; from: string; to: string };
 const EMPTY: Form = { name: '', from: '', to: '' };
 
-/** A period's due-total over every person's counted claims dated in it. */
-export function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
-  const dues: string[] = [];
-  for (const person of people) {
-    const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
-    const gradeToday = gradeOn(person, late.today);
-    const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
-    if (noRateToday && !mine.some((c) => fixedDue(c) !== null
-      // a figure at a grade the person had on the claim's date other than today's, or one dated up
-      // to today (at a rate that has since ended)
-      || ((gradeOn(person, c.date) !== gradeToday || c.date <= late.today) && claimDue(c, gradeOn(person, c.date), rates, floor, late) !== NA))) continue; // their due-total is n/a
-    for (const c of mine) {
-      if (period.from <= c.date && c.date <= period.to) dues.push(claimDue(c, gradeOn(person, c.date), rates, floor, late));
-    }
+/**
+ * A person's live due-total for a period: the due of their counted claims dated in it (0.00 when
+ * their due-total is n/a; a claim whose due is n/a adds nothing).
+ */
+export function personPeriodDueLive(period: Period, person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
+  const gradeToday = gradeOn(person, late.today);
+  const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
+  if (noRateToday && !mine.some((c) => fixedDue(c) !== null
+    // a figure at a grade the person had on the claim's date other than today's, or one dated up
+    // to today (at a rate that has since ended)
+    || ((gradeOn(person, c.date) !== gradeToday || c.date <= late.today) && claimDue(c, gradeOn(person, c.date), rates, floor, late) !== NA))) {
+    return sumKnown([]); // their due-total is n/a
   }
+  const dues = mine
+    .filter((c) => period.from <= c.date && c.date <= period.to)
+    .map((c) => claimDue(c, gradeOn(person, c.date), rates, floor, late));
   return sumKnown(dues.filter((d) => d !== NA));
+}
+
+/**
+ * A person's due-total for a period as shown: fixed when the period was closed (0.00 for a person
+ * added since), else live.
+ */
+export function personPeriodDue(period: Period, person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+  if (period.closed) return period.personTotals?.[String(person.id)] ?? sumKnown([]);
+  return personPeriodDueLive(period, person, claims, rates, byGrade, floor, late);
+}
+
+/** A period's due-total: the sum of every person's figure for it. */
+export function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+  if (period.closed && period.closedTotal !== null) return period.closedTotal;
+  return sumKnown(people.map((p) => personPeriodDue(period, p, claims, rates, byGrade, floor, late)));
 }
 
 // A period's close and reopen buttons; a refusal (closing a closed period, reopening one that is not

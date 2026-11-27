@@ -1,6 +1,5 @@
 package net.officefloor.hq.app.period;
 
-import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
@@ -70,7 +69,7 @@ public class PeriodService {
     }
 
     /**
-     * Close a period, fixing its due-total as it is now; later rate changes do not alter it. Refused
+     * Close a period, fixing each person's due-total for it (and so its own) as it is now; later rate changes do not alter it. Refused
      * when the period is already closed. The sheet row is locked meanwhile, so the total is taken
      * against a settled store.
      */
@@ -83,10 +82,9 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
-        BigDecimal total = rollup.periodDueTotal(sheetId, period.getFromDate(), period.getToDate());
-        period.close(total);
+        period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()));
         Period saved = periods.saveAndFlush(period);
-        audit.change("PERIOD_CLOSED", sheetId, by, "period", name, "total", total.toPlainString());
+        audit.change("PERIOD_CLOSED", sheetId, by, "period", name, "total", saved.getClosedTotal().toPlainString());
         return saved;
     }
 

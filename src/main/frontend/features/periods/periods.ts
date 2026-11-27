@@ -4,9 +4,17 @@ import { useCurrentSheet } from '../session/session';
 
 /**
  * A period of the sheet: a name and a from and to date (yyyy-mm-dd), both inclusive. A closed
- * period carries the due-total fixed when it was closed.
+ * period carries the due-total fixed when it was closed, and each person's (by person id) fixed then.
  */
-export type Period = { id: number; name: string; from: string; to: string; closed: boolean; closedTotal: string | null };
+export type Period = {
+  id: number;
+  name: string;
+  from: string;
+  to: string;
+  closed: boolean;
+  closedTotal: string | null;
+  personTotals: Record<string, string>;
+};
 
 export const periodsKey = (sheet: string) => ['sheet', sheet, 'periods'] as const;
 

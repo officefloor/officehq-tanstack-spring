@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.period;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,6 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** A period of a sheet: a name and a from and to date, both inclusive. */
 @Entity
@@ -36,6 +43,13 @@ public class Period {
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
 
+    /** Each person's due-total for the period, fixed when it was closed (empty while open). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_total", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "total", nullable = false)
+    private Map<Long, BigDecimal> personTotals = new LinkedHashMap<>();
+
     protected Period() {
     }
 
@@ -56,16 +70,27 @@ public class Period {
         return !on.isBefore(fromDate) && !on.isAfter(toDate);
     }
 
-    /** Close the period, fixing its due-total as it is now. */
-    public void close(BigDecimal total) {
+    /**
+     * Close the period, fixing each person's due-total for it as it is now; its own due-total is
+     * their sum.
+     */
+    public void close(Map<Long, BigDecimal> perPerson) {
         this.closed = true;
-        this.closedTotal = total;
+        this.personTotals.clear();
+        this.personTotals.putAll(perPerson);
+        this.closedTotal = perPerson.values().stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
 
     /** Reopen the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;
         this.closedTotal = null;
+        this.personTotals.clear();
+    }
+
+    /** Each person's fixed due-total for the period, by person id (empty while open). */
+    public Map<Long, BigDecimal> getPersonTotals() {
+        return personTotals;
     }
 
     public boolean isClosed() {

@@ -65,9 +65,7 @@ function Summary() {
             <tr key={p.id} data-testid={`summary-period-${p.name}`}>
               <td>{p.name}</td>
               <td data-testid={`summary-period-${p.name}-due-total`}>
-                {p.closed && p.closedTotal !== null
-                  ? p.closedTotal
-                  : periodDueTotal(p, people.data, claims.data, rates.data, byGrade, floor, late)}
+                {periodDueTotal(p, people.data, claims.data, rates.data, byGrade, floor, late)}
               </td>
             </tr>
           ))}

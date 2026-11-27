@@ -6,7 +6,9 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,12 +24,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Validated
 public class PeriodController {
 
-    /** A period as the screen shows it. */
+    /** A period as the screen shows it; a closed one carries each person's fixed due-total for it. */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
-            String closedTotal) {
+            String closedTotal, Map<Long, String> personTotals) {
         static PeriodView of(Period p) {
+            Map<Long, String> fixed = new LinkedHashMap<>();
+            p.getPersonTotals().forEach((id, t) -> fixed.put(id, t.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), fixed);
         }
     }
 

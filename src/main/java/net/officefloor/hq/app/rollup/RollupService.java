@@ -209,35 +209,37 @@ public class RollupService {
     }
 
     /**
-     * The due-total of a period (from..to, inclusive) as the screen shows it now: the due figures of
-     * the counted claims dated in it, added up the same way as the sheet's due-total (a person whose
-     * due-total is n/a adds nothing, nor does a claim whose due is n/a).
+     * Each person's due-total for a period (from..to, inclusive) as the screen shows it now, by person
+     * id in the order added: the due figures of their counted claims dated in it, added up the same
+     * way as the sheet's due-total (0.00 for a person whose due-total is n/a; a claim whose due is n/a
+     * adds nothing). The period's due-total is their sum.
      */
     @Transactional(readOnly = true)
-    public BigDecimal periodDueTotal(String sheetId, LocalDate from, LocalDate to) {
+    public Map<Long, BigDecimal> personPeriodDueTotals(String sheetId, LocalDate from, LocalDate to) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
         BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ONE);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Late late = late(sheetId);
-        BigDecimal total = zero();
+        Map<Long, BigDecimal> totals = new LinkedHashMap<>();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            BigDecimal total = zero();
             List<Claim> counted = sheetClaims.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
-            if (noRateToday && counted.stream().noneMatch(c -> keepsFigure(sheetRates, floor, late, p, c, today, sheetClaims))) {
-                continue;
-            }
-            for (Claim c : counted) {
-                if (!c.getDate().isBefore(from) && !c.getDate().isAfter(to)) {
-                    BigDecimal due = figure(sheetRates, floor, late, p, c, sheetClaims);
-                    if (due != null) {
-                        total = total.add(due);
+            if (!noRateToday || counted.stream().anyMatch(c -> keepsFigure(sheetRates, floor, late, p, c, today, sheetClaims))) {
+                for (Claim c : counted) {
+                    if (!c.getDate().isBefore(from) && !c.getDate().isAfter(to)) {
+                        BigDecimal due = figure(sheetRates, floor, late, p, c, sheetClaims);
+                        if (due != null) {
+                            total = total.add(due);
+                        }
                     }
                 }
             }
+            totals.put(p.getId(), total.setScale(2, RoundingMode.UNNECESSARY));
         }
-        return total.setScale(2, RoundingMode.UNNECESSARY);
+        return totals;
     }
 
     /**
