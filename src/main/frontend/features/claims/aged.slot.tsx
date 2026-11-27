@@ -1,5 +1,6 @@
+import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
-import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
+import { gradeOn, holdsOf, usePeople, type PersonView } from '../people/usePeople';
 import { counts, isOpen, useClaims, type ClaimView } from './useClaims';
 import { claimDue, daysBetween, sumSkippingNa, useLate, useRates, type Late, type RateView } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
@@ -58,7 +59,33 @@ function PersonAged({ sheetId, person }: { sheetId: string; user: string; person
   );
 }
 
+/** The sheet's age buckets: every person's bucket figure simply added up (not trimmed). */
+function SheetAged({ sheetId }: { sheetId: string; user: string }) {
+  const people = usePeople(sheetId);
+  const claims = useClaims(sheetId);
+  const rates = useRates(sheetId);
+  const today = useSheetToday(sheetId);
+  const floor = useSettings(sheetId).data?.floor;
+  const late = useLate(sheetId);
+  const all = claims.data ?? [];
+  const each = (people.data ?? []).map((p) =>
+    agedOf(p, all.filter((c) => c.personId === p.id), rates.data, today, floor, late),
+  );
+  return (
+    <section data-testid="aged-rollup">
+      <p>
+        Aged 0–30: <strong data-testid="rollup-aged-0-30">{sumSkippingNa(each.map((a) => a.upTo30))}</strong>
+        {' · '}
+        Aged 31–60: <strong data-testid="rollup-aged-31-60">{sumSkippingNa(each.map((a) => a.upTo60))}</strong>
+        {' · '}
+        Aged 61+: <strong data-testid="rollup-aged-61">{sumSkippingNa(each.map((a) => a.over60))}</strong>
+      </p>
+    </section>
+  );
+}
+
 export const contributions = [
   PersonHead.fill({ order: 26, Component: AgedHead }),
   PersonCells.fill({ order: 26, Component: PersonAged }),
+  SheetBody.fill({ order: 27, Component: SheetAged }),
 ];

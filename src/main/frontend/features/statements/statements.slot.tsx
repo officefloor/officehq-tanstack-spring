@@ -23,9 +23,9 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
   const statements = useStatements(sheetId);
   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
   const last = mine[mine.length - 1];
-  // One line per statement still standing, oldest first by its date (taken in turn on the same date), so
-  // statements a merge or a transfer brought over sit among the person's own.
-  const lines = [...mine].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  // One line per statement still standing, in the person's statement order as the server lists it (its
+  // place in the list, then id), so statements a merge or a transfer brought over keep their place.
+  const lines = mine;
   const queryClient = useQueryClient();
   const [asOf, setAsOf] = useState('');
 
