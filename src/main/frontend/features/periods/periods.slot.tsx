@@ -13,16 +13,16 @@ import { NA, claimDue, fixedDue, sumKnown, useRateByGrade, useRates } from '../r
 import type { Rate } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
-import { periodsKey, usePeriods } from './periods';
+import { claimPeriodDate, periodsKey, usePeriods } from './periods';
 import type { Period } from './periods';
 import { gradeOn } from '../people/people';
 
 // The sheet's periods, added here: a name (unique on the sheet) and a from and to date, inclusive,
-// no two overlapping. Each shows its due-total: the due figures of the claims whose date falls in it
+// no two overlapping. Each shows its due-total: the due figures of the claims whose due-by falls in it
 // that counted by their status at the end of its last day, added up the same way as the sheet's
 // due-total (a person whose due-total is n/a adds nothing), which is the sum of each person's figure for it (shown on their row). A period can be
 // closed: its and every person's figures are then the ones fixed at that moment, and the
-// server refuses any change to a claim dated inside it.
+// server refuses any change to a claim whose due-by is inside it.
 // A steward can reopen a closed period: its due-total is then live again.
 
 function Periods() {
@@ -51,7 +51,7 @@ export function personPeriodDueLive(period: Period, person: Person, claims: Clai
     return sumKnown([]); // their due-total is n/a
   }
   const dues = mine
-    .filter((c) => period.from <= c.date && c.date <= period.to)
+    .filter((c) => period.from <= claimPeriodDate(c) && claimPeriodDate(c) <= period.to)
     .map((c) => claimDue(c, gradeOn(person, c.date), rates, floor, late));
   return sumKnown(dues.filter((d) => d !== NA));
 }

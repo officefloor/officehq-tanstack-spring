@@ -34,3 +34,8 @@ export function usePeriods() {
 export function periodOf(periods: Period[], date: string): Period | undefined {
   return periods.find((p) => p.from <= date && date <= p.to);
 }
+
+/** The date that places a claim in a period: its due-by as fixed at creation (its date when it has none). */
+export function claimPeriodDate(claim: { date: string; dueBy?: string | null }): string {
+  return claim.dueBy ?? claim.date;
+}

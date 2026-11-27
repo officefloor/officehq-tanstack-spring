@@ -83,7 +83,7 @@ public class Claim {
     @Column(name = "split_from", length = 120)
     private String splitFrom;
 
-    /** Whether the claim was added while the period its date falls in was soft-closed. */
+    /** Whether the claim was added while the period its due-by falls in was soft-closed. */
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
 
@@ -156,6 +156,14 @@ public class Claim {
 
     public void setDueBy(LocalDate dueBy) {
         this.dueBy = dueBy;
+    }
+
+    /**
+     * The date that places the claim in a period: its due-by as fixed at creation (an edit, a re-date
+     * or a move leaves it as it is); its date for a claim the store held from before with none.
+     */
+    public LocalDate getPeriodDate() {
+        return dueBy != null ? dueBy : date;
     }
 
     public ClaimStatus getStatus() {

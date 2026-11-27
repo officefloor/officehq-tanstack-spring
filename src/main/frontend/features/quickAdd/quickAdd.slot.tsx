@@ -74,7 +74,7 @@ function QuickAddBar() {
       </button>
       {add.isError && (
         <span data-testid="quick-error">
-          Enter a name and an amount (0.00 or more, up to two decimals); a claim cannot be dated in a closed period.
+          Enter a name and an amount (0.00 or more, up to two decimals); a claim whose due-by (its date plus its terms) falls in a closed period cannot be added.
         </span>
       )}
     </form>

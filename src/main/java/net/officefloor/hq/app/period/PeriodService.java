@@ -210,11 +210,11 @@ public class PeriodService {
         return periods.softClosedOn(sheetId, on);
     }
 
-    /** Refuse a change to a claim dated inside a closed period of the sheet. */
+    /** Refuse a change to a claim whose due-by (the date given) is inside a closed period of the sheet. */
     @Transactional(readOnly = true)
     public void requireOpenOn(String sheetId, LocalDate on) {
         if (periods.closedOn(sheetId, on)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's date is in a closed period");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's due-by is in a closed period");
         }
     }
 

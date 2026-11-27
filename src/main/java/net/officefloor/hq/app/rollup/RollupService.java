@@ -319,7 +319,7 @@ public class RollupService {
 
     /**
      * Each person's due-total for a period (from..to, inclusive) as the screen shows it now, by person
-     * id in the order added: the due figures, as shown now, of their claims dated in it that counted by
+     * id in the order added: the due figures, as shown now, of their claims whose due-by falls in it that counted by
      * the status each had at the end of the period's last day (as its status log records it: a claim
      * added after then does not count), less a claim deferred or held as the live rules say; added up
      * the same way as the sheet's due-total (0.00 for a person whose due-total is n/a; a claim whose
@@ -345,7 +345,7 @@ public class RollupService {
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
             if (!noRateToday || counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims))) {
                 for (Claim c : counted) {
-                    if (!c.getDate().isBefore(from) && !c.getDate().isAfter(to)) {
+                    if (!c.getPeriodDate().isBefore(from) && !c.getPeriodDate().isAfter(to)) {
                         BigDecimal due = figure(sheetRates, late, p, c, sheetClaims);
                         if (due != null) {
                             total = total.add(due);

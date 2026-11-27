@@ -9,7 +9,7 @@ import type { Person } from '../people/people';
 import { claimsKey, heldIds, sumAmounts, useClaims } from './claims';
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
-import { periodOf, usePeriods } from '../periods/periods';
+import { claimPeriodDate, periodOf, usePeriods } from '../periods/periods';
 import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { dueBy, isOverdue } from '../overdue/overdue';
 import { gradeOn, usePeople } from '../people/people';
@@ -36,7 +36,7 @@ type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettl
 
 // A claim's action buttons: its status buttons and its Edit. Every status button is offered; one the
 // claim's status does not allow is refused by the server and shows the claim's error. Only a DRAFT
-// outside a closed period can be edited: Edit on any other claim is refused with the claim's error and
+// whose due-by is outside a closed period can be edited: Edit on any other claim is refused with the claim's error and
 // opens no editor (to change an open claim, void it and add a new one). Edit locks the claim on the
 // server for other users until its editor is saved or cancelled (or the sheet's today changes); Edit on
 // a claim another user holds open, or by a viewer, is refused the same way. The error goes with the
@@ -97,7 +97,7 @@ function ClaimActions({
     },
   });
   const submitDefer = useSubmitOnce(defer);
-  // raise the claim's proofs count by one (refused for a settled or void claim, or one in a closed period)
+  // raise the claim's proofs count by one (refused for a settled or void claim, or one whose due-by is in a closed period)
   const proof = useMutation({
     mutationFn: () => postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/proof`, { by: user }),
     onSettled: async () => {
@@ -207,9 +207,9 @@ function ClaimActions({
     split.reset();
     redate.reset();
     setEditRefused(false);
-    // refused at once when the sheet as loaded already shows it cannot be edited (not a DRAFT, or dated
-    // in a closed period) or is held by another user
-    const period = periodOf(periods.data ?? [], claim.date);
+    // refused at once when the sheet as loaded already shows it cannot be edited (not a DRAFT, or its
+    // due-by in a closed period) or is held by another user
+    const period = periodOf(periods.data ?? [], claimPeriodDate(claim));
     if (claim.status !== 'DRAFT' || (period?.closed && !period.soft) || (claim.lockedBy != null && claim.lockedBy !== user)) {
       setEditRefused(true);
       return;
@@ -315,37 +315,37 @@ function ClaimActions({
       </button>
       {redate.isError && (
         <span data-testid="claim-error">
-          Only a steward can re-date a claim, and only an open or pending one, to a date (yyyy-mm-dd) not after its person retired; neither a claim dated in a closed period nor a new date inside one can be re-dated.
+          Only a steward can re-date a claim, and only an open or pending one, to a date (yyyy-mm-dd) not after its person retired; a claim whose due-by is in a closed period cannot be re-dated.
         </span>
       )}
       {split.isError && (
         <span data-testid="claim-error">
-          Only an open claim (not pending, deferred, settled, nor dated in a closed period) can be split, by a role that may open a claim, and the amount split off must be more than 0.00 and less than the claim's amount.
+          Only an open claim (not pending, deferred, settled, nor one whose due-by is in a closed period) can be split, by a role that may open a claim, and the amount split off must be more than 0.00 and less than the claim's amount.
         </span>
       )}
       {proof.isError && (
         <span data-testid="claim-error">
-          A settled or void claim takes no more proofs, nor does a claim dated in a closed period.
+          A settled or void claim takes no more proofs, nor does a claim whose due-by is in a closed period.
         </span>
       )}
       {defer.isError && (
         <span data-testid="claim-error">
-          Only an open claim can be deferred, to a date (yyyy-mm-dd) after the sheet's today, and not a claim dated in a closed period.
+          Only an open claim can be deferred, to a date (yyyy-mm-dd) after the sheet's today, and not a claim whose due-by is in a closed period.
         </span>
       )}
       {move.isError && (
         <span data-testid="claim-error">
-          Only a role the permission matrix allows (by default a steward) can move a claim, and only a draft, open or pending one, to another person on the sheet (not into a closed period, nor dated after that person retired).
+          Only a role the permission matrix allows (by default a steward) can move a claim, and only a draft, open or pending one, to another person on the sheet (not one whose due-by is in a closed period, nor dated after that person retired).
         </span>
       )}
       {editRefused && (
         <span data-testid="claim-error">
-          Only a draft claim outside a closed period can be edited (to change an open claim, void it and add a new one), not by a viewer, and not while another user has its editor open.
+          Only a draft claim whose due-by is outside any closed period can be edited (to change an open claim, void it and add a new one), not by a viewer, and not while another user has its editor open.
         </span>
       )}
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a void claim cannot change, nor can a claim dated in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a void claim cannot change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty.
         </span>
       )}
     </>
@@ -468,7 +468,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-proofs">{c.proofs ?? 0}</td>
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
               <td data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</td>
-              <td data-testid="claim-period">{periodOf(periods.data ?? [], c.date)?.name ?? ''}</td>
+              <td data-testid="claim-period">{periodOf(periods.data ?? [], claimPeriodDate(c))?.name ?? ''}</td>
               <td>
                 <ul data-testid="claim-log">
                   {(c.log ?? []).map((line, i) => (
@@ -522,7 +522,7 @@ function PersonClaims({ person }: { person: Person }) {
         </button>
         {save.isError && (
           <span data-testid="claim-form-error">
-            Enter an amount (up to two decimals; a negative amount is a correction and must give the number of a settled claim of this person it corrects) and a date as yyyy-mm-dd outside any closed period and not after the person retired; only a draft claim can be edited (a claim dated in a closed period cannot be).
+            Enter an amount (up to two decimals; a negative amount is a correction and must give the number of a settled claim of this person it corrects) and a date as yyyy-mm-dd not after the person retired; only a draft claim can be edited (not one whose due-by is in a closed period).
           </span>
         )}
       </form>
