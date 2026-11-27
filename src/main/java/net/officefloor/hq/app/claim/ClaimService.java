@@ -48,16 +48,29 @@ public class ClaimService {
         return claims.findBySheetIdOrderByIdDesc(sheetId);
     }
 
-    /** Add a claim to a person; a missing date takes the sheet's today. */
+    /** Add a claim (not a correction) to a person; a missing date takes the sheet's today. */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String by) {
+        return add(sheetId, personId, amount, date, note, null, by);
+    }
+
+    /**
+     * Add a claim to a person; a missing date takes the sheet's today. A negative amount is a correction:
+     * it must name, by number, a SETTLED claim of the same person ({@code corrects}); else it is refused.
+     */
+    @Transactional
+    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, Long corrects,
+            String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate on = date != null ? date : sheets.today(sheetId);
         periods.requireOpenOn(sheetId, on);
         requireNotAfterRetirement(person, on);
-        Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, on, note));
+        requireCorrects(sheetId, personId, amount, corrects);
+        Claim claim = new Claim(sheetId, personId, amount, on, note);
+        claim.setCorrects(corrects);
+        Claim saved = claims.saveAndFlush(claim);
         audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(),
                 "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);
         rollup.report(sheetId, by, before);
@@ -69,7 +82,8 @@ public class ClaimService {
      * that is no longer a draft cannot be edited (409): to change an open claim, void it and add a new one.
      */
     @Transactional
-    public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String by) {
+    public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, Long corrects,
+            String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -82,7 +96,9 @@ public class ClaimService {
         periods.requireOpenOn(sheetId, on);
         requireNotAfterRetirement(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person")), on);
+        requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
         claim.setAmount(amount);
+        claim.setCorrects(corrects);
         claim.setDate(on);
         claim.setNote(note);
         Claim saved = claims.saveAndFlush(claim);
@@ -155,6 +171,9 @@ public class ClaimService {
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
         BigDecimal base = claim.isStated() ? claim.getStatedDue()
                 : rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate());
+        if (claim.isCorrection()) {
+            return base; // a correction has no late charge
+        }
         return rollup.late(sheetId).withCharge(claim, base);
     }
 
@@ -170,6 +189,29 @@ public class ClaimService {
         if (roles.roleOf(sheetId, by) != Role.STEWARD) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a clerk cannot settle a claim whose due is above the clerk limit of " + limit.toPlainString());
+        }
+    }
+
+    /**
+     * A negative amount (a correction) must name, by number, a SETTLED claim of the same person; a
+     * claim that is not a correction names none. Anything else is refused (409).
+     */
+    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, Long corrects) {
+        if (amount.signum() >= 0) {
+            if (corrects != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "only a negative amount corrects a claim");
+            }
+            return;
+        }
+        if (corrects == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a negative amount must name the settled claim it corrects");
+        }
+        boolean settled = claims.findBySheetIdAndPersonIdAndNumber(sheetId, personId, corrects)
+                .filter(c -> c.getStatus() == ClaimStatus.SETTLED).isPresent();
+        if (!settled) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "claim " + corrects + " is not a settled claim of this person");
         }
     }
 

@@ -61,7 +61,8 @@ public class RollupService {
 
         /** The late charge on a claim whose figure (bound, else floored live) is {@code base}. */
         public BigDecimal charge(Claim c, BigDecimal base) {
-            if (base == null || today == null || c.getStatus() != ClaimStatus.OPEN || pct.signum() == 0) {
+            if (base == null || today == null || c.getStatus() != ClaimStatus.OPEN || pct.signum() == 0
+                    || c.isCorrection()) {
                 return zero();
             }
             LocalDate dueBy = c.getDate().plusDays(terms);
@@ -229,9 +230,18 @@ public class RollupService {
             return late.withCharge(c, c.getStatedDue());
         }
         return late.withCharge(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
-                .map(r -> c.getAmount().multiply(r.getPct()).divide(BigDecimal.valueOf(100), 2,
-                        RoundingMode.HALF_EVEN).max(floor))
+                .map(r -> applyRate(c.getAmount(), r.getPct(), floor))
                 .orElse(null));
+    }
+
+    /**
+     * An amount's live due at a rate: the amount times the percent, divided by 100 and rounded half to
+     * even to two decimals, raised to the floor when below it — except a negative amount (a
+     * correction), which has no floor.
+     */
+    public static BigDecimal applyRate(BigDecimal amount, BigDecimal pct, BigDecimal floor) {
+        BigDecimal due = amount.multiply(pct).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_EVEN);
+        return amount.signum() < 0 ? due : due.max(floor);
     }
 
     private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on) {

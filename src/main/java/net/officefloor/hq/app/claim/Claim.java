@@ -59,6 +59,10 @@ public class Claim {
     @Column(name = "stated_due", precision = 19, scale = 2)
     private BigDecimal statedDue;
 
+    /** The number of the SETTLED claim this one corrects; none unless the claim is a correction. */
+    @Column(name = "corrects_number")
+    private Long corrects;
+
     protected Claim() {
     }
 
@@ -136,6 +140,19 @@ public class Claim {
 
     public void setOpenedBy(String openedBy) {
         this.openedBy = openedBy;
+    }
+
+    public Long getCorrects() {
+        return corrects;
+    }
+
+    public void setCorrects(Long corrects) {
+        this.corrects = corrects;
+    }
+
+    /** A correction: a negative amount; its due has no floor and no late charge. */
+    public boolean isCorrection() {
+        return amount.signum() < 0;
     }
 
     public boolean isStated() {

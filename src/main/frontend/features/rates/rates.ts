@@ -21,27 +21,38 @@ export function useRates() {
 
 export const NA = 'n/a';
 
-/** A two-decimal amount ("12.34") as exact hundredths. */
+/** A two-decimal amount ("12.34", "-0.30") as exact hundredths. */
 function hundredths(v: string): bigint {
-  const [whole, frac = ''] = v.trim().split('.');
-  return BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  const t = v.trim();
+  const negative = t.startsWith('-');
+  const [whole, frac = ''] = (negative ? t.slice(1) : t).split('.');
+  const h = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  return negative ? -h : h;
 }
 
 function show(h: bigint): string {
-  const s = h.toString().padStart(3, '0');
-  return `${s.slice(0, -2)}.${s.slice(-2)}`;
+  const negative = h < 0n;
+  const s = (negative ? -h : h).toString().padStart(3, '0');
+  return `${negative ? '-' : ''}${s.slice(0, -2)}.${s.slice(-2)}`;
 }
 
 /**
  * An amount times a percent, divided by 100, rounded half to even (banker's rounding) to two
- * decimals — computed exactly. Both are two-decimal strings; amounts and rates are never negative.
+ * decimals — computed exactly. Both are two-decimal strings; rates are never negative, an amount is
+ * negative for a correction (rounded the same way, by its size).
  */
 export function applyRate(amount: string, pct: string): string {
   const product = hundredths(amount) * hundredths(pct); // in 1/10000 of a cent
-  let cents = product / 10000n;
-  const rest = product % 10000n;
+  const size = product < 0n ? -product : product;
+  let cents = size / 10000n;
+  const rest = size % 10000n;
   if (rest > 5000n || (rest === 5000n && cents % 2n === 1n)) cents += 1n;
-  return show(cents);
+  return show(product < 0n ? -cents : cents);
+}
+
+/** A correction: a claim with a negative amount. Its due has no floor and no late charge. */
+export function isCorrection(claim: { amount: string }): boolean {
+  return hundredths(claim.amount) < 0n;
 }
 
 /** Two-decimal values added up exactly, skipping n/a. */
@@ -81,13 +92,14 @@ export function useRateByGrade(): Map<string, string> {
 }
 
 /**
- * An amount's due for a grade on a date, raised to the floor (two decimals) when below it: n/a when
- * no rate of the grade applies on that date.
+ * An amount's due for a grade on a date, raised to the floor (two decimals) when below it (a
+ * negative amount, a correction, has no floor): n/a when no rate of the grade applies on that date.
  */
 export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, floor: string): string {
   const pct = rateOn(rates, grade, date);
   if (pct === undefined) return NA;
   const due = applyRate(amount, pct);
+  if (hundredths(amount) < 0n) return due;
   return hundredths(due) < hundredths(floor) ? show(hundredths(floor)) : due;
 }
 
@@ -113,7 +125,7 @@ function daysBetween(from: string, to: string): number {
  * full 30 days it is overdue, rounded half to even to two decimals. Never bound by a statement.
  */
 export function lateCharge(claim: DueClaim, base: string, late: Late): string {
-  if (base === NA || claim.status !== 'OPEN') return '0.00';
+  if (base === NA || claim.status !== 'OPEN' || isCorrection(claim)) return '0.00';
   const overdueDays = daysBetween(claim.date, late.today) - late.terms;
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
   if (periods === 0) return '0.00';

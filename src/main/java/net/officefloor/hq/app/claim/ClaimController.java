@@ -29,25 +29,28 @@ public class ClaimController {
     /** A claim as the screen shows it: the amount always with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, Long number, String settledDue, String openedBy, boolean stated,
-            String statedDue) {
+            String statedDue, Long corrects) {
         public static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
-                    c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString());
+                    c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
+                    c.getCorrects());
         }
     }
 
     /**
-     * The claim form: an amount (0.00 or more, up to two decimals), a date (yyyy-mm-dd; blank takes
-     * the sheet's today) and a note (may be empty).
+     * The claim form: an amount (up to two decimals; a negative one is a correction), a date
+     * (yyyy-mm-dd; blank takes the sheet's today), a note (may be empty) and, for a correction, the
+     * number of the settled claim it corrects (blank: none).
      */
     public record ClaimForm(
-            @NotNull @Pattern(regexp = "\\s*\\d+(\\.\\d{1,2})?\\s*") String amount,
+            @NotNull @Pattern(regexp = "\\s*-?\\d+(\\.\\d{1,2})?\\s*") String amount,
             @Size(max = 20) String date,
             @Size(max = 1000) String note,
+            @Pattern(regexp = "\\s*(\\d{1,15})?\\s*") String corrects,
             @NotBlank @Size(max = 100) String by) {
 
         BigDecimal amountValue() {
@@ -63,6 +66,10 @@ public class ClaimController {
             } catch (DateTimeParseException e) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "date must be yyyy-mm-dd");
             }
+        }
+
+        Long correctsValue() {
+            return corrects == null || corrects.isBlank() ? null : Long.valueOf(corrects.trim());
         }
 
         String noteValue() {
@@ -91,7 +98,7 @@ public class ClaimController {
             @Valid @RequestBody ClaimForm body) {
         LocalDate date = body.dateValue();
         return ClaimView.of(service.add(sheet.trim(), personId, body.amountValue(), date, body.noteValue(),
-                body.by().trim()));
+                body.correctsValue(), body.by().trim()));
     }
 
     /** Edit a DRAFT claim; any other claim is refused (409). */
@@ -100,7 +107,7 @@ public class ClaimController {
             @Valid @RequestBody ClaimForm body) {
         LocalDate date = body.dateValue();
         return ClaimView.of(service.edit(sheet.trim(), id, body.amountValue(), date, body.noteValue(),
-                body.by().trim()));
+                body.correctsValue(), body.by().trim()));
     }
 
     /** Open a DRAFT claim. */

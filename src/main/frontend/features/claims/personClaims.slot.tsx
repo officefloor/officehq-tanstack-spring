@@ -28,8 +28,8 @@ function Claimed({ person }: { person: Person }) {
   return <td data-testid="person-claimed">{sumAmounts(mine, person.held ? new Set([person.id]) : undefined)}</td>;
 }
 
-type Form = { amount: string; date: string; note: string };
-const EMPTY: Form = { amount: '', date: '', note: '' };
+type Form = { amount: string; date: string; note: string; corrects: string };
+const EMPTY: Form = { amount: '', date: '', note: '', corrects: '' };
 
 type StatusAction = 'open' | 'settle' | 'void';
 
@@ -123,7 +123,7 @@ function PersonClaims({ person }: { person: Person }) {
   const save = useMutation({
     mutationFn: (v: { id: number | null } & Form) => {
       const base = `/api/sheets/${encodeURIComponent(sheet)}`;
-      const body = { amount: v.amount.trim(), date: v.date.trim(), note: v.note.trim(), by: user };
+      const body = { amount: v.amount.trim(), date: v.date.trim(), note: v.note.trim(), corrects: v.corrects.trim(), by: user };
       return v.id === null
         ? postJson<Claim>(`${base}/people/${person.id}/claims`, body)
         : putJson<Claim>(`${base}/claims/${v.id}`, body);
@@ -151,7 +151,7 @@ function PersonClaims({ person }: { person: Person }) {
   const openEditor = (c: Claim) => {
     save.reset();
     setEditing(c.id);
-    setForm({ amount: c.amount, date: c.date, note: c.note });
+    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
   };
 
   const cancel = () => {
@@ -171,6 +171,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-date">{c.date}</td>
               <td data-testid="claim-note">{c.note}</td>
               <td data-testid="claim-due">{rates.isSuccess && floor && late ? claimDue(c, gradeOn(person, c.date), rates.data, floor, late) : (c.settledDue ?? '')}</td>
+              <td data-testid="claim-corrects">{c.corrects ?? ''}</td>
               <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>
               <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today) ? 'yes' : 'no') : ''}</td>
               <td data-testid="claim-status">{c.status}</td>
@@ -209,12 +210,19 @@ function PersonClaims({ person }: { person: Person }) {
           value={form.note}
           onChange={(e) => change({ note: e.target.value })}
         />
+        <input
+          data-testid="claim-form-corrects"
+          placeholder="Corrects claim no."
+          inputMode="numeric"
+          value={form.corrects}
+          onChange={(e) => change({ corrects: e.target.value })}
+        />
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing === null ? 'Add claim' : 'Save claim'}
         </button>
         {save.isError && (
           <span data-testid="claim-form-error">
-            Enter an amount of 0.00 or more (up to two decimals) and a date as yyyy-mm-dd outside any closed period and not after the person retired; only a draft claim can be edited (a claim dated in a closed period cannot be).
+            Enter an amount (up to two decimals; a negative amount is a correction and must give the number of a settled claim of this person it corrects) and a date as yyyy-mm-dd outside any closed period and not after the person retired; only a draft claim can be edited (a claim dated in a closed period cannot be).
           </span>
         )}
       </form>
