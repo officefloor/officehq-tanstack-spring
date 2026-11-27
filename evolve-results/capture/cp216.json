@@ -1,0 +1,74 @@
+{
+  "checkpoint": 216,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp216_cuts-frozen-at-close",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    187,
+    191,
+    201,
+    213
+  ],
+  "replaced_tests": [
+    "cp187_cut-history.spec.ts::cut history",
+    "cp191_clerk-limit-per-grade.spec.ts::clerk limit per grade scenario 2",
+    "cp201_consolidated-grades.spec.ts::consolidated grades scenario 3",
+    "cp213_parent-plans.spec.ts::parent plans scenario 3"
+  ],
+  "request": {
+    "spec": "Closing or soft-closing a period now fixes every pool member's cut for that period as it stood at\nthat moment (the per-period cut cell shows the fixed figure from then on, even when the period\nclosed after its to-date), and reopening makes it live again.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nClosing or soft-closing a period now fixes every pool member's cut for that period as it stood at\nthat moment (the per-period cut cell shows the fixed figure from then on, even when the period\nclosed after its to-date), and reopening makes it live again.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f7cfe20f115c6ef0b23236ef6f3841b85c2a2996",
+  "reset_sha": "",
+  "preagent_sha": "12c5c5933379e16dc59603c164594cd75a6989cf",
+  "prev_sha": "12c5c5933379e16dc59603c164594cd75a6989cf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0301594,
+    "input_tokens": 42,
+    "output_tokens": 12795,
+    "cache_read_tokens": 1079777,
+    "cache_creation_tokens": 69767,
+    "num_turns": 22,
+    "duration_ms": 351965,
+    "duration_api_ms": 121227,
+    "model": "claude-opus-5-5",
+    "session_id": "8b47a676-952e-4229-9abd-f95b6dcf5dfe",
+    "stop_reason": "success",
+    "result_text": "Closing or soft-closing a period now freezes every pool member's cut for that period, and reopening makes it live again. `bin/e2e` passes all 4 tests.\n\n**How it works**\n- **New table:** migration `V109__period_pool_cut.sql` adds `period_pool_cut`. Each row is one member of one pool (crew pools included), identified by person id or member-pool name, with the cut it had. The cut is empty if the member had none.\n- **Close and soft-close:** both go through `PeriodService.fix`, which now saves every member's cut as the pools panel shows it at that moment, using the sheet's current pot, holds and today. That is why the test's P1 shows 10.00 rather than the 5.00 it showed as of P1's to-date. Re-closing a soft-closed period replaces its saved cuts.\n- **Automatic close:** the close that happens when today moves past a period's grace days goes through the same code, so its cuts are frozen too. They are worked out on the new today.\n- **Reopen:** deletes the period's saved cuts, so its cell goes back to the live figure.\n- **API:** the period endpoint now returns a `poolCuts` map, empty while the period is open. The new `PoolService.currentCuts` works out the figures being saved.\n- **Front end:** for a closed or soft-closed period, the `pool-cut-<period>` cell shows the saved figure, or blank if the member had no cut then. Open periods behave as before. The main changes are in `usePools.ts` and `pools.slot.tsx`.\n\n**Edge cases to be aware of**\n- A member added to a pool after its period closed shows a blank cell for that period.\n- The saved cuts don't use foreign keys to person or pool. Merging or transferring a person therefore leaves their old frozen figures under their old id, and they won't follow the person to the new one.\n- Cloning a sheet already reopens every period, so frozen cuts aren't copied to the clone.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0301594,
+        "num_turns": 22,
+        "duration_ms": 351965,
+        "duration_api_ms": 121227,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp216.agent.jsonl",
+  "agent_diff_file": "cp216.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
