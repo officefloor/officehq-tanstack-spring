@@ -1,0 +1,153 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 18ddc938..676212b5 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -10,7 +10,8 @@ import type { Statement } from './statements';
+ 
+ // Statements: a person's statement button, which records their due-total now and binds each of
+ // their counting claims to the figure it has now; and on the row their statement count, the last
+-// statement's due-total and its date.
++// statement's due-total and its date. A steward can cancel the last statement: the claims it bound
++// are live again and the row shows the statement before it.
+ 
+ function StatementHeads() {
+   return (
+@@ -39,6 +40,19 @@ function PersonStatements({ person }: { person: Person }) {
+     },
+   });
+   const run = useRowAction(`person-${person.id}`, take);
++  const cancel = useMutation({
++    mutationFn: () =>
++      postJson<Statement>(`/api/sheets/${encodeURIComponent(sheet)}/people/${person.id}/statement/cancel`, {
++        by: user,
++      }),
++    onSettled: async () => {
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: statementsKey(sheet) }),
++      ]);
++    },
++  });
++  const runCancel = useRowAction(`person-${person.id}`, cancel);
+ 
+   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
+   const last = mine.length > 0 ? mine[mine.length - 1] : undefined;
+@@ -51,7 +65,16 @@ function PersonStatements({ person }: { person: Person }) {
+         <button type="button" data-testid="person-statement" disabled={take.isPending} onClick={() => run(undefined)}>
+           Statement
+         </button>
++        <button
++          type="button"
++          data-testid="person-unstate"
++          disabled={cancel.isPending}
++          onClick={() => runCancel(undefined)}
++        >
++          Cancel statement
++        </button>
+         {take.isError && <span data-testid="person-error">The statement could not be taken.</span>}
++        {cancel.isError && <span data-testid="person-error">The statement could not be cancelled.</span>}
+       </td>
+     </>
+   );
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 8cea371c..cc18934f 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -153,7 +153,7 @@ public class PeriodService {
+         }
+         sheetRows.findForUpdate(changed.sheetId()).orElseThrow();
+         List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
+-                .filter(p -> !p.isHardClosed())
++                .filter(p -> !p.isClosed()) // open only: a soft-closed period keeps its fixed figures
+                 .filter(p -> p.getToDate().plusDays(changed.graceDays()).isBefore(changed.today()))
+                 .sorted(Comparator.comparing(Period::getToDate))
+                 .toList();
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementController.java b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+index 60143273..a95c2083 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementController.java
+@@ -48,4 +48,11 @@ public class StatementController {
+             @Valid @RequestBody ByForm body) {
+         return StatementView.of(service.take(sheet.trim(), personId, body.by().trim()));
+     }
++
++    /** Cancel the person's last statement (a steward). */
++    @PostMapping("/people/{personId}/statement/cancel")
++    public StatementView cancel(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
++            @Valid @RequestBody ByForm body) {
++        return StatementView.of(service.cancel(sheet.trim(), personId, body.by().trim()));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+index b03598f5..3511907f 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+@@ -7,4 +7,7 @@ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+     /** The statements taken on a sheet, in the order they were taken. */
+     List<Statement> findBySheetIdOrderByIdAsc(String sheetId);
++
++    /** A person's statements on a sheet, the last taken first. */
++    List<Statement> findBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index d5c311fa..d1ac3482 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -11,6 +11,8 @@ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rate.RateService;
++import net.officefloor.hq.app.role.Role;
++import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.http.HttpStatus;
+@@ -28,9 +30,11 @@ public class StatementService {
+     private final SheetService sheets;
+     private final Audit audit;
+     private final RollupService rollup;
++    private final RoleService roles;
+ 
+     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
+-            RateService rates, SheetService sheets, Audit audit, RollupService rollup) {
++            RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles) {
++        this.roles = roles;
+         this.rollup = rollup;
+         this.statements = statements;
+         this.claims = claims;
+@@ -93,6 +97,34 @@ public class StatementService {
+         return saved;
+     }
+ 
++    /**
++     * Cancel a person's last statement (a steward only, 403 otherwise; 409 when the person has no
++     * statement). The claims it bound are live again — a figure an earlier statement bound is not
++     * restored — and the row shows the statement before it, if any.
++     */
++    @Transactional
++    public Statement cancel(String sheetId, Long personId, String by) {
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Person person = people.findByIdAndSheetId(personId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward may cancel a statement");
++        }
++        Statement last = statements.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId).stream().findFirst()
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "the person has no statement"));
++        // the last statement bound every claim of the person that is stated now
++        List<Claim> bound = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId).stream()
++                .filter(Claim::isStated).toList();
++        bound.forEach(Claim::unbind);
++        claims.saveAllAndFlush(bound);
++        statements.delete(last);
++        statements.flush();
++        audit.change("STATEMENT_CANCELLED", sheetId, by, "name", person.getName(),
++                "due-total", last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString());
++        rollup.report(sheetId, by, before);
++        return last;
++    }
++
+     /** The figure a claim keeps whatever rates do: settled, else bound by a statement; none if live. */
+     private static BigDecimal fixed(Claim c) {
+         return c.getSettledDue() != null ? c.getSettledDue() : c.isBound() ? c.getStatedDue() : null;
