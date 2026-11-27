@@ -453,7 +453,7 @@ public class RollupService {
     /**
      * The due a claim shows: its settled due (which froze any late charge in), else the due a statement
      * bound it to as it showed then, late charge and floor included (a PENDING claim too), else the greater
-     * of the floor in force on its date and its rate figure plus its late charge; a correction has neither
+     * of the floor in force on its date and its rate figure, plus the late charge on that floored figure; a correction has neither
      * (null: n/a).
      * Runs in the caller's transaction.
      */
@@ -471,14 +471,15 @@ public class RollupService {
             // A statement binds the due as shown: its late charge no longer follows the sheet's today.
             return c.getStatedDue();
         }
-        BigDecimal figure = rateFigure(book, person, c);
+        // The floor is applied first, to the rate figure; the late charge is worked out on the floored figure.
+        BigDecimal figure = floored(book, c, rateFigure(book, person, c));
         BigDecimal charge = lateCharge(book, person, c, figure);
-        return floored(book, c, figure == null || charge == null ? figure : figure.add(charge));
+        return figure == null || charge == null ? figure : figure.add(charge);
     }
 
     /**
-     * A figure with its late charge raised to the floor in force on the claim's date when below it
-     * (a correction has no floor; null stays null). The floor is applied last.
+     * A rate figure raised to the floor in force on the claim's date when below it
+     * (a correction has no floor; null stays null). The floor is applied before the late charge.
      */
     private BigDecimal floored(Book book, Claim c, BigDecimal value) {
         if (value == null || c.isCorrection()) {
@@ -514,15 +515,15 @@ public class RollupService {
 
     /**
      * The figure a claim would show today as an OPEN claim bound by no statement: its rate figure at
-     * today's rates and grades plus the late charge it would carry today, but at least the floor (null: n/a). This
+     * today's rates and grades, raised to the floor, plus the late charge it would carry today on that (null: n/a). This
      * is the figure a re-settle freezes in. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
     public BigDecimal openDue(String sheetId, Person person, Claim c) {
         Book book = live(sheetId);
-        BigDecimal figure = rateFigure(book, person, c);
+        BigDecimal figure = floored(book, c, rateFigure(book, person, c));
         BigDecimal charge = charge(book, person, c, figure);
-        return floored(book, c, figure == null || charge == null ? figure : figure.add(charge));
+        return figure == null || charge == null ? figure : figure.add(charge);
     }
 
     /** The late charge on this figure as the sheet's today makes it, whatever the claim's status. */
@@ -558,7 +559,7 @@ public class RollupService {
     /**
      * A claim's rate figure: its amount at the rate in force on its date for its person's grade in force
      * on that date, rounded by the claim's rounding (see {@link #rounding}); no floor and no late charge
-     * (the floor is applied last, see {@link #due}). Null (n/a)
+     * (the floor is applied before the late charge, see {@link #due}). Null (n/a)
      * when no rate is in force. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)

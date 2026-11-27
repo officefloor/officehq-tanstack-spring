@@ -231,7 +231,7 @@ export function addDays(date: string, days: number): string {
  * A claim's due: the one fixed when it was settled (any late charge frozen in), or else the due its person's last
  * statement bound it to as it showed then, late charge and floor included (a PENDING claim too), or else the greater
  * of the floor in force on its date and its amount at the rate in force on its date for the grade its person had on
- * that date plus its late charge as the sheet's today makes it.
+ * that date, plus the late charge on that floored figure as the sheet's today makes it.
  * A correction (a negative amount) has neither floor nor late charge.
  */
 export function claimDue(
@@ -244,11 +244,11 @@ export function claimDue(
   if (c.settledDue !== null) return c.settledDue;
   // A statement binds the due as shown then: its late charge no longer follows the sheet's today.
   if (isBound(c)) return c.statedDue ?? 'n/a';
-  const figure = due(c.amount, rateForClaim(rates, grade, c.date, c.addedSeq), roundsHalfUp(c, late));
+  const rated = due(c.amount, rateForClaim(rates, grade, c.date, c.addedSeq), roundsHalfUp(c, late));
+  // The floor is applied first, to the rate figure; the late charge is worked out on the floored figure.
+  const figure = isCorrection(c) ? rated : atLeast(rated, floorOn(late, c.date, floor));
   const charge = lateCharge(c, figure, late, grade);
-  const charged = charge === undefined ? figure : sumSkippingNa([figure, charge]);
-  // The floor is applied last, to the figure with its late charge.
-  return isCorrection(c) ? charged : atLeast(charged, floorOn(late, c.date, floor));
+  return charge === undefined ? figure : sumSkippingNa([figure, charge]);
 }
 
 /**
