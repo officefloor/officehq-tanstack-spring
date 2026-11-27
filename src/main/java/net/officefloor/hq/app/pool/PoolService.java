@@ -23,9 +23,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The sheet's pools. A pool has a unique name and members: people of the sheet, each with a share
- * percent (two decimals, more than 0.00 and at most 100.00). A pool's total share counts a retired
- * member's share (one with a retirement date set, whatever the date) as 0.00; the pool is balanced
- * when its total is exactly 100.00. A member may also be another pool (at most one pool above it, no
+ * percent (two decimals, more than 0.00 and at most 100.00). A pool's total share counts every member's
+ * share as given, a retired member's (one with a retirement date set, whatever the date) included; the
+ * pool is balanced when its total is exactly 100.00. A retired member is left out of the cuts. A member may also be another pool (at most one pool above it, no
  * cycles, a chain at most three pools deep): its pot is its cut in the pool above; the sheet's pot is
  * the pot of each pool that is a member of none. A membership may carry a from-date and a to-date
  * (both inclusive, either optional): a member whose dates do not include the sheet's today is left out
@@ -54,19 +54,19 @@ public class PoolService {
             this(null, pool, share, null, false, m.getFromDate(), m.getToDate(), m.activeOn(today));
         }
 
-        /** A retired person counts 0.00; a pool never retires. */
+        /** A retired person is left out of the cuts (their share still counts in the total); a pool never retires. */
         public boolean retired() {
             return person != null && person.isRetired();
         }
 
-        /** Whether the member counts in the total share: dated in on the sheet's today and not retired. */
+        /** Whether the member counts in the total share: dated in on the sheet's today. */
         boolean counts() {
-            return active && !retired();
+            return active;
         }
 
-        /** Whether the member gets a cut: counted and not on a hold in force on the sheet's today. */
+        /** Whether the member gets a cut: counted, not retired and not on a hold in force on the sheet's today. */
         boolean cuts() {
-            return counts() && !held;
+            return counts() && !retired() && !held;
         }
 
         Member withCut(BigDecimal cut) {
@@ -169,9 +169,13 @@ public class PoolService {
      * hold in force on the sheet's today, cuts 0.00 and their share is spread over the others); the
      * remainder (the pot minus the cuts added up) goes to the member with a cut with the largest share,
      * the earliest added on a tie, so the cuts total the pot. With no member left with a cut, each
-     * cuts 0.00. A member whose dates leave them out on the sheet's today has no cut (null).
+     * cuts 0.00 — unless every member counted is retired: then there are no cuts (each null). A member
+     * whose dates leave them out on the sheet's today has no cut (null).
      */
     static List<Member> cuts(List<Member> ms, BigDecimal pot) {
+        if (ms.stream().filter(Member::counts).allMatch(Member::retired)) {
+            return ms;
+        }
         List<Member> out = new java.util.ArrayList<>();
         BigDecimal shares = ms.stream().filter(Member::cuts).map(Member::share)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);

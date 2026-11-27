@@ -10,8 +10,8 @@ import { poolsKey, usePools } from './pools';
 import type { PoolRow } from './pools';
 
 // Pools: a named pool (unique, trimmed, not blank) of people, each with a share percent (two
-// decimals, more than 0.00, at most 100.00). Each pool shows its total share (a retired member
-// counts 0.00) and whether it is balanced (the total is exactly 100.00). With the sheet's pot set, each
+// decimals, more than 0.00, at most 100.00). Each pool shows its total share (a retired member's
+// share counts as given; a retired member is left out of the cuts) and whether it is balanced (the total is exactly 100.00). With the sheet's pot set, each
 // member of a balanced pool shows their cut of it (worked out by the server); otherwise the cut is empty.
 // A member may be another pool, chosen as pool:<name> (the server refuses one already in a pool, a
 // cycle, or a chain more than three pools deep); its pot is its cut in the pool above. A membership may

@@ -3,9 +3,10 @@ import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 
 // The sheet's pools, in the order they were added. Each has members (a person and a share percent);
-// its total share counts a retired member as 0.00, and it is balanced when the total is 100.00.
-// With a pot set, each member of a balanced pool has a cut of it (null otherwise); a person on a hold in
-// force on the sheet's today cuts 0.00, their share spread over the members with a cut. A member may be
+// its total share counts every member's share as given (a retired member's included), and it is balanced
+// when the total is 100.00. With a pot set, each member of a balanced pool has a cut of it (null otherwise);
+// a retired person, or one on a hold in force on the sheet's today, cuts 0.00, their share spread over the
+// members with a cut. A pool whose every member is retired has no cuts (null). A member may be
 // another pool: its pot is its cut in the pool above; a pool that is a member of none has the sheet's pot.
 // A membership may run from a from-date to a to-date (null: unbounded); a member whose dates leave out the
 // sheet's today is left out entirely: not in the total share, nor the balance, and no cut (null).
