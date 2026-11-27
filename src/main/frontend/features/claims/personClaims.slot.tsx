@@ -57,6 +57,7 @@ function ClaimActions({
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
+  const periods = usePeriods();
   const [editRefused, setEditRefused] = useState(false);
   const [reason, setReason] = useState('');
   const act = useMutation({
@@ -206,8 +207,10 @@ function ClaimActions({
     split.reset();
     redate.reset();
     setEditRefused(false);
-    // refused at once when the sheet as loaded already shows it cannot be edited or is held by another user
-    if (claim.status !== 'DRAFT' || (claim.lockedBy != null && claim.lockedBy !== user)) {
+    // refused at once when the sheet as loaded already shows it cannot be edited (not a DRAFT, or dated
+    // in a closed period) or is held by another user
+    const period = periodOf(periods.data ?? [], claim.date);
+    if (claim.status !== 'DRAFT' || (period?.closed && !period.soft) || (claim.lockedBy != null && claim.lockedBy !== user)) {
       setEditRefused(true);
       return;
     }
