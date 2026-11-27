@@ -1,0 +1,200 @@
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 20be7153..b4d333fe 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -5,7 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { useColumnShown } from '../people/columns';
+ import { gradeOn, holdsOf, retiredAround, usePeople, type Grade, type PersonView } from '../people/usePeople';
+-import { claimed, claimsKey, isPendingLate, isReviewLate, commentLine, lineLine, logLine, sharesLine, tagsKey, useClaims, type ClaimView } from './useClaims';
++import { claimed, claimsKey, isBound, isPendingLate, isReviewLate, commentLine, lineLine, logLine, sharesLine, tagsKey, useClaims, type ClaimView } from './useClaims';
+ import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { useSheetRealToday, useSheetToday } from '../sheet/useSheet';
+@@ -926,9 +926,10 @@ function ClaimRow({
+       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+       <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
+       <span data-testid="claim-overdue">{isOverdue(c, today, grade, settings.data?.history) ? 'yes' : 'no'}</span>{' '}
+-      {/* Shown while the deferral date is ahead of the sheet's today, whatever the claim's status since. */}
++      {/* Shown while the deferral date is ahead of the sheet's today, whatever the claim's status since — but not
++          while a statement binds the claim: the deferral takes effect only once the binding ends. */}
+       <span data-testid="claim-deferred">
+-        {c.deferred || (!!c.deferredUntil && !!today && today < c.deferredUntil) ? 'yes' : 'no'}
++        {!isBound(c) && (c.deferred || (!!c.deferredUntil && !!today && today < c.deferredUntil)) ? 'yes' : 'no'}
+       </span>{' '}
+       <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
+@@ -1439,7 +1440,7 @@ function ClaimRow({
+             : periodOf(periods.data, c.dueBy)?.closed
+             ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
+             : c.status !== 'OPEN' || c.deferred
+-            ? `Only an OPEN claim can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
++            ? `Only an OPEN claim can be split; this one is ${c.status === 'OPEN' ? 'deferred' : c.status}.`
+             : `The amount split off must be more than 0.00 and less than ${c.amount}.`}
+         </p>
+       )}
+@@ -1452,7 +1453,7 @@ function ClaimRow({
+             : periodOf(periods.data, c.dueBy)?.closed
+             ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
+             : c.status !== 'OPEN' || c.deferred
+-            ? `Only an OPEN claim can be part-settled; this one is ${c.deferred ? 'deferred' : c.status}.`
++            ? `Only an OPEN claim can be part-settled; this one is ${c.status === 'OPEN' ? 'deferred' : c.status}.`
+             : settlePart.error.status === 428
+             ? 'This claim needs a proof before any part of it can be settled.'
+             : user.trim() === c.openedBy || user.trim() === c.editedBy
+@@ -1563,7 +1564,7 @@ function ClaimRow({
+             ? 'The user who opened a claim cannot settle it.'
+             : status.variables === 'settle' && c.status === 'OPEN' && c.editedBy === user
+             ? 'The user who last edited a claim cannot settle it.'
+-            : status.variables === 'settle' && c.deferred
++            : status.variables === 'settle' && c.status === 'OPEN' && c.deferred
+             ? `A claim deferred until ${c.deferredUntil} cannot be settled.`
+             : <>A {c.status} claim cannot be {DONE[status.variables ?? 'open']}.</>}
+         </p>
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index cb59b4b9..08e753fe 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -43,8 +43,9 @@ export type ClaimView = {
+   reviewAssigned?: string | null;
+   /** The date the claim was deferred until (YYYY-MM-DD); null if it was never deferred. */
+   deferredUntil: string | null;
+-  /** Whether the claim is deferred now: OPEN, and the sheet's today has not yet reached `deferredUntil`.
+-   *  A deferred claim counts in no total, is not overdue and cannot be settled. */
++  /** Whether the claim is deferred now: OPEN, not bound by a statement, and the sheet's today has not yet reached
++   *  `deferredUntil` (a bound claim's deferral takes effect only once the binding ends — a claim settled while
++   *  bound is then deferred too). A deferred claim counts in no total, is not overdue and cannot be settled. */
+   deferred: boolean;
+   /** How many proofs the claim carries; one with none cannot be settled or approved while its due is
+    *  above the proof threshold in force on its date. */
+@@ -140,12 +141,12 @@ export function isBound(c: ClaimView): boolean {
+ }
+ 
+ /**
+- * Only open (OPEN or PENDING) and SETTLED claims count toward claimed, due-total and every total — and
+- * an open claim only while not deferred, and while bound by a statement or its person's retirement date is not reached (`holds`:
++ * Only open (OPEN or PENDING) and SETTLED claims that are not deferred count toward claimed, due-total and
++ * every total (a claim settled while a statement bound it is deferred once the binding ends) — and an open claim only while bound by a statement or its person's retirement date is not reached (`holds`:
+  * from `holdsOf`, by person id).
+  */
+ export function counts(c: ClaimView, holds?: Holds): boolean {
+-  return c.status === 'SETTLED' || (isOpen(c) && !c.deferred && (isBound(c) || !leftOut(c, holds)));
++  return !c.deferred && (c.status === 'SETTLED' || (isOpen(c) && (isBound(c) || !leftOut(c, holds))));
+ }
+ 
+ /**
+@@ -167,6 +168,7 @@ export function statusAsOf(c: ClaimView, end: string): ClaimStatus | undefined {
+  */
+ export function countsAsOf(c: ClaimView, end: string, holds?: Holds): boolean {
+   const status = statusAsOf(c, end);
++  if (c.deferred) return false;
+   if (status === 'SETTLED') return true;
+   if (status !== 'OPEN' && status !== 'PENDING') return false;
+   // A retirement leaves out only the claims open now.
+@@ -193,9 +195,9 @@ export function useClaims(sheetId: string) {
+   return useQuery(claimsQuery(sheetId));
+ }
+ 
+-/** Whether the claim counts toward claimed, before the retirement rule: open (not deferred) or SETTLED. */
++/** Whether the claim counts toward claimed, before the retirement rule: open or SETTLED, and not deferred. */
+ export function countsClaimed(c: ClaimView): boolean {
+-  return c.status === 'SETTLED' || (isOpen(c) && !c.deferred);
++  return !c.deferred && (c.status === 'SETTLED' || isOpen(c));
+ }
+ 
+ /** The sum of the amounts of those of these claims that count toward claimed (open and SETTLED, held
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 2abc3860..caeb5181 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -109,7 +109,7 @@ public class Claim {
+     @Column(name = "review_assigned")
+     private String reviewAssigned;
+ 
+-    /** The date an OPEN claim is deferred until; none when it was never deferred. */
++    /** The date the claim was deferred until (an OPEN claim, see {@link #isDeferredOn}); none when it was never deferred. */
+     @Column(name = "deferred_until")
+     private LocalDate deferredUntil;
+ 
+@@ -432,11 +432,15 @@ public class Claim {
+     }
+ 
+     /**
+-     * Whether the claim is deferred on {@code today}: it is OPEN and deferred until a date the sheet's
+-     * today has not yet reached. From that day on it is an OPEN claim like any other.
++     * Whether the claim is deferred on {@code today}: it was deferred until a date the sheet's today has not
++     * yet reached, is OPEN (or, having been settled or put up for settling while a statement bound it, PENDING or
++     * SETTLED), and no statement binds it. While bound it counts, can be overdue and be settled: the deferral
++     * takes effect only once the binding ends (the statement is cancelled, or the next statement leaves it
++     * unbound). From the deferral date on it is a claim like any other.
+      */
+     public boolean isDeferredOn(LocalDate today) {
+-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
++        return (status == ClaimStatus.OPEN || status == ClaimStatus.PENDING || status == ClaimStatus.SETTLED)
++                && !stated && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+     }
+ 
+     public boolean isLateEntry() {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 1f9555a2..785a3c60 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -642,7 +642,9 @@ public class ClaimService {
+ 
+     /**
+      * Defer an OPEN claim until a date after the sheet's today: until the sheet's today reaches it, the
+-     * claim counts in no total, is not overdue, cannot be settled and is left unbound by a statement.
++     * claim counts in no total, is not overdue, cannot be settled and is left unbound by a statement. A claim a
++     * statement binds is not deferred while bound (it counts, can be overdue and be settled): the deferral takes
++     * effect only once the binding ends — the statement is cancelled, or the next statement leaves it unbound.
+      * Refused for a claim that is not OPEN, a date not after today, and a claim in a closed period.
+      */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 9bde1240..3af4017f 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -490,32 +490,33 @@ public class RollupService {
+ 
+     /**
+      * Whether a claim counts by the status it had at some past moment ({@code status}; null: it did
+-     * not exist yet): SETTLED counts; open (OPEN or PENDING) counts unless deferred now on
+-     * {@code today}, or still open now, its person's retirement date reached on {@code today} and not bound
++     * not exist yet), unless deferred now on {@code today} (a deferral takes effect once no statement binds the
++     * claim, whatever its status): SETTLED counts; open (OPEN or PENDING) counts unless still open now, its person's retirement date reached on {@code today} and not bound
+      * by a statement (a retirement leaves out only the claims open now). A hold leaves nothing out.
+      */
+     public static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
+-        return status == ClaimStatus.SETTLED
+-                || (status != null && status.isOpen() && !c.isDeferredOn(today)
+-                        && (c.isBound() || !c.getStatus().isOpen() || !leftOut(p, c, today)));
++        return !c.isDeferredOn(today) && (status == ClaimStatus.SETTLED
++                || (status != null && status.isOpen()
++                        && (c.isBound() || !c.getStatus().isOpen() || !leftOut(p, c, today))));
+     }
+ 
+     /**
+-     * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or their
++     * No claim deferred on {@code today} counts (see {@link Claim#isDeferredOn}: a statement's binding holds
++     * the deferral off). SETTLED claims count; open (OPEN or PENDING) ones count unless their
+      * person's retirement date is reached on {@code today} and they are not bound by a statement. A hold
+      * (the person's or the claim's own) leaves nothing out: it only takes the person's pool cuts.
+      */
+     public static boolean counts(Person p, Claim c, LocalDate today) {
+-        return c.getStatus() == ClaimStatus.SETTLED
+-                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !leftOut(p, c, today)));
++        return !c.isDeferredOn(today) && (c.getStatus() == ClaimStatus.SETTLED
++                || (c.getStatus().isOpen() && (c.isBound() || !leftOut(p, c, today))));
+     }
+ 
+     /**
+      * Whether a claim counts toward claimed: as {@link #counts}.
+      */
+     public static boolean countsClaimed(Person p, Claim c, LocalDate today) {
+-        return c.getStatus() == ClaimStatus.SETTLED
+-                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.retiredOn(today)));
++        return !c.isDeferredOn(today) && (c.getStatus() == ClaimStatus.SETTLED
++                || (c.getStatus().isOpen() && (c.isBound() || !p.retiredOn(today))));
+     }
+ 
+     /**
