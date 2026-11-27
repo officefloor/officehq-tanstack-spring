@@ -12,7 +12,7 @@ const AMOUNT = /^\d+(\.\d{1,2})?$/;
 // The quick-add bar: a name and an amount make a DRAFT claim dated the sheet's entry date
 // (else its today), with an
 // empty note, for the person of that name (matched ignoring case and surrounding spaces). A name
-// not on the sheet adds that person first, with grade A. The server does it as one change: a
+// not on the sheet adds that person first, with the sheet's default grade (A when none). The server does it as one change: a
 // refused claim leaves no new person behind.
 export function QuickAdd({ sheetId, user }: { sheetId: string; user: string }) {
   const [fields, setFields] = useState<Fields>(EMPTY);

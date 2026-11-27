@@ -68,6 +68,10 @@ public class Sheet {
     @Column(name = "proof_kinds")
     private String proofKinds;
 
+    /** The sheet's default grade (not dated): A, B or C; null: A. */
+    @Column(name = "default_grade")
+    private String defaultGrade;
+
     /** The sheet's pot (not dated, two decimals): shared out as the cuts of each balanced pool; null: none. */
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
@@ -141,6 +145,19 @@ public class Sheet {
 
     public void setEscalateAfter(Integer escalateAfter) {
         this.escalateAfter = escalateAfter;
+    }
+
+    public String getDefaultGrade() {
+        return defaultGrade;
+    }
+
+    public void setDefaultGrade(String defaultGrade) {
+        this.defaultGrade = defaultGrade;
+    }
+
+    /** The grade a new person takes when none is given: the default grade, else A. */
+    public String defaultGradeOrA() {
+        return defaultGrade == null ? "A" : defaultGrade;
     }
 
     public String getProofKinds() {

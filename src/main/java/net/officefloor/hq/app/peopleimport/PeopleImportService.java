@@ -16,7 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Import people: lines of {@code name,grade,terms,contact} (terms and contact may be absent or blank),
- * blank lines skipped. Every line is checked first by the form's rules, and a name (ignoring case) or
+ * blank lines skipped; a blank grade is the sheet's default grade (A when none). Every line is checked first by the form's rules, and a name (ignoring case) or
  * contact repeated within the paste refuses it; then, in order, a line naming a person on the sheet (by
  * name or alias) updates them as the person form edits them, and any other line adds a person as the
  * form adds them, in one transaction: if any line is refused nothing is imported and nothing is audited.
@@ -50,8 +50,7 @@ public class PeopleImportService {
      */
     @Transactional
     public Result importPeople(String sheetId, String text, String user) {
-        sheets.get(sheetId);
-        List<Line> lines = parse(text);
+        List<Line> lines = parse(text, sheets.get(sheetId).defaultGradeOrA());
         int added = 0;
         int updated = 0;
         Set<Long> touched = new HashSet<>();
@@ -78,7 +77,7 @@ public class PeopleImportService {
         return new Result(added, updated);
     }
 
-    private List<Line> parse(String text) {
+    private List<Line> parse(String text, String defaultGrade) {
         List<Line> lines = new ArrayList<>();
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
@@ -94,7 +93,7 @@ public class PeopleImportService {
             if (name.isEmpty() || f[0].length() > MAX_TEXT) {
                 throw refused("Invalid name");
             }
-            String grade = f[1].strip();
+            String grade = f[1].isBlank() ? defaultGrade : f[1].strip();
             if (!grade.matches("[ABC]")) {
                 throw refused("Invalid grade: " + grade);
             }

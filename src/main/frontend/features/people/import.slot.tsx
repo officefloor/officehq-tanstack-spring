@@ -60,7 +60,7 @@ function ImportPeople({ sheetId, user }: { sheetId: string; user: string }) {
       {run.isError && (
         <p role="alert" data-testid="import-error">
           Nothing was imported: every line needs a name not repeated in the paste, a grade
-          of A, B or C, terms (if any) as a whole number of days, and a contact (if any) not already in use.
+          of A, B or C (blank: the default grade), terms (if any) as a whole number of days, and a contact (if any) not already in use.
         </p>
       )}
     </section>

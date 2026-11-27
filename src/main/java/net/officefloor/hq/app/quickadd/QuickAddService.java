@@ -6,12 +6,13 @@ import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.person.PersonService;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Quick-add: a DRAFT claim, dated the sheet's today with an empty note, for the person with the typed
- * name (ignoring case and surrounding spaces), who is first added with grade A when not on the sheet.
+ * name (ignoring case and surrounding spaces), who is first added with the sheet's default grade (A when none) when not on the sheet.
  * One transaction: a refused claim rolls back the new person too, and nothing is audited.
  */
 @Service
@@ -20,9 +21,12 @@ public class QuickAddService {
     private final PersonRepository people;
     private final PersonService personService;
     private final ClaimService claimService;
+    private final SheetService sheets;
 
-    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService) {
+    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService,
+            SheetService sheets) {
         this.people = people;
+        this.sheets = sheets;
         this.personService = personService;
         this.claimService = claimService;
     }
@@ -31,7 +35,7 @@ public class QuickAddService {
     public Claim quickAdd(String sheetId, String name, BigDecimal amount, String user) {
         String trimmed = name.strip();
         Person person = personService.findByNameOrAlias(sheetId, trimmed)
-                .orElseGet(() -> personService.add(sheetId, trimmed, "A", user));
+                .orElseGet(() -> personService.add(sheetId, trimmed, sheets.get(sheetId).defaultGradeOrA(), user));
         return claimService.add(sheetId, person.getId(), amount, null, "", user);
     }
 }
