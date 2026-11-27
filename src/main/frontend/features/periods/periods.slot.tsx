@@ -113,6 +113,7 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
         )}
       </form>
       <GeneratePeriods sheetId={sheetId} user={user} />
+      <Rollover sheetId={sheetId} user={user} />
     </section>
   );
 }
@@ -274,6 +275,63 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
         </p>
       )}
     </form>
+  );
+}
+
+// Roll a fiscal year over (a steward only): a year entry and a button. The server generates the next
+// fiscal year's twelve periods as the fiscal year generator does, and adds each person's open figure at
+// the end of the old year's last period to their opening balance for the new year's first period. A year
+// that is not four digits, a year with no periods, or a user who is not a steward is refused (the error).
+// The count of periods made shows once it is done, and goes while the next rollover runs.
+function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
+  const [year, setYear] = useState('');
+  const queryClient = useQueryClient();
+  const rollover = useSingleFlightMutation({
+    mutationFn: (y: string) => {
+      if (!YEAR.test(y)) return Promise.reject(new Error('invalid year'));
+      return postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/rollover`, { year: y, user });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+  return (
+    <div data-testid="rollover-panel">
+      <label>
+        Roll over fiscal year FY
+        <input
+          data-testid="rollover-year"
+          inputMode="numeric"
+          placeholder="yyyy"
+          value={year}
+          onChange={(e) => {
+            setYear(e.target.value);
+            rollover.reset();
+          }}
+        />
+      </label>{' '}
+      <button
+        type="button"
+        data-testid="rollover"
+        disabled={rollover.isPending}
+        onClick={() => {
+          rollover.reset();
+          rollover.mutate(year.trim());
+        }}
+      >
+        Roll over
+      </button>
+      {rollover.isSuccess && (
+        <p>
+          Rolled over: made <span data-testid="rollover-made">{rollover.data.made}</span> periods.
+        </p>
+      )}
+      {rollover.isError && (
+        <p role="alert" data-testid="rollover-error">
+          Nothing was rolled over: only a steward may roll over a four-digit fiscal year that has periods.
+        </p>
+      )}
+    </div>
   );
 }
 

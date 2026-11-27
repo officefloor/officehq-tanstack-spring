@@ -263,6 +263,48 @@ public class RollupService {
     }
 
     /**
+     * Each person's open figure at the end of {@code end}, for every person on the sheet in list order:
+     * the due (as shown now) of their claims that belong to one of {@code periodRanges} (a claim belongs
+     * to the period of its due-by; each range is a period's from and to dates) and were still open (OPEN
+     * or PENDING) at the end of {@code end} by their status log, and counted then (see {@link #countsAsOf}),
+     * added up, skipping those with none (n/a).
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> personOpenAt(String sheetId, LocalDate end, List<LocalDate[]> periodRanges) {
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        Map<Long, ClaimStatus> statusAtEnd = new java.util.HashMap<>();
+        for (ClaimLog l : logs.findBySheetIdOrderByIdAsc(sheetId)) {
+            if (!l.getDate().isAfter(end)) {
+                statusAtEnd.put(l.getClaimId(), l.getStatus());
+            }
+        }
+        Map<Long, BigDecimal> totals = new LinkedHashMap<>();
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            BigDecimal total = zero();
+            for (Claim c : all) {
+                if (!c.getPersonId().equals(p.getId()) || c.getDueBy() == null) {
+                    continue;
+                }
+                LocalDate dueBy = c.getDueBy();
+                if (periodRanges.stream().noneMatch(r -> !dueBy.isBefore(r[0]) && !dueBy.isAfter(r[1]))) {
+                    continue;
+                }
+                ClaimStatus status = statusAtEnd.get(c.getId());
+                if (status == null || !status.isOpen() || !countsAsOf(p, c, status, today)) {
+                    continue;
+                }
+                BigDecimal figure = due(sheetId, p, c);
+                if (figure != null) {
+                    total = total.add(figure);
+                }
+            }
+            totals.put(p.getId(), total.setScale(2));
+        }
+        return totals;
+    }
+
+    /**
      * Publish one SNAPSHOT line per person, in list order, with the due-total as it stands now: written
      * when the sheet's today is about to change, for the day being left. Each is also kept as the
      * person's snapshot line (the day being left and the due-total).
