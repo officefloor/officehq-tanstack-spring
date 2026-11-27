@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSubmitOnce } from '../../query/submitOnce';
 import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs/personColumns';
 import { postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
@@ -41,10 +42,7 @@ function ClaimStatusActions({ claim }: { claim: Claim }) {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
   });
-  const run = (action: StatusAction) => {
-    act.reset();
-    act.mutate(action);
-  };
+  const run = useSubmitOnce(act);
   return (
     <>
       <button type="button" data-testid="claim-open" disabled={act.isPending} onClick={() => run('open')}>
@@ -88,6 +86,7 @@ function PersonClaims({ person }: { person: Person }) {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
   });
+  const submitSave = useSubmitOnce(save);
 
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
 
@@ -98,8 +97,7 @@ function PersonClaims({ person }: { person: Person }) {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.reset();
-    save.mutate({ id: editing, ...form });
+    submitSave({ id: editing, ...form });
   };
 
   const openEditor = (c: Claim) => {

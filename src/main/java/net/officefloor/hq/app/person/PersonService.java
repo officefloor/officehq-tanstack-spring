@@ -4,6 +4,7 @@ import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,11 +41,17 @@ public class PersonService {
         return saved;
     }
 
-    /** Change a person's name and grade. */
+    /**
+     * Change a person's name and grade, as edited from the given version of the person. Refused
+     * (412) when someone else has saved the person since that version was loaded.
+     */
     @Transactional
-    public Person edit(String sheetId, Long id, String name, String grade, String by) {
+    public Person edit(String sheetId, Long id, long version, String name, String grade, String by) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (person.getVersion() != version) {
+            throw staleVersion();
+        }
         if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, name, id)) {
             throw nameInUse();
         }
@@ -61,7 +68,14 @@ public class PersonService {
             return people.saveAndFlush(person);
         } catch (DataIntegrityViolationException e) {
             throw nameInUse();
+        } catch (OptimisticLockingFailureException e) {
+            throw staleVersion();
         }
+    }
+
+    private static ResponseStatusException staleVersion() {
+        return new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
+                "someone else saved this person since it was loaded");
     }
 
     private static ResponseStatusException nameInUse() {

@@ -3,7 +3,8 @@ import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs/personColumns';
-import { HttpError, postJson, putJson } from '../../api/http';
+import { HttpError, getJson, postJson, putJson } from '../../api/http';
+import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { GRADES, peopleKey, usePeople } from './people';
 import type { Person } from './people';
@@ -25,13 +26,30 @@ function PeoplePanel() {
   const people = usePeople();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
-  const [editing, setEditing] = useState<number | null>(null);
+  // the person whose editor is open, and the version of them it loaded
+  const [editing, setEditing] = useState<{ id: number; version: number } | null>(null);
 
   const save = useMutation({
-    mutationFn: (v: { id: number | null } & Form) => {
+    mutationFn: async (v: { editing: { id: number; version: number } | null } & Form) => {
       const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
       const body = { name: v.name.trim(), grade: v.grade, by: user };
-      return v.id === null ? postJson<Person>(base, body) : putJson<Person>(`${base}/${v.id}`, body);
+      if (v.editing === null) return postJson<Person>(base, body);
+      try {
+        return await putJson<Person>(`${base}/${v.editing.id}`, { ...body, version: v.editing.version });
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 412) {
+          // someone else saved this person since the editor loaded them: re-read the sheet's people
+          // (before the error shows) and put their current values in the form
+          const now = await getJson<Person[]>(base);
+          queryClient.setQueryData(peopleKey(sheet), now);
+          const current = now.find((p) => p.id === v.editing!.id);
+          if (current) {
+            setEditing({ id: current.id, version: current.version });
+            setForm({ name: current.name, grade: current.grade });
+          }
+        }
+        throw e;
+      }
     },
     onSuccess: async () => {
       setForm(EMPTY);
@@ -39,6 +57,7 @@ function PeoplePanel() {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
+  const submitSave = useSubmitOnce(save);
 
   if (!user || !sheet) return null;
 
@@ -49,13 +68,12 @@ function PeoplePanel() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.reset();
-    save.mutate({ id: editing, ...form });
+    submitSave({ editing, ...form });
   };
 
   const openEditor = (p: Person) => {
     save.reset();
-    setEditing(p.id);
+    setEditing({ id: p.id, version: p.version });
     setForm({ name: p.name, grade: p.grade });
   };
 
@@ -96,9 +114,11 @@ function PeoplePanel() {
         )}
         {save.isError && (
           <span data-testid="person-form-error">
-            {save.error instanceof HttpError && save.error.status === 409
-              ? 'That name is already in use on this sheet.'
-              : 'Enter a name and a grade (A, B or C).'}
+            {save.error instanceof HttpError && save.error.status === 412
+              ? 'Someone else saved this person meanwhile; the form now shows their current values.'
+              : save.error instanceof HttpError && save.error.status === 409
+                ? 'That name is already in use on this sheet.'
+                : 'Enter a name and a grade (A, B or C).'}
           </span>
         )}
       </form>

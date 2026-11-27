@@ -47,7 +47,7 @@ public class Claim {
     @Column(name = "settled_due", precision = 19, scale = 2)
     private BigDecimal settledDue;
 
-    /** Who opened the claim; none for a draft, cleared when the claim is voided. */
+    /** Who opened the claim; none for a draft, kept when the claim is voided. */
     @Column(name = "opened_by", length = 100)
     private String openedBy;
 

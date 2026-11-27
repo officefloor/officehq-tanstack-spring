@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { useSubmitOnce } from '../../query/submitOnce';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { postJson } from '../../api/http';
 import { useCurrentUser } from './session';
@@ -12,10 +13,11 @@ function SignIn() {
     mutationFn: (n: string) => postJson<{ name: string }>('/api/session', { name: n }),
     onSuccess: (s) => setUser(s.name),
   });
+  const submitSignIn = useSubmitOnce(signIn);
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    signIn.mutate(name);
+    submitSignIn(name);
   };
 
   return (

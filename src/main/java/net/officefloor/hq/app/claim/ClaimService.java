@@ -89,8 +89,6 @@ public class ClaimService {
         claim.setNumber(next == ClaimStatus.VOID ? null : number);
         if (next == ClaimStatus.OPEN) {
             claim.setOpenedBy(by);
-        } else if (next == ClaimStatus.VOID) {
-            claim.setOpenedBy(null);
         }
         if (next == ClaimStatus.SETTLED) {
             // settling fixes the due the claim has now, at the rate in force on its date; with no rate

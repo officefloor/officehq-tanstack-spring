@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,23 +15,28 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/sheets/{sheet}/people")
 @Validated
 public class PersonController {
 
-    public record PersonView(Long id, String name, String grade) {
+    public record PersonView(Long id, String name, String grade, long version) {
         static PersonView of(Person p) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade());
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion());
         }
     }
 
-    /** The person form: a name (required) and a grade, one of A, B or C. */
+    /**
+     * The person form: a name (required) and a grade, one of A, B or C. An edit also carries the
+     * version of the person its editor loaded (required for an edit, ignored on an add).
+     */
     public record PersonForm(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
-            @NotBlank @Size(max = 100) String by) {
+            @NotBlank @Size(max = 100) String by,
+            Long version) {
     }
 
     private final PersonService service;
@@ -53,6 +59,10 @@ public class PersonController {
     @PutMapping("/{id}")
     public PersonView edit(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody PersonForm body) {
-        return PersonView.of(service.edit(sheet.trim(), id, body.name().trim(), body.grade(), body.by().trim()));
+        if (body.version() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version is required");
+        }
+        return PersonView.of(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
+                body.by().trim()));
     }
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSubmitOnce } from '../../query/submitOnce';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
 import { putJson } from '../../api/http';
@@ -48,6 +49,7 @@ function RatesPanel() {
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheet) });
     },
   });
+  const submitSave = useSubmitOnce(save);
 
   if (!user || !sheet) return null;
 
@@ -58,8 +60,7 @@ function RatesPanel() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.reset();
-    save.mutate(form);
+    submitSave(form);
   };
 
   return (

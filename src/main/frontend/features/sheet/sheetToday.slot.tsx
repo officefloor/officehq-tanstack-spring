@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSubmitOnce } from '../../query/submitOnce';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
@@ -29,12 +30,13 @@ function SheetTodayForm() {
       await queryClient.invalidateQueries({ queryKey: ['sheet', s.id] });
     },
   });
+  const submitSave = useSubmitOnce(save);
 
   if (!user || !sheet) return null;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    save.mutate(date);
+    submitSave(date);
   };
 
   return (

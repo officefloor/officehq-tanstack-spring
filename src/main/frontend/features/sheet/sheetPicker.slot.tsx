@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSubmitOnce } from '../../query/submitOnce';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
@@ -24,12 +25,13 @@ function SheetPicker() {
       await queryClient.invalidateQueries({ queryKey: ['sheet', s.id] });
     },
   });
+  const submitLoad = useSubmitOnce(load);
 
   if (!user) return null;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    load.mutate(id);
+    submitLoad(id);
   };
 
   return (
