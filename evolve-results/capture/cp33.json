@@ -1,0 +1,64 @@
+{
+  "checkpoint": 33,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp33_export-people",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the people as a CSV file: a header line name,grade,retired-from,due-total,\nthen one line per person in list order, retired people included, with the grade in force today,\nthe retired-from date or nothing, and the due-total as shown. A value holding a comma, a quote or a\nline break is wrapped in double quotes, with any quote inside doubled. Lines end with a line\nfeed.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the people as a CSV file: a header line name,grade,retired-from,due-total,\nthen one line per person in list order, retired people included, with the grade in force today,\nthe retired-from date or nothing, and the due-total as shown. A value holding a comma, a quote or a\nline break is wrapped in double quotes, with any quote inside doubled. Lines end with a line\nfeed.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ee212ed7247da3b64690701da431fa1601d6534d",
+  "reset_sha": "",
+  "preagent_sha": "b5165a62dba29a950b983d1ca334a32469fa7b86",
+  "prev_sha": "b5165a62dba29a950b983d1ca334a32469fa7b86",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4955006,
+    "input_tokens": 26,
+    "output_tokens": 6050,
+    "cache_read_tokens": 401783,
+    "cache_creation_tokens": 36755,
+    "num_turns": 13,
+    "duration_ms": 467754,
+    "duration_api_ms": 58392,
+    "model": "claude-opus-5-5",
+    "session_id": "e8e9ecf5-2e22-446c-9048-be637196e78e",
+    "stop_reason": "success",
+    "result_text": "I added the \"Export people (CSV)\" button (`data-testid=\"export-people\"`), and `bin/e2e` now passes all 4 tests.\n\nThe change is one new file, `src/main/frontend/features/export/exportPeople.slot.tsx`. It sits just under the people list. It didn't need any server, database or audit-file changes, because the due-totals are already worked out in the front end and the test expects no audit record for an export.\n\n**How it works:** pressing the button reads the sheet's details, people, claims and rates from the store again, builds the file, and downloads it as `people-<sheet>.csv`:\n- The header is `name,grade,retired-from,due-total`, then one line per person in list order, with retired people included.\n- The grade is the one in force on the sheet's today, and retired-from is blank when the person isn't retired.\n- The due-total uses the same `personDueTotal` function as the Due column on screen, so it shows `n/a` in the same cases.\n- A value containing a comma, a quote or a line break is wrapped in double quotes, with any quote inside doubled. Every line, including the last, ends with a line feed.\n\n**Why it reads the store again:** my first version built the file from the data already loaded on the screen, and two tests failed. One file had a due-total of 0.00 instead of 1.00, and another had only the header line, because the button was pressed before the screen had caught up with the last change. Reading fresh data on every press fixed both.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4955006,
+        "num_turns": 13,
+        "duration_ms": 467754,
+        "duration_api_ms": 58392,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp33.agent.jsonl",
+  "agent_diff_file": "cp33.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
