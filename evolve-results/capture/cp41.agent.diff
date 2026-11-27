@@ -1,0 +1,128 @@
+diff --git a/src/main/frontend/features/header/counters.slot.tsx b/src/main/frontend/features/header/counters.slot.tsx
+new file mode 100644
+index 00000000..77ad8de7
+--- /dev/null
++++ b/src/main/frontend/features/header/counters.slot.tsx
+@@ -0,0 +1,46 @@
++import { AppHeader } from '../../slots/defs/appHeader';
++import { usePeople } from '../people/people';
++import { useClaims } from '../claims/claims';
++import { STATUSES } from '../summary/summary.slot';
++import { useSheetDueTotal } from '../rates/rates.slot';
++import { useSheetOverdue } from '../overdue/overdue.slot';
++import { useCurrentSheet, useCurrentUser } from '../session/session';
++
++// The header's counters, shown at all times: the sheet's people (retired included), its claims per
++// status (as the summary counts them), and its due-total and overdue-total (as the rollups show them).
++// Each repeats a figure computed by the same code that computes the original, so they always agree.
++function HeaderCounters() {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const people = usePeople();
++  const claims = useClaims();
++  const due = useSheetDueTotal();
++  const overdue = useSheetOverdue();
++  if (!user || !sheet) return null;
++  return (
++    <div data-testid="header-counters">
++      <span>
++        People <strong data-testid="header-people-count">{people.isSuccess ? people.data.length : ''}</strong>
++      </span>
++      {STATUSES.map((s) => (
++        <span key={s}>
++          {' '}
++          {s}{' '}
++          <strong data-testid={`header-claims-${s}-count`}>
++            {claims.isSuccess ? claims.data.filter((c) => c.status === s).length : ''}
++          </strong>
++        </span>
++      ))}
++      <span>
++        {' '}
++        Due <strong data-testid="header-due-total">{due}</strong>
++      </span>
++      <span>
++        {' '}
++        Overdue <strong data-testid="header-overdue-total">{overdue.total}</strong>
++      </span>
++    </div>
++  );
++}
++
++export const contribution = AppHeader.fill({ order: 30, Component: HeaderCounters });
+diff --git a/src/main/frontend/features/overdue/overdue.slot.tsx b/src/main/frontend/features/overdue/overdue.slot.tsx
+index 03c6c57d..9f87e67c 100644
+--- a/src/main/frontend/features/overdue/overdue.slot.tsx
++++ b/src/main/frontend/features/overdue/overdue.slot.tsx
+@@ -50,18 +50,19 @@ function OverdueCells({ person }: { person: Person }) {
+   );
+ }
+ 
+-function OverdueRollup() {
++/** The sheet's overdue figures over everyone; '' for each while loading. */
++export function useSheetOverdue(): { count: string; total: string } {
+   const inputs = useOverdueInputs();
+   const people = usePeople();
+-  let count = '';
+-  let total = '';
+-  if (inputs && people.isSuccess) {
+-    const each = people.data.map((p) =>
+-      personOverdue(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late),
+-    );
+-    count = String(each.reduce((n, o) => n + o.count, 0));
+-    total = sumKnown(each.map((o) => o.total));
+-  }
++  if (!inputs || !people.isSuccess) return { count: '', total: '' };
++  const each = people.data.map((p) =>
++    personOverdue(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late),
++  );
++  return { count: String(each.reduce((n, o) => n + o.count, 0)), total: sumKnown(each.map((o) => o.total)) };
++}
++
++function OverdueRollup() {
++  const { count, total } = useSheetOverdue();
+   return (
+     <section data-testid="rollup-overdue">
+       Overdue <strong data-testid="rollup-overdue-count">{count}</strong>{' '}
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index f6ba97a2..67af5591 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -167,7 +167,8 @@ function DueTotal({ person }: { person: Person }) {
+   return <td data-testid="person-due-total">{personDueTotal(person, claims.data, rates.data, byGrade, floor, late)}</td>;
+ }
+ 
+-function DueRollup() {
++/** The sheet's due-total: everyone's due-totals added up (an n/a adds nothing); '' while loading. */
++export function useSheetDueTotal(): string {
+   const claims = useClaims();
+   const people = usePeople();
+   const rates = useRates();
+@@ -176,9 +177,13 @@ function DueRollup() {
+   const floor = useSheetFloor();
+   const late = useSheetLate();
+   const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '' && floor !== '' && late;
+-  const total = ready
++  return ready
+     ? sumKnown(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)))
+     : '';
++}
++
++function DueRollup() {
++  const total = useSheetDueTotal();
+   return (
+     <section data-testid="rollup-due">
+       Due total <strong data-testid="rollup-due-total">{total}</strong>
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 3740fd3b..4a5c5b06 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -12,7 +12,7 @@ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+ // (an n/a adds nothing); per period, its due-total as the periods list shows it; per status, how many
+ // of the sheet's claims have it.
+ 
+-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
++export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+ 
+ function Summary() {
+   const people = usePeople();
