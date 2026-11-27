@@ -17,7 +17,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The paste box: each line {@code name,amount,date,note} (the note may hold commas; a blank date takes
- * the sheet's entry date, else its today; the note may be absent) adds a DRAFT claim for the named person, in order. Every
+ * the sheet's entry date, else its today; the note may be absent; a note ending in {@code " #<ref>"} gives
+ * the claim that external reference, not part of the note) adds a DRAFT claim for the named person, in order. Every
  * line is checked with the claim form's rules first; the whole paste is one change, so if any line is
  * refused nothing is added and nothing is written.
  */
@@ -28,7 +29,9 @@ public class PasteService {
     private static final Pattern AMOUNT = Pattern.compile("-?\\d+(\\.\\d{1,2})?");
     private static final int MAX_NOTE = 1000;
 
-    private record Line(Person person, BigDecimal amount, LocalDate date, String note) {
+    private static final int MAX_REF = 120;
+
+    private record Line(Person person, BigDecimal amount, LocalDate date, String note, String ref) {
     }
 
     private final PersonRepository people;
@@ -57,7 +60,7 @@ public class PasteService {
         // the service's own rules (closed period, retirement, corrections) are checked as each is added;
         // a refusal rolls the whole paste back
         for (Line l : lines) {
-            claims.add(sheetId, l.person().getId(), l.amount(), l.date(), l.note(), null, by);
+            claims.add(sheetId, l.person().getId(), l.amount(), l.date(), l.note(), null, l.ref(), by);
         }
         return lines.size();
     }
@@ -87,10 +90,20 @@ public class PasteService {
             }
         }
         String note = f.length > 3 ? f[3].trim() : "";
+        String ref = null;
+        // a note ending in " #<reference>" gives the claim that reference, which is not part of the note
+        int hash = note.lastIndexOf(" #");
+        if (hash >= 0 && !note.substring(hash + 2).isBlank()) {
+            ref = note.substring(hash + 2).trim();
+            note = note.substring(0, hash).trim();
+            if (ref.length() > MAX_REF) {
+                throw refused(n, "the reference is too long");
+            }
+        }
         if (note.length() > MAX_NOTE) {
             throw refused(n, "the note is too long");
         }
-        return new Line(person, amount, date, note);
+        return new Line(person, amount, date, note, ref);
     }
 
     private static ResponseStatusException refused(int line, String why) {

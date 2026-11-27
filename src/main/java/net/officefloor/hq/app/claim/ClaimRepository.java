@@ -28,6 +28,11 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The claim of a person on a sheet with a number. */
     Optional<Claim> findBySheetIdAndPersonIdAndNumber(String sheetId, Long personId, String number);
 
+    /** Whether a claim on a sheet, other than {@code exceptId} (none: any), carries a reference, regardless of case. */
+    @Query("select count(c) > 0 from Claim c where c.sheetId = :sheetId and lower(c.ref) = lower(:ref)"
+            + " and (:exceptId is null or c.id <> :exceptId)")
+    boolean refUsed(@Param("sheetId") String sheetId, @Param("ref") String ref, @Param("exceptId") Long exceptId);
+
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
     /** The claim, locked for update until the transaction ends. */

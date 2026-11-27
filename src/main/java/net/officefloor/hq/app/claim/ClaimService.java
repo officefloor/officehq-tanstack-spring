@@ -147,6 +147,16 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
             String by) {
+        return add(sheetId, personId, amount, date, note, corrects, null, by);
+    }
+
+    /**
+     * Add a claim to a person, as above, with an external reference (none: no reference); a reference
+     * already used on the sheet, without regard to case, is refused (409).
+     */
+    @Transactional
+    public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String corrects,
+            String ref, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -156,19 +166,32 @@ public class ClaimService {
         periods.requireOpenOn(sheetId, dueBy);
         requireNotAfterRetirement(person, on);
         requireCorrects(sheetId, personId, amount, corrects);
+        requireRefUnused(sheetId, ref, null);
         Claim claim = new Claim(sheetId, personId, amount, on, note);
         claim.setCorrects(corrects);
+        claim.setRef(ref);
         claim.setDueBy(dueBy);
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, person, saved, by);
         String shown = amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
-        audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(), "amount", shown, "date", on);
+        if (ref != null) {
+            audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(), "amount", shown, "date", on, "ref", ref);
+        } else {
+            audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(), "amount", shown, "date", on);
+        }
         if (saved.isLateEntry()) {
             audit.change("LATE_ENTRY", sheetId, by, "person", person.getName(), "amount", shown, "date", on);
         }
         rollup.report(sheetId, by, before);
         return saved;
+    }
+
+    /** Refuse a reference already used on the sheet (by a claim other than {@code exceptId}), regardless of case. */
+    private void requireRefUnused(String sheetId, String ref, Long exceptId) {
+        if (ref != null && claims.refUsed(sheetId, ref, exceptId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the reference " + ref + " is already used on the sheet");
+        }
     }
 
     /** Refuse a change to a claim whose editor another user holds open. */
@@ -229,7 +252,7 @@ public class ClaimService {
      */
     @Transactional
     public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String corrects,
-            String by) {
+            String ref, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -244,8 +267,10 @@ public class ClaimService {
         requireNotAfterRetirement(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person")), on);
         requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
+        requireRefUnused(sheetId, ref, claim.getId());
         claim.setAmount(amount);
         claim.setCorrects(corrects);
+        claim.setRef(ref);
         claim.setDate(on);
         claim.setNote(note);
         claim.setLockedBy(null);

@@ -29,8 +29,8 @@ function Claimed({ person }: { person: Person }) {
   return <td data-testid="person-claimed">{sumAmounts(mine, heldIds([person]))}</td>;
 }
 
-type Form = { amount: string; date: string; note: string; corrects: string };
-const EMPTY: Form = { amount: '', date: '', note: '', corrects: '' };
+type Form = { amount: string; date: string; note: string; corrects: string; ref: string };
+const EMPTY: Form = { amount: '', date: '', note: '', corrects: '', ref: '' };
 
 type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 
@@ -145,6 +145,7 @@ function ClaimActions({
         date: claim.date,
         note: claim.note,
         corrects: claim.corrects ?? '',
+        ref: claim.ref ?? '',
         by: user,
       }),
     onSuccess: () => setInlineAmount(''),
@@ -460,7 +461,7 @@ function PersonClaims({ person }: { person: Person }) {
   const save = useMutation({
     mutationFn: (v: { id: number | null } & Form) => {
       const base = `/api/sheets/${encodeURIComponent(sheet)}`;
-      const body = { amount: v.amount.trim(), date: v.date.trim(), note: v.note.trim(), corrects: v.corrects.trim(), by: user };
+      const body = { amount: v.amount.trim(), date: v.date.trim(), note: v.note.trim(), corrects: v.corrects.trim(), ref: v.ref.trim(), by: user };
       return v.id === null
         ? postJson<Claim>(`${base}/people/${person.id}/claims`, body)
         : putJson<Claim>(`${base}/claims/${v.id}`, body);
@@ -488,7 +489,7 @@ function PersonClaims({ person }: { person: Person }) {
   const openEditor = (c: Claim) => {
     save.reset();
     setEditing(c.id);
-    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '' });
+    setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '', ref: c.ref ?? '' });
   };
 
   // cancel the editor: release this user's lock on the claim
@@ -546,6 +547,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-amount">{c.amount}</td>
               <td data-testid="claim-date">{c.date}</td>
               <td data-testid="claim-note">{c.note}</td>
+              <td data-testid="claim-ref">{c.ref ?? ''}</td>
               <td data-testid="claim-due">{rates.isSuccess && floor && late ? claimDue(c, gradeOn(person, c.date), rates.data, floor, late) : (c.settledDue ?? '')}</td>
               <td data-testid="claim-corrects">{c.corrects ?? ''}</td>
               <td data-testid="claim-split-from">{c.splitFrom ?? ''}</td>
@@ -608,12 +610,18 @@ function PersonClaims({ person }: { person: Person }) {
           value={form.corrects}
           onChange={(e) => change({ corrects: e.target.value })}
         />
+        <input
+          data-testid="claim-form-ref"
+          placeholder="External reference"
+          value={form.ref}
+          onChange={(e) => change({ ref: e.target.value })}
+        />
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing === null ? 'Add claim' : 'Save claim'}
         </button>
         {save.isError && (
           <span data-testid="claim-form-error">
-            Enter an amount (up to two decimals; a negative amount is a correction and must give the number of a settled claim of this person it corrects) and a date as yyyy-mm-dd not after the person retired; only a draft claim can be edited (not one whose due-by is in a closed period).
+            Enter an amount (up to two decimals; a negative amount is a correction and must give the number of a settled claim of this person it corrects) and a date as yyyy-mm-dd not after the person retired; only a draft claim can be edited (not one whose due-by is in a closed period). An external reference must not already be used on the sheet.
           </span>
         )}
       </form>
