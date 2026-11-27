@@ -1,0 +1,64 @@
+{
+  "checkpoint": 38,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp38_terms-per-grade",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Terms can be set per grade (settings, SETTING_CHANGED key=terms-<grade> value=<days>); a grade\nwithout its own terms uses the sheet's terms. A claim's due-by is now fixed when the claim is\ncreated, from the terms of its person's grade in force on the claim's date; it does not change\nwhen the terms or the claim's date change later.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nTerms can be set per grade (settings, SETTING_CHANGED key=terms-<grade> value=<days>); a grade\nwithout its own terms uses the sheet's terms. A claim's due-by is now fixed when the claim is\ncreated, from the terms of its person's grade in force on the claim's date; it does not change\nwhen the terms or the claim's date change later.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "51d3fc4c70d573457c133032644f81439796518c",
+  "reset_sha": "",
+  "preagent_sha": "bd0262902a88eacecb1f0627a001d64d5af1c577",
+  "prev_sha": "bd0262902a88eacecb1f0627a001d64d5af1c577",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9250586,
+    "input_tokens": 42,
+    "output_tokens": 10815,
+    "cache_read_tokens": 1020833,
+    "cache_creation_tokens": 63053,
+    "num_turns": 22,
+    "duration_ms": 241722,
+    "duration_api_ms": 104991,
+    "model": "claude-opus-5-5",
+    "session_id": "77ca794b-165e-4020-9342-2c08d16e95a5",
+    "stop_reason": "success",
+    "result_text": "You can now set terms per grade, and a claim's due-by is fixed when the claim is created. `bin/e2e` builds the app, and all 4 acceptance tests pass.\n\n**Stored data** (new migration `V29__grade_terms_claim_due_by.sql`)\n- The sheet has three new optional columns, one for each grade's terms (A, B and C). An empty column means that grade uses the sheet's terms.\n- Each claim now stores its due-by date. Claims that already existed get their date plus the sheet's terms.\n\n**Server**\n- New setting `PUT /api/sheets/{id}/settings/terms-A` (and `-B`, `-C`). It takes 0 to 36500 days, or blank to go back to the sheet's terms. Each save writes `SETTING_CHANGED \u2026 key=terms-<grade> value=<days>` to the audit file.\n- When a claim is created, its due-by is set to its date plus the terms of the person's grade on that date. Editing the claim's date, changing the terms later, or moving the claim to another person does not change it.\n- Late charges are now counted from the stored due-by instead of being recalculated from the date and the current terms.\n- The sheet's data now includes each grade's own terms, and each claim's data includes its due-by.\n\n**Front end**\n- The settings panel has a terms field for each grade (`setting-terms-<grade>`) with its current value (`setting-terms-<grade>-current`).\n- The claim's due-by, its overdue flag and the late charge all use the stored due-by. They fall back to date plus the sheet's terms only for a claim that has none.\n\nThings I decided that the request didn't specify:\n- **Clearing a grade's terms:** saving a blank value clears them and writes the record as `value=` with nothing after it.\n- **Moving a claim:** a claim moved to another person keeps its due-by, since you said it's fixed at creation.\n- **Dated terms:** terms can't be set from a date in this app, so \"terms in force on the claim's date\" means the person's grade on that date combined with the terms as they are when the claim is created.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9250586,
+        "num_turns": 22,
+        "duration_ms": 241722,
+        "duration_api_ms": 104991,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp38.agent.jsonl",
+  "agent_diff_file": "cp38.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
