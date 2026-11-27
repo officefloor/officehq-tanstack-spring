@@ -27,6 +27,8 @@ public final class Settings {
     public static final String GRADE_GRACE_PREFIX = "grace-";
     /** Entry date: a date, not dated; none: off (a new claim's default date is the sheet's today). */
     public static final String ENTRY_DATE = "entry-date";
+    /** The pot: an amount (two decimals), not dated; none: no pot (pool members show no cut). */
+    public static final String POT = "pot";
 
     /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
     public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
@@ -161,5 +163,11 @@ public final class Settings {
     public LocalDate entryDate() {
         String v = valueOn(ENTRY_DATE, null);
         return v == null ? null : LocalDate.parse(v);
+    }
+
+    /** The sheet's pot (not dated); none: no pot. */
+    public BigDecimal pot() {
+        String v = valueOn(POT, null);
+        return v == null ? null : new BigDecimal(v).setScale(2);
     }
 }

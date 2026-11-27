@@ -20,8 +20,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class PoolController {
 
-    /** A member as the screen shows it: the person, and their share with two decimals. */
-    public record MemberView(Long personId, String name, String share, boolean retired) {
+    /** A member as the screen shows it: the person, their share with two decimals, and their cut of the pot (null: none). */
+    public record MemberView(Long personId, String name, String share, boolean retired, String cut) {
     }
 
     /** A pool as the screen shows it: its members, total share (two decimals) and whether balanced. */
@@ -29,7 +29,8 @@ public class PoolController {
         static PoolView of(PoolService.PoolState s) {
             return new PoolView(s.pool().getId(), s.pool().getName(),
                     s.members().stream().map(m -> new MemberView(m.person().getId(), m.person().getName(),
-                            m.share().toPlainString(), m.person().isRetired())).toList(),
+                            m.share().toPlainString(), m.person().isRetired(),
+                            m.cut() == null ? null : m.cut().toPlainString())).toList(),
                     s.total().toPlainString(), s.balanced());
         }
     }

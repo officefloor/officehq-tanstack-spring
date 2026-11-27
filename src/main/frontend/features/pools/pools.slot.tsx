@@ -11,7 +11,8 @@ import type { PoolRow } from './pools';
 
 // Pools: a named pool (unique, trimmed, not blank) of people, each with a share percent (two
 // decimals, more than 0.00, at most 100.00). Each pool shows its total share (a retired member
-// counts 0.00) and whether it is balanced (the total is exactly 100.00).
+// counts 0.00) and whether it is balanced (the total is exactly 100.00). With the sheet's pot set, each
+// member of a balanced pool shows their cut of it (worked out by the server); otherwise the cut is empty.
 
 function Pools() {
   const [sheet] = useCurrentSheet();
@@ -105,7 +106,8 @@ function PoolItem({ pool }: { pool: PoolRow }) {
         {pool.members.map((m) => (
           <li key={m.personId} data-testid={`pool-member-${pool.name}-${m.personId}`}>
             <span data-testid="pool-member-name">{m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}
+            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''} cut{' '}
+            <span data-testid="pool-cut">{m.cut ?? ''}</span>
           </li>
         ))}
       </ul>

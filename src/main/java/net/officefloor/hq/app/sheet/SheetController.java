@@ -43,7 +43,7 @@ public class SheetController {
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
-            Long lastSettleBatch) {
+            Long lastSettleBatch, String pot) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -77,7 +77,8 @@ public class SheetController {
                     proofThreshold == null ? null : proofThreshold.toPlainString(),
                     noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
                     settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold,
-                    s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch());
+                    s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch(),
+                    settings.pot() == null ? null : settings.pot().toPlainString());
         }
     }
 
@@ -369,6 +370,13 @@ public class SheetController {
             @Valid @RequestBody GradeTermsForm body) {
         return view(service.setUndated(id.trim(), Settings.GRACE_DAYS,
                 body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
+    }
+
+    /** Change the sheet's pot (an amount, two decimals; blank: none); not dated. */
+    @PutMapping("/{id}/settings/pot")
+    public SheetView setPot(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody SettingForm body) {
+        return view(service.setUndated(id.trim(), Settings.POT, plain(body.limitValue()), body.by().trim()));
     }
 
     /** Change the sheet's entry date (blank: off — a new claim defaults to the sheet's today); not dated. */
