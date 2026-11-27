@@ -29,10 +29,15 @@ public class PeriodService {
     private final AccessService access;
     private final PeriodPersonTotalRepository personTotals;
     private final PeriodOpeningRepository openings;
+    private final PeriodPoolCutRepository poolCuts;
+    private final net.officefloor.hq.app.pool.PoolService pools;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, EntityManager entityManager,
             ApplicationEventPublisher events, RollupService rollup, AccessService access,
-            PeriodPersonTotalRepository personTotals, PeriodOpeningRepository openings) {
+            PeriodPersonTotalRepository personTotals, PeriodOpeningRepository openings,
+            PeriodPoolCutRepository poolCuts, net.officefloor.hq.app.pool.PoolService pools) {
+        this.poolCuts = poolCuts;
+        this.pools = pools;
         this.openings = openings;
         this.personTotals = personTotals;
         this.access = access;
@@ -60,6 +65,27 @@ public class PeriodService {
         }
         for (PeriodPersonTotal t : personTotals.findByPeriodIdIn(ids)) {
             byPeriod.computeIfAbsent(t.getPeriodId(), k -> new java.util.LinkedHashMap<>()).put(t.getPersonId(), t.getCarried());
+        }
+        return byPeriod;
+    }
+
+    /**
+     * Each closed (or soft-closed) period's fixed pool cuts, by period id then member key
+     * ({@code <poolId>:<personId>} or {@code <poolId>:pool:<name>}); a member without a cut then is missing.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, java.util.Map<String, java.math.BigDecimal>> fixedPoolCuts(List<Period> list) {
+        java.util.Map<Long, java.util.Map<String, java.math.BigDecimal>> byPeriod = new java.util.HashMap<>();
+        List<Long> ids = list.stream().filter(Period::isFixed).map(Period::getId).toList();
+        if (ids.isEmpty()) {
+            return byPeriod;
+        }
+        for (PeriodPoolCut c : poolCuts.findByPeriodIdIn(ids)) {
+            java.util.Map<String, java.math.BigDecimal> cuts =
+                    byPeriod.computeIfAbsent(c.getPeriodId(), k -> new java.util.LinkedHashMap<>());
+            if (c.getCut() != null) {
+                cuts.put(c.key(), c.getCut());
+            }
         }
         return byPeriod;
     }
@@ -279,6 +305,8 @@ public class PeriodService {
             personTotals.deleteByPeriodId(period.getId());
             personTotals.flush();
         }
+        poolCuts.deleteByPeriodId(period.getId());
+        poolCuts.flush();
         // Fix every person's figure for the period too; the period's total is their sum.
         java.util.Map<Long, java.math.BigDecimal> figures =
                 rollup.personDueTotals(sheetId, period.getFromDate(), period.getToDate());
@@ -303,6 +331,11 @@ public class PeriodService {
                 personTotals.save(new PeriodPersonTotal(saved.getId(), personId, figure,
                         carried.getOrDefault(personId, java.math.BigDecimal.ZERO.setScale(2)))));
         personTotals.flush();
+        // Every pool member's cut as it stands at this moment, fixed for the period.
+        for (net.officefloor.hq.app.pool.PoolService.MemberCut c : pools.currentCuts(sheetId)) {
+            poolCuts.save(new PeriodPoolCut(saved.getId(), c.poolId(), c.personId(), c.memberPool(), c.cut()));
+        }
+        poolCuts.flush();
         String closedTotal = "total=" + saved.getClosedTotal().toPlainString();
         if (soft) {
             events.publishEvent(new AuditEvent("PERIOD_SOFT_CLOSED", sheetId, user.strip(),
@@ -336,6 +369,7 @@ public class PeriodService {
         }
         period.reopen();
         personTotals.deleteByPeriodId(period.getId());
+        poolCuts.deleteByPeriodId(period.getId());
         Period saved = periods.saveAndFlush(period);
         events.publishEvent(new AuditEvent("PERIOD_REOPENED", sheetId, user.strip(), "period=" + saved.getName()));
         return saved;

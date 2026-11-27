@@ -47,13 +47,24 @@ public class PeriodController {
      */
     public record PeriodView(long id, String name, LocalDate from, LocalDate to, boolean closed, String closedTotal,
             Map<Long, String> personTotals, boolean soft, String fy, Integer cap, Map<Long, String> personCarried,
-            Map<Long, String> openings, boolean locked) {
+            Map<Long, String> openings, boolean locked, Map<String, String> poolCuts) {
         static PeriodView of(Period p, Map<Long, BigDecimal> fixed, Map<Long, BigDecimal> carried, String fy,
-                Map<Long, BigDecimal> openings) {
+                Map<Long, BigDecimal> openings, Map<String, BigDecimal> poolCuts) {
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(),
                     texts(p, fixed), p.isSoftClosed(), fy, p.getCap(), texts(p, carried),
-                    amounts(openings), p.isLocked());
+                    amounts(openings), p.isLocked(), cutTexts(p, poolCuts));
+        }
+
+        private static Map<String, String> cutTexts(Period p, Map<String, BigDecimal> cuts) {
+            if (!p.isFixed()) {
+                return null;
+            }
+            Map<String, String> out = new LinkedHashMap<>();
+            if (cuts != null) {
+                cuts.forEach((k, v) -> out.put(k, v.setScale(2).toPlainString()));
+            }
+            return out;
         }
 
         private static Map<Long, String> texts(Period p, Map<Long, BigDecimal> fixed) {
@@ -78,7 +89,8 @@ public class PeriodController {
         return PeriodView.of(p, service.fixedPersonTotals(List.of(p)).get(p.getId()),
                 service.fixedPersonCarried(List.of(p)).get(p.getId()),
                 service.fiscalYears(p.getSheetId(), List.of(p)).get(p.getId()),
-                service.openings(p.getSheetId()).get(p.getId()));
+                service.openings(p.getSheetId()).get(p.getId()),
+                service.fixedPoolCuts(List.of(p)).get(p.getId()));
     }
 
     private final PeriodService service;
@@ -97,9 +109,10 @@ public class PeriodController {
         Map<Long, Map<Long, BigDecimal>> carried = service.fixedPersonCarried(all);
         Map<Long, String> fy = service.fiscalYears(sheetId, all);
         Map<Long, Map<Long, BigDecimal>> openings = service.openings(sheetId);
+        Map<Long, Map<String, BigDecimal>> poolCuts = service.fixedPoolCuts(all);
         return all.stream()
                 .map(p -> PeriodView.of(p, fixed.get(p.getId()), carried.get(p.getId()), fy.get(p.getId()),
-                        openings.get(p.getId()))).toList();
+                        openings.get(p.getId()), poolCuts.get(p.getId()))).toList();
     }
 
     @PostMapping

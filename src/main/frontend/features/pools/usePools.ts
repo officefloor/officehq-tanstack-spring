@@ -64,3 +64,22 @@ export function cutThen(then: PoolView[] | undefined, pool: PoolView, m: PoolMem
   );
   return was?.cut ?? '';
 }
+
+/** A member's key in a closed period's fixed pool cuts: `<poolId>:<personId>` or `<poolId>:pool:<name>`. */
+export function frozenCutKey(pool: PoolView, m: PoolMemberView): string {
+  return `${pool.id}:${m.memberPool !== null ? `pool:${m.memberPool}` : m.personId}`;
+}
+
+/**
+ * A member's cut for a period: for a closed (or soft-closed) period the one fixed when it was closed ('' when
+ * it had none then), else as it stood at the end of the period (see usePoolHistory; '' before its end).
+ */
+export function periodCut(
+  period: { poolCuts: Record<string, string> | null; closed: boolean; soft: boolean },
+  then: PoolView[] | undefined,
+  pool: PoolView,
+  m: PoolMemberView,
+): string {
+  if ((period.closed || period.soft) && period.poolCuts) return period.poolCuts[frozenCutKey(pool, m)] ?? '';
+  return cutThen(then, pool, m);
+}

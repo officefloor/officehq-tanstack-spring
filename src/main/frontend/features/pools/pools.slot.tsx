@@ -4,9 +4,9 @@ import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople, type PersonView } from '../people/usePeople';
-import { usePeriods } from '../periods/usePeriods';
+import { usePeriods, type PeriodView } from '../periods/usePeriods';
 import { useSheetToday } from '../sheet/useSheet';
-import { cutThen, poolsKey, usePoolHistory, usePools, type PoolView } from './usePools';
+import { periodCut, poolsKey, usePoolHistory, usePools, type PoolView } from './usePools';
 
 // A share percent: at most two decimals, more than 0.00 and at most 100.00.
 const SHARE = /^\d{1,3}(\.\d{1,2})?$/;
@@ -37,7 +37,7 @@ function PoolRow({
   pool: PoolView;
   people: PersonView[];
   pools: PoolView[];
-  periods: string[];
+  periods: PeriodView[];
   history: Map<string, PoolView[]>;
 }) {
   const [fields, setFields] = useState<MemberFields>(EMPTY_MEMBER);
@@ -88,9 +88,10 @@ function PoolRow({
               {m.retired ? ' (retired)' : ''}: <span data-testid="pool-share">{m.share}</span>%{' '}
               cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
               {m.from !== null || m.to !== null ? ` (${m.from ?? '…'} to ${m.to ?? '…'})` : ''}
-              {periods.map((name) => (
-                <span key={name}>
-                  {' '}{name}: <span data-testid={`pool-cut-${name}`}>{cutThen(history.get(name), pool, m)}</span>
+              {periods.map((p) => (
+                <span key={p.name}>
+                  {' '}{p.name}:{' '}
+                  <span data-testid={`pool-cut-${p.name}`}>{periodCut(p, history.get(p.name), pool, m)}</span>
                 </span>
               ))}
             </li>
@@ -168,9 +169,9 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const periods = usePeriods(sheetId);
   const today = useSheetToday(sheetId);
-  // Each member's cut as it stood at the end of each period ended by the sheet's today (empty otherwise).
+  // Each member's cut as it stood at the end of each period ended by the sheet's today (empty otherwise);
+  // a closed or soft-closed period shows the cuts fixed when it was closed instead.
   const history = usePoolHistory(sheetId, periods.data ?? [], today);
-  const periodNames = (periods.data ?? []).map((p) => p.name);
   const [name, setName] = useState('');
   const queryClient = useQueryClient();
 
@@ -207,7 +208,7 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
               pool={p}
               people={people.data ?? []}
               pools={pools.data ?? []}
-              periods={periodNames}
+              periods={periods.data ?? []}
               history={history}
             />
           ))}

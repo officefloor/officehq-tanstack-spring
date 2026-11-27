@@ -91,6 +91,29 @@ public class PoolService {
         return sheets.get(sheetId).getToday();
     }
 
+    /** One member's cut as it stands now: its pool, the member (a person's id or a pool's name), the cut or null. */
+    public record MemberCut(long poolId, Long personId, String memberPool, BigDecimal cut) {
+    }
+
+    /**
+     * Every member of every pool of the sheet (crews' pools too) with its cut as it stands now: the sheet's pot
+     * and holds on the sheet's today, as the pools panel shows it. Runs in the caller's transaction.
+     */
+    @Transactional(readOnly = true)
+    public List<MemberCut> currentCuts(String sheetId) {
+        List<Pool> all = list(sheetId);
+        Sheet sheet = sheets.get(sheetId);
+        Map<Long, BigDecimal> cuts = allCuts(all, sheet.getPot(), sheet.getToday());
+        List<MemberCut> out = new java.util.ArrayList<>();
+        for (Pool p : all) {
+            for (PoolMember m : p.getMembers()) {
+                out.add(new MemberCut(p.getId(), m.getPerson() == null ? null : m.getPerson().getId(),
+                        m.getMemberPool() == null ? null : m.getMemberPool().getName(), cuts.get(m.getId())));
+            }
+        }
+        return out;
+    }
+
     /** The sheet's pot (two decimals), or null when it has none. */
     @Transactional(readOnly = true)
     public BigDecimal pot(String sheetId) {

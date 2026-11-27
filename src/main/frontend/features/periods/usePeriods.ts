@@ -29,6 +29,9 @@ export type PeriodView = {
   openings: Record<string, string> | null;
   /** Locked by a steward: it cannot be reopened until unlocked. */
   locked: boolean;
+  /** Every pool member's cut fixed when it was closed or soft-closed (keyed `<poolId>:<personId>` or
+   *  `<poolId>:pool:<name>`; missing: no cut then), null while open. */
+  poolCuts: Record<string, string> | null;
 };
 
 export const periodsKey = (sheetId: string) => ['sheet', sheetId, 'periods'] as const;
