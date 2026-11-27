@@ -11,7 +11,8 @@ import java.math.RoundingMode;
 
 /**
  * One share of a claim: another person on the sheet (the holder) holds a percent of the claim's due.
- * Their part is the claim's due times the share divided by 100, rounded half to even.
+ * Their part is worked out by RollupService#parts: the claim's amount times the share and the rate of
+ * the holder's own grade, while a settled claim keeps its part frozen (its settled due times the share).
  */
 @Entity
 @Table(name = "claim_share")
@@ -59,7 +60,7 @@ public class ClaimShare {
         return share;
     }
 
-    /** The holder's part of a due (null: n/a, no part). */
+    /** The holder's frozen part of a settled due (null: n/a, no part). */
     public BigDecimal partOf(BigDecimal due) {
         return part(due, share);
     }

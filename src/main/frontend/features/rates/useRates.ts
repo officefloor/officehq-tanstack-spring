@@ -274,13 +274,29 @@ function capFor(person: PersonView, cap: string | null | undefined, sharing?: Sh
   return format(left < 0n ? 0n : left);
 }
 
+/**
+ * A holder's part of an unsettled shared claim: its amount times their share divided by 100, times the
+ * rate of their grade divided by 100, rounded to two decimals like the claim. Exact, in whole units.
+ */
+export function holderPart(amount: string, share: string, pct: string, halfUp = false): string {
+  // amount cents x share hundredths x rate hundredths = the part in 1/100000000 of a cent.
+  const signed = hundredths(amount) * hundredths(share) * hundredths(pct);
+  const exact = signed < 0n ? -signed : signed;
+  let cents = exact / 100000000n;
+  const rest = exact % 100000000n;
+  if (rest > 50000000n || (rest === 50000000n && (halfUp || cents % 2n === 1n))) cents += 1n;
+  return format(signed < 0n ? -cents : cents);
+}
+
 /** One part of a shared claim a person holds: the claim and the part (two decimals). */
 export type HeldPart = { claim: ClaimView; part: string };
 
 /**
  * The parts of the sheet's shared claims that count (by the rules for the claim's own person): each
- * holder's part is the claim's due times their share divided by 100, rounded half to even; a claim with
- * no due (n/a) gives none. `given`: by claim id, the parts its holders hold, in hundredths (taken out of
+ * holder's part is the claim's amount times their share divided by 100, times the rate of the holder's
+ * own grade in force on the claim's date divided by 100, rounded like the claim (0.00 when their grade
+ * has no rate); a settled claim keeps its parts as frozen (its settled due times the share divided by
+ * 100); a claim with no due (n/a) gives none. `given`: by claim id, the parts its holders hold, in hundredths (taken out of
  * its own person's figures); `held`: by holder's person id, the parts they hold.
  */
 export function sharedParts(
@@ -301,8 +317,18 @@ export function sharedParts(
     const claimDueNow = claimDue(c, rates, gradeOn(owner, c.date), floor, late);
     if (claimDueNow === 'n/a') continue;
     for (const s of c.shares) {
-      if (!byId.has(s.personId)) continue;
-      const part = due(claimDueNow, s.share);
+      const holder = byId.get(s.personId);
+      if (!holder) continue;
+      let part: string;
+      if (c.settledDue !== null) {
+        // A settled claim keeps its parts as frozen: its settled due times the share divided by 100.
+        part = due(claimDueNow, s.share);
+      } else {
+        const pct = rateForClaim(rates, gradeOn(holder, c.date), c.date, c.addedSeq);
+        // The holder's grade has no rate: their part is 0.00, and nothing is taken out.
+        if (pct === undefined) continue;
+        part = holderPart(c.amount, s.share, pct, roundsHalfUp(c, late));
+      }
       given.set(c.id, (given.get(c.id) ?? 0n) + hundredths(part));
       held.set(s.personId, [...(held.get(s.personId) ?? []), { claim: c, part }]);
     }

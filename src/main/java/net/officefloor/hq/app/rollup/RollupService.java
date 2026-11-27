@@ -184,8 +184,10 @@ public class RollupService {
 
     /**
      * The parts of the shared claims among {@code all} that count on {@code today} (see {@link #counts},
-     * for the claim's own person): each holder's part is the claim's due times their share divided by 100,
-     * rounded half to even; a claim with no due (n/a) gives no parts.
+     * for the claim's own person): each holder's part is the claim's amount times their share divided by
+     * 100, times the rate of the holder's own grade in force on the claim's date divided by 100, rounded
+     * like the claim (0.00 when their grade has no rate); a settled claim keeps its parts as frozen (its
+     * settled due times the share divided by 100); a claim with no due (n/a) gives no parts.
      */
     public Parts parts(String sheetId, List<Person> everyone, List<Claim> all, LocalDate today) {
         Map<Long, BigDecimal> given = new java.util.HashMap<>();
@@ -199,6 +201,7 @@ public class RollupService {
         Map<Long, Claim> claimsById = new java.util.HashMap<>();
         all.forEach(c -> claimsById.put(c.getId(), c));
         Map<Long, BigDecimal> dues = new java.util.HashMap<>();
+        Book book = live(sheetId);
         for (net.officefloor.hq.app.claim.ClaimShare s : list) {
             Claim c = claimsById.get(s.getClaimId());
             Person owner = c == null ? null : byId.get(c.getPersonId());
@@ -206,14 +209,37 @@ public class RollupService {
                 continue;
             }
             BigDecimal due = dues.computeIfAbsent(c.getId(), k -> due(sheetId, owner, c));
-            BigDecimal part = s.partOf(due);
-            if (part == null) {
+            if (due == null) {
                 continue;
+            }
+            BigDecimal part;
+            if (c.getSettledDue() != null) {
+                // A settled claim keeps its parts as frozen: its settled due times the share divided by 100.
+                part = s.partOf(due);
+            } else {
+                part = holderPart(book, byId.get(s.getPersonId()), c, s.getShare());
+                if (part == null) {
+                    // The holder's grade has no rate: their part is 0.00, and nothing is taken out.
+                    continue;
+                }
             }
             given.merge(c.getId(), part, BigDecimal::add);
             held.computeIfAbsent(s.getPersonId(), k -> new java.util.ArrayList<>()).add(part);
         }
         return new Parts(given, held);
+    }
+
+    /**
+     * A holder's part of an unsettled shared claim: the claim's amount times their share divided by 100,
+     * times the rate of the holder's own grade in force on the claim's date divided by 100, rounded like
+     * the claim. Null when the holder's grade has no rate (a part of 0.00).
+     */
+    private BigDecimal holderPart(Book book, Person holder, Claim c, BigDecimal share) {
+        RoundingMode mode = rounding(book, book.sheet(), c);
+        return book.rateForClaim(holder.gradeOn(c.getDate()), c.getDate(), c.getAddedSeq())
+                .map(Rate::getPct)
+                .map(pct -> c.getAmount().multiply(share).multiply(pct).movePointLeft(4).setScale(2, mode))
+                .orElse(null);
     }
 
     /**
