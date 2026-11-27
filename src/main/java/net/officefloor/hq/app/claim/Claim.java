@@ -76,7 +76,8 @@ public class Claim {
     private String corrects;
 
     /** The claim's due-by: fixed when the claim is created, the terms-th business day after its date
-     * (skipping Saturdays, Sundays and the sheet's holidays then), by the terms of its person's grade then. */
+     * (skipping Saturdays, Sundays and the sheet's holidays then), by the terms in force on the day it was created
+     * (the sheet's today then): its person's own, else their grade's on that day, else the sheet's. */
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 

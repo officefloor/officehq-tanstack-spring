@@ -101,8 +101,9 @@ public class ClaimService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
             LocalDate day = date != null ? date : sheets.entryDefault(sheetId);
             requireNotRetired(person, day);
-            // A claim belongs to the period its due-by falls in: the due-by it would be fixed with.
-            int terms = termsFor(sheetId, person, day);
+            // A claim belongs to the period its due-by falls in: the due-by it would be fixed with,
+            // by the terms in force on the day it is created (the sheet's today).
+            int terms = termsFor(sheetId, person, sheets.today(sheetId));
             LocalDate dueBy = holidays.businessDaysAfter(sheetId, day, terms);
             periods.requireOpen(sheetId, dueBy);
             requireCorrects(sheetId, personId, amount, corrects, null);
@@ -684,7 +685,8 @@ public class ClaimService {
             Claim original = claims.save(claim);
 
             Claim part = new Claim(sheetId, claim.getPersonId(), amount, claim.getDate(), claim.getNote());
-            int partTerms = termsFor(sheetId, person, claim.getDate());
+            // The part is created now: its terms are those in force on the sheet's today.
+            int partTerms = termsFor(sheetId, person, today);
             part.setTerms(partTerms);
             part.setDueBy(holidays.businessDaysAfter(sheetId, claim.getDate(), partTerms));
             // The part belongs to the period its own due-by falls in: numbered in it, and a late entry while it is soft-closed.
@@ -916,7 +918,10 @@ public class ClaimService {
      * Write the claim's new status to its log: who gave it, the sheet's today, and the claim's due as
      * computed now that it has that status.
      */
-    /** The terms a claim dated {@code day} is due by: the person's own in force on it, else their grade's, else the sheet's. */
+    /**
+     * The terms a claim created on {@code day} (the sheet's today then) is due by: the person's own in force on
+     * that day, else those of the grade they had that day, else the sheet's in force on that day.
+     */
     private int termsFor(String sheetId, Person person, LocalDate day) {
         Integer own = person.termsOn(day);
         return own != null ? own
