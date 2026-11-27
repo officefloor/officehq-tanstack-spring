@@ -151,20 +151,32 @@ public class PersonController {
     public record BulkRetireView(int retired, int refused) {
     }
 
+    /** The people (by id) to hold from {@code from} (missing: the sheet's today) to an optional {@code to}, and who asks. */
+    public record BulkHoldRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
+            LocalDate from, LocalDate to,
+            @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** How many people a bulk hold held and how many it refused. */
+    public record BulkHoldView(int held, int refused) {
+    }
+
     private final PersonService service;
     private final BulkGradeService bulk;
+    private final BulkHoldService bulkHold;
     private final BulkRetireService bulkRetire;
     private final AccessService access;
     private final PersonMergeService merges;
     private final PersonTransferService transfers;
 
-    public PersonController(PersonService service, BulkGradeService bulk, BulkRetireService bulkRetire, AccessService access,
+    public PersonController(PersonService service, BulkGradeService bulk, BulkRetireService bulkRetire, BulkHoldService bulkHold, AccessService access,
             PersonMergeService merges, PersonTransferService transfers) {
         this.transfers = transfers;
         this.merges = merges;
         this.service = service;
         this.bulk = bulk;
         this.bulkRetire = bulkRetire;
+        this.bulkHold = bulkHold;
         this.access = access;
     }
 
@@ -181,6 +193,13 @@ public class PersonController {
     public BulkRetireView bulkRetire(@PathVariable String sheetId, @Valid @RequestBody BulkRetireRequest request) {
         BulkRetireService.Result r = bulkRetire.retire(sheetId, request.ids(), request.date(), request.user());
         return new BulkRetireView(r.retired(), r.refused());
+    }
+
+    /** Hold each selected person from the from-date to the to-date, in list order, as the row's hold would. */
+    @PostMapping("/bulk-hold")
+    public BulkHoldView bulkHold(@PathVariable String sheetId, @Valid @RequestBody BulkHoldRequest request) {
+        BulkHoldService.Result r = bulkHold.hold(sheetId, request.ids(), request.from(), request.to(), request.user());
+        return new BulkHoldView(r.held(), r.refused());
     }
 
     /** The sheet's people, in list order (by their positions). */
