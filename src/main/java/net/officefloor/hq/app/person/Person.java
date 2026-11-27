@@ -72,6 +72,10 @@ public class Person {
     @Column(name = "list_position", nullable = false)
     private long position;
 
+    /** The sheet the person was transferred from; none: added on this sheet. */
+    @Column(name = "origin_sheet")
+    private String originSheet;
+
     /** Raised on every save; an edit made from an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -207,6 +211,7 @@ public class Person {
     public Person copyTo(String sheetId) {
         Person p = new Person();
         p.sheetId = sheetId;
+        p.originSheet = this.sheetId;
         p.name = name;
         for (PersonGrade g : getGrades()) {
             p.grades.add(new PersonGrade(g.getGrade(), g.getFromDate()));
@@ -217,6 +222,11 @@ public class Person {
             p.aliases.add(new PersonAlias(a.getAlias()));
         }
         return p;
+    }
+
+    /** The sheet the person was transferred from; null for anyone added on this sheet. */
+    public String getOriginSheet() {
+        return originSheet;
     }
 
     /** Give the person another name they go by. */

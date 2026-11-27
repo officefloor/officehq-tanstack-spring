@@ -7,7 +7,8 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
 
 // Audit viewer: reads the sheet's lines back from the audit file exactly as it holds them, newest
 // first. With a name in the filter, only the lines about that person (name= or person= that name,
-// case and surrounding spaces ignored). It keeps no record of its own: each show re-reads the file.
+// case and surrounding spaces ignored), followed — for a person transferred here — by the lines
+// about them from the sheet they came from, newest first. It keeps no record of its own: each show re-reads the file.
 
 function AuditViewer() {
   const [sheet] = useCurrentSheet();

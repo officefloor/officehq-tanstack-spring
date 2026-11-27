@@ -33,6 +33,8 @@ export type Person = {
   aliases: string[];
   /** Whether the person's name or an alias is used on another sheet of the sheet's tree. */
   clashing: boolean;
+  /** The sheet the person was transferred from; null for anyone added on this sheet. */
+  origin: string | null;
 };
 
 /** One hold on a person: from its from-date to its to-date, both inclusive (null: open-ended). */

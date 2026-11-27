@@ -6,12 +6,17 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 /**
  * The audit viewer: reads the sheet's lines back from the audit file as it holds them (it keeps no
  * record of its own), newest first, optionally only those about one person — carrying name= or
- * person= that person's name, compared as names are (case and surrounding spaces ignored).
+ * person= that person's name, compared as names are (case and surrounding spaces ignored). When that
+ * person was transferred here, the lines about them from the sheet they came from follow this
+ * sheet's, newest first, each as that sheet's file holds it.
  */
 @Service
 public class AuditViewService {
@@ -20,12 +25,29 @@ public class AuditViewService {
     private static final Pattern PERSON_FIELD = Pattern.compile(" (?:name|person)=(.*?)(?= [A-Za-z][\\w-]*=|$)");
 
     private final Audit audit;
+    private final PersonRepository people;
 
-    public AuditViewService(Audit audit) {
+    public AuditViewService(Audit audit, PersonRepository people) {
         this.audit = audit;
+        this.people = people;
     }
 
+    @Transactional(readOnly = true)
     public List<String> lines(String sheetId, String filter) {
+        String name = filter == null ? "" : filter.trim();
+        List<String> out = sheetLines(sheetId, name);
+        if (!name.isEmpty()) {
+            String origin = people.findBySheetIdAndNameIgnoreCase(sheetId, name)
+                    .map(Person::getOriginSheet).orElse(null);
+            if (origin != null && !origin.equals(sheetId)) {
+                out.addAll(sheetLines(origin, name));
+            }
+        }
+        return out;
+    }
+
+    /** One sheet's lines, newest first; with a name, only those about that person. */
+    private List<String> sheetLines(String sheetId, String filter) {
         String sheetField = "sheet=" + sheetId;
         String name = filter == null ? "" : filter.trim().toLowerCase(Locale.ROOT);
         List<String> out = new ArrayList<>();
