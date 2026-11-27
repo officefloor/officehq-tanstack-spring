@@ -225,7 +225,7 @@ function ClaimActions({
       )}
       {move.isError && (
         <span data-testid="claim-error">
-          Only a steward can move a claim, and only a draft, open or pending one, to another person on the sheet (not into a closed period, nor dated after that person retired).
+          Only a role the permission matrix allows (by default a steward) can move a claim, and only a draft, open or pending one, to another person on the sheet (not into a closed period, nor dated after that person retired).
         </span>
       )}
       {editRefused && (
@@ -235,7 +235,7 @@ function ClaimActions({
       )}
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward; a void claim cannot change, nor can a claim dated in a closed period. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward; a void claim cannot change, nor can a claim dated in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof.
         </span>
       )}
     </>

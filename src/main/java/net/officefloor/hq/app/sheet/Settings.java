@@ -21,6 +21,13 @@ public final class Settings {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
 
+    /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
+    public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
+    public static final String PERM_PREFIX = "perm-";
+
+    /** The from-date an undated setting is recorded at: in force on every date. */
+    public static final LocalDate UNDATED = LocalDate.of(1, 1, 1);
+
     public static final BigDecimal START_FLOOR = new BigDecimal("1.00");
     public static final BigDecimal START_LATE_PCT = new BigDecimal("0.00");
     public static final int START_TERMS = 14;
@@ -94,6 +101,11 @@ public final class Settings {
     public BigDecimal capOn(LocalDate on) {
         String v = valueOn(CAP, on);
         return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The roles an action of the permission matrix is given to (comma separated); none: its standing rule. */
+    public String permRoles(String action) {
+        return valueOn(PERM_PREFIX + action, null);
     }
 
     /** The proof threshold in force on a date; none: no threshold. */

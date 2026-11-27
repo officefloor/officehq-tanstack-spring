@@ -3,7 +3,6 @@ package net.officefloor.hq.app.period;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
-import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetRepository;
@@ -79,6 +78,7 @@ public class PeriodService {
         sheetRows.findForUpdate(sheetId).orElseThrow();
         Period period = periods.findBySheetIdAndName(sheetId, name)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        roles.require(sheetId, by, "close", HttpStatus.FORBIDDEN, "your role may not close a period");
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
@@ -99,9 +99,7 @@ public class PeriodService {
         sheetRows.findForUpdate(sheetId).orElseThrow();
         Period period = periods.findBySheetIdAndName(sheetId, name)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
-        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward can reopen a period");
-        }
+        roles.require(sheetId, by, "reopen", HttpStatus.FORBIDDEN, "your role may not reopen a period");
         if (!period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is not closed");
         }

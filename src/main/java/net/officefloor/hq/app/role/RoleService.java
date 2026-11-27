@@ -1,10 +1,13 @@
 package net.officefloor.hq.app.role;
 
+import java.util.Arrays;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class RoleService {
@@ -29,6 +32,32 @@ public class RoleService {
     @Transactional(readOnly = true)
     public Role roleOf(String sheetId, String user) {
         return roles.findBySheetIdAndUserName(sheetId, user).map(SheetRole::getRole).orElse(Role.CLERK);
+    }
+
+    /**
+     * Whether a user may take an action of the permission matrix (open, settle, void, reassign, close,
+     * reopen): their role is among those the sheet's matrix gives it, or, with none given, the standing
+     * rule — open, settle, void and close by clerk and steward; reassign and reopen by steward.
+     */
+    @Transactional(readOnly = true)
+    public boolean may(String sheetId, String user, String action) {
+        Role role = roleOf(sheetId, user);
+        String given = sheets.settings(sheetId).permRoles(action);
+        if (given == null) {
+            return switch (action) {
+                case "reassign", "reopen" -> role == Role.STEWARD;
+                default -> true;
+            };
+        }
+        return Arrays.stream(given.split(",")).map(String::trim).anyMatch(r -> r.equals(role.code()));
+    }
+
+    /** Refuse (with this status) an action the user's role is not allowed by the permission matrix. */
+    @Transactional(readOnly = true)
+    public void require(String sheetId, String user, String action, HttpStatus status, String reason) {
+        if (!may(sheetId, user, action)) {
+            throw new ResponseStatusException(status, reason);
+        }
     }
 
     /** Give a user a role on a sheet, replacing any they had. */

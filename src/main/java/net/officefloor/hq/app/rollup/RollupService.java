@@ -273,10 +273,12 @@ public class RollupService {
 
     /**
      * Whether a claim that had {@code status} counts: the status counts, it is not an open claim
-     * (then) unbound and dated within one of its person's holds, and it is not deferred on today.
+     * (then) unbound and dated within one of its person's holds — as the live rules say, so only while
+     * it is still open now —, and it is not deferred on today.
      */
     private static boolean countedAt(Person p, Claim c, ClaimStatus status, LocalDate today) {
-        return status != null && status.counts() && !(status.isOpen() && !c.isBound() && p.heldOn(c.getDate()))
+        return status != null && status.counts()
+                && !(status.isOpen() && c.getStatus().isOpen() && !c.isBound() && p.heldOn(c.getDate()))
                 && !c.isDeferredOn(today);
     }
 

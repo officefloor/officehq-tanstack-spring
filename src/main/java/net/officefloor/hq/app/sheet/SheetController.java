@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.role.Role;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,12 +38,17 @@ public class SheetController {
      */
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
-            String cap, String proofThreshold, Map<String, List<Settings.Entry>> dated) {
+            String cap, String proofThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
             for (String g : GRADES) {
                 gradeTerms.put(g, settings.gradeTermsOn(g, today));
+            }
+            Map<String, String> perms = new LinkedHashMap<>();
+            for (String a : Settings.PERM_ACTIONS) {
+                String roles = settings.permRoles(a);
+                perms.put(a, roles == null ? "" : roles);
             }
             BigDecimal limit = settings.clerkLimitOn(today);
             BigDecimal cap = settings.capOn(today);
@@ -53,7 +59,7 @@ public class SheetController {
                     settings.latePctOn(today).toPlainString(), s.getPolicyDate(),
                     s.getPeriodNumberingFrom(), gradeTerms,
                     cap == null ? null : cap.toPlainString(),
-                    proofThreshold == null ? null : proofThreshold.toPlainString(), settings.recorded());
+                    proofThreshold == null ? null : proofThreshold.toPlainString(), settings.recorded(), perms);
         }
     }
 
@@ -168,6 +174,30 @@ public class SheetController {
         }
     }
 
+    /**
+     * A permission matrix entry's new value: a comma separated list of roles (clerk, steward), or blank:
+     * the action's standing rule.
+     */
+    public record PermForm(
+            @Size(max = 100) @Pattern(regexp = "\\s*([A-Za-z]+(\\s*,\\s*[A-Za-z]+)*)?\\s*") String value,
+            @NotBlank @Size(max = 100) String by) {
+
+        @AssertTrue(message = "each entry must be a role")
+        public boolean isRoles() {
+            return rolesValue() == null || java.util.Arrays.stream(rolesValue().split(","))
+                    .allMatch(r -> Role.parse(r).isPresent());
+        }
+
+        /** The roles, trimmed and comma separated; none when blank. */
+        String rolesValue() {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            return String.join(",", java.util.Arrays.stream(value.trim().split(","))
+                    .map(r -> r.trim().toLowerCase()).toList());
+        }
+    }
+
     private static boolean isDateOrBlank(String value) {
         try {
             dateOrNone(value);
@@ -265,6 +295,13 @@ public class SheetController {
             @PathVariable String grade, @Valid @RequestBody GradeTermsForm body) {
         return view(service.setDated(id.trim(), Settings.TERMS + "-" + grade,
                 body.termsValue() == null ? null : body.termsValue().toString(), body.fromDate(), body.by().trim()));
+    }
+
+    /** Give an action of the permission matrix to a comma separated list of roles (blank: its standing rule). */
+    @PutMapping("/{id}/settings/perm-{action:open|settle|void|reassign|close|reopen}")
+    public SheetView setPerm(@PathVariable @NotBlank @Size(max = 100) String id,
+            @PathVariable String action, @Valid @RequestBody PermForm body) {
+        return view(service.setUndated(id.trim(), Settings.PERM_PREFIX + action, body.rolesValue(), body.by().trim()));
     }
 
     /** Change the sheet's policy date (blank: the sheet's today). */

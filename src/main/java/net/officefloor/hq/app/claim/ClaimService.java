@@ -88,9 +88,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
-        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward moves a claim");
-        }
+        roles.require(sheetId, by, "reassign", HttpStatus.CONFLICT, "your role may not move a claim");
         ClaimStatus status = claim.getStatus();
         if (status != ClaimStatus.DRAFT && !status.isOpen()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + status + " claim cannot move");
@@ -200,6 +198,11 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        roles.require(sheetId, by, switch (next) {
+            case OPEN -> "open";
+            case SETTLED -> "settle";
+            default -> "void";
+        }, HttpStatus.CONFLICT, "your role may not " + next + " a claim");
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "the claim is deferred until " + claim.getDeferredUntil());

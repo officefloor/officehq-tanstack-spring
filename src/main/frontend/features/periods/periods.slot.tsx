@@ -100,8 +100,8 @@ function PeriodActions({ period }: { period: Period }) {
       {act.isError && (
         <span data-testid="period-error">
           {act.variables === 'reopen'
-            ? 'Only a steward can reopen a period, and only a closed one.'
-            : 'This period is already closed.'}
+            ? 'Only a role the permission matrix allows (by default a steward) can reopen a period, and only a closed one.'
+            : 'This period is already closed, or your role may not close it (see the permission matrix).'}
         </span>
       )}
     </>

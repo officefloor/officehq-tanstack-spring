@@ -108,6 +108,22 @@ public class SheetService {
         return sheet;
     }
 
+    /**
+     * Record an undated setting's value (a permission matrix entry; blank: its standing rule), in force
+     * on every date; it moves no figures.
+     */
+    @Transactional
+    public Sheet setUndated(String id, String key, String value, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        SheetSetting setting = settings.findBySheetIdAndKeyAndFrom(id, key, Settings.UNDATED)
+                .orElseGet(() -> new SheetSetting(id, key, Settings.UNDATED));
+        setting.setValue(value);
+        settings.saveAndFlush(setting);
+        audit.change("SETTING_CHANGED", id, by, "key", key, "value", value == null ? "" : value);
+        return sheet;
+    }
+
     /** Change the sheet's policy date (none: the sheet's today); live figures' rounding moves with it. */
     @Transactional
     public Sheet setPolicyDate(String id, LocalDate policyDate, String by) {
