@@ -23,10 +23,16 @@ import org.springframework.web.server.ResponseStatusException;
 public class PeriodController {
 
     /** A period as the screen shows it. */
-    public record PeriodView(Long id, String name, LocalDate from, LocalDate to) {
+    public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
+            String closedTotal) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate());
+            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
         }
+    }
+
+    /** Who is acting on a period. */
+    public record ByForm(@NotBlank @Size(max = 100) String by) {
     }
 
     /** The period form: a name (no spaces), and a from and to date (yyyy-mm-dd, inclusive). */
@@ -60,5 +66,12 @@ public class PeriodController {
     public PeriodView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @Valid @RequestBody PeriodForm body) {
         return PeriodView.of(service.add(sheet.trim(), body.name().trim(), PeriodForm.date(body.from(), "from"),
                 PeriodForm.date(body.to(), "to"), body.by().trim()));
+    }
+
+    /** Close a period, fixing its due-total. */
+    @PostMapping("/{name}/close")
+    public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 100) String name, @Valid @RequestBody ByForm body) {
+        return PeriodView.of(service.close(sheet.trim(), name.trim(), body.by().trim()));
     }
 }

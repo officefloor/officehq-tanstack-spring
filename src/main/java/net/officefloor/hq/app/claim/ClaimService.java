@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateService;
@@ -24,9 +25,11 @@ public class ClaimService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final PeriodService periods;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
-            Audit audit, RollupService rollup) {
+            Audit audit, RollupService rollup, PeriodService periods) {
+        this.periods = periods;
         this.rollup = rollup;
         this.claims = claims;
         this.people = people;
@@ -48,6 +51,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate on = date != null ? date : sheets.today(sheetId);
+        periods.requireOpenOn(sheetId, on);
         Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, on, note));
         audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(),
                 "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);
@@ -62,6 +66,8 @@ public class ClaimService {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         LocalDate on = date != null ? date : sheets.today(sheetId);
+        periods.requireOpenOn(sheetId, claim.getDate());
+        periods.requireOpenOn(sheetId, on);
         claim.setAmount(amount);
         claim.setDate(on);
         claim.setNote(note);
@@ -82,6 +88,7 @@ public class ClaimService {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        periods.requireOpenOn(sheetId, claim.getDate());
         if (!claim.getStatus().canMoveTo(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);

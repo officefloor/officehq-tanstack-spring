@@ -18,7 +18,8 @@ import type { Period } from './periods';
 // The sheet's periods, added here: a name (unique on the sheet) and a from and to date, inclusive,
 // no two overlapping. Each shows its due-total: the due figures of the claims that count whose date
 // falls in it, added up the same way as the sheet's due-total (a person whose due-total is n/a adds
-// nothing).
+// nothing). A period can be closed: its due-total is then the one fixed at that moment, and the
+// server refuses any change to a claim dated inside it.
 
 function Periods() {
   const [sheet] = useCurrentSheet();
@@ -41,6 +42,33 @@ function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates
     }
   }
   return sumKnown(dues.filter((d) => d !== NA));
+}
+
+// A period's close button; a refusal (already closed) shows the period's error, which goes with the
+// next action on the period.
+function PeriodActions({ period }: { period: Period }) {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const queryClient = useQueryClient();
+  const act = useMutation({
+    mutationFn: () =>
+      postJson<Period>(
+        `/api/sheets/${encodeURIComponent(sheet)}/periods/${encodeURIComponent(period.name)}/close`,
+        { by: user },
+      ),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
+    },
+  });
+  const run = useSubmitOnce(act);
+  return (
+    <>
+      <button type="button" data-testid="period-close" disabled={act.isPending} onClick={() => run(undefined)}>
+        Close
+      </button>
+      {act.isError && <span data-testid="period-error">This period is already closed.</span>}
+    </>
+  );
 }
 
 function PeriodsPanel() {
@@ -108,6 +136,8 @@ function PeriodsPanel() {
             <th>From</th>
             <th>To</th>
             <th>Due</th>
+            <th>Closed</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -117,7 +147,15 @@ function PeriodsPanel() {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">
-                {ready ? periodDueTotal(p, people.data, claims.data, rates.data, byGrade) : ''}
+                {p.closed && p.closedTotal !== null
+                  ? p.closedTotal
+                  : ready
+                    ? periodDueTotal(p, people.data, claims.data, rates.data, byGrade)
+                    : ''}
+              </td>
+              <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+              <td>
+                <PeriodActions period={p} />
               </td>
             </tr>
           ))}

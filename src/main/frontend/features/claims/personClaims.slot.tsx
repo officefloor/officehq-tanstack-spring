@@ -57,7 +57,7 @@ function ClaimStatusActions({ claim }: { claim: Claim }) {
       </button>
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it) or voided; a settled or void claim cannot change.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it) or voided; a settled or void claim cannot change, nor can a claim dated in a closed period.
         </span>
       )}
     </>
@@ -169,7 +169,7 @@ function PersonClaims({ person }: { person: Person }) {
         </button>
         {save.isError && (
           <span data-testid="claim-form-error">
-            Enter an amount of 0.00 or more (up to two decimals) and a date as yyyy-mm-dd.
+            Enter an amount of 0.00 or more (up to two decimals) and a date as yyyy-mm-dd outside any closed period (a claim dated in a closed period cannot be edited).
           </span>
         )}
       </form>

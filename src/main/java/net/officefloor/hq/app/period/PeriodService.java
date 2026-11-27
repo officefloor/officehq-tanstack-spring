@@ -1,8 +1,10 @@
 package net.officefloor.hq.app.period;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -18,8 +20,11 @@ public class PeriodService {
     private final SheetService sheets;
     private final SheetRepository sheetRows;
     private final Audit audit;
+    private final RollupService rollup;
 
-    public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit) {
+    public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit,
+            RollupService rollup) {
+        this.rollup = rollup;
         this.periods = periods;
         this.sheets = sheets;
         this.sheetRows = sheetRows;
@@ -58,6 +63,35 @@ public class PeriodService {
         }
         audit.change("PERIOD_ADDED", sheetId, by, "period", name, "from", from, "to", to);
         return saved;
+    }
+
+    /**
+     * Close a period, fixing its due-total as it is now; later rate changes do not alter it. Refused
+     * when the period is already closed. The sheet row is locked meanwhile, so the total is taken
+     * against a settled store.
+     */
+    @Transactional
+    public Period close(String sheetId, String name, String by) {
+        sheets.load(sheetId);
+        sheetRows.findForUpdate(sheetId).orElseThrow();
+        Period period = periods.findBySheetIdAndName(sheetId, name)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        if (period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
+        }
+        BigDecimal total = rollup.periodDueTotal(sheetId, period.getFromDate(), period.getToDate());
+        period.close(total);
+        Period saved = periods.saveAndFlush(period);
+        audit.change("PERIOD_CLOSED", sheetId, by, "period", name, "total", total.toPlainString());
+        return saved;
+    }
+
+    /** Refuse a change to a claim dated inside a closed period of the sheet. */
+    @Transactional(readOnly = true)
+    public void requireOpenOn(String sheetId, LocalDate on) {
+        if (periods.closedOn(sheetId, on)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's date is in a closed period");
+        }
     }
 
     private static ResponseStatusException nameInUse() {

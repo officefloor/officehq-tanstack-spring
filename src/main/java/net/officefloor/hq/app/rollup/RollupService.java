@@ -93,6 +93,36 @@ public class RollupService {
     }
 
     /**
+     * The due-total of a period (from..to, inclusive) as the screen shows it now: the due figures of
+     * the counted claims dated in it, added up the same way as the sheet's due-total (a person whose
+     * due-total is n/a adds nothing, nor does a claim whose due is n/a).
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal periodDueTotal(String sheetId, LocalDate from, LocalDate to) {
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        BigDecimal total = zero();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            List<Claim> counted = sheetClaims.stream()
+                    .filter(c -> c.getPersonId().equals(p.getId()) && c.getStatus().counts()).toList();
+            boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
+            if (noRateToday && counted.stream().noneMatch(c -> fixed(c) != null)) {
+                continue;
+            }
+            for (Claim c : counted) {
+                if (!c.getDate().isBefore(from) && !c.getDate().isAfter(to)) {
+                    BigDecimal due = figure(sheetRates, p, c);
+                    if (due != null) {
+                        total = total.add(due);
+                    }
+                }
+            }
+        }
+        return total.setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    /**
      * Record how the figures moved since {@code before}: a ROLLUP line per person whose figures
      * changed (or who is new), then TOTALS when the sheet's totals changed. Nothing when none moved.
      */
