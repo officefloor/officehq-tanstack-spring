@@ -1,0 +1,64 @@
+{
+  "checkpoint": 117,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp117_list-positions",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "People have a position in the list. Up and down buttons on the row swap the person with the one\nabove or below (PERSON_MOVED name=<name> position=<new position, counting from 1>); the top row\ncannot move up nor the bottom row down (refused with an error on the row). The list, the rollup lines\nand every action that works in list order follow the positions. New people go to the end.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nPeople have a position in the list. Up and down buttons on the row swap the person with the one\nabove or below (PERSON_MOVED name=<name> position=<new position, counting from 1>); the top row\ncannot move up nor the bottom row down (refused with an error on the row). The list, the rollup lines\nand every action that works in list order follow the positions. New people go to the end.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "0be2fc4df2c78b151e15a0feb0dd8bbd9cb2e32f",
+  "reset_sha": "",
+  "preagent_sha": "70c859d250ac1a0254ae546155fe0177ca11e501",
+  "prev_sha": "70c859d250ac1a0254ae546155fe0177ca11e501",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8839134,
+    "input_tokens": 40,
+    "output_tokens": 9475,
+    "cache_read_tokens": 984987,
+    "cache_creation_tokens": 62157,
+    "num_turns": 21,
+    "duration_ms": 295209,
+    "duration_api_ms": 91444,
+    "model": "claude-opus-5-5",
+    "session_id": "74ba5b69-d1e0-49da-8d9c-a2a4e92cf968",
+    "stop_reason": "success",
+    "result_text": "People now have a position in the list, and you can move them with Up and Down buttons on their row. All 4 tests in `bin/e2e` pass.\n\n**Stored data**\n- A new migration, `V65__person_position.sql`, adds a `list_position` column to people. People already on a sheet are numbered in the order they were added.\n- The listing query now sorts by position (then id), and every place that read people in \"order added\" uses it. So the list, the rollup lines and other list-order actions (bulk open with its claim numbers, bulk grade, pools, watches, history) all follow the positions without further changes.\n- A new person, including one transferred in from another sheet, goes to the end.\n\n**Server**\n- New endpoint: `POST /api/sheets/{sheet}/people/{id}/move` with `{direction: up|down, by}`.\n- It swaps the person with their neighbour and writes `PERSON_MOVED name=<name> position=<new position, counting from 1>` to the audit file.\n- Moving the top row up or the bottom row down is refused with a 409, and nothing is written to the store or the audit file.\n\n**Front end**\n- New file `features/people/move.slot.tsx` adds the `person-move-up` and `person-move-down` buttons to each row.\n- A refused move shows the row's shared `person-error`, which clears when another action on that row is taken.\n- After a successful move the whole sheet is re-read, so the rollups and other list-order views update.\n\n**Design choice:** a move does not change the person's version number. If someone has that person's editor open, their save still goes through rather than being rejected as out of date, because position isn't something the editor saves. Removing a person (by merge or transfer) leaves a gap in the stored numbers. That's harmless, because the next move renumbers the list from 1.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8839134,
+        "num_turns": 21,
+        "duration_ms": 295209,
+        "duration_api_ms": 91444,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp117.agent.jsonl",
+  "agent_diff_file": "cp117.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
