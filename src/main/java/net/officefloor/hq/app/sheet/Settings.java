@@ -20,6 +20,7 @@ public final class Settings {
     public static final String CLERK_LIMIT = "clerk-limit";
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
+    public static final String NOTE_THRESHOLD = "note-threshold";
     /** Grace days: a whole number, not dated; none: off. */
     public static final String GRACE_DAYS = "grace-days";
 
@@ -113,6 +114,12 @@ public final class Settings {
     /** The proof threshold in force on a date; none: no threshold. */
     public BigDecimal proofThresholdOn(LocalDate on) {
         String v = valueOn(PROOF_THRESHOLD, on);
+        return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The note threshold in force on a date; none: no threshold. */
+    public BigDecimal noteThresholdOn(LocalDate on) {
+        String v = valueOn(NOTE_THRESHOLD, on);
         return v == null ? null : new BigDecimal(v).setScale(2);
     }
 

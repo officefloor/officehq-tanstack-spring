@@ -30,6 +30,9 @@ import type { SheetInfo } from '../sheet/sheet';
 // The proof threshold (two decimals; blank: none) is dated too, in force on a claim's date: a claim whose due is
 // above it cannot be settled or approved while its proofs count is 0.
 
+// The note threshold (two decimals; blank: none) is dated too, in force on a claim's date: a claim whose due is
+// above it cannot be opened (alone or in bulk) while its note is empty.
+
 // The permission matrix: for each of open, settle, void, reassign, close and reopen, the roles that may do it
 // (a comma separated list of roles: clerk, steward; not dated). Blank keeps the standing rule: open, settle,
 // void and close by clerk and steward; reassign and reopen by steward.
@@ -41,11 +44,11 @@ const GRADES = ['A', 'B', 'C'] as const;
 const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
 type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
 const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
-type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'grace-days';
-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'grace-days', ...PERM_KEYS];
-const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'grace-days': '' };
+type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'note-threshold' | 'grace-days';
+const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'note-threshold', 'grace-days', ...PERM_KEYS];
+const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'note-threshold': '', 'grace-days': '' };
 /** The settings saved from a from-date; the policy date, the period numbering from-date and the permission matrix are not dated. */
-const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap', 'proof-threshold']);
+const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap', 'proof-threshold', 'note-threshold']);
 type Change = { key: Key; value: string; from?: string };
 
 function Settings() {
@@ -168,6 +171,10 @@ function SettingsPanel() {
          {from('proof-threshold')}</label>{' '}
         now <span data-testid="setting-proof-threshold-current">{info.data?.proofThreshold ?? ''}</span>{' '}
         <label>
+          Note threshold {field('note-threshold', 'Amount (blank: none)')}
+         {from('note-threshold')}</label>{' '}
+        now <span data-testid="setting-note-threshold-current">{info.data?.noteThreshold ?? ''}</span>{' '}
+        <label>
           Grace days {field('grace-days', 'Days (blank: off)', 'numeric')}
         </label>{' '}
         now <span data-testid="setting-grace-days-current">{info.data?.graceDays ?? ''}</span>{' '}
@@ -188,7 +195,7 @@ function SettingsPanel() {
         {save.isError && (
           <span data-testid="settings-error">
             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
+            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none, a note threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
           </span>
         )}
       </form>

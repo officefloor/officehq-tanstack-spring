@@ -294,6 +294,9 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             requireProofs(sheetId, claim, due);
         }
+        if (next == ClaimStatus.OPEN) {
+            requireNote(sheetId, claim, dueNow(sheetId, person, claim));
+        }
         if (next == ClaimStatus.SETTLED && !withinClerkLimit(sheetId, by, due)) {
             // above the clerk limit: the claim waits for a steward's approval, its figure live meanwhile
             next = ClaimStatus.PENDING;
@@ -406,6 +409,19 @@ public class ClaimService {
         if (threshold != null && due != null && due.compareTo(threshold) > 0 && claim.getProofs() == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a claim with a due above the proof threshold needs a proof first");
+        }
+    }
+
+    /**
+     * A claim whose due is above the note threshold in force on its date cannot be opened while its
+     * note is empty (409); a due of n/a and no threshold need none.
+     */
+    private void requireNote(String sheetId, Claim claim, BigDecimal due) {
+        BigDecimal threshold = sheets.noteThreshold(sheetId, claim.getDate());
+        if (threshold != null && due != null && due.compareTo(threshold) > 0
+                && (claim.getNote() == null || claim.getNote().isBlank())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a claim with a due above the note threshold needs a note first");
         }
     }
 
