@@ -39,7 +39,35 @@ public class ClaimBulkService {
      * first within a person), so their numbers follow that order; each that cannot is left as it is.
      */
     public Result open(String sheetId, Collection<Long> ids, String by) {
+        return each(sheetId, ids, by, ClaimStatus.OPEN);
+    }
+
+    /**
+     * Settle each selected claim by exactly the rules of settling one claim, in list order; a claim
+     * that goes to PENDING counts as settled, each that cannot be settled is left as it is.
+     */
+    public Result settle(String sheetId, Collection<Long> ids, String by) {
+        return each(sheetId, ids, by, ClaimStatus.SETTLED);
+    }
+
+    /** Move each selected claim to a status, in list order; each that is refused is left as it is. */
+    private Result each(String sheetId, Collection<Long> ids, String by, ClaimStatus to) {
         Set<Long> selected = new LinkedHashSet<>(ids);
+        int done = 0;
+        for (Claim c : inListOrder(sheetId, selected)) {
+            try {
+                service.changeStatus(sheetId, c.getId(), to, by);
+                done++;
+            } catch (ResponseStatusException refused) {
+                // left as it is
+            }
+        }
+        // a selected id that is not a claim of this sheet is refused too
+        return new Result(done, selected.size() - done);
+    }
+
+    /** The selected claims of the sheet in list order: people as added, newest claim first within a person. */
+    private List<Claim> inListOrder(String sheetId, Set<Long> selected) {
         Map<Long, Integer> personOrder = new HashMap<>();
         List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
         for (int i = 0; i < all.size(); i++) {
@@ -49,16 +77,6 @@ public class ClaimBulkService {
                 .filter(c -> selected.contains(c.getId())).toList());
         chosen.sort(Comparator.<Claim>comparingInt(c -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
                 .thenComparing(Claim::getId, Comparator.reverseOrder()));
-        int opened = 0;
-        for (Claim c : chosen) {
-            try {
-                service.changeStatus(sheetId, c.getId(), ClaimStatus.OPEN, by);
-                opened++;
-            } catch (ResponseStatusException refused) {
-                // left as it is
-            }
-        }
-        // a selected id that is not a claim of this sheet is refused too
-        return new Result(opened, selected.size() - opened);
+        return chosen;
     }
 }
