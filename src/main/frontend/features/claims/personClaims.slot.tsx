@@ -464,6 +464,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</td>
               <td data-testid="claim-proofs">{c.proofs ?? 0}</td>
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
+              <td data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</td>
               <td data-testid="claim-period">{periodOf(periods.data ?? [], c.date)?.name ?? ''}</td>
               <td>
                 <ul data-testid="claim-log">

@@ -40,6 +40,10 @@ public class Period {
     @Column(name = "closed", nullable = false)
     private boolean closed;
 
+    /** Whether the close is a soft one: figures fixed, but its claims may still change. */
+    @Column(name = "soft", nullable = false)
+    private boolean soft;
+
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
 
@@ -75,7 +79,16 @@ public class Period {
      * their sum.
      */
     public void close(Map<Long, BigDecimal> perPerson) {
+        close(perPerson, false);
+    }
+
+    /**
+     * Close the period, or soft-close it ({@code soft}): either way each person's due-total for it,
+     * and so its own, is fixed as it is now.
+     */
+    public void close(Map<Long, BigDecimal> perPerson, boolean soft) {
         this.closed = true;
+        this.soft = soft;
         this.personTotals.clear();
         this.personTotals.putAll(perPerson);
         this.closedTotal = perPerson.values().stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
@@ -84,6 +97,7 @@ public class Period {
     /** Reopen the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;
+        this.soft = false;
         this.closedTotal = null;
         this.personTotals.clear();
     }
@@ -95,6 +109,16 @@ public class Period {
 
     public boolean isClosed() {
         return closed;
+    }
+
+    /** Whether the period is soft-closed (its figures fixed, its claims still changeable). */
+    public boolean isSoft() {
+        return soft;
+    }
+
+    /** Whether the period is fully closed: no claim dated inside it may change. */
+    public boolean isHardClosed() {
+        return closed && !soft;
     }
 
     public BigDecimal getClosedTotal() {

@@ -4,7 +4,7 @@ import { useCurrentSheet } from '../session/session';
 
 /**
  * A period of the sheet: a name and a from and to date (yyyy-mm-dd), both inclusive. A closed
- * period carries the due-total fixed when it was closed, and each person's (by person id) fixed then.
+ * (or soft-closed) period carries the due-total fixed when it was closed, and each person's (by person id) fixed then.
  */
 export type Period = {
   id: number;
@@ -14,6 +14,8 @@ export type Period = {
   closed: boolean;
   closedTotal: string | null;
   personTotals: Record<string, string>;
+  /** Soft-closed: its figures are fixed (closed is true too), but its claims can still change. */
+  soft: boolean;
 };
 
 export const periodsKey = (sheet: string) => ['sheet', sheet, 'periods'] as const;

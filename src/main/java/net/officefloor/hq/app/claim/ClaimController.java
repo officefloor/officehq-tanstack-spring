@@ -37,7 +37,8 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
-            LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy) {
+            LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
+            boolean lateEntry) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return of(c, c.getDate(), log, today);
@@ -58,7 +59,7 @@ public class ClaimController {
                     c.getCorrects(), roundOn, c.getDueBy(), log.stream().map(ClaimLogEntry::line).toList(), deferred,
                     c.getDeferredUntil(), c.getProofs(),
                     log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
-                    c.getLockedBy());
+                    c.getLockedBy(), c.isLateEntry());
         }
     }
 

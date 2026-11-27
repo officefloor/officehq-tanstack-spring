@@ -71,15 +71,15 @@ export function periodDueTotal(period: Period, people: Person[], claims: Claim[]
   return sumKnown(people.map((p) => personPeriodDue(period, p, claims, rates, byGrade, floor, late)));
 }
 
-// A period's close and reopen buttons; a refusal (closing a closed period, reopening one that is not
-// closed, or reopening by anyone but a steward) shows the period's error, which goes with the next
+// A period's close, soft-close and reopen buttons; a refusal (closing a closed period, soft-closing one
+// that is not open, reopening one that is not closed or soft-closed, or reopening by anyone but a steward) shows the period's error, which goes with the next
 // action on the period.
 function PeriodActions({ period }: { period: Period }) {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
   const act = useMutation({
-    mutationFn: (action: 'close' | 'reopen') =>
+    mutationFn: (action: 'close' | 'soft-close' | 'reopen') =>
       postJson<Period>(
         `/api/sheets/${encodeURIComponent(sheet)}/periods/${encodeURIComponent(period.name)}/${action}`,
         { by: user },
@@ -94,6 +94,9 @@ function PeriodActions({ period }: { period: Period }) {
       <button type="button" data-testid="period-close" disabled={act.isPending} onClick={() => run('close')}>
         Close
       </button>
+      <button type="button" data-testid="period-soft-close" disabled={act.isPending} onClick={() => run('soft-close')}>
+        Soft close
+      </button>
       <button type="button" data-testid="period-reopen" disabled={act.isPending} onClick={() => run('reopen')}>
         Reopen
       </button>
@@ -101,7 +104,9 @@ function PeriodActions({ period }: { period: Period }) {
         <span data-testid="period-error">
           {act.variables === 'reopen'
             ? 'Only a role the permission matrix allows (by default a steward) can reopen a period, and only a closed one.'
-            : 'This period is already closed, or your role may not close it (see the permission matrix).'}
+            : act.variables === 'soft-close'
+              ? 'Only an open period can be soft-closed, and only by a role that may close it (see the permission matrix).'
+              : 'This period is already closed, or your role may not close it (see the permission matrix).'}
         </span>
       )}
     </>
@@ -243,7 +248,7 @@ function PeriodsPanel() {
                     ? periodDueTotal(p, people.data, claims.data, rates.data, byGrade, floor, late)
                     : ''}
               </td>
-              <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+              <td data-testid="period-closed">{p.soft ? 'soft' : p.closed ? 'yes' : 'no'}</td>
               <td>
                 <PeriodActions period={p} />
               </td>

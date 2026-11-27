@@ -146,10 +146,14 @@ public class ClaimService {
         Claim claim = new Claim(sheetId, personId, amount, on, note);
         claim.setCorrects(corrects);
         claim.setDueBy(on.plusDays(termsFor(sheetId, person, on)));
+        claim.setLateEntry(periods.softClosedOn(sheetId, on));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, person, saved, by);
-        audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(),
-                "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);
+        String shown = amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(), "amount", shown, "date", on);
+        if (saved.isLateEntry()) {
+            audit.change("LATE_ENTRY", sheetId, by, "person", person.getName(), "amount", shown, "date", on);
+        }
         rollup.report(sheetId, by, before);
         return saved;
     }

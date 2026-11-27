@@ -26,12 +26,13 @@ public class PeriodController {
 
     /** A period as the screen shows it; a closed one carries each person's fixed due-total for it. */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
-            String closedTotal, Map<Long, String> personTotals) {
+            String closedTotal, Map<Long, String> personTotals, boolean soft) {
         static PeriodView of(Period p) {
             Map<Long, String> fixed = new LinkedHashMap<>();
             p.getPersonTotals().forEach((id, t) -> fixed.put(id, t.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), fixed);
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), fixed,
+                    p.isSoft());
         }
     }
 
@@ -99,6 +100,13 @@ public class PeriodController {
     public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @NotBlank @Size(max = 100) String name, @Valid @RequestBody ByForm body) {
         return PeriodView.of(service.close(sheet.trim(), name.trim(), body.by().trim()));
+    }
+
+    /** Soft-close an open period, fixing its figures while its claims stay changeable. */
+    @PostMapping("/{name}/soft-close")
+    public PeriodView softClose(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 100) String name, @Valid @RequestBody ByForm body) {
+        return PeriodView.of(service.softClose(sheet.trim(), name.trim(), body.by().trim()));
     }
 
     /** Reopen a closed period, making its due-total live again (a steward only). */

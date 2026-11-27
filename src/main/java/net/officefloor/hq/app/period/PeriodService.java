@@ -111,10 +111,33 @@ public class PeriodService {
         Period period = periods.findBySheetIdAndName(sheetId, name)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
         roles.require(sheetId, by, "close", HttpStatus.FORBIDDEN, "your role may not close a period");
-        if (period.isClosed()) {
+        if (period.isHardClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
         return doClose(period, by, false);
+    }
+
+    /**
+     * Soft-close an open period: each person's due-total for it (and so its own) is fixed as it is
+     * now, but claims dated inside it can still change. Refused when the period is already closed or
+     * soft-closed. Needs the same permission as a close.
+     */
+    @Transactional
+    public Period softClose(String sheetId, String name, String by) {
+        sheets.load(sheetId);
+        sheetRows.findForUpdate(sheetId).orElseThrow();
+        Period period = periods.findBySheetIdAndName(sheetId, name)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        roles.require(sheetId, by, "close", HttpStatus.FORBIDDEN, "your role may not close a period");
+        if (period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    period.isSoft() ? "the period is already soft-closed" : "the period is already closed");
+        }
+        period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()), true);
+        Period saved = periods.saveAndFlush(period);
+        audit.change("PERIOD_SOFT_CLOSED", sheetId, by, "period", period.getName(), "total",
+                saved.getClosedTotal().toPlainString());
+        return saved;
     }
 
     /**
@@ -130,7 +153,7 @@ public class PeriodService {
         }
         sheetRows.findForUpdate(changed.sheetId()).orElseThrow();
         List<Period> due = periods.findBySheetIdOrderByFromDateAsc(changed.sheetId()).stream()
-                .filter(p -> !p.isClosed())
+                .filter(p -> !p.isHardClosed())
                 .filter(p -> p.getToDate().plusDays(changed.graceDays()).isBefore(changed.today()))
                 .sorted(Comparator.comparing(Period::getToDate))
                 .toList();
@@ -141,7 +164,7 @@ public class PeriodService {
 
     private Period doClose(Period period, String by, boolean auto) {
         String sheetId = period.getSheetId();
-        period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()));
+        period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()), false);
         Period saved = periods.saveAndFlush(period);
         if (auto) {
             audit.change("PERIOD_CLOSED", sheetId, by, "period", period.getName(), "total",
@@ -179,6 +202,12 @@ public class PeriodService {
     public java.util.Optional<Period> periodOn(String sheetId, LocalDate on) {
         return periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
                 .filter(p -> p.contains(on)).findFirst();
+    }
+
+    /** Whether a soft-closed period of the sheet contains the date. */
+    @Transactional(readOnly = true)
+    public boolean softClosedOn(String sheetId, LocalDate on) {
+        return periods.softClosedOn(sheetId, on);
     }
 
     /** Refuse a change to a claim dated inside a closed period of the sheet. */
