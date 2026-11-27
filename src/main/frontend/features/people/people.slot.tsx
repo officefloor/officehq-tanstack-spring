@@ -5,11 +5,37 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
-import { GRADES, nameWithGrade, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
+import { GRADES, findByNameOrAlias, nameWithGrade, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
 import { QuickAdd } from './QuickAdd';
 import { ColumnChooser, useColumnShown } from './columns';
 import { SortSelect, useSortedPeople } from './sort';
 import { tagsKey } from '../claims/useClaims';
+import { useRoles } from '../access/useAccess';
+import { useCrews } from '../crews/useCrews';
+
+// Which of the sheet's people the user may see on the list: everyone, unless the user is given the
+// restricted role; then only the person with the user's name (by name, else alias, as the header
+// finds them) and the people of the crews that person
+// leads or belongs to. Until the roles (and, for a restricted user, the crews) are read, no one.
+function useVisibleTo(sheetId: string, user: string): ((p: PersonView) => boolean) | undefined {
+  const roles = useRoles(sheetId);
+  const crews = useCrews(sheetId);
+  const people = usePeople(sheetId);
+  if (!roles.data) return undefined;
+  const me = user.trim();
+  if (!roles.data.some((r) => r.name === me && r.role === 'restricted')) return () => true;
+  if (!crews.data || !people.data) return undefined;
+  const self = findByNameOrAlias(people.data, me);
+  if (!self) return () => false;
+  const ids = new Set<number>([self.id]);
+  for (const c of crews.data) {
+    if (c.leadId === self.id || c.members.some((m) => m.personId === self.id)) {
+      if (c.leadId != null) ids.add(c.leadId);
+      for (const m of c.members) ids.add(m.personId);
+    }
+  }
+  return (p) => ids.has(p.id);
+}
 
 // `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
 // `terms` is the person's own terms in days; blank for none. `termsFrom` is the date they are recorded
@@ -33,7 +59,9 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
   // so it starts off and loading a sheet leaves it as it is.
   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
   // The rows as this screen shows them: sorted by its own sort key (list order is unchanged).
-  const shown = useSortedPeople(sheetId, (people.data ?? []).filter((p) => showRetired || !p.retired));
+  // A restricted user sees only their own crews' people (see useVisibleTo).
+  const visible = useVisibleTo(sheetId, user);
+  const shown = useSortedPeople(sheetId, (people.data ?? []).filter((p) => (showRetired || !p.retired) && visible !== undefined && visible(p)));
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [version, setVersion] = useState<number | undefined>(undefined);
   const showTerms = useColumnShown(user, 'terms');

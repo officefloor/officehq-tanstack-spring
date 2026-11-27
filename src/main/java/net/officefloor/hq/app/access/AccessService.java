@@ -203,10 +203,10 @@ public class AccessService {
 
     /** The roles that may take each action when the matrix leaves it blank. */
     private static final java.util.Map<String, java.util.Set<Role>> STANDING = java.util.Map.of(
-            "open", java.util.Set.of(Role.clerk, Role.steward),
-            "settle", java.util.Set.of(Role.clerk, Role.steward),
-            "void", java.util.Set.of(Role.clerk, Role.steward),
-            "close", java.util.Set.of(Role.clerk, Role.steward),
+            "open", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
+            "settle", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
+            "void", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
+            "close", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
             "reassign", java.util.Set.of(Role.steward),
             "reopen", java.util.Set.of(Role.steward));
 

@@ -9,7 +9,7 @@ import { GRADES } from '../people/usePeople';
 import { ratesKey } from '../rates/useRates';
 import { delegationsKey, rolesKey, settingsKey, useDelegations, useRoles, useSettings, type DelegationView, type RoleView, type SettingsView } from './useAccess';
 
-const ROLES = ['clerk', 'steward', 'viewer'];
+const ROLES = ['clerk', 'steward', 'viewer', 'restricted'];
 const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 
 // The sheet's settings: its clerk limit (two decimals; blank for no limit) — a clerk settles a claim
@@ -73,7 +73,7 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
   { key: 'permClose', action: 'close', standing: 'clerk,steward' },
   { key: 'permReopen', action: 'reopen', standing: 'steward' },
 ];
-const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
+const PERM_ROLES = /^\s*(clerk|steward|viewer|restricted)\s*(,\s*(clerk|steward|viewer|restricted)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
 type SettingFields = { clerkLimit: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
@@ -702,7 +702,7 @@ function Roles({ sheetId, user }: { sheetId: string; user: string }) {
         </button>
         {save.isError && (
           <p role="alert" data-testid="role-form-error">
-            A role needs a user name and is clerk, steward or viewer; a viewer may set no role.
+            A role needs a user name and is clerk, steward, viewer or restricted; a viewer may set no role.
           </p>
         )}
       </form>

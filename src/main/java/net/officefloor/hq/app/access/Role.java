@@ -7,7 +7,12 @@ public enum Role {
     /** Settles any claim (other than one they opened), and approves or rejects a PENDING one. */
     steward,
     /** Sees every screen and figure, and changes nothing: every change they ask for is refused. */
-    viewer;
+    viewer,
+    /**
+     * Acts as a clerk, but sees on the people list only the people of the crews they lead or belong to
+     * (by a person with the user's name) and that person themselves. Every other figure is over everyone.
+     */
+    restricted;
 
     /** The role named, or null when there is no such role. */
     public static Role parse(String name) {
