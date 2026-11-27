@@ -34,7 +34,7 @@ type Form = { name: string; from: string; to: string };
 const EMPTY: Form = { name: '', from: '', to: '' };
 
 /** A period's due-total over every person's counted claims dated in it. */
-function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+export function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
   const dues: string[] = [];
   for (const person of people) {
     const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
