@@ -71,6 +71,10 @@ public class Claim {
     @Column(name = "due_by")
     private LocalDate dueBy;
 
+    /** The date the claim is deferred until (none: never deferred); deferred while the sheet's today is before it. */
+    @Column(name = "deferred_until")
+    private LocalDate deferredUntil;
+
     protected Claim() {
     }
 
@@ -206,5 +210,21 @@ public class Claim {
     public void unbind() {
         this.stated = false;
         this.statedDue = null;
+    }
+
+    public LocalDate getDeferredUntil() {
+        return deferredUntil;
+    }
+
+    public void setDeferredUntil(LocalDate deferredUntil) {
+        this.deferredUntil = deferredUntil;
+    }
+
+    /**
+     * Whether the claim is deferred on a day: an OPEN claim deferred until a date after it. A deferred
+     * claim counts in no total, is not overdue, cannot be settled and is left unbound by a statement.
+     */
+    public boolean isDeferredOn(LocalDate today) {
+        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 }

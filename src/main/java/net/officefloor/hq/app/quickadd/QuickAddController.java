@@ -48,6 +48,6 @@ public class QuickAddController {
     public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody QuickAddForm body) {
         Claim claim = service.add(sheet.trim(), body.name().trim(), body.amountValue(), body.by().trim());
-        return ClaimView.of(claim, claims.log(sheet.trim(), claim.getId()));
+        return ClaimView.of(claim, claims.log(sheet.trim(), claim.getId()), claims.todayOf(sheet.trim()));
     }
 }

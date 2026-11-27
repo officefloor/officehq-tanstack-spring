@@ -20,9 +20,12 @@ export function dueBy(claim: Claim, terms: number): string {
   return claim.dueBy ?? addDays(claim.date, terms);
 }
 
-/** A claim is overdue when it is OPEN (or PENDING) and its due-by is before the sheet's today. */
+/**
+ * A claim is overdue when it is OPEN (or PENDING) and its due-by is before the sheet's today — unless
+ * it is deferred (until a date after the sheet's today).
+ */
 export function isOverdue(claim: Claim, terms: number, today: string): boolean {
-  return isOpen(claim.status) && dueBy(claim, terms) < today;
+  return isOpen(claim.status) && !claim.deferred && dueBy(claim, terms) < today;
 }
 
 /**

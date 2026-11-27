@@ -57,7 +57,7 @@ public class StatementService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate today = sheets.today(sheetId);
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
-        List<Claim> counted = mine.stream().filter(c -> RollupService.counts(person, c)).toList();
+        List<Claim> counted = mine.stream().filter(c -> RollupService.counts(person, c, today)).toList();
         List<BigDecimal> figures = counted.stream().map(c -> figure(sheetId, person, c)).toList();
         // the statement binds each figure; the late charge on top is never bound and follows today
         RollupService.Late late = rollup.late(sheetId);
@@ -78,7 +78,7 @@ public class StatementService {
         dueTotal = RollupService.capped(rollup.cap(sheetId), dueTotal);
 
         for (Claim c : mine) {
-            if (RollupService.counts(person, c)) {
+            if (RollupService.counts(person, c, today)) {
                 c.bind(figures.get(counted.indexOf(c)));
             } else {
                 c.unbind();

@@ -172,7 +172,7 @@ public class RollupService {
         BigDecimal overdueSheet = zero();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = sheetClaims.stream()
-                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
+                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
             BigDecimal claimed = counted.stream().map(Claim::getAmount).reduce(zero(), BigDecimal::add)
                     .setScale(2, RoundingMode.UNNECESSARY);
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
@@ -237,7 +237,7 @@ public class RollupService {
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             BigDecimal total = zero();
             List<Claim> counted = sheetClaims.stream()
-                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
+                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
             if (!noRateToday || counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims))) {
                 for (Claim c : counted) {
@@ -279,10 +279,12 @@ public class RollupService {
 
     /**
      * Whether a person's claim counts toward live totals: OPEN and SETTLED claims do, except a
-     * person's OPEN (and PENDING) claims dated within one of their holds, unless bound by a statement.
+     * person's OPEN (and PENDING) claims dated within one of their holds, unless bound by a statement,
+     * and a claim deferred on the sheet's {@code today}.
      */
-    public static boolean counts(Person p, Claim c) {
-        return c.getStatus().counts() && !(c.getStatus().isOpen() && !c.isBound() && p.heldOn(c.getDate()));
+    public static boolean counts(Person p, Claim c, LocalDate today) {
+        return c.getStatus().counts() && !(c.getStatus().isOpen() && !c.isBound() && p.heldOn(c.getDate()))
+                && !c.isDeferredOn(today);
     }
 
     private static BigDecimal zero() {

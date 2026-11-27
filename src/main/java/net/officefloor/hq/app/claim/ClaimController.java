@@ -31,24 +31,26 @@ public class ClaimController {
     /** A claim as the screen shows it: the amount always with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
-            String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log) {
-        /** The view, with the claim's status log (oldest first). */
-        public static ClaimView of(Claim c, List<String> log) {
-            return of(c, c.getDate(), log);
+            String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
+            LocalDate deferredUntil) {
+        /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
+        public static ClaimView of(Claim c, List<String> log, LocalDate today) {
+            return of(c, c.getDate(), log, today);
         }
 
         /**
          * The view, with the date its live figures round by (a correction's: its corrected claim's) and
          * the claim's status log (oldest first).
          */
-        public static ClaimView of(Claim c, LocalDate roundOn, List<String> log) {
+        public static ClaimView of(Claim c, LocalDate roundOn, List<String> log, LocalDate today) {
+            boolean deferred = c.isDeferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundOn, c.getDueBy(), log);
+                    c.getCorrects(), roundOn, c.getDueBy(), log, deferred, deferred ? c.getDeferredUntil() : null);
         }
     }
 
@@ -100,6 +102,21 @@ public class ClaimController {
     public record ReassignForm(@NotNull Long personId, @NotBlank @Size(max = 100) String by) {
     }
 
+    /** Who is deferring an OPEN claim, and the date (yyyy-mm-dd, after the sheet's today) it is deferred until. */
+    public record DeferForm(@Size(max = 20) String until, @NotBlank @Size(max = 100) String by) {
+
+        LocalDate untilValue() {
+            if (until == null || until.isBlank()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a date to defer until is required");
+            }
+            try {
+                return LocalDate.parse(until.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "date must be yyyy-mm-dd");
+            }
+        }
+    }
+
     /** The claims selected for a bulk action, and who takes it. */
     public record BulkForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotBlank @Size(max = 100) String by) {
     }
@@ -141,14 +158,16 @@ public class ClaimController {
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         List<Claim> all = service.list(sheet.trim());
         Map<Long, List<String>> logs = service.logs(sheet.trim());
+        LocalDate today = service.todayOf(sheet.trim());
         return all.stream()
-                .map(c -> ClaimView.of(c, RollupService.roundOn(c, all), logs.getOrDefault(c.getId(), List.of())))
+                .map(c -> ClaimView.of(c, RollupService.roundOn(c, all), logs.getOrDefault(c.getId(), List.of()),
+                        today))
                 .toList();
     }
 
     /** The view of a claim just changed, with its status log. */
     private ClaimView view(String sheet, Claim c) {
-        return ClaimView.of(c, service.log(sheet.trim(), c.getId()));
+        return ClaimView.of(c, service.log(sheet.trim(), c.getId()), service.todayOf(sheet.trim()));
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -180,6 +199,13 @@ public class ClaimController {
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
         return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.SETTLED, body.by().trim()));
+    }
+
+    /** Defer an OPEN claim until a date after the sheet's today. */
+    @PostMapping("/claims/{id}/defer")
+    public ClaimView defer(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody DeferForm body) {
+        return view(sheet, service.defer(sheet.trim(), id, body.untilValue(), body.by().trim()));
     }
 
     /** Approve a PENDING claim (a steward other than who opened it): it becomes SETTLED. */

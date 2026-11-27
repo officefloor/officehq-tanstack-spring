@@ -81,21 +81,41 @@ function ClaimActions({
     },
   });
   const submitMove = useSubmitOnce(move);
+  const [deferUntil, setDeferUntil] = useState('');
+  const defer = useMutation({
+    mutationFn: (until: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/defer`, { by: user, until }),
+    onSuccess: () => setDeferUntil(''),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitDefer = useSubmitOnce(defer);
+  const deferClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    submitDefer(deferUntil.trim());
+  };
   const run = (action: StatusAction) => {
     setEditRefused(false);
     move.reset();
+    defer.reset();
     submitAct(action);
   };
   const reassign = () => {
     setEditRefused(false);
     act.reset();
     move.reset();
+    defer.reset();
     const target = Number(moveTo);
     submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
   };
   const edit = () => {
     act.reset();
     move.reset();
+    defer.reset();
     if (claim.status !== 'DRAFT') {
       setEditRefused(true);
       return;
@@ -158,6 +178,23 @@ function ClaimActions({
       <button type="button" data-testid="claim-reassign" disabled={move.isPending} onClick={reassign}>
         Reassign
       </button>
+      <input
+        data-testid="claim-defer-date"
+        placeholder="Defer until yyyy-mm-dd"
+        value={deferUntil}
+        onChange={(e) => {
+          setDeferUntil(e.target.value);
+          defer.reset();
+        }}
+      />
+      <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>
+        Defer
+      </button>
+      {defer.isError && (
+        <span data-testid="claim-error">
+          Only an open claim can be deferred, to a date (yyyy-mm-dd) after the sheet's today, and not a claim dated in a closed period.
+        </span>
+      )}
       {move.isError && (
         <span data-testid="claim-error">
           Only a steward can move a claim, and only a draft, open or pending one, to another person on the sheet (not into a closed period, nor dated after that person retired).
@@ -256,6 +293,8 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today) ? 'yes' : 'no') : ''}</td>
               <td data-testid="claim-status">{c.status}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
+              <td data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</td>
+              <td data-testid="claim-deferred-until">{c.deferred ? (c.deferredUntil ?? '') : ''}</td>
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
               <td data-testid="claim-period">{periodOf(periods.data ?? [], c.date)?.name ?? ''}</td>
               <td>

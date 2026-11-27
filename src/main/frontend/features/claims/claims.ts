@@ -9,7 +9,7 @@ export function isOpen(status: string): boolean {
   return status === 'OPEN' || status === 'PENDING';
 }
 
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[] };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null };
 
 /** One hold on a person: from its from-date to its to-date, both inclusive (null: open-ended). */
 export type Hold = { from: string | null; to: string | null };
@@ -32,11 +32,12 @@ function covers(h: Hold, date: string): boolean {
 /**
  * Only OPEN (and PENDING) and SETTLED claims count toward claimed, due-total and every total — except that a
  * person's OPEN claims dated within one of their holds (in `held`) count in none of them, unless bound by a
- * statement.
+ * statement. An OPEN claim deferred (until a date after the sheet's today) counts in none of them.
  */
 export function counts(c: Claim, held: Held = NONE_HELD): boolean {
   if (c.status === 'SETTLED') return true;
   if (!isOpen(c.status)) return false;
+  if (c.deferred) return false;
   const bound = c.stated && c.status !== 'PENDING';
   return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
 }
