@@ -1,0 +1,64 @@
+{
+  "checkpoint": 206,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp206_restricted-role",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A fourth role, restricted, can be assigned. A restricted user sees on the people list only the\npeople of the crews they lead or belong to (by a person with the user's name) and that person\nthemselves: no other row is on the screen. Every other figure (the totals row, the header, the\nsummary, the periods, the pools) is still over everyone on the sheet.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA fourth role, restricted, can be assigned. A restricted user sees on the people list only the\npeople of the crews they lead or belong to (by a person with the user's name) and that person\nthemselves: no other row is on the screen. Every other figure (the totals row, the header, the\nsummary, the periods, the pools) is still over everyone on the sheet.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "5da64a2bc6d95bb28868fb9f885194b756219056",
+  "reset_sha": "",
+  "preagent_sha": "0e770b24d86b16a33571a9eca38f903175a0a2ce",
+  "prev_sha": "0e770b24d86b16a33571a9eca38f903175a0a2ce",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7795595999999998,
+    "input_tokens": 40,
+    "output_tokens": 7339,
+    "cache_read_tokens": 923458,
+    "cache_creation_tokens": 55991,
+    "num_turns": 21,
+    "duration_ms": 376596,
+    "duration_api_ms": 83818,
+    "model": "claude-opus-5-5",
+    "session_id": "537cb2d2-2aa0-4f35-9162-1f555f318044",
+    "stop_reason": "success",
+    "result_text": "I added the `restricted` role, and all 4 tests in `bin/e2e` now pass.\n\n**What a restricted user sees:** the people list shows only the person with the user's name, plus everyone in the crews that person leads or belongs to. Lead and members both count. If no person has the user's name, the list is empty. That matches `vic` in the test. The totals row, header, summary, periods and pools are unchanged and still cover everyone on the sheet. The person is found by name, then by alias, the same way the header finds \"my\" figures.\n\n**Changes:**\n- **Stored data:** new migration `V104__role_restricted.sql` adds `restricted` to the values the role column accepts.\n- **Server:** `Role.java` has the new `restricted` value. In `AccessService`, a restricted user may do the same actions a clerk may (open, settle, void, close) under the default permissions. The request doesn't say what a restricted user may *do*, so this is my assumption. If they should be read-only like a viewer, that's a one-line change.\n- **Front end:**\n  - `access.slot.tsx` and `useAccess.ts`: the roles form accepts `restricted` and unknown roles like `x` are still refused. The per-action permission settings also accept it.\n  - `people.slot.tsx`: the list is filtered for restricted users. It shows no rows until the roles and crews have loaded, so other people's rows never flash up.\n\n**Decision for you:** the filtering happens only in the browser. The server still sends every person to a restricted user, because the totals are worked out on the screen from the full list. This meets \"no other row is on the screen\", but it doesn't keep the data private from someone reading the network traffic. If you need it to, the server would have to send the totals separately and leave those people out of the list.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7795595999999998,
+        "num_turns": 21,
+        "duration_ms": 376596,
+        "duration_api_ms": 83818,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp206.agent.jsonl",
+  "agent_diff_file": "cp206.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

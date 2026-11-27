@@ -1,0 +1,144 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 1c53f602..6caa65a7 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -9,7 +9,7 @@ import { GRADES } from '../people/usePeople';
+ import { ratesKey } from '../rates/useRates';
+ import { delegationsKey, rolesKey, settingsKey, useDelegations, useRoles, useSettings, type DelegationView, type RoleView, type SettingsView } from './useAccess';
+ 
+-const ROLES = ['clerk', 'steward', 'viewer'];
++const ROLES = ['clerk', 'steward', 'viewer', 'restricted'];
+ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
+ 
+ // The sheet's settings: its clerk limit (two decimals; blank for no limit) — a clerk settles a claim
+@@ -73,7 +73,7 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
+   { key: 'permClose', action: 'close', standing: 'clerk,steward' },
+   { key: 'permReopen', action: 'reopen', standing: 'steward' },
+ ];
+-const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
++const PERM_ROLES = /^\s*(clerk|steward|viewer|restricted)\s*(,\s*(clerk|steward|viewer|restricted)\s*)*$/;
+ type FromKey = `${Dated}From`;
+ const fromKey = (k: Dated) => `${k}From` as FromKey;
+ type SettingFields = { clerkLimit: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+@@ -702,7 +702,7 @@ function Roles({ sheetId, user }: { sheetId: string; user: string }) {
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="role-form-error">
+-            A role needs a user name and is clerk, steward or viewer; a viewer may set no role.
++            A role needs a user name and is clerk, steward, viewer or restricted; a viewer may set no role.
+           </p>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index 39b495e2..e1a171dd 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+ /** A user name given a role on the sheet; any name without one is a clerk. */
+-export type RoleView = { name: string; role: 'clerk' | 'steward' | 'viewer' };
++export type RoleView = { name: string; role: 'clerk' | 'steward' | 'viewer' | 'restricted' };
+ 
+ /** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `entryDate` is null when blank (off: the sheet's today); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `pot` has two decimals, or is null for none (not dated); `noteThreshold` has two decimals, or is null for none; `graceA`, `graceB` and `graceC` are a grade's grace days, null when it has none; `proofThresholdA`, `proofThresholdB` and `proofThresholdC` are a grade's own proof threshold with two decimals, null when it uses the sheet's; `parent` is the parent sheet's id, or null for none (not dated); `fiscalStartMonth` is the fiscal year's start month, 1 to 12 (1 unless set; not dated); `alertThreshold` has two decimals, or is null when off (not dated); `rounding` is half-up or half-even, or null for none (claims round by the policy date); `reviewThreshold` has two decimals, or is null for none; `escalateAfter` is a whole number of days, or null when off (not dated); `reviewSla` is a whole number of days, or null for none (not dated); `proofKinds` is a comma separated list of proof kinds (receipt, photo), or null for none (not dated); `defaultGrade` is the grade a new person takes when none is given (A, B or C), or null for A (not dated); `clerkLimitA`, `clerkLimitB` and `clerkLimitC` are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
+ export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; pot: string | null; noteThreshold: string | null; entryDate: string | null; graceA: number | null; graceB: number | null; graceC: number | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; parent: string | null; fiscalStartMonth: number; alertThreshold: string | null; rounding: string | null; reviewThreshold: string | null; escalateAfter: number | null; reviewSla: number | null; proofKinds: string | null; defaultGrade: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null };
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index a9e83e4a..890e7ead 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -5,11 +5,37 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
+-import { GRADES, nameWithGrade, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
++import { GRADES, findByNameOrAlias, nameWithGrade, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
+ import { QuickAdd } from './QuickAdd';
+ import { ColumnChooser, useColumnShown } from './columns';
+ import { SortSelect, useSortedPeople } from './sort';
+ import { tagsKey } from '../claims/useClaims';
++import { useRoles } from '../access/useAccess';
++import { useCrews } from '../crews/useCrews';
++
++// Which of the sheet's people the user may see on the list: everyone, unless the user is given the
++// restricted role; then only the person with the user's name (by name, else alias, as the header
++// finds them) and the people of the crews that person
++// leads or belongs to. Until the roles (and, for a restricted user, the crews) are read, no one.
++function useVisibleTo(sheetId: string, user: string): ((p: PersonView) => boolean) | undefined {
++  const roles = useRoles(sheetId);
++  const crews = useCrews(sheetId);
++  const people = usePeople(sheetId);
++  if (!roles.data) return undefined;
++  const me = user.trim();
++  if (!roles.data.some((r) => r.name === me && r.role === 'restricted')) return () => true;
++  if (!crews.data || !people.data) return undefined;
++  const self = findByNameOrAlias(people.data, me);
++  if (!self) return () => false;
++  const ids = new Set<number>([self.id]);
++  for (const c of crews.data) {
++    if (c.leadId === self.id || c.members.some((m) => m.personId === self.id)) {
++      if (c.leadId != null) ids.add(c.leadId);
++      for (const m of c.members) ids.add(m.personId);
++    }
++  }
++  return (p) => ids.has(p.id);
++}
+ 
+ // `gradeFrom` is the date the form's grade is recorded from; blank takes the sheet's today.
+ // `terms` is the person's own terms in days; blank for none. `termsFrom` is the date they are recorded
+@@ -33,7 +59,9 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
+   // so it starts off and loading a sheet leaves it as it is.
+   const [showRetired, setShowRetired] = useSearchParam('showRetired', asFlag);
+   // The rows as this screen shows them: sorted by its own sort key (list order is unchanged).
+-  const shown = useSortedPeople(sheetId, (people.data ?? []).filter((p) => showRetired || !p.retired));
++  // A restricted user sees only their own crews' people (see useVisibleTo).
++  const visible = useVisibleTo(sheetId, user);
++  const shown = useSortedPeople(sheetId, (people.data ?? []).filter((p) => (showRetired || !p.retired) && visible !== undefined && visible(p)));
+   const [fields, setFields] = useState<Fields>(EMPTY);
+   const [version, setVersion] = useState<number | undefined>(undefined);
+   const showTerms = useColumnShown(user, 'terms');
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 9f5f31dc..19ad9155 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -203,10 +203,10 @@ public class AccessService {
+ 
+     /** The roles that may take each action when the matrix leaves it blank. */
+     private static final java.util.Map<String, java.util.Set<Role>> STANDING = java.util.Map.of(
+-            "open", java.util.Set.of(Role.clerk, Role.steward),
+-            "settle", java.util.Set.of(Role.clerk, Role.steward),
+-            "void", java.util.Set.of(Role.clerk, Role.steward),
+-            "close", java.util.Set.of(Role.clerk, Role.steward),
++            "open", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
++            "settle", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
++            "void", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
++            "close", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
+             "reassign", java.util.Set.of(Role.steward),
+             "reopen", java.util.Set.of(Role.steward));
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/access/Role.java b/src/main/java/net/officefloor/hq/app/access/Role.java
+index 573b30eb..d7b362c9 100644
+--- a/src/main/java/net/officefloor/hq/app/access/Role.java
++++ b/src/main/java/net/officefloor/hq/app/access/Role.java
+@@ -7,7 +7,12 @@ public enum Role {
+     /** Settles any claim (other than one they opened), and approves or rejects a PENDING one. */
+     steward,
+     /** Sees every screen and figure, and changes nothing: every change they ask for is refused. */
+-    viewer;
++    viewer,
++    /**
++     * Acts as a clerk, but sees on the people list only the people of the crews they lead or belong to
++     * (by a person with the user's name) and that person themselves. Every other figure is over everyone.
++     */
++    restricted;
+ 
+     /** The role named, or null when there is no such role. */
+     public static Role parse(String name) {
+diff --git a/src/main/resources/db/migration/V104__role_restricted.sql b/src/main/resources/db/migration/V104__role_restricted.sql
+new file mode 100644
+index 00000000..239afd08
+--- /dev/null
++++ b/src/main/resources/db/migration/V104__role_restricted.sql
+@@ -0,0 +1,3 @@
++-- A fourth role: a restricted user sees on the people list only the people of their own crews.
++ALTER TABLE sheet_role DROP CONSTRAINT sheet_role_value;
++ALTER TABLE sheet_role ADD CONSTRAINT sheet_role_value CHECK (role IN ('clerk', 'steward', 'viewer', 'restricted'));
