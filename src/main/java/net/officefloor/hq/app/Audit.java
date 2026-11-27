@@ -94,6 +94,15 @@ public class Audit {
         }
     }
 
+    /** Every line the audit file holds now, in the order written (none: the file is not there yet). */
+    public synchronized java.util.List<String> lines() {
+        try {
+            return Files.exists(file) ? Files.readAllLines(file, StandardCharsets.UTF_8) : java.util.List.of();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     /** Remove the audit file. */
     public synchronized void clear() {
         try {
