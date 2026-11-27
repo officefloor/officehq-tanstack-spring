@@ -56,6 +56,8 @@ const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'ter
 // Its rounding mode (half-up or half-even; blank: none; dated): a claim whose date has one in force rounds
 // every live figure by it; one with none rounds by the policy date.
 const ROUNDING = /^(half-up|half-even)$/;
+// Proof kinds: a comma separated list of receipt and photo.
+const PROOF_KINDS = /^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/;
 // Its permission matrix (not dated): for each of open, settle, void, reassign, close and reopen, the
 // roles that may take it, comma separated (e.g. clerk,steward); blank keeps the standing rule (open,
 // settle, void and close by clerk and steward; reassign and reopen by steward).
@@ -71,9 +73,9 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
 const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; proofKinds: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
+  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, proofKinds: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
   clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', reviewThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
 };
@@ -90,7 +92,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
   const queryClient = useQueryClient();
   const save = useSingleFlightMutation({
     mutationFn: (f: SettingFields) => {
-      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'escalateAfter', 'reviewSla', 'pot', 'alertThreshold', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
+      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'escalateAfter', 'reviewSla', 'proofKinds', 'pot', 'alertThreshold', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
@@ -110,6 +112,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       if (f.graceDays !== null && f.graceDays !== '' && !TERMS.test(f.graceDays)) return Promise.reject(new Error('invalid grace days'));
       if (f.escalateAfter !== null && f.escalateAfter !== '' && !TERMS.test(f.escalateAfter)) return Promise.reject(new Error('invalid escalation gap'));
       if (f.reviewSla !== null && f.reviewSla !== '' && !TERMS.test(f.reviewSla)) return Promise.reject(new Error('invalid review SLA'));
+      if (f.proofKinds !== null && f.proofKinds !== '' && !PROOF_KINDS.test(f.proofKinds)) return Promise.reject(new Error('invalid proof kinds'));
       if (f.pot !== null && f.pot !== '' && !LIMIT.test(f.pot)) return Promise.reject(new Error('invalid pot'));
       if (f.alertThreshold !== null && f.alertThreshold !== '' && !LIMIT.test(f.alertThreshold)) return Promise.reject(new Error('invalid alert threshold'));
       if (f.fiscalStartMonth !== null && !MONTH.test(f.fiscalStartMonth)) return Promise.reject(new Error('invalid fiscal start month'));
@@ -175,6 +178,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             graceDays: fields.graceDays?.trim() ?? null,
             escalateAfter: fields.escalateAfter?.trim() ?? null,
             reviewSla: fields.reviewSla?.trim() ?? null,
+            proofKinds: fields.proofKinds?.trim() ?? null,
             pot: fields.pot?.trim() ?? null,
             alertThreshold: fields.alertThreshold?.trim() ?? null,
             fiscalStartMonth: fields.fiscalStartMonth?.trim() ?? null,
@@ -247,6 +251,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           Escalate after: <strong data-testid="setting-escalate-after-current">{settings.data?.escalateAfter ?? ''}</strong>
           {' · '}
           Review SLA: <strong data-testid="setting-review-sla-current">{settings.data?.reviewSla ?? ''}</strong>
+          {' · '}
+          Proof kinds: <strong data-testid="setting-proof-kinds-current">{settings.data?.proofKinds ?? ''}</strong>
           {' · '}
           Pot: <strong data-testid="setting-pot-current">{settings.data?.pot ?? ''}</strong>
           {' · '}
@@ -429,6 +435,16 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           />
         </label>{' '}
         <label>
+          New proof kinds{' '}
+          <input
+            data-testid="setting-proof-kinds"
+            placeholder="receipt,photo; blank: none"
+            value={fields.proofKinds ?? ''}
+            onFocus={touch('proofKinds')}
+            onChange={change('proofKinds')}
+          />
+        </label>{' '}
+        <label>
           New pot{' '}
           <input
             data-testid="setting-pot"
@@ -566,7 +582,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         {save.isError && (
           <p role="alert" data-testid="settings-error">
             The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
-            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; a grade's grace is a whole number of days, or blank for none; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; a grade's proof threshold is a number of 0.00 or more with at most two decimals, or blank for none (the sheet's); the note threshold is a number of 0.00 or more with at most two decimals, or blank for none; the review threshold is a number of 0.00 or more with at most two decimals, or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; the parent sheet is a sheet that has been loaded, not this sheet nor one that has it as an ancestor, or blank for none; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
+            is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; a grade's grace is a whole number of days, or blank for none; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; a grade's proof threshold is a number of 0.00 or more with at most two decimals, or blank for none (the sheet's); the note threshold is a number of 0.00 or more with at most two decimals, or blank for none; the review threshold is a number of 0.00 or more with at most two decimals, or blank for none; the proof kinds are a comma separated list of kinds (receipt, photo), or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; the parent sheet is a sheet that has been loaded, not this sheet nor one that has it as an ancestor, or blank for none; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
           </p>
         )}
       </form>

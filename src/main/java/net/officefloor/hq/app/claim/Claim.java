@@ -104,6 +104,14 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** How many of the claim's proofs are receipts. */
+    @Column(name = "proofs_receipt", nullable = false)
+    private int proofsReceipt;
+
+    /** How many of the claim's proofs are photos. */
+    @Column(name = "proofs_photo", nullable = false)
+    private int proofsPhoto;
+
     /** For a claim split off another: the number of the claim it was split from; else none. */
     /** Whether the claim was added while the period its due-by falls in (its period) was soft-closed. */
     @Column(name = "late_entry", nullable = false)
@@ -334,9 +342,36 @@ public class Claim {
         return proofs;
     }
 
-    /** Raise the claim's proofs count by one. */
+    public int getProofsReceipt() {
+        return proofsReceipt;
+    }
+
+    public int getProofsPhoto() {
+        return proofsPhoto;
+    }
+
+    /** How many of the claim's proofs are of the kind (receipt or photo). */
+    public int getProofsOf(String kind) {
+        return switch (kind) {
+            case "receipt" -> proofsReceipt;
+            case "photo" -> proofsPhoto;
+            default -> 0;
+        };
+    }
+
+    /** Raise the claim's proofs count by one, a receipt. */
     public void addProof() {
+        addProof("receipt");
+    }
+
+    /** Raise the claim's proofs count by one, of the kind given (receipt or photo). */
+    public void addProof(String kind) {
         proofs++;
+        if ("photo".equals(kind)) {
+            proofsPhoto++;
+        } else {
+            proofsReceipt++;
+        }
     }
 
     public boolean isWaived() {

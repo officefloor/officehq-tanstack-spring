@@ -45,6 +45,10 @@ export type ClaimView = {
   /** How many proofs the claim carries; one with none cannot be settled or approved while its due is
    *  above the proof threshold in force on its date. */
   proofs: number;
+  /** How many of its proofs are receipts (a proof added with no kind chosen is a receipt). */
+  proofsReceipt: number;
+  /** How many of its proofs are photos. */
+  proofsPhoto: number;
   /** The last sheet-today a reminder was written for the claim; null when never reminded. */
   remindedOn?: string | null;
   /** For a claim split off another: the number of the claim it was split from; else null. */

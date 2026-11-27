@@ -776,6 +776,15 @@ public class ClaimService {
      */
     @Transactional
     public Claim addProof(String sheetId, Long id, String user) {
+        return addProof(sheetId, id, null, user);
+    }
+
+    /**
+     * As above, the proof of the kind given (receipt or photo; null: none chosen, a receipt). The audit
+     * line carries the kind at its end only when one was chosen.
+     */
+    @Transactional
+    public Claim addProof(String sheetId, Long id, String kind, String user) {
         Claim claim = claims.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
         return rollup.tracking(sheetId, user, () -> {
@@ -786,9 +795,10 @@ public class ClaimService {
                         "A " + claim.getStatus() + " claim cannot take a proof");
             }
             Person person = person(sheetId, claim);
-            claim.addProof();
+            claim.addProof(kind == null ? "receipt" : kind);
             Claim saved = claims.save(claim);
-            audit("CLAIM_PROOF_ADDED", sheetId, user, person, saved, saved.getNumber(), "proofs=" + saved.getProofs());
+            audit("CLAIM_PROOF_ADDED", sheetId, user, person, saved, saved.getNumber(), "proofs=" + saved.getProofs()
+                    + (kind == null ? "" : " kind=" + kind));
             return saved;
         });
     }
@@ -798,9 +808,19 @@ public class ClaimService {
      * on the claim's date: that of its person's grade on that date when one is set, else the sheet's.
      */
     private void requireProof(String sheetId, Claim claim, BigDecimal due, String verb) {
-        if (claim.getProofs() == 0 && sheets.get(sheetId).needsProof(person(sheetId, claim).gradeOn(claim.getDate()), claim.getDate(), due)) {
+        net.officefloor.hq.app.sheet.Sheet sheet = sheets.get(sheetId);
+        if (!sheet.needsProof(person(sheetId, claim).gradeOn(claim.getDate()), claim.getDate(), due)) {
+            return;
+        }
+        if (claim.getProofs() == 0) {
             throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
                     "A claim whose due is above the proof threshold cannot be " + verb + " without a proof");
+        }
+        for (String kind : sheet.proofKindList()) {
+            if (claim.getProofsOf(kind) == 0) {
+                throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
+                        "A claim whose due is above the proof threshold cannot be " + verb + " without a " + kind + " proof");
+            }
         }
     }
 

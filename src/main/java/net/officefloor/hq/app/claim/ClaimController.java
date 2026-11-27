@@ -86,6 +86,14 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
 
+    /** Who adds a proof, and its kind: receipt or photo (blank or null: none chosen, a receipt). */
+    public record ProofRequest(@NotBlank @Size(max = 200) String user,
+            @jakarta.validation.constraints.Pattern(regexp = "\\s*(receipt|photo)?\\s*", message = "must be receipt or photo") String kind) {
+        String kindValue() {
+            return kind == null || kind.isBlank() ? null : kind.strip();
+        }
+    }
+
     /** Who voids a claim, and the reason from the sheet's list (null: none given). */
     public record VoidRequest(@NotBlank @Size(max = 200) String user, @Size(max = 200) String reason) {
     }
@@ -105,7 +113,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, LocalDate date, String note, ClaimStatus status,
             String number, String settledDue, String openedBy, boolean stated, String statedDue, String corrects,
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
-            int proofs, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
+            int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch,
             List<LineView> lines, long addedSeq, LocalDate reviewOn, boolean waived) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
@@ -116,7 +124,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundsBy, c.getDueBy(), log.stream().map(LogEntryView::of).toList(),
-                    c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getSplitFrom(),
+                    c.getDeferredUntil(), c.isDeferredOn(today), c.getProofs(), c.getProofsReceipt(), c.getProofsPhoto(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(),
                     c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
                     comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch(),
@@ -438,9 +446,9 @@ public class ClaimController {
     /** Raise a claim's proofs count by one (not on a SETTLED or VOID claim). */
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(@PathVariable String sheetId, @PathVariable long id,
-            @Valid @RequestBody StatusRequest request) {
+            @Valid @RequestBody ProofRequest request) {
         access.requireEditor(sheetId, request.user());
-        return view(sheetId, service.addProof(sheetId, id, request.user()));
+        return view(sheetId, service.addProof(sheetId, id, request.kindValue(), request.user()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim, or (a steward, within 7 days of its settlement) a SETTLED one. */

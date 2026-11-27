@@ -392,10 +392,14 @@ function ClaimRow({
     mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/waive`, { user }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
-  // A proof raises the claim's proofs count by one; refused (the row's error) for a SETTLED or VOID
-  // claim and for one in a closed period.
+  // A proof raises the claim's proofs count by one, and that of its kind (receipt or photo; a receipt
+  // when none is chosen); refused (the row's error) for a SETTLED or VOID claim and for one in a closed
+  // period. The kind goes back to none once the proof is added.
+  const [proofKind, setProofKind] = useState('');
   const proof = useSingleFlightMutation({
-    mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/proof`, { user }),
+    mutationFn: (kind: string) =>
+      postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/proof`, { user, kind: kind === '' ? null : kind }),
+    onSuccess: () => setProofKind(''),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
   // An OPEN or PENDING claim is reminded once per sheet-today; any other reminder is refused by the
@@ -569,7 +573,7 @@ function ClaimRow({
     line.reset();
     proof.reset();
     remind.reset();
-    proof.mutate();
+    proof.mutate(proofKind);
   };
   const remindClaim = () => {
     setEditRefused(false);
@@ -704,6 +708,8 @@ function ClaimRow({
       <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+      (receipts <span data-testid="claim-proofs-receipt">{c.proofsReceipt ?? 0}</span>, photos{' '}
+      <span data-testid="claim-proofs-photo">{c.proofsPhoto ?? 0}</span>){' '}
       <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
       <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
       <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
@@ -860,6 +866,19 @@ function ClaimRow({
       <button type="button" data-testid="claim-waive" disabled={waive.isPending} onClick={waiveClaim}>
         Waive late charge
       </button>{' '}
+      <select
+        data-testid="claim-proof-kind"
+        aria-label="Proof kind"
+        value={proofKind}
+        onChange={(e) => {
+          proof.reset();
+          setProofKind(e.target.value);
+        }}
+      >
+        <option value="">(receipt)</option>
+        <option value="receipt">receipt</option>
+        <option value="photo">photo</option>
+      </select>{' '}
       <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={addProof}>
         Add proof
       </button>{' '}
@@ -1142,7 +1161,9 @@ function ClaimRow({
             : status.variables === 'open' && status.error instanceof HttpError && status.error.status === 422
             ? 'A claim whose due is above the note threshold cannot be opened without a note.'
             : status.error instanceof HttpError && status.error.status === 428
-            ? `A claim whose due is above the proof threshold cannot be ${DONE[status.variables ?? 'settle']} without a proof.`
+            ? settings.data?.proofKinds
+              ? `A claim whose due is above the proof threshold cannot be ${DONE[status.variables ?? 'settle']} without a proof of each kind: ${settings.data.proofKinds}.`
+              : `A claim whose due is above the proof threshold cannot be ${DONE[status.variables ?? 'settle']} without a proof.`
             : status.error instanceof HttpError && status.error.status === 403
             ? `Your role may not ${status.variables ?? 'change'} a claim on this sheet.`
             : periodOf(periods.data, c.dueBy)?.closed

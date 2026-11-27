@@ -64,6 +64,10 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The sheet's proof kinds (not dated): a comma separated list of kinds (receipt, photo); null: none. */
+    @Column(name = "proof_kinds")
+    private String proofKinds;
+
     /** The sheet's pot (not dated, two decimals): shared out as the cuts of each balanced pool; null: none. */
     @Column(name = "pot", precision = 14, scale = 2)
     private java.math.BigDecimal pot;
@@ -137,6 +141,23 @@ public class Sheet {
 
     public void setEscalateAfter(Integer escalateAfter) {
         this.escalateAfter = escalateAfter;
+    }
+
+    public String getProofKinds() {
+        return proofKinds;
+    }
+
+    public void setProofKinds(String proofKinds) {
+        this.proofKinds = proofKinds;
+    }
+
+    /** The listed proof kinds, each of which a claim above the proof threshold needs a proof of; empty: none. */
+    public java.util.List<String> proofKindList() {
+        if (proofKinds == null || proofKinds.isBlank()) {
+            return java.util.List.of();
+        }
+        return java.util.Arrays.stream(proofKinds.split(",")).map(String::strip).filter(k -> !k.isEmpty())
+                .distinct().toList();
     }
 
     public Integer getReviewSla() {
