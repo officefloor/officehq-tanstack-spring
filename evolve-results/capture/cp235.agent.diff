@@ -1,0 +1,203 @@
+diff --git a/src/main/frontend/features/people/bulkHold.slot.tsx b/src/main/frontend/features/people/bulkHold.slot.tsx
+new file mode 100644
+index 00000000..d8ad5f05
+--- /dev/null
++++ b/src/main/frontend/features/people/bulkHold.slot.tsx
+@@ -0,0 +1,89 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { usePersonSelection } from './usePersonSelection';
++
++type BulkHoldResult = { held: number; refused: number };
++
++// Hold the ticked people from a from-date (blank: the sheet's today, decided by the server) to an
++// optional to-date. Each is held in list order exactly as the row's hold would; shows how many were
++// held. The count goes while it runs.
++function BulkHold({ sheetId, user }: { sheetId: string; user: string }) {
++  const queryClient = useQueryClient();
++  const { selected, clear } = usePersonSelection(sheetId);
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const hold = useSingleFlightMutation({
++    mutationFn: (v: { ids: number[]; from: string; to: string }) =>
++      postJson<BulkHoldResult>(`/api/sheets/${encodeURIComponent(sheetId)}/people/bulk-hold`, {
++        ids: v.ids,
++        from: v.from || null,
++        to: v.to || null,
++        user,
++      }),
++    onSuccess: () => {
++      clear();
++      setFrom('');
++      setTo('');
++    },
++    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
++  });
++
++  return (
++    <section data-testid="bulk-hold-section">
++      <h2>Hold selected people</h2>
++      <p>
++        {selected.size} selected{' '}
++        <label>
++          From{' '}
++          <input
++            type="date"
++            data-testid="bulk-hold-from"
++            value={from}
++            onChange={(e) => {
++              setFrom(e.target.value);
++              hold.reset();
++            }}
++          />
++        </label>{' '}
++        <label>
++          To{' '}
++          <input
++            type="date"
++            data-testid="bulk-hold-to"
++            value={to}
++            onChange={(e) => {
++              setTo(e.target.value);
++              hold.reset();
++            }}
++          />
++        </label>{' '}
++        <button
++          type="button"
++          data-testid="bulk-hold"
++          disabled={hold.isPending}
++          onClick={() => {
++            hold.reset();
++            hold.mutate({ ids: [...selected], from: from.trim(), to: to.trim() });
++          }}
++        >
++          Hold selected
++        </button>
++      </p>
++      {hold.isSuccess && (
++        <p>
++          Held <span data-testid="bulk-held">{hold.data.held}</span>.
++        </p>
++      )}
++      {hold.isError && (
++        <p role="alert" data-testid="person-error">
++          The selected people could not be held.
++        </p>
++      )}
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 11.65, Component: BulkHold });
+diff --git a/src/main/java/net/officefloor/hq/app/person/BulkHoldService.java b/src/main/java/net/officefloor/hq/app/person/BulkHoldService.java
+new file mode 100644
+index 00000000..edc899c9
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/BulkHoldService.java
+@@ -0,0 +1,50 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import java.util.Collection;
++import java.util.HashSet;
++import java.util.List;
++import java.util.Set;
++import net.officefloor.hq.app.access.AccessService;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Holds many people at once. Each selected person, in list order, is held from the from-date to the
++ * optional to-date exactly as the row's hold would ({@link PersonService#hold}), each in its own
++ * transaction, with the same PERSON_HELD and rollup lines; one that is refused changes nothing. A user who
++ * may change nothing on the sheet (a viewer, or any user of an archived sheet) has each refused.
++ */
++@Service
++public class BulkHoldService {
++
++    /** How many people were held and how many were refused. */
++    public record Result(int held, int refused) {
++    }
++
++    private final PersonService service;
++    private final AccessService access;
++
++    public BulkHoldService(PersonService service, AccessService access) {
++        this.service = service;
++        this.access = access;
++    }
++
++    /** {@code from} null: the sheet's today, as the row's hold takes a blank from-date. */
++    public Result hold(String sheetId, Collection<Long> ids, LocalDate from, LocalDate to, String user) {
++        Set<Long> wanted = new HashSet<>(ids);
++        List<Person> ordered = service.list(sheetId).stream().filter(p -> wanted.contains(p.getId())).toList();
++        int held = 0;
++        int refused = wanted.size() - ordered.size();
++        for (Person p : ordered) {
++            try {
++                access.requireEditor(sheetId, user);
++                service.hold(sheetId, p.getId(), from, to, user);
++                held++;
++            } catch (ResponseStatusException | org.springframework.dao.OptimisticLockingFailureException e) {
++                refused++;
++            }
++        }
++        return new Result(held, refused);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index cc782459..e3937f77 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -151,20 +151,32 @@ public class PersonController {
+     public record BulkRetireView(int retired, int refused) {
+     }
+ 
++    /** The people (by id) to hold from {@code from} (missing: the sheet's today) to an optional {@code to}, and who asks. */
++    public record BulkHoldRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
++            LocalDate from, LocalDate to,
++            @NotBlank @Size(max = 200) String user) {
++    }
++
++    /** How many people a bulk hold held and how many it refused. */
++    public record BulkHoldView(int held, int refused) {
++    }
++
+     private final PersonService service;
+     private final BulkGradeService bulk;
++    private final BulkHoldService bulkHold;
+     private final BulkRetireService bulkRetire;
+     private final AccessService access;
+     private final PersonMergeService merges;
+     private final PersonTransferService transfers;
+ 
+-    public PersonController(PersonService service, BulkGradeService bulk, BulkRetireService bulkRetire, AccessService access,
++    public PersonController(PersonService service, BulkGradeService bulk, BulkRetireService bulkRetire, BulkHoldService bulkHold, AccessService access,
+             PersonMergeService merges, PersonTransferService transfers) {
+         this.transfers = transfers;
+         this.merges = merges;
+         this.service = service;
+         this.bulk = bulk;
+         this.bulkRetire = bulkRetire;
++        this.bulkHold = bulkHold;
+         this.access = access;
+     }
+ 
+@@ -183,6 +195,13 @@ public class PersonController {
+         return new BulkRetireView(r.retired(), r.refused());
+     }
+ 
++    /** Hold each selected person from the from-date to the to-date, in list order, as the row's hold would. */
++    @PostMapping("/bulk-hold")
++    public BulkHoldView bulkHold(@PathVariable String sheetId, @Valid @RequestBody BulkHoldRequest request) {
++        BulkHoldService.Result r = bulkHold.hold(sheetId, request.ids(), request.from(), request.to(), request.user());
++        return new BulkHoldView(r.held(), r.refused());
++    }
++
+     /** The sheet's people, in list order (by their positions). */
+     @GetMapping
+     public List<PersonView> list(@PathVariable String sheetId) {
