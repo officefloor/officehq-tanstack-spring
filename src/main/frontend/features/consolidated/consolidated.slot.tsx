@@ -12,13 +12,14 @@ type ConsolidatedView = {
   overdueTotal: string;
   gradeDueTotals: Record<string, string>;
   statusCounts: Record<string, number>;
+  overdueCount: number;
 };
 
 /**
  * The consolidated figures of the sheet and all its descendants, as the store holds them now — or,
  * while the screen is shown as of a date, every sheet of the tree as it stood at the end of that day.
  */
-function useConsolidated(sheetId: string) {
+export function useConsolidated(sheetId: string) {
   const asOf = useAsOf();
   const queryClient = useQueryClient();
   // Any other figure on the screen re-read (after a change made anywhere) re-reads these too.

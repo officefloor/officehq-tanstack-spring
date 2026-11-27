@@ -43,10 +43,11 @@ public class ConsolidatedController {
      * leaving out the single highest and the single lowest figure when three or more people have one (two
      * decimals); per
      * grade, the due-totals of the people on it on each sheet's today (retired people and n/a left out)
-     * added up over the tree (two decimals); and per claim status, how many claims of the tree have it.
+     * added up over the tree (two decimals); per claim status, how many claims of the tree have it; and how
+     * many claims of the tree that count are overdue.
      */
     public record ConsolidatedView(int people, String dueTotal, String overdueTotal, Map<String, String> gradeDueTotals,
-            Map<String, Integer> statusCounts) {
+            Map<String, Integer> statusCounts, int overdueCount) {
     }
 
     private final RollupService rollup;
@@ -79,7 +80,9 @@ public class ConsolidatedController {
         for (ClaimStatus st : ClaimStatus.values()) {
             statuses.put(st.name(), 0);
         }
+        int overdueCount = 0;
         for (String id : ids) {
+            overdueCount += rollup.overdueCount(id);
             RollupService.Snapshot s = rollup.snapshot(id);
             s.people().values().forEach(f -> {
                 if (!"n/a".equals(f.dueTotal())) {
@@ -105,7 +108,7 @@ public class ConsolidatedController {
         Map<String, String> gradeDueTotals = new LinkedHashMap<>();
         grades.forEach((g, t) -> gradeDueTotals.put(g, t.setScale(2).toPlainString()));
         return new ConsolidatedView(distinctPeople(known), RollupService.trimmedSum(dueFigures).toPlainString(),
-                RollupService.trimmedSum(overdueFigures).toPlainString(), gradeDueTotals, statuses);
+                RollupService.trimmedSum(overdueFigures).toPlainString(), gradeDueTotals, statuses, overdueCount);
     }
 
     /** A person's name and aliases as names are compared: trimmed, ignoring case. */

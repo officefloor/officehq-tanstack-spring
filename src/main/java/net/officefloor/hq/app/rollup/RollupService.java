@@ -207,6 +207,23 @@ public class RollupService {
         return kept.stream().reduce(zero(), BigDecimal::add).setScale(2);
     }
 
+    /** How many of the sheet's claims that count are overdue (see {@link #overdue}), as the store holds them now. */
+    @Transactional(readOnly = true)
+    public int overdueCount(String sheetId) {
+        Sheet sheet = sheets.findById(sheetId).orElse(null);
+        LocalDate today = sheet == null ? null : sheet.getToday();
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        int count = 0;
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            for (Claim c : all) {
+                if (c.getPersonId().equals(p.getId()) && counts(p, c, today) && overdue(sheet, p, c, today)) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
     /**
      * A claim is overdue when it is open (OPEN or PENDING), not deferred, and its due-by plus the grace
      * days (see {@link #overdueFrom}) is before the sheet's today.
