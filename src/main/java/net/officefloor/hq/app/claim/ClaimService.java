@@ -342,6 +342,7 @@ public class ClaimService {
             }
             if (next == ClaimStatus.OPEN) {
                 requireUnderCap(sheetId, claim);
+                requireUnderMaxOpen(sheetId, claim);
             }
             String reason = next == ClaimStatus.VOID ? voidReasons.requireValid(sheetId, voidReason) : null;
             claim.setStatus(next);
@@ -375,6 +376,25 @@ public class ClaimService {
             audit(event, sheetId, user, person, saved, number, reason == null ? null : "reason=" + reason);
             return saved;
         });
+    }
+
+    /**
+     * Refuse opening the claim when the sheet has a maximum of open claims per person (not dated) and
+     * the person already has that many OPEN or PENDING claims.
+     */
+    private void requireUnderMaxOpen(String sheetId, Claim claim) {
+        Integer max = sheets.get(sheetId).getMaxOpen();
+        if (max == null) {
+            return;
+        }
+        long held = claims.findBySheetIdOrderByListSeqDesc(sheetId).stream()
+                .filter(c -> !c.getId().equals(claim.getId()) && c.getPersonId().equals(claim.getPersonId()))
+                .filter(c -> c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.PENDING)
+                .count();
+        if (held >= max) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "The person already has " + max + " open claims, the sheet's maximum");
+        }
     }
 
     /**

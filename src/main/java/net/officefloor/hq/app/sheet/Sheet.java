@@ -64,6 +64,10 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The most OPEN or PENDING claims a person may have; null: none (not dated). */
+    @Column(name = "max_open")
+    private Integer maxOpen;
+
     /** The score at or above which a person is MID, a whole number; null: blank (not dated). */
     @Column(name = "score_mid")
     private Integer scoreMid;
@@ -211,6 +215,14 @@ public class Sheet {
 
     public void setScoreLog(boolean scoreLog) {
         this.scoreLog = scoreLog;
+    }
+
+    public Integer getMaxOpen() {
+        return maxOpen;
+    }
+
+    public void setMaxOpen(Integer maxOpen) {
+        this.maxOpen = maxOpen;
     }
 
     public Integer getReviewSla() {

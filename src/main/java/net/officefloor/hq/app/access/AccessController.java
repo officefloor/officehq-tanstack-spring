@@ -97,6 +97,7 @@ public class AccessController {
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceDays,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String escalateAfter,
             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String reviewSla,
+            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*", message = "must be a whole number") String maxOpen,
             @Pattern(regexp = "\\s*(on)?\\s*", message = "must be on or blank") String scoreLog,
             @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*", message = "must be a whole number") String scoreMid,
             @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*", message = "must be a whole number") String scoreHigh,
@@ -161,6 +162,11 @@ public class AccessController {
         /** The review SLA sent, in days; null when blank (none). */
         Integer reviewSlaValue() {
             return reviewSla == null || reviewSla.isBlank() ? null : Integer.valueOf(reviewSla.strip());
+        }
+
+        /** The maximum of open claims per person sent; null when blank (none). */
+        Integer maxOpenValue() {
+            return maxOpen == null || maxOpen.isBlank() ? null : Integer.valueOf(maxOpen.strip());
         }
 
         /** Whether the score log sent is on (blank: off). */
@@ -289,14 +295,14 @@ public class AccessController {
         }
     }
 
-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated); {@code alertThreshold} has two decimals, or is null when off (not dated); {@code rounding} is half-up or half-even, or null for none (claims round by the policy date); {@code reviewThreshold} has two decimals, or is null for none; {@code escalateAfter} is a whole number of days, or null when off (not dated); {@code reviewSla} is a whole number of days, or null for none (not dated); {@code scoreMid} and {@code scoreHigh} are the score thresholds, whole numbers, or null when blank (not dated); {@code scoreLog} is on, or null when blank (not dated); {@code proofKinds} is a comma separated list of proof kinds, or null for none (not dated); {@code defaultGrade} is the grade a new person takes when none is given, or null for A (not dated); {@code clerkLimitA}, {@code clerkLimitB} and {@code clerkLimitC} are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
+    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated); {@code alertThreshold} has two decimals, or is null when off (not dated); {@code rounding} is half-up or half-even, or null for none (claims round by the policy date); {@code reviewThreshold} has two decimals, or is null for none; {@code escalateAfter} is a whole number of days, or null when off (not dated); {@code reviewSla} is a whole number of days, or null for none (not dated); {@code maxOpen} is the most OPEN or PENDING claims a person may have, a whole number, or null for none (not dated); {@code scoreMid} and {@code scoreHigh} are the score thresholds, whole numbers, or null when blank (not dated); {@code scoreLog} is on, or null when blank (not dated); {@code proofKinds} is a comma separated list of proof kinds, or null for none (not dated); {@code defaultGrade} is the grade a new person takes when none is given, or null for A (not dated); {@code clerkLimitA}, {@code clerkLimitB} and {@code clerkLimitC} are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
             String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold,
             String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String pot, String noteThreshold, String entryDate,
             Integer graceA, Integer graceB, Integer graceC,
             String proofThresholdA, String proofThresholdB, String proofThresholdC, String parent, int fiscalStartMonth,
             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-            String clerkLimitA, String clerkLimitB, String clerkLimitC, Integer scoreMid, Integer scoreHigh, String scoreLog) {
+            String clerkLimitA, String clerkLimitB, String clerkLimitC, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen) {
         static SettingsView of(AccessService.SheetSettings settings) {
             Sheet sheet = settings.sheet();
             java.time.LocalDate today = sheet.getToday();
@@ -319,7 +325,7 @@ public class AccessController {
                     money(sheet.getAlertThreshold()), Sheet.roundingName(sheet.settingOn(Sheet.ROUNDING, today)),
                     money(sheet.getReviewThreshold()), sheet.getEscalateAfter(), sheet.getReviewSla(), sheet.getProofKinds(), sheet.getDefaultGrade(),
                     money(sheet.gradeClerkLimit("A")), money(sheet.gradeClerkLimit("B")), money(sheet.gradeClerkLimit("C")),
-                    sheet.getScoreMid(), sheet.getScoreHigh(), sheet.isScoreLog() ? "on" : null);
+                    sheet.getScoreMid(), sheet.getScoreHigh(), sheet.isScoreLog() ? "on" : null, sheet.getMaxOpen());
         }
 
         private static String money(BigDecimal value) {
@@ -382,6 +388,7 @@ public class AccessController {
                 request.graceDays() != null, request.graceDaysValue(),
                 request.escalateAfter() != null, request.escalateAfterValue(),
                 request.reviewSla() != null, request.reviewSlaValue(),
+                request.maxOpen() != null, request.maxOpenValue(),
                 request.scoreLog() != null, request.scoreLogValue(),
                 request.scoreMid() != null, request.scoreMidValue(),
                 request.scoreHigh() != null, request.scoreHighValue(),
