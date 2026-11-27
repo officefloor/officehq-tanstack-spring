@@ -1,0 +1,215 @@
+diff --git a/src/main/frontend/features/quickAdd/quickAdd.slot.tsx b/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
+new file mode 100644
+index 00000000..872e3a99
+--- /dev/null
++++ b/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
+@@ -0,0 +1,84 @@
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../query/submitOnce';
++import { useCurrentSheet, useCurrentUser } from '../session/session';
++import { peopleKey } from '../people/people';
++import { claimsKey } from '../claims/claims';
++import type { Claim } from '../claims/claims';
++
++// The quick-add bar over the people list: a name and an amount make a DRAFT claim dated the
++// sheet's today with an empty note; a name not on the sheet adds that person first (grade A).
++function QuickAdd() {
++  const [sheet] = useCurrentSheet();
++  // a fresh bar (nothing typed, no old error) for each sheet loaded
++  return <QuickAddBar key={sheet} />;
++}
++
++type Form = { name: string; amount: string };
++const EMPTY: Form = { name: '', amount: '' };
++
++function QuickAddBar() {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const queryClient = useQueryClient();
++  const [form, setForm] = useState<Form>(EMPTY);
++
++  const add = useMutation({
++    mutationFn: (v: Form) =>
++      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/quick-add`, {
++        name: v.name.trim(),
++        amount: v.amount.trim(),
++        by: user,
++      }),
++    onSuccess: async () => {
++      setForm(EMPTY);
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: claimsKey(sheet) }),
++      ]);
++    },
++  });
++  const submitAdd = useSubmitOnce(add);
++
++  if (!user || !sheet) return null;
++
++  const change = (patch: Partial<Form>) => {
++    setForm((f) => ({ ...f, ...patch }));
++    add.reset();
++  };
++
++  const submit = (e: FormEvent) => {
++    e.preventDefault();
++    submitAdd(form);
++  };
++
++  return (
++    <form onSubmit={submit} data-testid="quick-add">
++      <input
++        data-testid="quick-name"
++        placeholder="Name"
++        value={form.name}
++        onChange={(e) => change({ name: e.target.value })}
++      />
++      <input
++        data-testid="quick-amount"
++        placeholder="Amount"
++        value={form.amount}
++        onChange={(e) => change({ amount: e.target.value })}
++      />
++      <button type="submit" data-testid="quick-submit" disabled={add.isPending}>
++        Quick add
++      </button>
++      {add.isError && (
++        <span data-testid="quick-error">
++          Enter a name and an amount (0.00 or more, up to two decimals); a claim cannot be dated in a closed period.
++        </span>
++      )}
++    </form>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 9, Component: QuickAdd });
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index f7941136..3175dccd 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -30,7 +30,7 @@ public class ClaimController {
+     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
+             ClaimStatus status, Long number, String settledDue, String openedBy, boolean stated,
+             String statedDue) {
+-        static ClaimView of(Claim c) {
++        public static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(),
+                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
+                     c.getStatus(), c.getNumber(),
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+index 7835fcc5..36b17062 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonRepository.java
+@@ -11,6 +11,9 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
+ 
+     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
+ 
++    /** The person on the sheet with this name, compared without regard to case. */
++    Optional<Person> findBySheetIdAndNameIgnoreCase(String sheetId, String name);
++
+     /** Whether a name is in use on the sheet, compared without regard to case. */
+     boolean existsBySheetIdAndNameIgnoreCase(String sheetId, String name);
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
+new file mode 100644
+index 00000000..df9b9b52
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddController.java
+@@ -0,0 +1,48 @@
++package net.officefloor.hq.app.quickadd;
++
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import net.officefloor.hq.app.claim.ClaimController.ClaimView;
++import org.springframework.validation.annotation.Validated;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/api/sheets/{sheet}/quick-add")
++@Validated
++public class QuickAddController {
++
++    /**
++     * The quick-add bar: a person's name (required; matched to the sheet's people without regard to
++     * case) and an amount, under the same rules as the person and claim forms.
++     */
++    public record QuickAddForm(
++            @NotBlank @Size(max = 200) String name,
++            @NotNull @Pattern(regexp = "\\s*\\d+(\\.\\d{1,2})?\\s*") String amount,
++            @NotBlank @Size(max = 100) String by) {
++
++        BigDecimal amountValue() {
++            return new BigDecimal(amount.trim()).setScale(2, RoundingMode.UNNECESSARY);
++        }
++    }
++
++    private final QuickAddService service;
++
++    public QuickAddController(QuickAddService service) {
++        this.service = service;
++    }
++
++    @PostMapping
++    public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @Valid @RequestBody QuickAddForm body) {
++        return ClaimView.of(service.add(sheet.trim(), body.name().trim(), body.amountValue(), body.by().trim()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+new file mode 100644
+index 00000000..8b9219e4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+@@ -0,0 +1,38 @@
++package net.officefloor.hq.app.quickadd;
++
++import java.math.BigDecimal;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.person.PersonService;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The quick-add bar: a DRAFT claim for a person named by typing, dated the sheet's today with an
++ * empty note. A name not on the sheet adds that person first, with grade A. The whole quick-add is
++ * one change: a refused claim leaves no new person behind and writes nothing.
++ */
++@Service
++public class QuickAddService {
++
++    public static final String NEW_PERSON_GRADE = "A";
++
++    private final PersonRepository people;
++    private final PersonService personService;
++    private final ClaimService claimService;
++
++    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService) {
++        this.people = people;
++        this.personService = personService;
++        this.claimService = claimService;
++    }
++
++    @Transactional
++    public Claim add(String sheetId, String name, BigDecimal amount, String by) {
++        Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, name)
++                .orElseGet(() -> personService.add(sheetId, name, NEW_PERSON_GRADE, by));
++        return claimService.add(sheetId, person.getId(), amount, null, "", by);
++    }
++}
