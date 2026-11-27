@@ -51,6 +51,17 @@ public class RateService {
                 .max(BY_FROM);
     }
 
+    /**
+     * An amount's due for a grade on a date: the amount times the rate in force then, divided by 100
+     * and rounded half to even to two decimals; none (n/a) when no rate of the grade applies then.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal dueOn(String sheetId, String grade, BigDecimal amount, LocalDate on) {
+        return inForce(sheetId, grade, on)
+                .map(r -> amount.multiply(r.getPct()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_EVEN))
+                .orElse(null);
+    }
+
     /** Set a grade's rate from a from-date (none: from the beginning of time), replacing any rate it had there. */
     @Transactional
     public Rate set(String sheetId, String grade, BigDecimal pct, LocalDate from, String by) {

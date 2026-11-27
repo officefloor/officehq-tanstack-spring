@@ -85,11 +85,19 @@ export function dueOn(amount: string, grade: string | undefined, rates: Rate[], 
   return pct === undefined ? NA : applyRate(amount, pct);
 }
 
-/** A claim's due figure: the one fixed when it was settled, else live at the rate on its date (n/a when none). */
-export function claimDue(
-  claim: { amount: string; date: string; settledDue: string | null },
-  grade: string | undefined,
-  rates: Rate[],
-): string {
-  return claim.settledDue ?? dueOn(claim.amount, grade, rates, claim.date);
+type DueClaim = { amount: string; date: string; settledDue: string | null; stated?: boolean; statedDue?: string | null };
+
+/** The figure a claim keeps whatever rates or grades do: settled, else bound by its statement; null when live. */
+export function fixedDue(claim: DueClaim): string | null {
+  return claim.settledDue ?? (claim.stated ? (claim.statedDue ?? null) : null);
+}
+
+/**
+ * A claim's due figure: the one fixed when it was settled, else the one its person's last statement
+ * bound (n/a when it was), else live at the rate on its date (n/a when none).
+ */
+export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[]): string {
+  if (claim.settledDue !== null) return claim.settledDue;
+  if (claim.stated) return claim.statedDue ?? NA;
+  return dueOn(claim.amount, grade, rates, claim.date);
 }

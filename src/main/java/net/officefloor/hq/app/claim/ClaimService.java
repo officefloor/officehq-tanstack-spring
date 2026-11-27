@@ -91,12 +91,10 @@ public class ClaimService {
             claim.setOpenedBy(by);
         }
         if (next == ClaimStatus.SETTLED) {
-            // settling fixes the due the claim has now, at the rate in force on its date; with no rate
-            // in force then it stays live
-            claim.setSettledDue(rates.inForce(sheetId, person.getGrade(), claim.getDate())
-                    .map(r -> claim.getAmount().multiply(r.getPct())
-                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_EVEN))
-                    .orElse(null));
+            // settling fixes the due the claim has now: the figure its statement bound, else the one at
+            // the rate in force on its date; with no figure then it stays live
+            claim.setSettledDue(claim.isStated() ? claim.getStatedDue()
+                    : rates.dueOn(sheetId, person.getGrade(), claim.getAmount(), claim.getDate()));
         }
         Claim saved = claims.saveAndFlush(claim);
         String event = switch (next) {

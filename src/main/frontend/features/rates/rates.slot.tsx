@@ -10,7 +10,7 @@ import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { counts, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { NA, claimDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
+import { NA, claimDue, fixedDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
 import { useSheetToday } from '../sheet/sheet';
 import type { Rate } from './rates';
 
@@ -140,13 +140,13 @@ function DueTotalHead() {
 
 /**
  * A person's due-total: the already-rounded due figures of their claims that count, added up
- * (0.00 with none). When their grade has no rate today it is n/a — unless a settled claim that
- * counts keeps a figure, when it is the sum of the figures there are.
+ * (0.00 with none). When their grade has no rate today it is n/a — unless a settled or stated claim
+ * that counts keeps a figure, when it is the sum of the figures there are.
  */
 function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>): string {
   const mine = claims.filter((c) => c.personId === person.id && counts(c));
   const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
-  if (noRateToday && !mine.some((c) => c.settledDue !== null)) return NA;
+  if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) return NA;
   return sumKnown(mine.map((c) => claimDue(c, person.grade, rates)));
 }
 
