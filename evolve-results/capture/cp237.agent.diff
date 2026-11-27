@@ -1,0 +1,135 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 5849b1f1..88f9ed87 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -63,10 +63,11 @@ const PROOF_KINDS = /^\s*(receipt|photo)\s*(,\s*(receipt|photo)\s*)*$/;
+ // Default grade (not dated): the grade quick-add gives a new person, and an import line with a blank
+ // grade takes; one of the grades; blank: A.
+ const DEFAULT_GRADE = /^[A-Z]{1,3}$/;
+-// Its permission matrix (not dated): for each of open, settle, void, reassign, close and reopen, the
++// Its permission matrix (not dated): for each of open, settle, void, reassign, close, reopen and today, the
+ // roles that may take it, comma separated (e.g. clerk,steward); blank keeps the standing rule (open,
+-// settle, void and close by clerk and steward; reassign and reopen by steward).
+-type Perm = 'permOpen' | 'permSettle' | 'permVoid' | 'permReassign' | 'permClose' | 'permReopen';
++// settle, void and close by clerk and steward; reassign and reopen by steward). It also covers who may
++// change the sheet's today (standing rule: anyone but a viewer).
++type Perm = 'permOpen' | 'permSettle' | 'permVoid' | 'permReassign' | 'permClose' | 'permReopen' | 'permToday';
+ const PERMS: { key: Perm; action: string; standing: string }[] = [
+   { key: 'permOpen', action: 'open', standing: 'clerk,steward' },
+   { key: 'permSettle', action: 'settle', standing: 'clerk,steward' },
+@@ -74,6 +75,7 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
+   { key: 'permReassign', action: 'reassign', standing: 'steward' },
+   { key: 'permClose', action: 'close', standing: 'clerk,steward' },
+   { key: 'permReopen', action: 'reopen', standing: 'steward' },
++  { key: 'permToday', action: 'today', standing: 'clerk,restricted,steward' },
+ ];
+ const PERM_ROLES = /^\s*(clerk|steward|viewer|restricted)\s*(,\s*(clerk|steward|viewer|restricted)\s*)*$/;
+ type FromKey = `${Dated}From`;
+@@ -81,7 +83,7 @@ const fromKey = (k: Dated) => `${k}From` as FromKey;
+ type SettingFields = { clerkLimit: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; pendingSla: string | null; maxOpen: string | null; scoreLog: string | null; scoreMid: string | null; scoreHigh: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+ const UNTOUCHED: SettingFields = {
+   clerkLimit: null, clerkLimitA: null, clerkLimitB: null, clerkLimitC: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, pendingSla: null, maxOpen: null, scoreLog: null, scoreMid: null, scoreHigh: null, proofKinds: null, defaultGrade: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
+-  permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
++  permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null, permToday: null,
+   clerkLimitFrom: '', clerkLimitAFrom: '', clerkLimitBFrom: '', clerkLimitCFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', reviewThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
+ };
+ const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
+@@ -247,6 +249,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             permReassign: fields.permReassign?.trim() ?? null,
+             permClose: fields.permClose?.trim() ?? null,
+             permReopen: fields.permReopen?.trim() ?? null,
++            permToday: fields.permToday?.trim() ?? null,
+           });
+         }}
+       >
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index d155587b..3251c266 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -5,7 +5,7 @@ import { getJson } from '../../api/http';
+ export type RoleView = { name: string; role: 'clerk' | 'steward' | 'viewer' | 'restricted' };
+ 
+ /** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `entryDate` is null when blank (off: the sheet's today); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `pot` has two decimals, or is null for none (not dated); `noteThreshold` has two decimals, or is null for none; `graceA`, `graceB` and `graceC` are a grade's grace days, null when it has none; `proofThresholdA`, `proofThresholdB` and `proofThresholdC` are a grade's own proof threshold with two decimals, null when it uses the sheet's; `parent` is the parent sheet's id, or null for none (not dated); `fiscalStartMonth` is the fiscal year's start month, 1 to 12 (1 unless set; not dated); `alertThreshold` has two decimals, or is null when off (not dated); `rounding` is half-up or half-even, or null for none (claims round by the policy date); `reviewThreshold` has two decimals, or is null for none; `escalateAfter` is a whole number of days, or null when off (not dated); `reviewSla` is a whole number of days, or null for none (not dated); `pendingSla` is a whole number of days, or null for none (not dated); `maxOpen` is the most OPEN or PENDING claims a person may have, or null for none (not dated); `scoreMid` and `scoreHigh` are the score thresholds, whole numbers, or null when blank (not dated); `scoreLog` is on, or null when blank (not dated); `proofKinds` is a comma separated list of proof kinds (receipt, photo), or null for none (not dated); `defaultGrade` is the grade a new person takes when none is given (A, B or C), or null for A (not dated); `clerkLimitA`, `clerkLimitB` and `clerkLimitC` are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
+-export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; pot: string | null; noteThreshold: string | null; entryDate: string | null; graceA: number | null; graceB: number | null; graceC: number | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; parent: string | null; fiscalStartMonth: number; alertThreshold: string | null; rounding: string | null; reviewThreshold: string | null; escalateAfter: number | null; reviewSla: number | null; pendingSla: number | null; maxOpen: number | null; scoreLog: string | null; scoreMid: number | null; scoreHigh: number | null; proofKinds: string | null; defaultGrade: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null };
++export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; permToday: string | null; graceDays: number | null; pot: string | null; noteThreshold: string | null; entryDate: string | null; graceA: number | null; graceB: number | null; graceC: number | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; parent: string | null; fiscalStartMonth: number; alertThreshold: string | null; rounding: string | null; reviewThreshold: string | null; escalateAfter: number | null; reviewSla: number | null; pendingSla: number | null; maxOpen: number | null; scoreLog: string | null; scoreMid: number | null; scoreHigh: number | null; proofKinds: string | null; defaultGrade: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null };
+ 
+ /** One recorded value of a dated setting (floor, late-pct, terms, terms-A/B/C, clerk-limit, cap): in force from
+  *  its from-date (YYYY-MM-DD) until the key's next later one; a null value records none. */
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 0e3dc829..6736b7f9 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -121,6 +121,7 @@ public class AccessController {
+             @Size(max = 100) String permReassign,
+             @Size(max = 100) String permClose,
+             @Size(max = 100) String permReopen,
++            @Size(max = 100) String permToday,
+             @Size(max = 200) String parent,
+             @NotBlank @Size(max = 200) String user) {
+ 
+@@ -272,7 +273,7 @@ public class AccessController {
+          */
+         List<AccessService.Permission> permissions() {
+             List<AccessService.Permission> out = new java.util.ArrayList<>();
+-            String[] sent = { permOpen, permSettle, permVoid, permReassign, permClose, permReopen };
++            String[] sent = { permOpen, permSettle, permVoid, permReassign, permClose, permReopen, permToday };
+             for (int i = 0; i < sent.length; i++) {
+                 if (sent[i] != null) {
+                     String roles = AccessService.normaliseRoles(sent[i]);
+@@ -308,7 +309,7 @@ public class AccessController {
+             Integer graceA, Integer graceB, Integer graceC,
+             String proofThresholdA, String proofThresholdB, String proofThresholdC, String parent, int fiscalStartMonth,
+             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
+-            String clerkLimitA, String clerkLimitB, String clerkLimitC, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
++            String clerkLimitA, String clerkLimitB, String clerkLimitC, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla, String permToday) {
+         static SettingsView of(AccessService.SheetSettings settings) {
+             Sheet sheet = settings.sheet();
+             java.time.LocalDate today = sheet.getToday();
+@@ -331,7 +332,7 @@ public class AccessController {
+                     money(sheet.getAlertThreshold()), Sheet.roundingName(sheet.settingOn(Sheet.ROUNDING, today)),
+                     money(sheet.getReviewThreshold()), sheet.getEscalateAfter(), sheet.getReviewSla(), sheet.getProofKinds(), sheet.getDefaultGrade(),
+                     money(sheet.gradeClerkLimit("A")), money(sheet.gradeClerkLimit("B")), money(sheet.gradeClerkLimit("C")),
+-                    sheet.getScoreMid(), sheet.getScoreHigh(), sheet.isScoreLog() ? "on" : null, sheet.getMaxOpen(), sheet.getPendingSla());
++                    sheet.getScoreMid(), sheet.getScoreHigh(), sheet.isScoreLog() ? "on" : null, sheet.getMaxOpen(), sheet.getPendingSla(), sheet.getPermission("today"));
+         }
+ 
+         private static String money(BigDecimal value) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 64659692..7742c90a 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -208,7 +208,8 @@ public class AccessService {
+             "void", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
+             "close", java.util.Set.of(Role.clerk, Role.restricted, Role.steward),
+             "reassign", java.util.Set.of(Role.steward),
+-            "reopen", java.util.Set.of(Role.steward));
++            "reopen", java.util.Set.of(Role.steward),
++            "today", java.util.Set.of(Role.clerk, Role.restricted, Role.steward));
+ 
+     /**
+      * A permission entry as typed, normalised: its roles trimmed and joined by commas, without repeats;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index a316c887..ff2fbdd4 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -560,7 +560,7 @@ public class Sheet {
+ 
+     /** The actions the permission matrix covers. */
+     public static final java.util.List<String> PERMISSION_ACTIONS =
+-            java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
++            java.util.List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
+ 
+     /** The roles set for the action, comma separated; null when blank (the standing rule). */
+     public String getPermission(String action) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index c62fd038..6394c163 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -89,6 +89,7 @@ public class SheetController {
+     @PostMapping("/{id}/today")
+     public SheetView setToday(@PathVariable String id, @Valid @RequestBody TodayRequest request) {
+         access.requireEditor(id, request.user());
++        access.require(id, request.user(), "today");
+         return view(service.setToday(id, request.today(), request.user()));
+     }
+ 
