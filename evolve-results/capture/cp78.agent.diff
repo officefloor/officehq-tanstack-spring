@@ -1,0 +1,116 @@
+diff --git a/src/main/frontend/features/aging/aging.slot.tsx b/src/main/frontend/features/aging/aging.slot.tsx
+new file mode 100644
+index 00000000..5fcff191
+--- /dev/null
++++ b/src/main/frontend/features/aging/aging.slot.tsx
+@@ -0,0 +1,43 @@
++import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
++import type { Person } from '../people/people';
++import { useClaims } from '../claims/claims';
++import { useRates } from '../rates/rates';
++import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
++import { personAging } from './aging';
++
++// Age buckets: each person shows the due of their OPEN and PENDING claims that count, split by the
++// claim's age on the sheet's today — 0 to 30 days (a claim dated after today too), 31 to 60, 61+.
++
++function AgingHeads() {
++  return (
++    <>
++      <th>Due 0–30</th>
++      <th>Due 31–60</th>
++      <th>Due 61+</th>
++    </>
++  );
++}
++
++function AgingCells({ person }: { person: Person }) {
++  const claims = useClaims();
++  const rates = useRates();
++  const today = useSheetToday();
++  const floor = useSheetFloor();
++  const late = useSheetLate();
++  const [a, b, c] =
++    !claims.isSuccess || !rates.isSuccess || !today || !floor || !late
++      ? ['', '', '']
++      : personAging(person, claims.data, rates.data, floor, late);
++  return (
++    <>
++      <td data-testid="person-aged-0-30">{a}</td>
++      <td data-testid="person-aged-31-60">{b}</td>
++      <td data-testid="person-aged-61">{c}</td>
++    </>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 26, Component: AgingHeads }),
++  PersonColumns.fill({ order: 26, Component: AgingCells }),
++];
+diff --git a/src/main/frontend/features/aging/aging.ts b/src/main/frontend/features/aging/aging.ts
+new file mode 100644
+index 00000000..17772371
+--- /dev/null
++++ b/src/main/frontend/features/aging/aging.ts
+@@ -0,0 +1,36 @@
++import type { Claim } from '../claims/claims';
++import { counts, heldIds, isOpen } from '../claims/claims';
++import type { Person } from '../people/people';
++import { gradeOn } from '../people/people';
++import { claimDue, sumKnown } from '../rates/rates';
++import type { Rate } from '../rates/rates';
++import type { Late } from '../sheet/sheet';
++
++/** The days from a date to another (yyyy-mm-dd each); negative when the first is after the second. */
++export function daysBetween(from: string, to: string): number {
++  const ms = (d: string) => {
++    const [y, m, day] = d.split('-').map(Number);
++    return Date.UTC(y, m - 1, day);
++  };
++  return Math.round((ms(to) - ms(from)) / 86_400_000);
++}
++
++/** A claim's age bucket on today: 0 to 30 days (a claim dated after today too), 31 to 60, 61 or more. */
++export function ageBucket(date: string, today: string): 0 | 1 | 2 {
++  const age = daysBetween(date, today);
++  return age <= 30 ? 0 : age <= 60 ? 1 : 2;
++}
++
++/**
++ * A person's due of their OPEN and PENDING claims that count, split by each claim's age on the
++ * sheet's today: [0-30, 31-60, 61+], each added up skipping n/a.
++ */
++export function personAging(person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): [string, string, string] {
++  const held = heldIds([person]);
++  const buckets: string[][] = [[], [], []];
++  for (const c of claims) {
++    if (c.personId !== person.id || !isOpen(c.status) || !counts(c, held)) continue;
++    buckets[ageBucket(c.date, late.today)].push(claimDue(c, gradeOn(person, c.date), rates, floor, late));
++  }
++  return [sumKnown(buckets[0]), sumKnown(buckets[1]), sumKnown(buckets[2])];
++}
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index fb2a9189..0d957f44 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -57,6 +57,7 @@ function ClaimActions({
+   const [user] = useCurrentUser();
+   const [sheet] = useCurrentSheet();
+   const queryClient = useQueryClient();
++  const periods = usePeriods();
+   const [editRefused, setEditRefused] = useState(false);
+   const [reason, setReason] = useState('');
+   const act = useMutation({
+@@ -206,8 +207,10 @@ function ClaimActions({
+     split.reset();
+     redate.reset();
+     setEditRefused(false);
+-    // refused at once when the sheet as loaded already shows it cannot be edited or is held by another user
+-    if (claim.status !== 'DRAFT' || (claim.lockedBy != null && claim.lockedBy !== user)) {
++    // refused at once when the sheet as loaded already shows it cannot be edited (not a DRAFT, or dated
++    // in a closed period) or is held by another user
++    const period = periodOf(periods.data ?? [], claim.date);
++    if (claim.status !== 'DRAFT' || (period?.closed && !period.soft) || (claim.lockedBy != null && claim.lockedBy !== user)) {
+       setEditRefused(true);
+       return;
+     }
