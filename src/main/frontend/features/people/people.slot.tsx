@@ -36,8 +36,9 @@ function People() {
 
 // the grade's from-date: blank takes the sheet's today (an add's grade applies from the beginning of time)
 // terms: the person's own terms (days), blank for none
-type Form = { name: string; grade: string; gradeFrom: string; terms: string };
-const EMPTY: Form = { name: '', grade: 'A', gradeFrom: '', terms: '' };
+// contact: the person's contact, blank for none
+type Form = { name: string; grade: string; gradeFrom: string; terms: string; contact: string };
+const EMPTY: Form = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
 
 /** The person's own terms as shown and edited: blank for none. */
 const termsText = (p: Person) => (p.terms === null || p.terms === undefined ? '' : String(p.terms));
@@ -56,7 +57,7 @@ function PeoplePanel() {
   const save = useMutation({
     mutationFn: async (v: { editing: { id: number; version: number } | null } & Form) => {
       const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
-      const body = { name: v.name.trim(), grade: v.grade, terms: v.terms.trim(), by: user };
+      const body = { name: v.name.trim(), grade: v.grade, terms: v.terms.trim(), contact: v.contact.trim(), by: user };
       if (v.editing === null) return postJson<Person>(base, body);
       try {
         return await putJson<Person>(`${base}/${v.editing.id}`, {
@@ -73,7 +74,7 @@ function PeoplePanel() {
           const current = now.find((p) => p.id === v.editing!.id);
           if (current) {
             setEditing({ id: current.id, version: current.version });
-            setForm({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current) });
+            setForm({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current), contact: current.contact ?? '' });
           }
         }
         throw e;
@@ -110,7 +111,7 @@ function PeoplePanel() {
   const openEditor = (p: Person) => {
     save.reset();
     setEditing({ id: p.id, version: p.version });
-    setForm({ name: p.name, grade: gradeOn(p, today) ?? p.grade, gradeFrom: '', terms: termsText(p) });
+    setForm({ name: p.name, grade: gradeOn(p, today) ?? p.grade, gradeFrom: '', terms: termsText(p), contact: p.contact ?? '' });
   };
 
   const cancel = () => {
@@ -152,6 +153,12 @@ function PeoplePanel() {
           value={form.terms}
           onChange={(e) => change({ terms: e.target.value })}
         />
+        <input
+          data-testid="person-form-contact"
+          placeholder="Contact (blank: none)"
+          value={form.contact}
+          onChange={(e) => change({ contact: e.target.value })}
+        />
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editing === null ? 'Add person' : 'Save'}
         </button>
@@ -165,7 +172,7 @@ function PeoplePanel() {
             {save.error instanceof HttpError && save.error.status === 412
               ? 'Someone else saved this person meanwhile; the form now shows their current values.'
               : save.error instanceof HttpError && save.error.status === 409
-                ? 'That name is already in use on this sheet.'
+                ? 'That name or contact is already in use on this sheet.'
                 : 'Enter a name, a grade (A, B or C) and terms of 0 to 36500 days, or blank.'}
           </span>
         )}
@@ -176,6 +183,7 @@ function PeoplePanel() {
             <th>Name</th>
             <th>Grade</th>
             <th>Terms</th>
+            <th>Contact</th>
             <PersonColumnHeads.Slot />
             <th />
           </tr>
@@ -188,6 +196,7 @@ function PeoplePanel() {
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{gradeOn(p, today)}</td>
               <td data-testid="person-terms">{termsText(p)}</td>
+              <td data-testid="person-contact">{p.contact ?? ''}</td>
               <PersonColumns.Slot person={p} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>

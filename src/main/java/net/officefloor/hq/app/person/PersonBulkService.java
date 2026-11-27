@@ -46,7 +46,7 @@ public class PersonBulkService {
                 continue;
             }
             try {
-                service.edit(sheetId, p.getId(), p.getVersion(), p.getName(), grade, from, p.getTerms(), by);
+                service.edit(sheetId, p.getId(), p.getVersion(), p.getName(), grade, from, p.getTerms(), p.getContact(), by);
                 changed++;
             } catch (ResponseStatusException refused) {
                 // left as it is

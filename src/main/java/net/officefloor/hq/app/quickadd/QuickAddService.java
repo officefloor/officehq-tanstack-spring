@@ -32,7 +32,7 @@ public class QuickAddService {
     @Transactional
     public Claim add(String sheetId, String name, BigDecimal amount, String by) {
         Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, name)
-                .orElseGet(() -> personService.add(sheetId, name, NEW_PERSON_GRADE, null, by));
+                .orElseGet(() -> personService.add(sheetId, name, NEW_PERSON_GRADE, null, null, by));
         return claimService.add(sheetId, person.getId(), amount, null, "", by);
     }
 }

@@ -19,4 +19,10 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     /** Whether a name is in use on the sheet by someone other than this person, ignoring case. */
     boolean existsBySheetIdAndNameIgnoreCaseAndIdNot(String sheetId, String name, Long id);
+
+    /** Whether a contact is held by someone on the sheet. */
+    boolean existsBySheetIdAndContact(String sheetId, String contact);
+
+    /** Whether a contact is held by someone on the sheet other than this person. */
+    boolean existsBySheetIdAndContactAndIdNot(String sheetId, String contact, Long id);
 }

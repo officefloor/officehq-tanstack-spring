@@ -38,13 +38,13 @@ public class PersonController {
     /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
-            List<GradeView> grades, Integer terms) {
+            List<GradeView> grades, Integer terms, String contact) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
-                    p.getTerms());
+                    p.getTerms(), p.getContact());
         }
     }
 
@@ -64,6 +64,7 @@ public class PersonController {
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Size(max = 20) String gradeFrom,
             @Size(max = 20) String terms,
+            @Size(max = 200) String contact,
             @NotBlank @Size(max = 100) String by,
             Long version) {
 
@@ -75,6 +76,11 @@ public class PersonController {
 
         Integer termsValue() {
             return terms == null || terms.isBlank() ? null : Integer.valueOf(terms.trim());
+        }
+
+        /** The contact, trimmed and lower-cased; null when blank (none). */
+        String contactValue() {
+            return contact == null || contact.isBlank() ? null : contact.trim().toLowerCase(java.util.Locale.ROOT);
         }
 
         LocalDate gradeFromValue() {
@@ -173,7 +179,7 @@ public class PersonController {
     public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody PersonForm body) {
         return view(service.add(sheet.trim(), body.name().trim(), body.grade(), body.termsValue(),
-                body.by().trim()));
+                body.contactValue(), body.by().trim()));
     }
 
     @PutMapping("/{id}")
@@ -184,7 +190,7 @@ public class PersonController {
         }
         LocalDate gradeFrom = body.gradeFromValue();
         return view(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
-                gradeFrom, body.termsValue(), body.by().trim()));
+                gradeFrom, body.termsValue(), body.contactValue(), body.by().trim()));
     }
 
     @PostMapping("/{id}/retire")

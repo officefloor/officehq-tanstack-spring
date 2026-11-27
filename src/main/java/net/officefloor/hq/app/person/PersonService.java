@@ -88,20 +88,27 @@ public class PersonService {
 
     /** Add a person to the sheet. */
     @Transactional
-    public Person add(String sheetId, String name, String grade, Integer terms, String by) {
+    public Person add(String sheetId, String name, String grade, Integer terms, String contact, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheets.load(sheetId);
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name)) {
             throw nameInUse();
         }
+        if (contact != null && people.existsBySheetIdAndContact(sheetId, contact)) {
+            throw contactInUse();
+        }
         Person person = new Person(sheetId, name, grade);
         person.setTerms(terms);
+        person.setContact(contact);
         Person saved = save(person);
+        List<Object> fields = new ArrayList<>(List.of("name", name, "grade", grade));
         if (terms != null) {
-            audit.change("PERSON_ADDED", sheetId, by, "name", name, "grade", grade, "terms", terms);
-        } else {
-            audit.change("PERSON_ADDED", sheetId, by, "name", name, "grade", grade);
+            fields.addAll(List.of("terms", terms));
         }
+        if (contact != null) {
+            fields.addAll(List.of("contact", contact));
+        }
+        audit.change("PERSON_ADDED", sheetId, by, fields.toArray());
         rollup.report(sheetId, by, before);
         return saved;
     }
@@ -115,7 +122,7 @@ public class PersonService {
      */
     @Transactional
     public Person edit(String sheetId, Long id, long version, String name, String grade, LocalDate gradeFrom,
-            Integer terms, String by) {
+            Integer terms, String contact, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -125,20 +132,27 @@ public class PersonService {
         if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, name, id)) {
             throw nameInUse();
         }
+        if (contact != null && people.existsBySheetIdAndContactAndIdNot(sheetId, contact, id)) {
+            throw contactInUse();
+        }
         LocalDate today = sheets.today(sheetId);
         person.setName(name);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
         }
         boolean termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+        boolean contactChanged = !java.util.Objects.equals(contact, person.getContact());
         person.setTerms(terms);
+        person.setContact(contact);
         Person saved = save(person);
+        List<Object> fields = new ArrayList<>(List.of("name", name, "grade", saved.gradeOn(today)));
         if (termsChanged) {
-            audit.change("PERSON_EDITED", sheetId, by, "name", name, "grade", saved.gradeOn(today),
-                    "terms", terms == null ? "" : terms);
-        } else {
-            audit.change("PERSON_EDITED", sheetId, by, "name", name, "grade", saved.gradeOn(today));
+            fields.addAll(List.of("terms", terms == null ? "" : terms));
         }
+        if (contactChanged) {
+            fields.addAll(List.of("contact", contact == null ? "" : contact));
+        }
+        audit.change("PERSON_EDITED", sheetId, by, fields.toArray());
         rollup.report(sheetId, by, before);
         return saved;
     }
@@ -191,6 +205,10 @@ public class PersonService {
     private static ResponseStatusException staleVersion() {
         return new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
                 "someone else saved this person since it was loaded");
+    }
+
+    private static ResponseStatusException contactInUse() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "contact already in use on this sheet");
     }
 
     private static ResponseStatusException nameInUse() {

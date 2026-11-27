@@ -27,6 +27,8 @@ export type Person = {
   grades: PersonGrade[];
   /** The person's own terms (days); null: none (their grade's, else the sheet's, apply). */
   terms: number | null;
+  /** The person's contact (trimmed, lower-cased); null: none. */
+  contact: string | null;
 };
 
 /** One hold on a person: from its from-date to its to-date, both inclusive (null: open-ended). */

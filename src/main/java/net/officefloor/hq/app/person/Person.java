@@ -46,6 +46,10 @@ public class Person {
     @Column(name = "terms")
     private Integer terms;
 
+    /** The person's contact (trimmed, lower-cased); none: no contact. Unique on the sheet. */
+    @Column(name = "contact")
+    private String contact;
+
     /** The date the person is retired from; set means retired, whatever the date. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
@@ -122,6 +126,14 @@ public class Person {
 
     public void setTerms(Integer terms) {
         this.terms = terms;
+    }
+
+    public String getContact() {
+        return contact;
+    }
+
+    public void setContact(String contact) {
+        this.contact = contact;
     }
 
     public LocalDate getRetiredFrom() {
