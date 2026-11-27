@@ -1,0 +1,63 @@
+diff --git a/src/main/frontend/features/claims/aged.slot.tsx b/src/main/frontend/features/claims/aged.slot.tsx
+index e3aeca97..872b7174 100644
+--- a/src/main/frontend/features/claims/aged.slot.tsx
++++ b/src/main/frontend/features/claims/aged.slot.tsx
+@@ -1,5 +1,6 @@
++import { SheetBody } from '../../slots/defs/sheetBody';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+-import { gradeOn, holdsOf, type PersonView } from '../people/usePeople';
++import { gradeOn, holdsOf, usePeople, type PersonView } from '../people/usePeople';
+ import { counts, isOpen, useClaims, type ClaimView } from './useClaims';
+ import { claimDue, daysBetween, sumSkippingNa, useLate, useRates, type Late, type RateView } from '../rates/useRates';
+ import { useSheetToday } from '../sheet/useSheet';
+@@ -58,7 +59,33 @@ function PersonAged({ sheetId, person }: { sheetId: string; user: string; person
+   );
+ }
+ 
++/** The sheet's age buckets: every person's bucket figure simply added up (not trimmed). */
++function SheetAged({ sheetId }: { sheetId: string; user: string }) {
++  const people = usePeople(sheetId);
++  const claims = useClaims(sheetId);
++  const rates = useRates(sheetId);
++  const today = useSheetToday(sheetId);
++  const floor = useSettings(sheetId).data?.floor;
++  const late = useLate(sheetId);
++  const all = claims.data ?? [];
++  const each = (people.data ?? []).map((p) =>
++    agedOf(p, all.filter((c) => c.personId === p.id), rates.data, today, floor, late),
++  );
++  return (
++    <section data-testid="aged-rollup">
++      <p>
++        Aged 0–30: <strong data-testid="rollup-aged-0-30">{sumSkippingNa(each.map((a) => a.upTo30))}</strong>
++        {' · '}
++        Aged 31–60: <strong data-testid="rollup-aged-31-60">{sumSkippingNa(each.map((a) => a.upTo60))}</strong>
++        {' · '}
++        Aged 61+: <strong data-testid="rollup-aged-61">{sumSkippingNa(each.map((a) => a.over60))}</strong>
++      </p>
++    </section>
++  );
++}
++
+ export const contributions = [
+   PersonHead.fill({ order: 26, Component: AgedHead }),
+   PersonCells.fill({ order: 26, Component: PersonAged }),
++  SheetBody.fill({ order: 27, Component: SheetAged }),
+ ];
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 79bb946d..bba827b7 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -23,9 +23,9 @@ function PersonStatements({ sheetId, user, person }: { sheetId: string; user: st
+   const statements = useStatements(sheetId);
+   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
+   const last = mine[mine.length - 1];
+-  // One line per statement still standing, oldest first by its date (taken in turn on the same date), so
+-  // statements a merge or a transfer brought over sit among the person's own.
+-  const lines = [...mine].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
++  // One line per statement still standing, in the person's statement order as the server lists it (its
++  // place in the list, then id), so statements a merge or a transfer brought over keep their place.
++  const lines = mine;
+   const queryClient = useQueryClient();
+   const [asOf, setAsOf] = useState('');
+ 
