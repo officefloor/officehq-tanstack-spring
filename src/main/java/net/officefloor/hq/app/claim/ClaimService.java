@@ -89,7 +89,7 @@ public class ClaimService {
             // in force then it stays live
             claim.setSettledDue(rates.inForce(sheetId, person.getGrade(), claim.getDate())
                     .map(r -> claim.getAmount().multiply(r.getPct())
-                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP))
+                            .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_EVEN))
                     .orElse(null));
         }
         Claim saved = claims.saveAndFlush(claim);

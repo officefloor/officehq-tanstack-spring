@@ -7,14 +7,16 @@ import { putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { sumAmounts, useClaims } from '../claims/claims';
-import { NA, dueFor, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
+import { counts, useClaims } from '../claims/claims';
+import type { Claim } from '../claims/claims';
+import { NA, claimDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
 import { useSheetToday } from '../sheet/sheet';
 import type { Rate } from './rates';
 
 // The sheet's rates for each grade, each from a from-date (or from the start), set here; and the due
-// they give: each person's due-total (their claimed times their grade's rate in force on the sheet's
-// today) and the sheet's due-total (everyone's added up, skipping n/a).
+// they give: each person's due-total (their counted claims' rounded due figures added up; n/a when
+// their grade has no rate today and no settled figure) and the sheet's due-total (everyone's added
+// up, skipping n/a).
 
 function Rates() {
   const [sheet] = useCurrentSheet();
@@ -135,9 +137,16 @@ function DueTotalHead() {
   return <th>Due</th>;
 }
 
-/** A person's due-total: their claimed times their grade's rate, or n/a when the grade has none. */
-function personDueTotal(person: Person, claimed: string, rates: Map<string, string>): string {
-  return dueFor(claimed, person.grade, rates);
+/**
+ * A person's due-total: the already-rounded due figures of their claims that count, added up
+ * (0.00 with none). When their grade has no rate today it is n/a — unless a settled claim that
+ * counts keeps a figure, when it is the sum of the figures there are.
+ */
+function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>): string {
+  const mine = claims.filter((c) => c.personId === person.id && counts(c));
+  const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
+  if (noRateToday && !mine.some((c) => c.settledDue !== null)) return NA;
+  return sumKnown(mine.map((c) => claimDue(c, person.grade, rates)));
 }
 
 function DueTotal({ person }: { person: Person }) {
@@ -146,8 +155,7 @@ function DueTotal({ person }: { person: Person }) {
   const byGrade = useRateByGrade();
   const today = useSheetToday();
   if (!claims.isSuccess || !rates.isSuccess || !today) return <td data-testid="person-due-total" />;
-  const claimed = sumAmounts(claims.data.filter((c) => c.personId === person.id));
-  return <td data-testid="person-due-total">{personDueTotal(person, claimed, byGrade)}</td>;
+  return <td data-testid="person-due-total">{personDueTotal(person, claims.data, rates.data, byGrade)}</td>;
 }
 
 function DueRollup() {
@@ -158,11 +166,7 @@ function DueRollup() {
   const today = useSheetToday();
   const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '';
   const total = ready
-    ? sumKnown(
-        people.data.map((p) =>
-          personDueTotal(p, sumAmounts(claims.data.filter((c) => c.personId === p.id)), byGrade),
-        ),
-      )
+    ? sumKnown(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade)))
     : '';
   return (
     <section data-testid="rollup-due">

@@ -32,12 +32,15 @@ function show(h: bigint): string {
 }
 
 /**
- * An amount times a percent, divided by 100, rounded half up (away from zero) to two decimals —
- * computed exactly. Both are two-decimal strings; amounts and rates are never negative.
+ * An amount times a percent, divided by 100, rounded half to even (banker's rounding) to two
+ * decimals — computed exactly. Both are two-decimal strings; amounts and rates are never negative.
  */
 export function applyRate(amount: string, pct: string): string {
-  const product = hundredths(amount) * hundredths(pct); // in 1/10000 of a cent-percent
-  return show((product + 5000n) / 10000n);
+  const product = hundredths(amount) * hundredths(pct); // in 1/10000 of a cent
+  let cents = product / 10000n;
+  const rest = product % 10000n;
+  if (rest > 5000n || (rest === 5000n && cents % 2n === 1n)) cents += 1n;
+  return show(cents);
 }
 
 /** Two-decimal values added up exactly, skipping n/a. */
@@ -76,14 +79,17 @@ export function useRateByGrade(): Map<string, string> {
   return ratesOn(rates.data ?? [], today);
 }
 
-/** An amount's due for a grade: n/a when the grade has no rate. */
-export function dueFor(amount: string, grade: string | undefined, rates: Map<string, string>): string {
-  const pct = grade === undefined ? undefined : rates.get(grade);
-  return pct === undefined ? NA : applyRate(amount, pct);
-}
-
 /** An amount's due for a grade on a date: n/a when no rate of the grade applies on that date. */
 export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string): string {
   const pct = rateOn(rates, grade, date);
   return pct === undefined ? NA : applyRate(amount, pct);
+}
+
+/** A claim's due figure: the one fixed when it was settled, else live at the rate on its date (n/a when none). */
+export function claimDue(
+  claim: { amount: string; date: string; settledDue: string | null },
+  grade: string | undefined,
+  rates: Rate[],
+): string {
+  return claim.settledDue ?? dueOn(claim.amount, grade, rates, claim.date);
 }
