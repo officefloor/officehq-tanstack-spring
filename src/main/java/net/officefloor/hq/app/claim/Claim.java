@@ -47,6 +47,10 @@ public class Claim {
     @Column(name = "settled_due", precision = 19, scale = 2)
     private BigDecimal settledDue;
 
+    /** Who opened the claim; none for a draft, cleared when the claim is voided. */
+    @Column(name = "opened_by", length = 100)
+    private String openedBy;
+
     protected Claim() {
     }
 
@@ -116,5 +120,13 @@ public class Claim {
 
     public void setSettledDue(BigDecimal settledDue) {
         this.settledDue = settledDue;
+    }
+
+    public String getOpenedBy() {
+        return openedBy;
+    }
+
+    public void setOpenedBy(String openedBy) {
+        this.openedBy = openedBy;
     }
 }

@@ -78,12 +78,20 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
+        }
         // the number the claim had (a voided claim's line still carries it)
         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.nextClaimNumber(sheetId)) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         claim.setStatus(next);
         claim.setNumber(next == ClaimStatus.VOID ? null : number);
+        if (next == ClaimStatus.OPEN) {
+            claim.setOpenedBy(by);
+        } else if (next == ClaimStatus.VOID) {
+            claim.setOpenedBy(null);
+        }
         if (next == ClaimStatus.SETTLED) {
             // settling fixes the due the claim has now, at the rate in force on its date; with no rate
             // in force then it stays live

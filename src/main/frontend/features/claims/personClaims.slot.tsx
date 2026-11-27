@@ -58,7 +58,7 @@ function ClaimStatusActions({ claim }: { claim: Claim }) {
       </button>
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled or voided; a settled or void claim cannot change.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it) or voided; a settled or void claim cannot change.
         </span>
       )}
     </>
@@ -126,6 +126,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-note">{c.note}</td>
               <td data-testid="claim-due">{rates.isSuccess ? claimDue(c, person.grade, rates.data) : (c.settledDue ?? '')}</td>
               <td data-testid="claim-status">{c.status}</td>
+              <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
               <td>
                 <ClaimStatusActions claim={c} />
                 <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>

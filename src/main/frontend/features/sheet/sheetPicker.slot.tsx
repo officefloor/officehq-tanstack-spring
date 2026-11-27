@@ -4,6 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AppHeader } from '../../slots/defs/appHeader';
 import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
+import { usePeople } from '../people/people';
+import { useClaims } from '../claims/claims';
 
 // Choose a sheet by typing its id and loading it. Loading re-reads everything kept for that sheet
 // from the store (every query under ['sheet', id] is invalidated).
@@ -12,6 +14,8 @@ function SheetPicker() {
   const [sheet, setSheet] = useCurrentSheet();
   const [id, setId] = useState('');
   const queryClient = useQueryClient();
+  const people = usePeople();
+  const claims = useClaims();
   const load = useMutation({
     mutationFn: (s: string) =>
       postJson<{ id: string }>(`/api/sheets/${encodeURIComponent(s.trim())}/load`, {}),
@@ -45,7 +49,8 @@ function SheetPicker() {
         </button>
         {load.isError && <span data-testid="sheet-load-error">Enter a sheet id to load.</span>}
       </form>
-      {sheet && (
+      {/* the sheet shows as loaded once its people and claims are read, so its rows are on screen */}
+      {sheet && !load.isPending && people.isSuccess && claims.isSuccess && (
         <span>
           Sheet <strong data-testid="sheet-current-id">{sheet}</strong>
         </span>
