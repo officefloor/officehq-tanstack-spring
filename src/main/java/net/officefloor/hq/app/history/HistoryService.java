@@ -44,9 +44,11 @@ public class HistoryService {
     private final RateRepository rates;
     private final PersonRepository people;
     private final ClaimRepository claims;
+    private final SheetTables tables;
 
-    public HistoryService(SheetHistoryRepository history, SheetSettingRepository settings, RateRepository rates,
+    public HistoryService(SheetTables tables, SheetHistoryRepository history, SheetSettingRepository settings, RateRepository rates,
             PersonRepository people, ClaimRepository claims) {
+        this.tables = tables;
         this.history = history;
         this.settings = settings;
         this.rates = rates;
@@ -61,7 +63,8 @@ public class HistoryService {
         State state = new State(sheet, settings.findBySheetIdOrderByKeyAscFromAsc(id),
                 rates.findBySheetIdOrderByGradeAscFromDateAsc(id), people.findBySheetIdOrderByIdAsc(id),
                 claims.findBySheetIdOrderByIdDesc(id));
-        history.saveAndFlush(new SheetHistory(id, before, after, JSON.writeValueAsString(state)));
+        history.saveAndFlush(new SheetHistory(id, before, after, JSON.writeValueAsString(state),
+                tables.dump(id)));
     }
 
     /**
@@ -75,5 +78,17 @@ public class HistoryService {
                 .filter(h -> !h.getTodayBefore().isAfter(date) && h.getTodayAfter().isAfter(date))
                 .findFirst()
                 .map(h -> JSON.readValue(h.getState(), State.class));
+    }
+
+    /**
+     * Every stored row of the sheet at the end of a date before its today (see {@link #asOf}), as JSON
+     * (see {@link SheetTables}): empty when today was never on or before it.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> tablesAsOf(String sheetId, LocalDate date) {
+        return history.findBySheetIdOrderByIdDesc(sheetId).stream()
+                .filter(h -> !h.getTodayBefore().isAfter(date) && h.getTodayAfter().isAfter(date))
+                .findFirst()
+                .map(SheetHistory::getTables);
     }
 }

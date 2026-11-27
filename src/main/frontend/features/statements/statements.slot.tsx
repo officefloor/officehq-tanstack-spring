@@ -38,8 +38,9 @@ function PersonStatements({ person }: { person: Person }) {
         by: user,
         asOf: date.trim(),
       }),
-    onSuccess: () => setAsOf(''),
     onSettled: async () => {
+      // the date typed goes with this attempt, taken or refused: it never carries into the next one
+      setAsOf('');
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: claimsKey(sheet) }),
         queryClient.invalidateQueries({ queryKey: statementsKey(sheet) }),

@@ -7,8 +7,22 @@ export class HttpError extends Error {
   }
 }
 
+// The as-of date of this screen (yyyy-mm-dd; '' when none): every request carries it, so the server
+// answers every read as the sheet stood then and refuses every change. Set by features/sheet/asOf.
+let asOf = '';
+
+export function requestAsOf(): string {
+  return asOf;
+}
+
+export function setRequestAsOf(date: string): void {
+  asOf = date;
+}
+
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  const headers = new Headers(init?.headers);
+  if (asOf !== '') headers.set('X-As-Of', asOf);
+  const res = await fetch(path, { ...init, headers });
   if (!res.ok) {
     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
   }

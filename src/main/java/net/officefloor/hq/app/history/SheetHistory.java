@@ -35,10 +35,16 @@ public class SheetHistory {
     @Column(name = "state", nullable = false)
     private String state;
 
+    /** Every stored row of the sheet then, as JSON (see {@link SheetTables}); none for records made before it was kept. */
+    @Lob
+    @Column(name = "tables")
+    private String tables;
+
     protected SheetHistory() {
     }
 
-    public SheetHistory(String sheetId, LocalDate todayBefore, LocalDate todayAfter, String state) {
+    public SheetHistory(String sheetId, LocalDate todayBefore, LocalDate todayAfter, String state, String tables) {
+        this.tables = tables;
         this.sheetId = sheetId;
         this.todayBefore = todayBefore;
         this.todayAfter = todayAfter;
@@ -55,6 +61,10 @@ public class SheetHistory {
 
     public LocalDate getTodayAfter() {
         return todayAfter;
+    }
+
+    public String getTables() {
+        return tables;
     }
 
     public String getState() {
