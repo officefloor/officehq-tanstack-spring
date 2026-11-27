@@ -283,9 +283,20 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
 // the end of the old year's last period to their opening balance for the new year's first period. A year
 // that is not four digits, a year with no periods, or a user who is not a steward is refused (the error).
 // The count of periods made shows once it is done, and goes while the next rollover runs.
+// The undo button takes the sheet's last rollover back (its generated periods and the opening balances it
+// set); the server refuses it on a later day, for anyone but the steward who made it, or once a claim
+// belongs to one of its periods (shown as the same error).
 function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
   const [year, setYear] = useState('');
   const queryClient = useQueryClient();
+  const undo = useSingleFlightMutation({
+    mutationFn: () =>
+      postJson<unknown>(`/api/sheets/${encodeURIComponent(sheetId)}/rollover/undo`, { user }),
+    onSettled: () => {
+      // Undoing removes periods and takes opening balances back: every figure on the sheet may change.
+      void queryClient.invalidateQueries();
+    },
+  });
   const rollover = useSingleFlightMutation({
     mutationFn: (y: string) => {
       if (!YEAR.test(y)) return Promise.reject(new Error('invalid year'));
@@ -307,6 +318,7 @@ function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
           onChange={(e) => {
             setYear(e.target.value);
             rollover.reset();
+            undo.reset();
           }}
         />
       </label>{' '}
@@ -316,10 +328,23 @@ function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
         disabled={rollover.isPending}
         onClick={() => {
           rollover.reset();
+          undo.reset();
           rollover.mutate(year.trim());
         }}
       >
         Roll over
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="rollover-undo"
+        disabled={undo.isPending}
+        onClick={() => {
+          rollover.reset();
+          undo.reset();
+          undo.mutate();
+        }}
+      >
+        Undo last rollover
       </button>
       {rollover.isSuccess && (
         <p>
@@ -329,6 +354,12 @@ function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
       {rollover.isError && (
         <p role="alert" data-testid="rollover-error">
           Nothing was rolled over: only a steward may roll over a four-digit fiscal year that has periods.
+        </p>
+      )}
+      {undo.isError && (
+        <p role="alert" data-testid="rollover-error">
+          Nothing was undone: only the steward who made the last rollover may undo it, on the same day, while
+          no claim belongs to a period it generated.
         </p>
       )}
     </div>

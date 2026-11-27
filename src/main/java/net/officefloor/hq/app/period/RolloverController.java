@@ -26,6 +26,14 @@ public class RolloverController {
     public record RolloverResult(int made) {
     }
 
+    /** Who undoes the sheet's last rollover. */
+    public record UndoRequest(@NotBlank @Size(max = 200) String user) {
+    }
+
+    /** The old fiscal year whose rollover was undone. */
+    public record UndoResult(String fy) {
+    }
+
     private final RolloverService service;
     private final AccessService access;
 
@@ -42,5 +50,11 @@ public class RolloverController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a year");
         }
         return new RolloverResult(service.rollover(sheetId, year, request.user()));
+    }
+
+    @PostMapping("/undo")
+    public UndoResult undo(@PathVariable String sheetId, @Valid @RequestBody UndoRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return new UndoResult(service.undo(sheetId, request.user()));
     }
 }
