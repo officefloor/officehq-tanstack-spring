@@ -35,7 +35,12 @@ export type Person = {
   clashing: boolean;
   /** The sheet the person was transferred from; null for anyone added on this sheet. */
   origin: string | null;
+  /** The person's past retirements, each from its from-date to the day they were unretired. */
+  pastRetirements: PersonRetirement[];
 };
+
+/** One past retirement: from its from-date to the day the person was unretired. */
+export type PersonRetirement = { from: string; to: string };
 
 /** One hold on a person: from its from-date to its to-date, both inclusive (null: open-ended). */
 export type PersonHold = { from: string | null; to: string | null };

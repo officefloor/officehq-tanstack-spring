@@ -947,9 +947,13 @@ public class ClaimService {
                 .orElseGet(() -> "X-" + sheets.nextSequenceNumber(sheetId, "none"));
     }
 
-    /** A claim dated after its person's retirement date is refused (409). */
+    /**
+     * A claim dated after its person's retirement date, or after the from-date and before the to-date
+     * of one of their past retirements, is refused (409).
+     */
     private static void requireNotAfterRetirement(Person person, LocalDate on) {
-        if (person.getRetiredFrom() != null && on.isAfter(person.getRetiredFrom())) {
+        if ((person.getRetiredFrom() != null && on.isAfter(person.getRetiredFrom()))
+                || person.inPastRetirement(on)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "the claim is dated after " + person.getName() + " retired");
         }

@@ -61,6 +61,13 @@ public class Person {
     @OrderBy("id")
     private List<PersonHold> holds = new ArrayList<>();
 
+    /** The person's past retirements, each from its from-date to the day they were unretired. */
+    @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "person_id", nullable = false)
+    @Fetch(FetchMode.SUBSELECT)
+    @OrderBy("id")
+    private List<PersonRetirement> pastRetirements = new ArrayList<>();
+
     /** The person's aliases: other names they go by, in the order they were added. */
     @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "person_id", nullable = false)
@@ -194,6 +201,22 @@ public class Person {
     /** Whether the person's retirement date is reached on {@code today} (today on or after it). */
     public boolean retiredOn(LocalDate today) {
         return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+    }
+
+    /** The person's past retirements, in the order they were ended. */
+    public List<PersonRetirement> getPastRetirements() {
+        return List.copyOf(pastRetirements);
+    }
+
+    /** End the person's retirement on a date: kept as a past retirement, and they are no longer retired. */
+    public void unretire(LocalDate on) {
+        pastRetirements.add(new PersonRetirement(retiredFrom, on));
+        retiredFrom = null;
+    }
+
+    /** Whether a date falls after the from-date and before the to-date of a past retirement. */
+    public boolean inPastRetirement(LocalDate on) {
+        return pastRetirements.stream().anyMatch(r -> r.within(on));
     }
 
     /** The person's aliases, sorted as names are compared (without regard to case). */

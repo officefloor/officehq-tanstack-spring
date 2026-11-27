@@ -35,17 +35,27 @@ public class PersonController {
     public record HoldView(LocalDate from, LocalDate to) {
     }
 
+    /** One past retirement of a person, from its from-date to the day they were unretired. */
+    public record RetirementView(LocalDate from, LocalDate to) {
+    }
+
+    /** The unretire form: who is acting. */
+    public record UnretireForm(@NotBlank @Size(max = 100) String by) {
+    }
+
     /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
             List<GradeView> grades, Integer terms, String contact, List<String> aliases, boolean clashing,
-            String origin) {
+            String origin, List<RetirementView> pastRetirements) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
-                    p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet());
+                    p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
+                    p.getPastRetirements().stream().map(r -> new RetirementView(r.getFromDate(), r.getToDate()))
+                            .toList());
         }
     }
 
@@ -243,6 +253,12 @@ public class PersonController {
     public PersonView retire(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody RetireForm body) {
         return view(service.retire(sheet.trim(), id, body.fromValue(), body.by().trim()));
+    }
+
+    @PostMapping("/{id}/unretire")
+    public PersonView unretire(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody UnretireForm body) {
+        return view(service.unretire(sheet.trim(), id, body.by().trim()));
     }
 
     @PostMapping("/{id}/patrons")
