@@ -29,10 +29,10 @@ public class RateController {
      * A grade's rate as the screen shows it: the percent always with two decimals, and its from-date
      * (none: from the beginning of time).
      */
-    public record RateView(String grade, String pct, LocalDate from) {
+    public record RateView(String grade, String pct, LocalDate from, LocalDate to) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getPct().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    r.getFromDate());
+                    r.getFromDate(), r.getToDate());
         }
     }
 
@@ -43,6 +43,7 @@ public class RateController {
     public record RateForm(
             @NotNull @Pattern(regexp = "\\s*\\d{1,7}(\\.\\d{1,2})?\\s*") String pct,
             @Size(max = 20) String from,
+            @Size(max = 20) String to,
             @NotBlank @Size(max = 100) String by) {
 
         BigDecimal pctValue() {
@@ -50,13 +51,21 @@ public class RateController {
         }
 
         LocalDate fromValue() {
-            if (from == null || from.isBlank()) {
+            return date(from, "from");
+        }
+
+        LocalDate toValue() {
+            return date(to, "to");
+        }
+
+        private static LocalDate date(String value, String name) {
+            if (value == null || value.isBlank()) {
                 return null;
             }
             try {
-                return LocalDate.parse(from.trim());
+                return LocalDate.parse(value.trim());
             } catch (DateTimeParseException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must be yyyy-mm-dd");
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, name + " must be yyyy-mm-dd");
             }
         }
     }
@@ -75,6 +84,6 @@ public class RateController {
     @PutMapping("/{grade}")
     public RateView set(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @Pattern(regexp = "[ABC]") String grade, @Valid @RequestBody RateForm body) {
-        return RateView.of(service.set(sheet.trim(), grade, body.pctValue(), body.fromValue(), body.by().trim()));
+        return RateView.of(service.set(sheet.trim(), grade, body.pctValue(), body.fromValue(), body.toValue(), body.by().trim()));
     }
 }

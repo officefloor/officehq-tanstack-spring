@@ -27,8 +27,8 @@ function Rates() {
   return <RatesPanel key={sheet} />;
 }
 
-type Form = { grade: string; pct: string; from: string };
-const EMPTY: Form = { grade: 'A', pct: '', from: '' };
+type Form = { grade: string; pct: string; from: string; to: string };
+const EMPTY: Form = { grade: 'A', pct: '', from: '', to: '' };
 
 function RatesPanel() {
   const [user] = useCurrentUser();
@@ -44,10 +44,11 @@ function RatesPanel() {
       putJson<Rate>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${encodeURIComponent(v.grade)}`, {
         pct: v.pct.trim(),
         from: v.from.trim(),
+        to: v.to.trim(),
         by: user,
       }),
     onSuccess: async () => {
-      setForm((f) => ({ ...f, pct: '', from: '' }));
+      setForm((f) => ({ ...f, pct: '', from: '', to: '' }));
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheet) });
     },
   });
@@ -89,12 +90,18 @@ function RatesPanel() {
           value={form.from}
           onChange={(e) => change({ from: e.target.value })}
         />
+        <input
+          data-testid="rate-form-to"
+          placeholder="To yyyy-mm-dd (no end)"
+          value={form.to}
+          onChange={(e) => change({ to: e.target.value })}
+        />
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
         {save.isError && (
           <span data-testid="rate-form-error">
-            Enter a percent of 0.00 or more (up to two decimals) and a from-date as yyyy-mm-dd (or blank).
+            Enter a percent of 0.00 or more (up to two decimals) and a from-date and to-date as yyyy-mm-dd (or blank), the to-date not before the from-date.
           </span>
         )}
       </form>
@@ -119,6 +126,7 @@ function RatesPanel() {
           <tr>
             <th>Grade</th>
             <th>From</th>
+            <th>To</th>
             <th>Rate %</th>
           </tr>
         </thead>
@@ -127,6 +135,7 @@ function RatesPanel() {
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td data-testid="rate-grade">{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'start'}</td>
+              <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
             </tr>
           ))}
@@ -144,15 +153,16 @@ function DueTotalHead() {
  * A person's due-total: the already-rounded due figures of their claims that count, added up
  * (0.00 with none), each claim at the grade in force on its date. When the grade in force today has
  * no rate today it is n/a — unless a settled or stated claim that counts keeps a figure, or one made
- * at another grade has a figure, when it is the sum of the figures there are.
+ * at another grade or dated up to today has a figure, when it is the sum of the figures there are.
  */
 export function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
   const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
   const gradeToday = gradeOn(person, late.today);
   const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
   if (noRateToday && !mine.some((c) => fixedDue(c) !== null
-    // a figure at a grade the person had on the claim's date other than today's
-    || (gradeOn(person, c.date) !== gradeToday && claimDue(c, gradeOn(person, c.date), rates, floor, late) !== NA))) return NA;
+    // a figure at a grade the person had on the claim's date other than today's, or one dated up to
+    // today (at a rate that has since ended)
+    || ((gradeOn(person, c.date) !== gradeToday || c.date <= late.today) && claimDue(c, gradeOn(person, c.date), rates, floor, late) !== NA))) return NA;
   return sumKnown(mine.map((c) => claimDue(c, gradeOn(person, c.date), rates, floor, late)));
 }
 

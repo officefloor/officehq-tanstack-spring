@@ -45,13 +45,15 @@ public class RateService {
 
     /**
      * The grade's rate in force on a date: the one whose from-date is the latest on or before it (a
-     * rate with no from-date applies from the beginning of time); none when no rate applies yet.
+     * rate with no from-date applies from the beginning of time); none when no rate applies yet, or
+     * when that rate's to-date is before the date.
      */
     @Transactional(readOnly = true)
     public Optional<Rate> inForce(String sheetId, String grade, LocalDate on) {
         return rates.findBySheetIdAndGrade(sheetId, grade).stream()
                 .filter(r -> r.appliesOn(on))
-                .max(BY_FROM);
+                .max(BY_FROM)
+                .filter(r -> r.runsThrough(on));
     }
 
     /**
@@ -69,7 +71,10 @@ public class RateService {
 
     /** Set a grade's rate from a from-date (none: from the beginning of time), replacing any rate it had there. */
     @Transactional
-    public Rate set(String sheetId, String grade, BigDecimal pct, LocalDate from, String by) {
+    public Rate set(String sheetId, String grade, BigDecimal pct, LocalDate from, LocalDate to, String by) {
+        if (to != null && from != null && to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date is before the from-date");
+        }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheets.load(sheetId);
         Rate rate = (from == null
@@ -80,6 +85,7 @@ public class RateService {
         } else {
             rate.setPct(pct);
         }
+        rate.setToDate(to);
         Rate saved;
         try {
             saved = rates.saveAndFlush(rate);
@@ -88,11 +94,14 @@ public class RateService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "rate changed meanwhile; try again");
         }
         String shown = pct.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
-        if (from == null) {
-            audit.change("RATE_SET", sheetId, by, "grade", grade, "rate", shown);
-        } else {
-            audit.change("RATE_SET", sheetId, by, "grade", grade, "rate", shown, "from", from);
+        List<Object> fields = new ArrayList<>(List.of("grade", grade, "rate", shown));
+        if (from != null) {
+            fields.addAll(List.of("from", from));
         }
+        if (to != null) {
+            fields.addAll(List.of("to", to));
+        }
+        audit.change("RATE_SET", sheetId, by, fields.toArray());
         rollup.report(sheetId, by, before);
         return saved;
     }

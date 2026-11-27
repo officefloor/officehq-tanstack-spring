@@ -41,8 +41,9 @@ export function periodDueTotal(period: Period, people: Person[], claims: Claim[]
     const gradeToday = gradeOn(person, late.today);
     const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
     if (noRateToday && !mine.some((c) => fixedDue(c) !== null
-      // a figure at a grade the person had on the claim's date other than today's
-      || (gradeOn(person, c.date) !== gradeToday && claimDue(c, gradeOn(person, c.date), rates, floor, late) !== NA))) continue; // their due-total is n/a
+      // a figure at a grade the person had on the claim's date other than today's, or one dated up
+      // to today (at a rate that has since ended)
+      || ((gradeOn(person, c.date) !== gradeToday || c.date <= late.today) && claimDue(c, gradeOn(person, c.date), rates, floor, late) !== NA))) continue; // their due-total is n/a
     for (const c of mine) {
       if (period.from <= c.date && c.date <= period.to) dues.push(claimDue(c, gradeOn(person, c.date), rates, floor, late));
     }

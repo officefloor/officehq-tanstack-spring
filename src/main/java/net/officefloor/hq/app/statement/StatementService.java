@@ -67,10 +67,11 @@ public class StatementService {
         // the due-total as the screen shows it: n/a when the grade has no rate today and no counted
         // claim keeps a fixed figure; else the figures there are, added up
         boolean noRateToday = rates.inForce(sheetId, person.gradeOn(today), today).isEmpty();
-        // (or a figure at a grade the person had on the claim's date other than today's)
+        // (or a figure at a grade the person had on the claim's date other than today's, or a figure
+        // dated up to today, at a rate that has since ended)
         String gradeToday = person.gradeOn(today);
         boolean anyFixed = counted.stream().anyMatch(c -> fixed(c) != null
-                || (!Objects.equals(person.gradeOn(c.getDate()), gradeToday)
+                || ((!Objects.equals(person.gradeOn(c.getDate()), gradeToday) || !c.getDate().isAfter(today))
                         && figures.get(counted.indexOf(c)) != null));
         BigDecimal dueTotal = noRateToday && !anyFixed ? null
                 : shown.stream().filter(Objects::nonNull).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);

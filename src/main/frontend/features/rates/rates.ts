@@ -4,8 +4,11 @@ import { useCurrentSheet } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 
-/** A grade's rate, applying from its from-date (null: from the beginning of time). */
-export type Rate = { grade: string; pct: string; from: string | null };
+/**
+ * A grade's rate, applying from its from-date (null: from the beginning of time) through its to-date
+ * (null: with no end).
+ */
+export type Rate = { grade: string; pct: string; from: string | null; to: string | null };
 
 export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
 
@@ -74,7 +77,7 @@ export function sumKnown(values: string[]): string {
 /**
  * A grade's rate (two-decimal percent) in force on a date (yyyy-mm-dd): the one whose from-date is
  * the latest on or before it, a rate with no from-date applying from the beginning of time.
- * Undefined when no rate applies on that date.
+ * Undefined when no rate applies on that date, or when that rate's to-date is before it.
  */
 export function rateOn(rates: Rate[], grade: string | undefined, date: string): string | undefined {
   let best: Rate | undefined;
@@ -82,6 +85,7 @@ export function rateOn(rates: Rate[], grade: string | undefined, date: string): 
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
+  if (best?.to != null && best.to < date) return undefined;
   return best?.pct;
 }
 

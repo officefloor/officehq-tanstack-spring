@@ -226,15 +226,16 @@ public class RollupService {
 
     /**
      * Whether a claim gives its person a due-total even when the grade in force on the sheet's today
-     * has no rate today: a figure it keeps whatever rates do, or a figure at a grade the person had on
-     * its date other than today's.
+     * has no rate today: a figure it keeps whatever rates do, a figure at a grade the person had on
+     * its date other than today's, or a figure on a date up to today (a rate that ended before today).
      */
     private static boolean keepsFigure(List<Rate> sheetRates, BigDecimal floor, Late late, Person p, Claim c,
             LocalDate today, List<Claim> sheetClaims) {
         if (fixed(c) != null) {
             return true;
         }
-        return today != null && !Objects.equals(p.gradeOn(c.getDate()), p.gradeOn(today))
+        return today != null && (!Objects.equals(p.gradeOn(c.getDate()), p.gradeOn(today))
+                        || !c.getDate().isAfter(today))
                 && figure(sheetRates, floor, late, p, c, sheetClaims) != null;
     }
 
@@ -298,6 +299,7 @@ public class RollupService {
                 mine.add(r);
             }
         }
-        return mine.stream().max(BY_FROM);
+        // the latest-starting rate is the one that would apply; past its to-date, none does
+        return mine.stream().max(BY_FROM).filter(r -> r.runsThrough(on));
     }
 }

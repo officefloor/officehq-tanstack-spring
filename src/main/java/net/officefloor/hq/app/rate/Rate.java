@@ -34,6 +34,10 @@ public class Rate {
     @Column(name = "from_date")
     private LocalDate fromDate;
 
+    /** The last day the rate applies; none means it applies on with no end. */
+    @Column(name = "to_date")
+    private LocalDate toDate;
+
     protected Rate() {
     }
 
@@ -46,6 +50,19 @@ public class Rate {
 
     public LocalDate getFromDate() {
         return fromDate;
+    }
+
+    public LocalDate getToDate() {
+        return toDate;
+    }
+
+    public void setToDate(LocalDate toDate) {
+        this.toDate = toDate;
+    }
+
+    /** Whether the date is on or before this rate's to-date (always, with none). */
+    public boolean runsThrough(LocalDate date) {
+        return toDate == null || !toDate.isBefore(date);
     }
 
     /** Whether this rate applies on the given date (its from-date is on or before it). */
