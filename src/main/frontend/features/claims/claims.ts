@@ -92,3 +92,25 @@ export function sumAmounts(claims: Claim[], held: Held = NONE_HELD): string {
   const cents = claims.filter((c) => counts(c, held)).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
 }
+
+/** How many days back from the sheet's today (inclusive of it) a claim makes its person active. */
+export const ACTIVE_DAYS = 30;
+
+/** A yyyy-mm-dd date moved by a number of days. */
+function plusDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Whether a person is active: they have an OPEN (or PENDING) claim that counts dated within the
+ * ACTIVE_DAYS days up to and including the sheet's today.
+ */
+export function isActive(personId: number, claims: ReadonlyArray<Claim>, held: Held, today: string): boolean {
+  if (today === '') return false;
+  const from = plusDays(today, 1 - ACTIVE_DAYS);
+  return claims.some(
+    (c) => c.personId === personId && isOpen(c.status) && counts(c, held) && c.date >= from && c.date <= today,
+  );
+}
