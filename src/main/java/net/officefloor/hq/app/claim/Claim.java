@@ -99,6 +99,10 @@ public class Claim {
     @Column(name = "ref", length = 120)
     private String ref;
 
+    /** The reason the claim was voided with, chosen from the sheet's list (none: no reason given). */
+    @Column(name = "void_reason", length = 200)
+    private String voidReason;
+
     /** The claim's tags: lower-case, sorted, comma separated (none: no tags). */
     @Column(name = "tags", length = 1000)
     private String tags;
@@ -324,5 +328,13 @@ public class Claim {
 
     public void setTags(String tags) {
         this.tags = tags;
+    }
+
+    public String getVoidReason() {
+        return voidReason;
+    }
+
+    public void setVoidReason(String voidReason) {
+        this.voidReason = voidReason;
     }
 }

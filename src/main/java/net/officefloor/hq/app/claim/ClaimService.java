@@ -19,6 +19,7 @@ import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.voidreason.VoidReasonService;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -40,10 +41,13 @@ public class ClaimService {
     private final WatchService watches;
     private final HolidayService holidays;
     private final SheetTagRepository tags;
+    private final VoidReasonService voidReasons;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
-            WatchService watches, HolidayService holidays, SheetTagRepository tags) {
+            WatchService watches, HolidayService holidays, SheetTagRepository tags,
+            VoidReasonService voidReasons) {
+        this.voidReasons = voidReasons;
         this.tags = tags;
         this.holidays = holidays;
         this.watches = watches;
@@ -328,6 +332,16 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by) {
+        return changeStatus(sheetId, id, next, by, null);
+    }
+
+    /**
+     * As {@link #changeStatus(String, Long, ClaimStatus, String)}, voiding with a reason: while the
+     * sheet's list of void reasons is not empty a void needs one from it (409 otherwise), kept on the
+     * claim and given at the end of its CLAIM_VOIDED line.
+     */
+    @Transactional
+    public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by, String reason) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -352,6 +366,7 @@ public class ClaimService {
         if (voidingSettled) {
             requireVoidableSettled(sheetId, claim, by);
         }
+        String voidReason = next == ClaimStatus.VOID ? voidReasons.requireForVoid(sheetId, reason) : null;
         if (next == ClaimStatus.SETTLED && claim.isDeferredOn(sheets.today(sheetId))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "the claim is deferred until " + claim.getDeferredUntil());
@@ -381,6 +396,9 @@ public class ClaimService {
         if (next == ClaimStatus.OPEN) {
             claim.setOpenedBy(by);
         }
+        if (next == ClaimStatus.VOID) {
+            claim.setVoidReason(voidReason);
+        }
         if (next == ClaimStatus.SETTLED) {
             // settling fixes the due the claim has now: the figure its statement bound, else the one at
             // the rate in force on its date, with its late charge frozen in; with no figure it stays live
@@ -398,11 +416,16 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             auditClaim(event, sheetId, by, person, claim, number, "due", shown(claim.getSettledDue()));
             watches.notifyWatchers(sheetId, by, person, number);
-        } else if (voidingSettled) {
-            // the frozen figure leaves every total: the line says how much was reversed
-            auditClaim(event, sheetId, by, person, claim, number, "reversed", shownDue(claim.getSettledDue()));
         } else {
-            auditClaim(event, sheetId, by, person, claim, number);
+            List<Object> extra = new ArrayList<>();
+            if (voidingSettled) {
+                // the frozen figure leaves every total: the line says how much was reversed
+                extra.addAll(List.of("reversed", shownDue(claim.getSettledDue())));
+            }
+            if (voidReason != null) {
+                extra.addAll(List.of("reason", voidReason));
+            }
+            auditClaim(event, sheetId, by, person, claim, number, extra.toArray());
         }
         rollup.report(sheetId, by, before);
         return saved;

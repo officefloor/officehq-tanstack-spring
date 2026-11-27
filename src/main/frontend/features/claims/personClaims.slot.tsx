@@ -14,6 +14,7 @@ import { graceOn, useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } fr
 import { dueBy, isOverdue } from '../overdue/overdue';
 import { gradeOn, usePeople } from '../people/people';
 import { useSelectedClaims } from './selection';
+import { useVoidReasons } from '../voidReasons/voidReasons';
 
 // A person's claims: their claimed total as a column on the row, and under the row the list of
 // their claims (newest first) with one form that adds a claim or, once a claim's editor is
@@ -60,14 +61,22 @@ function ClaimActions({
   const periods = usePeriods();
   const [editRefused, setEditRefused] = useState(false);
   const [reason, setReason] = useState('');
+  // the reason a void is made with, chosen from the sheet's list (needed while the list is not empty)
+  const voidReasons = useVoidReasons();
+  const [voidReason, setVoidReason] = useState('');
   const act = useMutation({
     mutationFn: (action: StatusAction) =>
       postJson<Claim>(
         `/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/${action}`,
-        action === 'reject' ? { by: user, reason: reason.trim() } : { by: user },
+        action === 'reject'
+          ? { by: user, reason: reason.trim() }
+          : action === 'void'
+            ? { by: user, reason: voidReason }
+            : { by: user },
       ),
     onSuccess: (_data, action) => {
       if (action === 'reject') setReason('');
+      if (action === 'void') setVoidReason('');
     },
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
@@ -292,6 +301,21 @@ function ClaimActions({
       <button type="button" data-testid="claim-settle" disabled={act.isPending} onClick={() => run('settle')}>
         Settle
       </button>
+      <select
+        data-testid="claim-void-reason"
+        value={voidReason}
+        onChange={(e) => {
+          setVoidReason(e.target.value);
+          act.reset();
+        }}
+      >
+        <option value="">Void reason</option>
+        {(voidReasons.data ?? []).map((r) => (
+          <option key={r.id} value={r.reason}>
+            {r.reason}
+          </option>
+        ))}
+      </select>
       <button type="button" data-testid="claim-void" disabled={act.isPending} onClick={() => run('void')}>
         Void
       </button>
@@ -437,7 +461,7 @@ function ClaimActions({
       )}
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a void claim cannot change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a void claim cannot change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. While the sheet has void reasons, a claim is voided only with a reason chosen from them. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty.
         </span>
       )}
     </>

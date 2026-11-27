@@ -5,12 +5,14 @@ import { sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import { personDueTotal } from '../rates/rates.slot';
 import { periodDueTotal } from '../periods/periods.slot';
 import { usePeriods } from '../periods/periods';
+import { useVoidReasons } from '../voidReasons/voidReasons';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 
 // The sheet's summary, computed from the very figures the lists show so every figure agrees with
 // them: per grade, the people on it today (retired people excluded), their due-totals added up
 // (an n/a adds nothing) and how many of them are active; per period, its due-total as the periods
-// list shows it; per status, how many of the sheet's claims have it.
+// list shows it; per status, how many of the sheet's claims have it; per reason on the sheet's list
+// of void reasons, how many VOID claims were voided with it.
 
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
 
@@ -19,6 +21,7 @@ function Summary() {
   const claims = useClaims();
   const rates = useRates();
   const periods = usePeriods();
+  const voidReasons = useVoidReasons();
   const byGrade = useRateByGrade();
   const today = useSheetToday();
   const floor = useSheetFloor();
@@ -88,6 +91,24 @@ function Summary() {
             <tr key={s} data-testid={`summary-status-${s}`}>
               <td>{s}</td>
               <td data-testid={`summary-status-${s}-count`}>{claims.data.filter((c) => c.status === s).length}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-void-reasons">
+        <thead>
+          <tr>
+            <th>Void reason</th>
+            <th>Claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(voidReasons.data ?? []).map((r) => (
+            <tr key={r.id} data-testid={`summary-void-${r.reason}`}>
+              <td>{r.reason}</td>
+              <td data-testid={`summary-void-${r.reason}-count`}>
+                {claims.data.filter((c) => c.status === 'VOID' && c.voidReason === r.reason).length}
+              </td>
             </tr>
           ))}
         </tbody>

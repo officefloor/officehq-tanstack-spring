@@ -38,7 +38,7 @@ public class ClaimController {
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
-            boolean lateEntry, LocalDate remindedOn, String ref, String tags) {
+            boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return of(c, c.getDate(), log, today);
@@ -59,7 +59,7 @@ public class ClaimController {
                     c.getCorrects(), roundOn, c.getDueBy(), log.stream().map(ClaimLogEntry::line).toList(), deferred,
                     c.getDeferredUntil(), c.getProofs(),
                     log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
-                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags());
+                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason());
         }
     }
 
@@ -121,6 +121,10 @@ public class ClaimController {
 
     /** Who is changing a claim's status. */
     public record ByForm(@NotBlank @Size(max = 100) String by) {
+    }
+
+    /** Who is voiding a claim, and the reason chosen from the sheet's list (blank: none). */
+    public record VoidForm(@Size(max = 200) String reason, @NotBlank @Size(max = 100) String by) {
     }
 
     /** Who is rejecting a PENDING claim, and why (a reason is required). */
@@ -346,7 +350,7 @@ public class ClaimController {
     /** Void a DRAFT, OPEN or PENDING claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
-            @Valid @RequestBody ByForm body) {
-        return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.VOID, body.by().trim()));
+            @Valid @RequestBody VoidForm body) {
+        return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.VOID, body.by().trim(), body.reason()));
     }
 }
