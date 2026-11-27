@@ -10,7 +10,7 @@ import type { SheetInfo } from '../sheet/sheet';
 
 // The sheet's settings: its clerk limit (two decimals; blank: no limit) — a clerk can settle a claim
 // only when its due is at or below it — and its floor (two decimals) — a claim's live due is at
-// least it — its terms (whole days; a claim's due-by is its date plus them) and its late percent
+// least it — its terms (whole days; the terms of a grade without its own) and its late percent
 // (two decimals; an overdue claim's due gains it of its figure for every full 30 days overdue) and its
 // policy date (yyyy-mm-dd; blank: the sheet's today — a claim dated before it rounds its live figures
 // half up, one dated on or after it half to even) and its period numbering from-date (yyyy-mm-dd; blank:
@@ -18,9 +18,13 @@ import type { SheetInfo } from '../sheet/sheet';
 // or X-<n> in no period). Saving saves each setting whose field was visited since the last save, each its own
 // change.
 
-type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct' | 'policy-date' | 'period-numbering-from';
-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'late-pct', 'policy-date', 'period-numbering-from'];
-const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
+// A grade (A, B or C) may have its own terms (whole days; blank: the sheet's terms). A claim's due-by is
+// fixed when it is created: its date plus the terms of its person's grade on that date.
+
+const GRADES = ['A', 'B', 'C'] as const;
+type Key = 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from';
+const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'];
+const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
 
 function Settings() {
   const [sheet] = useCurrentSheet();
@@ -95,6 +99,14 @@ function SettingsPanel() {
           Terms (days) {field('terms', 'Days', 'numeric')}
         </label>{' '}
         now <span data-testid="setting-terms-current">{info.data?.terms ?? ''}</span>{' '}
+        {GRADES.map((g) => (
+          <span key={g}>
+            <label>
+              Terms for grade {g} {field(`terms-${g}`, 'Days (blank: sheet terms)', 'numeric')}
+            </label>{' '}
+            now <span data-testid={`setting-terms-${g}-current`}>{info.data?.gradeTerms?.[g] ?? ''}</span>{' '}
+          </span>
+        ))}
         <label>
           Late % {field('late-pct', 'Percent')}
         </label>{' '}
@@ -113,7 +125,7 @@ function SettingsPanel() {
         {save.isError && (
           <span data-testid="settings-error">
             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off.
+            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off.
           </span>
         )}
       </form>

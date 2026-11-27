@@ -39,6 +39,18 @@ public class Sheet {
     @Column(name = "terms_days", nullable = false)
     private int terms = 14;
 
+    /** Grade A's own terms, in days; none: the sheet's terms. */
+    @Column(name = "terms_days_a")
+    private Integer termsA;
+
+    /** Grade B's own terms, in days; none: the sheet's terms. */
+    @Column(name = "terms_days_b")
+    private Integer termsB;
+
+    /** Grade C's own terms, in days; none: the sheet's terms. */
+    @Column(name = "terms_days_c")
+    private Integer termsC;
+
     /** The late percent: an overdue claim's due gains it of its figure for every full 30 days overdue. */
     @Column(name = "late_pct", nullable = false, precision = 19, scale = 2)
     private BigDecimal latePct = new BigDecimal("0.00");
@@ -109,6 +121,32 @@ public class Sheet {
 
     public void setTerms(int terms) {
         this.terms = terms;
+    }
+
+    /** A grade's own terms (days); none: it has none, and uses the sheet's terms. */
+    public Integer getGradeTerms(String grade) {
+        return switch (grade == null ? "" : grade) {
+            case "A" -> termsA;
+            case "B" -> termsB;
+            case "C" -> termsC;
+            default -> null;
+        };
+    }
+
+    /** Give a grade (A, B or C) its own terms (days), or none: the sheet's terms. */
+    public void setGradeTerms(String grade, Integer days) {
+        switch (grade) {
+            case "A" -> termsA = days;
+            case "B" -> termsB = days;
+            case "C" -> termsC = days;
+            default -> throw new IllegalArgumentException("no such grade: " + grade);
+        }
+    }
+
+    /** The terms (days) for a grade: its own, else the sheet's. */
+    public int termsFor(String grade) {
+        Integer own = getGradeTerms(grade);
+        return own != null ? own : terms;
     }
 
     public BigDecimal getLatePct() {

@@ -67,6 +67,10 @@ public class Claim {
     @Column(name = "list_rank")
     private Long listRank;
 
+    /** The due-by, fixed when the claim was created: its date plus the terms of its person's grade then. */
+    @Column(name = "due_by")
+    private LocalDate dueBy;
+
     protected Claim() {
     }
 
@@ -123,6 +127,15 @@ public class Claim {
 
     public void setNote(String note) {
         this.note = note;
+    }
+
+    /** The due-by fixed when the claim was created (none only for a claim the store held from before). */
+    public LocalDate getDueBy() {
+        return dueBy;
+    }
+
+    public void setDueBy(LocalDate dueBy) {
+        this.dueBy = dueBy;
     }
 
     public ClaimStatus getStatus() {

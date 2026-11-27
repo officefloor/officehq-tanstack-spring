@@ -51,7 +51,7 @@ public class RollupService {
 
     /**
      * What a late charge needs: the sheet's late percent, its terms (days), its today and its policy
-     * date in force. An OPEN (or PENDING) claim whose due-by (date plus terms) is before today is overdue; its due
+     * date in force. An OPEN (or PENDING) claim whose due-by (fixed when it was created) is before today is overdue; its due
      * gains the late percent of its figure for every full 30 days it is overdue, rounded to two
      * decimals by the claim's rounding (see {@link #rounding}). The charge always follows today: a
      * statement never binds it, settling fixes it in.
@@ -75,7 +75,7 @@ public class RollupService {
                     || c.isCorrection()) {
                 return zero();
             }
-            LocalDate dueBy = c.getDate().plusDays(terms);
+            LocalDate dueBy = c.getDueBy() != null ? c.getDueBy() : c.getDate().plusDays(terms);
             long periods = dueBy.isBefore(today) ? ChronoUnit.DAYS.between(dueBy, today) / 30 : 0;
             if (periods == 0) {
                 return zero();

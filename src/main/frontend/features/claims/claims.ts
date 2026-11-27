@@ -9,7 +9,7 @@ export function isOpen(status: string): boolean {
   return status === 'OPEN' || status === 'PENDING';
 }
 
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null };
 
 /** The ids of the people on hold (from the sheet's people). */
 export function heldIds(people: ReadonlyArray<{ id: number; held: boolean }>): ReadonlySet<number> {

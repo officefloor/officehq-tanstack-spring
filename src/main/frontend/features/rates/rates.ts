@@ -114,7 +114,7 @@ export function dueOn(amount: string, grade: string | undefined, rates: Rate[], 
   return hundredths(due) < hundredths(floor) ? show(hundredths(floor)) : due;
 }
 
-type DueClaim = { amount: string; date: string; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null };
+type DueClaim = { amount: string; date: string; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null; dueBy?: string | null };
 
 /** The figure a claim keeps whatever rates or grades do: settled, else bound by its statement; null when live. */
 export function fixedDue(claim: DueClaim): string | null {
@@ -137,12 +137,12 @@ function daysBetween(from: string, to: string): number {
 
 /**
  * The late charge on a claim whose figure (bound, else floored live) is `base`: an OPEN (or PENDING) claim whose
- * due-by (its date plus the terms) is before today gains the late percent of its figure for every
+ * due-by (fixed when it was created; else its date plus the terms) is before today gains the late percent of its figure for every
  * full 30 days it is overdue, rounded to two decimals by the claim's rounding. Never bound by a statement.
  */
 export function lateCharge(claim: DueClaim, base: string, late: Late): string {
   if (base === NA || (claim.status !== 'OPEN' && claim.status !== 'PENDING') || isCorrection(claim)) return '0.00';
-  const overdueDays = daysBetween(claim.date, late.today) - late.terms;
+  const overdueDays = claim.dueBy ? daysBetween(claim.dueBy, late.today) : daysBetween(claim.date, late.today) - late.terms;
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
   if (periods === 0) return '0.00';
   return applyRate(base, show(hundredths(late.pct) * BigInt(periods)), roundingOf(claim, late));

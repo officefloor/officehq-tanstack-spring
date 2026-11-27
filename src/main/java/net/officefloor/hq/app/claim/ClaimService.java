@@ -111,6 +111,7 @@ public class ClaimService {
         requireCorrects(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, amount, on, note);
         claim.setCorrects(corrects);
+        claim.setDueBy(on.plusDays(sheets.termsFor(sheetId, person.gradeOn(on))));
         Claim saved = claims.saveAndFlush(claim);
         audit.change("CLAIM_ADDED", sheetId, by, "person", person.getName(),
                 "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);

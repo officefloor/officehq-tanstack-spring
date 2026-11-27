@@ -30,7 +30,7 @@ public class ClaimController {
     /** A claim as the screen shows it: the amount always with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
-            String statedDue, String corrects, LocalDate roundOn) {
+            String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy) {
         public static ClaimView of(Claim c) {
             return of(c, c.getDate());
         }
@@ -43,7 +43,7 @@ public class ClaimController {
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects(), roundOn);
+                    c.getCorrects(), roundOn, c.getDueBy());
         }
     }
 

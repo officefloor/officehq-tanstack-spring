@@ -9,6 +9,9 @@ import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,18 +26,24 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class SheetController {
 
+    private static final List<String> GRADES = List.of("A", "B", "C");
+
     /**
      * The sheet: its today, its clerk limit (two decimals; null: no limit), its floor (two decimals)
      * its terms (days), its late percent (two decimals) and its policy date (null: the sheet's today).
      */
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
-            String latePct, LocalDate policyDate, LocalDate periodNumberingFrom) {
+            String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
         static SheetView of(Sheet s) {
+            Map<String, Integer> gradeTerms = new LinkedHashMap<>();
+            for (String g : GRADES) {
+                gradeTerms.put(g, s.getGradeTerms(g));
+            }
             return new SheetView(s.getId(), s.getToday(),
                     s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
                     s.getFloor().setScale(2).toPlainString(), s.getTerms(),
                     s.getLatePct().setScale(2).toPlainString(), s.getPolicyDate(),
-                    s.getPeriodNumberingFrom());
+                    s.getPeriodNumberingFrom(), gradeTerms);
         }
     }
 
@@ -71,6 +80,21 @@ public class SheetController {
 
         int termsValue() {
             return Integer.parseInt(value.trim());
+        }
+    }
+
+    /** A grade's terms' new value: a whole number of days, 0 to 36500, or blank: the sheet's terms. */
+    public record GradeTermsForm(
+            @Size(max = 30) @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String value,
+            @NotBlank @Size(max = 100) String by) {
+
+        @AssertTrue(message = "terms must be 0 to 36500 days")
+        public boolean isInRange() {
+            return value == null || !value.trim().matches("\\d{1,5}") || termsValue() <= 36500;
+        }
+
+        Integer termsValue() {
+            return value == null || value.isBlank() ? null : Integer.valueOf(value.trim());
         }
     }
 
@@ -148,6 +172,13 @@ public class SheetController {
     public SheetView setTerms(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody TermsForm body) {
         return SheetView.of(service.setTerms(id.trim(), body.termsValue(), body.by().trim()));
+    }
+
+    /** Give a grade (A, B or C) its own terms (days), or blank: the sheet's terms. */
+    @PutMapping("/{id}/settings/terms-{grade:[ABC]}")
+    public SheetView setGradeTerms(@PathVariable @NotBlank @Size(max = 100) String id,
+            @PathVariable String grade, @Valid @RequestBody GradeTermsForm body) {
+        return SheetView.of(service.setGradeTerms(id.trim(), grade, body.termsValue(), body.by().trim()));
     }
 
     /** Change the sheet's policy date (blank: the sheet's today). */

@@ -83,7 +83,7 @@ public class SheetService {
         return saved;
     }
 
-    /** Change the sheet's terms (days); a claim's due-by is its date plus them. */
+    /** Change the sheet's terms (days): the terms of every grade without its own. A claim's due-by is fixed when it is created. */
     @Transactional
     public Sheet setTerms(String id, int terms, String by) {
         load(id);
@@ -94,6 +94,26 @@ public class SheetService {
         audit.change("SETTING_CHANGED", id, by, "key", "terms", "value", Integer.toString(terms));
         rollup.report(id, by, before);
         return saved;
+    }
+
+    /** Give a grade (A, B or C) its own terms (days), or none: the grade uses the sheet's terms. */
+    @Transactional
+    public Sheet setGradeTerms(String id, String grade, Integer terms, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setGradeTerms(grade, terms);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SETTING_CHANGED", id, by, "key", "terms-" + grade, "value",
+                terms == null ? "" : Integer.toString(terms));
+        rollup.report(id, by, before);
+        return saved;
+    }
+
+    /** The terms (days) for a grade on a sheet: the grade's own, else the sheet's. */
+    @Transactional(readOnly = true)
+    public int termsFor(String id, String grade) {
+        return sheets.findById(id).map(s -> s.termsFor(grade)).orElse(14);
     }
 
     /** Change the sheet's late percent; late charges (and so the figures) move with it. */
