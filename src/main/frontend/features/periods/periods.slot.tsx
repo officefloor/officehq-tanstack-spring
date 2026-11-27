@@ -127,10 +127,13 @@ const YEAR = /^\d{4}$/;
 // to-date before the from-date is refused (the error). A year entry and its own button generate the
 // twelve months of fiscal year FY<yyyy> (from the first of the sheet's fiscal start month in that year)
 // the same way; a year that is not four digits is refused. The count the last press made shows once it
-// is done, and goes while the next generate runs.
+// is done, and goes while the next generate runs. A second year entry and its button generate the four
+// calendar quarters of that year as periods named <yyyy>-Q1 to <yyyy>-Q4, each as the period form would
+// add it (the server leaves out a quarter whose name is taken or that overlaps a period).
 function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
   const [fields, setFields] = useState<GenerateFields>(NO_DATES);
   const [year, setYear] = useState('');
+  const [quarterYear, setQuarterYear] = useState('');
   const queryClient = useQueryClient();
   const generate = useSingleFlightMutation({
     mutationFn: (f: GenerateFields) => {
@@ -156,19 +159,40 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
       void queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
     },
   });
-  const change = (key: keyof GenerateFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFields({ ...fields, [key]: e.target.value });
+  const generateQuarters = useSingleFlightMutation({
+    mutationFn: (y: string) => {
+      if (!YEAR.test(y)) return Promise.reject(new Error('invalid year'));
+      return postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheetId)}/periods/generate-quarters`, {
+        year: y,
+        user,
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: periodsKey(sheetId) });
+    },
+  });
+  const resetAll = () => {
     generate.reset();
     generateFy.reset();
+    generateQuarters.reset();
   };
-  const made = generate.isSuccess ? generate.data.made : generateFy.isSuccess ? generateFy.data.made : null;
+  const change = (key: keyof GenerateFields) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setFields({ ...fields, [key]: e.target.value });
+    resetAll();
+  };
+  const made = generate.isSuccess
+    ? generate.data.made
+    : generateFy.isSuccess
+      ? generateFy.data.made
+      : generateQuarters.isSuccess
+        ? generateQuarters.data.made
+        : null;
   return (
     <form
       data-testid="period-generate-form"
       onSubmit={(e) => {
         e.preventDefault();
-        generateFy.reset();
-        generate.reset();
+        resetAll();
         generate.mutate({ from: fields.from.trim(), to: fields.to.trim() });
       }}
     >
@@ -190,8 +214,7 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
           value={year}
           onChange={(e) => {
             setYear(e.target.value);
-            generate.reset();
-            generateFy.reset();
+            resetAll();
           }}
         />
       </label>{' '}
@@ -200,12 +223,35 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
         data-testid="period-generate-fy"
         disabled={generateFy.isPending}
         onClick={() => {
-          generate.reset();
-          generateFy.reset();
+          resetAll();
           generateFy.mutate(year.trim());
         }}
       >
         Generate fiscal year
+      </button>{' '}
+      <label>
+        Quarters of
+        <input
+          data-testid="period-generate-quarters-year"
+          inputMode="numeric"
+          placeholder="yyyy"
+          value={quarterYear}
+          onChange={(e) => {
+            setQuarterYear(e.target.value);
+            resetAll();
+          }}
+        />
+      </label>{' '}
+      <button
+        type="button"
+        data-testid="period-generate-quarters"
+        disabled={generateQuarters.isPending}
+        onClick={() => {
+          resetAll();
+          generateQuarters.mutate(quarterYear.trim());
+        }}
+      >
+        Generate quarters
       </button>
       {made !== null && (
         <p>
@@ -220,6 +266,11 @@ function GeneratePeriods({ sheetId, user }: { sheetId: string; user: string }) {
       {generateFy.isError && (
         <p role="alert" data-testid="period-generate-error">
           Nothing was made: a fiscal year is named by a four-digit year.
+        </p>
+      )}
+      {generateQuarters.isError && (
+        <p role="alert" data-testid="period-generate-error">
+          Nothing was made: quarters are generated for a four-digit year.
         </p>
       )}
     </form>

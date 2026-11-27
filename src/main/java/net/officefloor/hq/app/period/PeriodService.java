@@ -173,6 +173,33 @@ public class PeriodService {
         return generate(sheetId, first, first.plusYears(1).minusDays(1), user);
     }
 
+    /**
+     * Generate the four calendar quarters of {@code year} as periods named yyyy-Q1 to yyyy-Q4, each added
+     * as the period form would add it and written as PERIOD_ADDED. A quarter whose name is already a
+     * period on the sheet, or whose days overlap one, is left out. Returns how many were made.
+     */
+    @Transactional
+    public int generateQuarters(String sheetId, int year, String user) {
+        Sheet sheet = sheets.get(sheetId);
+        entityManager.lock(sheet, LockModeType.PESSIMISTIC_WRITE);
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromDateAsc(sheetId));
+        int made = 0;
+        for (int q = 1; q <= 4; q++) {
+            String name = year + "-Q" + q;
+            LocalDate first = LocalDate.of(year, 3 * q - 2, 1);
+            LocalDate end = first.plusMonths(3).minusDays(1);
+            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(first, end))) {
+                continue;
+            }
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, end));
+            existing.add(saved);
+            made++;
+            events.publishEvent(new AuditEvent("PERIOD_ADDED", sheetId, user.strip(),
+                    "period=" + saved.getName(), "from=" + saved.getFromDate(), "to=" + saved.getToDate()));
+        }
+        return made;
+    }
+
     /** The fiscal year (FY<yyyy>) each period's from-date falls in, by period id. */
     @Transactional(readOnly = true)
     public java.util.Map<Long, String> fiscalYears(String sheetId, List<Period> list) {

@@ -141,6 +141,18 @@ public class PeriodController {
         return new GenerateResult(service.generateFiscalYear(sheetId, year, request.user()));
     }
 
+    /** Generate the four calendar quarters of a year (yyyy-Q1 to yyyy-Q4), leaving out taken or overlapping ones. */
+    @PostMapping("/generate-quarters")
+    public GenerateResult generateQuarters(@PathVariable String sheetId,
+            @Valid @RequestBody GenerateFiscalYearRequest request) {
+        access.requireEditor(sheetId, request.user());
+        int year = Integer.parseInt(request.year().strip());
+        if (year < 1) {
+            throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "Not a year");
+        }
+        return new GenerateResult(service.generateQuarters(sheetId, year, request.user()));
+    }
+
     /** Close a period, fixing its due-total. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable String sheetId, @PathVariable String name,
