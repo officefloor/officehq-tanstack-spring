@@ -121,6 +121,7 @@ function PersonClaims({ person }: { person: Person }) {
         <tbody>
           {mine.map((c) => (
             <tr key={c.id} data-testid={`claim-row-${c.id}`}>
+              <td data-testid="claim-number">{c.number ?? ''}</td>
               <td data-testid="claim-amount">{c.amount}</td>
               <td data-testid="claim-date">{c.date}</td>
               <td data-testid="claim-note">{c.note}</td>

@@ -58,8 +58,7 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        audit.change("CLAIM_EDITED", sheetId, by, "person", person.getName(),
-                "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), "date", on);
+        auditClaim("CLAIM_EDITED", sheetId, by, person, claim, claim.getNumber());
         return saved;
     }
 
@@ -69,13 +68,16 @@ public class ClaimService {
      */
     @Transactional
     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by) {
-        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         if (!claim.getStatus().canMoveTo(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        // the number the claim had (a voided claim's line still carries it)
+        Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.nextClaimNumber(sheetId)) : claim.getNumber();
         claim.setStatus(next);
+        claim.setNumber(next == ClaimStatus.VOID ? null : number);
         Claim saved = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -85,9 +87,18 @@ public class ClaimService {
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalStateException("no move back to DRAFT");
         };
-        audit.change(event, sheetId, by, "person", person.getName(),
-                "amount", claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                "date", claim.getDate());
+        auditClaim(event, sheetId, by, person, claim, number);
         return saved;
+    }
+
+    /** Record a change to a claim; a claim with a number carries number= at the end of the line. */
+    private void auditClaim(String event, String sheetId, String by, Person person, Claim claim, Long number) {
+        String amount = claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        if (number == null) {
+            audit.change(event, sheetId, by, "person", person.getName(), "amount", amount, "date", claim.getDate());
+        } else {
+            audit.change(event, sheetId, by, "person", person.getName(), "amount", amount, "date", claim.getDate(),
+                    "number", number);
+        }
     }
 }

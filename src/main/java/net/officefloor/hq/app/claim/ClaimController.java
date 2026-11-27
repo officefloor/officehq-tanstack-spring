@@ -28,11 +28,11 @@ public class ClaimController {
 
     /** A claim as the screen shows it: the amount always with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
-            ClaimStatus status) {
+            ClaimStatus status, Long number) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
-                    c.getStatus());
+                    c.getStatus(), c.getNumber());
         }
     }
 

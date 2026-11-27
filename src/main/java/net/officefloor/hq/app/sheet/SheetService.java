@@ -36,6 +36,20 @@ public class SheetService {
         return saved;
     }
 
+    /**
+     * Give out the next claim number on a sheet: 1, 2, ... with no gaps and never reused. The sheet
+     * row is locked until the caller's transaction ends, so users opening claims at the same moment
+     * each get their own number.
+     */
+    @Transactional
+    public long nextClaimNumber(String id) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        long number = sheet.takeNextClaimNumber();
+        sheets.saveAndFlush(sheet);
+        return number;
+    }
+
     private Sheet create(String id) {
         try {
             return sheets.saveAndFlush(new Sheet(id));

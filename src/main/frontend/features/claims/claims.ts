@@ -4,7 +4,7 @@ import { useCurrentSheet } from '../session/session';
 
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null };
 
 /** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
 export function counts(c: Claim): boolean {

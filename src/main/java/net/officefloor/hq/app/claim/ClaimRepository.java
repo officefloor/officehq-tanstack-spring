@@ -2,7 +2,9 @@ package net.officefloor.hq.app.claim;
 
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 
 public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
@@ -10,4 +12,8 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
 
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
+
+    /** The claim, locked for update until the transaction ends. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Claim> findWithLockByIdAndSheetId(Long id, String sheetId);
 }
