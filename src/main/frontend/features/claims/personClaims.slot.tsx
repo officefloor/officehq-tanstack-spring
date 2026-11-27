@@ -630,6 +630,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>
               <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today, graceOn(late, gradeOn(person, c.date), c.date)) ? 'yes' : 'no') : ''}</td>
               <td data-testid="claim-status">{c.status}</td>
+              <td data-testid="claim-batch">{c.settleBatch ?? ''}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</td>

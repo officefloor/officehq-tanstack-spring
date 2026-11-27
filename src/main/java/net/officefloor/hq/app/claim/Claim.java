@@ -115,6 +115,10 @@ public class Claim {
     @Column(name = "tags", length = 1000)
     private String tags;
 
+    /** The bulk settle batch that settled the claim (or made it PENDING); none when settled one at a time. */
+    @Column(name = "settle_batch")
+    private Long settleBatch;
+
     protected Claim() {
     }
 
@@ -353,6 +357,14 @@ public class Claim {
 
     public void setTags(String tags) {
         this.tags = tags;
+    }
+
+    public Long getSettleBatch() {
+        return settleBatch;
+    }
+
+    public void setSettleBatch(Long settleBatch) {
+        this.settleBatch = settleBatch;
     }
 
     public String getVoidReason() {

@@ -43,6 +43,10 @@ public class Sheet {
     @Column(name = "period_numbering_from")
     private LocalDate periodNumberingFrom;
 
+    /** The number of the sheet's last bulk settle batch (0 before the first). */
+    @Column(name = "last_settle_batch", nullable = false)
+    private long lastSettleBatch;
+
     /** Whether the sheet is archived: everything stays visible and every change is refused. */
     @Column(name = "archived", nullable = false)
     private boolean archived;
@@ -78,6 +82,16 @@ public class Sheet {
 
     public void archive() {
         this.archived = true;
+    }
+
+    /** The number of the sheet's last bulk settle batch; 0 when there has been none. */
+    public long getLastSettleBatch() {
+        return lastSettleBatch;
+    }
+
+    /** Give out the next bulk settle batch number on this sheet. */
+    public long takeNextSettleBatch() {
+        return ++lastSettleBatch;
     }
 
     /** Give out the next claim number on this sheet. */

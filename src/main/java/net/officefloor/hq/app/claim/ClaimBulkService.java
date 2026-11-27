@@ -95,13 +95,19 @@ public class ClaimBulkService {
             return new Result(0, selected.size());
         }
         int done = 0;
+        List<Long> changed = new ArrayList<>();
         for (Claim c : inListOrder(sheetId, selected)) {
             try {
                 service.changeStatus(sheetId, c.getId(), to, by);
+                changed.add(c.getId());
                 done++;
             } catch (ResponseStatusException refused) {
                 // left as it is
             }
+        }
+        if (to == ClaimStatus.SETTLED) {
+            // a bulk settle that settled at least one claim (PENDING counts) is a numbered batch
+            service.markSettleBatch(sheetId, changed);
         }
         // a selected id that is not a claim of this sheet is refused too
         return new Result(done, selected.size() - done);

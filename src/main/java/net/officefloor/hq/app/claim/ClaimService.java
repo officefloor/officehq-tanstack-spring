@@ -700,6 +700,24 @@ public class ClaimService {
     }
 
     /**
+     * Number a bulk settle batch: the sheet's next batch number, kept on each claim the bulk settle
+     * settled (or made PENDING). Nothing for an empty batch.
+     */
+    @Transactional
+    public void markSettleBatch(String sheetId, List<Long> ids) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        long batch = sheets.nextSettleBatch(sheetId);
+        for (Long id : ids) {
+            claims.findWithLockByIdAndSheetId(id, sheetId).ifPresent(c -> {
+                c.setSettleBatch(batch);
+                claims.saveAndFlush(c);
+            });
+        }
+    }
+
+    /**
      * A steward rejects a PENDING claim with a reason: it goes back to OPEN, bound again by its
      * person's last statement if that statement included it. Refused (409) for a claim that is not
      * PENDING or a user who is not a steward.

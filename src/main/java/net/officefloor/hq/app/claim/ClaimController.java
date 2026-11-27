@@ -38,7 +38,8 @@ public class ClaimController {
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
-            boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason, List<String> comments) {
+            boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason, List<String> comments,
+            Long settleBatch) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
             return of(c, c.getDate(), log, comments, today);
@@ -61,7 +62,7 @@ public class ClaimController {
                     c.getDeferredUntil(), c.getProofs(),
                     log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason(),
-                    comments.stream().map(ClaimComment::line).toList());
+                    comments.stream().map(ClaimComment::line).toList(), c.getSettleBatch());
         }
     }
 

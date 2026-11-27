@@ -42,7 +42,8 @@ public class SheetController {
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
-            Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold) {
+            Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
+            Long lastSettleBatch) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -75,7 +76,8 @@ public class SheetController {
                     cap == null ? null : cap.toPlainString(),
                     proofThreshold == null ? null : proofThreshold.toPlainString(),
                     noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
-                    settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold);
+                    settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold,
+                    s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch());
         }
     }
 

@@ -227,6 +227,16 @@ public class SheetService {
         return load(sheetId).periodNumberingInForce();
     }
 
+    /** Give out the sheet's next bulk settle batch number (1, 2, ...); the sheet row is locked until the caller's transaction ends. */
+    @Transactional
+    public long nextSettleBatch(String id) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        long batch = sheet.takeNextSettleBatch();
+        sheets.saveAndFlush(sheet);
+        return batch;
+    }
+
     /**
      * Give out the next number of one of the sheet's per-period sequences (1, 2, ...), with no gaps and
      * never reused; the sheet row is locked until the caller's transaction ends.
