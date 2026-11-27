@@ -9,6 +9,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.holiday.HolidayService;
 import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
@@ -37,10 +38,12 @@ public class ClaimService {
     private final RoleService roles;
     private final ClaimLogRepository log;
     private final WatchService watches;
+    private final HolidayService holidays;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
-            WatchService watches) {
+            WatchService watches, HolidayService holidays) {
+        this.holidays = holidays;
         this.watches = watches;
         this.log = log;
         this.roles = roles;
@@ -123,6 +126,14 @@ public class ClaimService {
         return person.getTerms() != null ? person.getTerms() : sheets.termsFor(sheetId, person.gradeOn(on), on);
     }
 
+    /**
+     * The due-by a person's claim dated on a date is fixed with now: its date plus its terms, moved past
+     * the holidays on the sheet now to the next day that is not one.
+     */
+    private LocalDate dueByFor(String sheetId, Person person, LocalDate on) {
+        return holidays.pastHolidays(sheetId, on.plusDays(termsFor(sheetId, person, on)));
+    }
+
     /** Add a claim (not a correction) to a person; a missing date takes the sheet's entry date, else its today. */
     @Transactional
     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String by) {
@@ -140,8 +151,8 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate on = date != null ? date : sheets.entryDefault(sheetId);
-        // the claim belongs to the period of the due-by it would be fixed with: its date plus its terms
-        LocalDate dueBy = on.plusDays(termsFor(sheetId, person, on));
+        // the claim belongs to the period of the due-by it would be fixed with: its date plus its terms, past any holiday
+        LocalDate dueBy = dueByFor(sheetId, person, on);
         periods.requireOpenOn(sheetId, dueBy);
         requireNotAfterRetirement(person, on);
         requireCorrects(sheetId, personId, amount, corrects);
@@ -366,7 +377,7 @@ public class ClaimService {
         claim.setAmount(claim.getAmount().subtract(amount));
         claim.unbind();
         claims.saveAndFlush(claim);
-        LocalDate partDueBy = claim.getDate().plusDays(termsFor(sheetId, person, claim.getDate()));
+        LocalDate partDueBy = dueByFor(sheetId, person, claim.getDate());
         String number = nextNumber(sheetId, partDueBy);
         Claim part = new Claim(sheetId, person.getId(), amount, claim.getDate(), claim.getNote());
         part.setStatus(ClaimStatus.OPEN);
