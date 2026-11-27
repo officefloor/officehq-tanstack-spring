@@ -114,7 +114,7 @@ public class RollupService {
         /**
          * The late charge a claim would have were it OPEN, whatever its status: for each full 30 days
          * it is overdue, the late percent in force on that boundary date (its due-by plus any grace, plus
-         * 30, 60, 90 ... days) of its figure, each rounded like the claim, added up; a boundary at 0.00 adds nothing.
+         * 30, 60, 90 ... days) of its figure plus the charges of the boundaries before it (compounding), each rounded like the claim, added up; a boundary at 0.00 adds nothing.
          */
         public BigDecimal chargeAsOpen(Claim c, String grade, BigDecimal base) {
             if (base == null || today == null || c.isCorrection()) {
@@ -127,7 +127,8 @@ public class RollupService {
             for (long i = 1; i <= periods; i++) {
                 BigDecimal pct = settings.latePctOn(dueBy.plusDays(30 * i));
                 if (pct.signum() != 0) {
-                    total = total.add(base.multiply(pct).divide(BigDecimal.valueOf(100), 2, mode));
+                    // compounding: the percent applies to the figure plus the charges before it
+                    total = total.add(base.add(total).multiply(pct).divide(BigDecimal.valueOf(100), 2, mode));
                 }
             }
             return total;

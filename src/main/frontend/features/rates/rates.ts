@@ -176,7 +176,7 @@ function addDays(date: string, days: number): string {
  * The late charge on a claim whose figure (bound, else the live rate figure alone) is `base`: an OPEN (or PENDING) claim whose
  * due-by (fixed when it was created; else its date plus the terms) is before today gains, for every full 30 days
  * it is overdue, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of its
- * figure, each rounded to two decimals by the claim's rounding, added up; a boundary at 0.00 adds nothing.
+ * figure plus the charges of the boundaries before it (compounding), each rounded to two decimals by the claim's rounding, added up; a boundary at 0.00 adds nothing.
  * Never bound by a statement. With grace days in force on the claim's date for `grade` (its person's
  * grade then), the overdue days and the boundaries count from its due-by plus the grace.
  */
@@ -188,7 +188,9 @@ export function lateCharge(claim: DueClaim, base: string, late: Late, grade?: st
   const charges: string[] = [];
   for (let i = 1; i <= periods; i++) {
     const pct = latePctOn(addDays(dueBy, 30 * i), late);
-    if (hundredths(pct) !== 0n) charges.push(applyRate(base, pct, roundingOf(claim, late)));
+    // compounding: the percent applies to the figure plus the charges of the boundaries before it
+    const on = charges.length === 0 ? base : sumKnown([base, ...charges]);
+    if (hundredths(pct) !== 0n) charges.push(applyRate(on, pct, roundingOf(claim, late)));
   }
   return charges.length === 0 ? '0.00' : sumKnown(charges);
 }
