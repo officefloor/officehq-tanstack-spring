@@ -13,11 +13,14 @@ import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Actions on many selected claims at once. Each claim is acted on in its own transaction (through
- * {@link ClaimService}), so one that is refused changes nothing and leaves the others to go ahead.
+ * Actions on many selected claims at once. For open and reassign each claim is acted on in its own
+ * transaction (through {@link ClaimService}), so one that is refused changes nothing and leaves the
+ * others to go ahead; a bulk settle is all or nothing.
  */
 @Service
 public class ClaimBulkService {
@@ -31,9 +34,11 @@ public class ClaimBulkService {
     private final PersonRepository people;
     private final RoleService roles;
     private final SheetService sheets;
+    private final TransactionTemplate transactions;
 
     public ClaimBulkService(ClaimService service, ClaimRepository claims, PersonRepository people, RoleService roles,
-            SheetService sheets) {
+            SheetService sheets, PlatformTransactionManager transactionManager) {
+        this.transactions = new TransactionTemplate(transactionManager);
         this.sheets = sheets;
         this.service = service;
         this.claims = claims;
@@ -50,11 +55,40 @@ public class ClaimBulkService {
     }
 
     /**
-     * Settle each selected claim by exactly the rules of settling one claim, in list order; a claim
-     * that goes to PENDING counts as settled, each that cannot be settled is left as it is.
+     * Settle the selected claims all or nothing, by exactly the rules of settling one claim, in list
+     * order, in one transaction: a claim that goes to PENDING counts as settled; if any one cannot be
+     * settled (or is not a claim of this sheet) the whole batch is rolled back, every selected claim
+     * counts as refused and nothing is written. A batch that goes through is numbered and its
+     * BATCH_SETTLED line written after the claims' own lines.
      */
     public Result settle(String sheetId, Collection<Long> ids, String by) {
-        return each(sheetId, ids, by, ClaimStatus.SETTLED);
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        if (selected.isEmpty()) {
+            return new Result(0, 0);
+        }
+        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
+            return new Result(0, selected.size());
+        }
+        Boolean done = transactions.execute(tx -> {
+            List<Claim> listed = inListOrder(sheetId, selected);
+            if (listed.size() != selected.size()) {
+                // a selected id that is not a claim of this sheet: refused, so is the whole batch
+                tx.setRollbackOnly();
+                return false;
+            }
+            List<Claim> settled = new ArrayList<>();
+            for (Claim c : listed) {
+                try {
+                    settled.add(service.changeStatus(sheetId, c.getId(), ClaimStatus.SETTLED, by));
+                } catch (ResponseStatusException refused) {
+                    tx.setRollbackOnly();
+                    return false;
+                }
+            }
+            service.markSettleBatch(sheetId, settled, by);
+            return true;
+        });
+        return Boolean.TRUE.equals(done) ? new Result(selected.size(), 0) : new Result(0, selected.size());
     }
 
     /**
@@ -95,19 +129,13 @@ public class ClaimBulkService {
             return new Result(0, selected.size());
         }
         int done = 0;
-        List<Long> changed = new ArrayList<>();
         for (Claim c : inListOrder(sheetId, selected)) {
             try {
                 service.changeStatus(sheetId, c.getId(), to, by);
-                changed.add(c.getId());
                 done++;
             } catch (ResponseStatusException refused) {
                 // left as it is
             }
-        }
-        if (to == ClaimStatus.SETTLED) {
-            // a bulk settle that settled at least one claim (PENDING counts) is a numbered batch
-            service.markSettleBatch(sheetId, changed);
         }
         // a selected id that is not a claim of this sheet is refused too
         return new Result(done, selected.size() - done);
