@@ -6,6 +6,8 @@ import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +41,26 @@ public class SheetService {
     /** Load a sheet by id; an id never used before starts an empty sheet. */
     public Sheet load(String id) {
         return sheets.findById(id).orElseGet(() -> create(id));
+    }
+
+    /** Whether the sheet is archived (a sheet never loaded is not). */
+    @Transactional(readOnly = true)
+    public boolean isArchived(String sheetId) {
+        return sheets.findById(sheetId).map(Sheet::isArchived).orElse(false);
+    }
+
+    /** Archive the sheet: from then on every change to it is refused. */
+    @Transactional
+    public Sheet archive(String id, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        if (sheet.isArchived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet is archived");
+        }
+        sheet.archive();
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SHEET_ARCHIVED", id, by);
+        return saved;
     }
 
     /**

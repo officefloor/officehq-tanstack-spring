@@ -27,8 +27,9 @@ function PasteBox() {
   const paste = useMutation({
     mutationFn: (t: string) =>
       postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/paste-claims`, { text: t, by: user }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
+    // the count shows as soon as the paste answers; the sheet's rows are re-read behind it
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
     },
   });
   const submit = useSubmitOnce(paste);

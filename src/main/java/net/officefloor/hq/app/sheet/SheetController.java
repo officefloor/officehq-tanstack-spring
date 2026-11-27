@@ -13,6 +13,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -39,7 +42,7 @@ public class SheetController {
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
             String cap, String proofThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
-            Integer graceDays) {
+            Integer graceDays, boolean archived) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -61,7 +64,7 @@ public class SheetController {
                     s.getPeriodNumberingFrom(), gradeTerms,
                     cap == null ? null : cap.toPlainString(),
                     proofThreshold == null ? null : proofThreshold.toPlainString(), settings.recorded(), perms,
-                    settings.graceDays());
+                    settings.graceDays(), s.isArchived());
         }
     }
 
@@ -217,9 +220,11 @@ public class SheetController {
     }
 
     private final SheetService service;
+    private final RoleService roles;
 
-    public SheetController(SheetService service) {
+    public SheetController(SheetService service, RoleService roles) {
         this.service = service;
+        this.roles = roles;
     }
 
     private SheetView view(Sheet sheet) {
@@ -247,6 +252,22 @@ public class SheetController {
     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SetToday body) {
         return view(service.setToday(id.trim(), body.today(), body.by().trim()));
+    }
+
+    /** Who archives the sheet. */
+    public record ArchiveForm(@NotBlank @Size(max = 100) String by) {
+    }
+
+    /** Archive the sheet: a steward only; from then on every change to it is refused. */
+    @PostMapping("/{id}/archive")
+    public SheetView archive(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody ArchiveForm body) {
+        String sheet = id.trim();
+        String by = body.by().trim();
+        if (roles.roleOf(sheet, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward can archive the sheet");
+        }
+        return view(service.archive(sheet, by));
     }
 
     /** Change the sheet's clerk limit. */

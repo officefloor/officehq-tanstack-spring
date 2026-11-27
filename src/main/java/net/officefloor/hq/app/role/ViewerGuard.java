@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.lang.reflect.RecordComponent;
 import java.lang.reflect.Type;
 import java.util.Map;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.core.MethodParameter;
 import org.springframework.http.HttpInputMessage;
 import org.springframework.http.HttpStatus;
@@ -20,15 +21,18 @@ import org.springframework.web.server.ResponseStatusException;
  * A viewer can change nothing. Every change to a sheet is a request whose body names who takes it
  * ({@code by}); when that user is a viewer of the sheet the request is refused before it reaches its
  * handler, so it writes nothing. A handler marked {@link ViewerGoesThrough} (a bulk or generate
- * action) is let through and does nothing for a viewer itself.
+ * action) is let through and does nothing for a viewer itself. Likewise every change to an archived
+ * sheet is refused here, a bulk action again doing nothing itself.
  */
 @ControllerAdvice
 public class ViewerGuard extends RequestBodyAdviceAdapter {
 
     private final RoleService roles;
+    private final SheetService sheets;
 
-    public ViewerGuard(RoleService roles) {
+    public ViewerGuard(RoleService roles, SheetService sheets) {
         this.roles = roles;
+        this.sheets = sheets;
     }
 
     @Override
@@ -45,6 +49,9 @@ public class ViewerGuard extends RequestBodyAdviceAdapter {
         }
         String by = by(body);
         String sheet = sheetId();
+        if (by != null && sheet != null && sheets.isArchived(sheet)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet is archived");
+        }
         if (by != null && sheet != null && roles.isViewer(sheet, by.trim())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "a viewer can change nothing");
         }

@@ -11,7 +11,7 @@ export type Dated = { from: string; value: string | null };
  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
  */
-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; dated?: Record<string, Dated[]> };
+export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; dated?: Record<string, Dated[]>; archived?: boolean };
 
 /** The sheet's starting floor and late percent: in force before every from-date recorded. */
 export const START_FLOOR = '1.00';
