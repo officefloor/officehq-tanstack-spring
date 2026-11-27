@@ -1,0 +1,64 @@
+{
+  "checkpoint": 194,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp194_settle-as-of-date",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A claim can be settled as of a date: a date entry beside the settle button. With a date on or\nbefore the sheet's today, the frozen figure is the claim's due as it stood at the end of that day\n(every change made while the sheet's today was on or before that date, with that date as today, as\nthe as-of view works it out), and CLAIM_SETTLED gains on=<date> at its end; a date after today, or\na claim that did not exist then, is refused with an error on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim can be settled as of a date: a date entry beside the settle button. With a date on or\nbefore the sheet's today, the frozen figure is the claim's due as it stood at the end of that day\n(every change made while the sheet's today was on or before that date, with that date as today, as\nthe as-of view works it out), and CLAIM_SETTLED gains on=<date> at its end; a date after today, or\na claim that did not exist then, is refused with an error on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "d51b401079a7572c28cb26cce6a40f5086eb89f8",
+  "reset_sha": "",
+  "preagent_sha": "3a06c72c168f1dda84a1ffcdd84b67d2264c2854",
+  "prev_sha": "3a06c72c168f1dda84a1ffcdd84b67d2264c2854",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9172712000000001,
+    "input_tokens": 40,
+    "output_tokens": 12064,
+    "cache_read_tokens": 916316,
+    "cache_creation_tokens": 61571,
+    "num_turns": 21,
+    "duration_ms": 374758,
+    "duration_api_ms": 118999,
+    "model": "claude-opus-5-5",
+    "session_id": "ccbfa367-6073-4e4f-a91c-3adcd32ebe76",
+    "stop_reason": "success",
+    "result_text": "You can now settle a claim as of a date, and all 4 Playwright tests in `bin/e2e` pass.\n\n**On screen:** each claim row has a date box (`claim-settle-date`) beside the Settle button. Leave it blank and Settle works exactly as before. Changing the date clears any error showing on the row, and the box empties after a successful settle.\n\n**What happens on the server:**\n- **Date after the sheet's today:** refused, and the claim's row shows its error.\n- **Date on or before today:** the server works out the claim's due on that date in a separate transaction that is always rolled back. It loads the sheet as it stood at the end of that day using the same mechanism as the as-of view (`SheetHistoryService.showAsOf`), then calculates the due the same way as for the sheet now. Late charges and the minimum floor are counted only as they stood then.\n- **Claim that didn't exist on that date:** refused, with the error on the claim.\n- **Otherwise:** the claim is settled with that figure, and the usual settle checks (permissions, four-eyes rule, deferral, proof, clerk limit) are run against it. `CLAIM_SETTLED` gets `on=<date>` at the end of the line.\n\n**Files:**\n- New: `claim/ClaimAsOfService.java` (works out the due as of the date).\n- `ClaimController.java`: the settle request takes an optional `on` date.\n- `ClaimService.java`: a `settleAsOf` method, and the settle audit line can end with the extra field.\n- `features/claims/claims.slot.tsx`: the date box and sending the date.\n\n**Things to know:**\n- The as-of figure is worked out just before the settle's own transaction starts, because the as-of view needs a transaction of its own. A change that lands in that split second could make the figure slightly stale.\n- The claim's log line still shows the date it was actually settled; only the frozen due and the audit line reflect the as-of date. The test expects this.\n- The as-of date isn't stored on the claim \u2014 it appears only in the audit line.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9172712000000001,
+        "num_turns": 21,
+        "duration_ms": 374758,
+        "duration_api_ms": 118999,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp194.agent.jsonl",
+  "agent_diff_file": "cp194.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
