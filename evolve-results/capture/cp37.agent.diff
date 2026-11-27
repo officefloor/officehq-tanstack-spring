@@ -1,0 +1,228 @@
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 3df2cd88..a465c210 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -12,7 +12,7 @@ import { claimDue, useRates } from '../rates/rates';
+ import { periodOf, usePeriods } from '../periods/periods';
+ import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
+ import { dueBy, isOverdue } from '../overdue/overdue';
+-import { gradeOn } from '../people/people';
++import { gradeOn, usePeople } from '../people/people';
+ import { useSelectedClaims } from './selection';
+ 
+ // A person's claims: their claimed total as a column on the row, and under the row the list of
+@@ -68,12 +68,34 @@ function ClaimActions({
+     },
+   });
+   const submitAct = useSubmitOnce(act);
++  const people = usePeople();
++  const [moveTo, setMoveTo] = useState('');
++  const move = useMutation({
++    mutationFn: (personId: number) =>
++      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/reassign`, {
++        by: user,
++        personId,
++      }),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
++    },
++  });
++  const submitMove = useSubmitOnce(move);
+   const run = (action: StatusAction) => {
+     setEditRefused(false);
++    move.reset();
+     submitAct(action);
+   };
++  const reassign = () => {
++    setEditRefused(false);
++    act.reset();
++    move.reset();
++    const target = Number(moveTo);
++    submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
++  };
+   const edit = () => {
+     act.reset();
++    move.reset();
+     if (claim.status !== 'DRAFT') {
+       setEditRefused(true);
+       return;
+@@ -115,6 +137,29 @@ function ClaimActions({
+           Cancel
+         </button>
+       )}
++      <select
++        data-testid="claim-reassign-to"
++        value={moveTo}
++        onChange={(e) => {
++          setMoveTo(e.target.value);
++          move.reset();
++        }}
++      >
++        <option value="">Move to…</option>
++        {(people.data ?? []).map((p) => (
++          <option key={p.id} value={String(p.id)}>
++            {p.name}
++          </option>
++        ))}
++      </select>
++      <button type="button" data-testid="claim-reassign" disabled={move.isPending} onClick={reassign}>
++        Reassign
++      </button>
++      {move.isError && (
++        <span data-testid="claim-error">
++          Only a steward can move a claim, and only a draft, open or pending one, to another person on the sheet (not into a closed period, nor dated after that person retired).
++        </span>
++      )}
+       {editRefused && (
+         <span data-testid="claim-error">
+           Only a draft claim can be edited; to change an open claim, void it and add a new one.
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 8b8b57d4..7e93d67c 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -63,6 +63,10 @@ public class Claim {
+     @Column(name = "corrects_number")
+     private String corrects;
+ 
++    /** Where the claim is listed, newest first (none: by its id); set when the claim moves to another person. */
++    @Column(name = "list_rank")
++    private Long listRank;
++
+     protected Claim() {
+     }
+ 
+@@ -86,6 +90,17 @@ public class Claim {
+         return personId;
+     }
+ 
++    /** Move the claim to another person, listed at the given rank (as their newest claim). */
++    public void moveTo(Long personId, long listRank) {
++        this.personId = personId;
++        this.listRank = listRank;
++    }
++
++    /** Where the claim is listed, newest first: its list rank, else its id. */
++    public long getListRank() {
++        return listRank != null ? listRank : id;
++    }
++
+     public BigDecimal getAmount() {
+         return amount;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 1504ca2e..d6fa1f51 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -91,6 +91,10 @@ public class ClaimController {
+     public record RejectForm(@NotBlank @Size(max = 500) String reason, @NotBlank @Size(max = 100) String by) {
+     }
+ 
++    /** Who is moving a claim, and the person (by id) it moves to. */
++    public record ReassignForm(@NotNull Long personId, @NotBlank @Size(max = 100) String by) {
++    }
++
+     /** The claims selected for a bulk action, and who takes it. */
+     public record BulkForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotBlank @Size(max = 100) String by) {
+     }
+@@ -167,6 +171,13 @@ public class ClaimController {
+         return ClaimView.of(service.reject(sheet.trim(), id, body.reason().trim(), body.by().trim()));
+     }
+ 
++    /** Move a DRAFT, OPEN or PENDING claim to another person (a steward). */
++    @PostMapping("/claims/{id}/reassign")
++    public ClaimView reassign(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @Valid @RequestBody ReassignForm body) {
++        return ClaimView.of(service.reassign(sheet.trim(), id, body.personId(), body.by().trim()));
++    }
++
+     /** Void a DRAFT, OPEN or PENDING claim. */
+     @PostMapping("/claims/{id}/void")
+     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+index fe52c3f1..51914ca9 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimRepository.java
+@@ -5,12 +5,22 @@ import java.util.Optional;
+ import jakarta.persistence.LockModeType;
+ import org.springframework.data.jpa.repository.JpaRepository;
+ import org.springframework.data.jpa.repository.Lock;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
+ 
+ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+ 
+     /** The claims on a sheet, newest first. */
+     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
+ 
++    /** The claims on a sheet as they are listed, newest first (a moved claim by its list rank). */
++    @Query("select c from Claim c where c.sheetId = :sheetId order by coalesce(c.listRank, c.id) desc, c.id desc")
++    List<Claim> findListedBySheetId(@Param("sheetId") String sheetId);
++
++    /** The highest list rank on a sheet (a claim not moved ranks by its id); none for a sheet with no claims. */
++    @Query("select max(coalesce(c.listRank, c.id)) from Claim c where c.sheetId = :sheetId")
++    Long maxListRank(@Param("sheetId") String sheetId);
++
+     /** A person's claims on a sheet, newest first. */
+     List<Claim> findBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 174ae74b..ef892e94 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -47,7 +47,46 @@ public class ClaimService {
+     /** Every claim on a sheet, newest first. */
+     @Transactional(readOnly = true)
+     public List<Claim> list(String sheetId) {
+-        return claims.findBySheetIdOrderByIdDesc(sheetId);
++        return claims.findListedBySheetId(sheetId);
++    }
++
++    /**
++     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. The claim keeps its
++     * number and date, loses any figure a statement bound it to (it is live again until its new person's
++     * next statement) and is listed as its new person's newest claim. Refused (409) for a user who is not
++     * a steward, a SETTLED or VOID claim, the claim's own person, a claim dated in a closed period or
++     * after the new person retired, and a correction the new person has no settled claim for.
++     */
++    @Transactional
++    public Claim reassign(String sheetId, Long id, Long toPersonId, String by) {
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward moves a claim");
++        }
++        ClaimStatus status = claim.getStatus();
++        if (status != ClaimStatus.DRAFT && !status.isOpen()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + status + " claim cannot move");
++        }
++        Person from = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        Person to = people.findByIdAndSheetId(toPersonId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no such person on the sheet"));
++        if (from.getId().equals(to.getId())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is already " + to.getName() + "'s");
++        }
++        periods.requireOpenOn(sheetId, claim.getDate());
++        requireNotAfterRetirement(to, claim.getDate());
++        requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects());
++        Long top = claims.maxListRank(sheetId);
++        claim.moveTo(to.getId(), (top == null ? 0 : top) + 1);
++        claim.unbind();
++        Claim saved = claims.saveAndFlush(claim);
++        auditClaim("CLAIM_REASSIGNED", sheetId, by, to, claim, claim.getNumber(),
++                "from", from.getName(), "to", to.getName());
++        rollup.report(sheetId, by, before);
++        return saved;
+     }
+ 
+     /** Add a claim (not a correction) to a person; a missing date takes the sheet's today. */
+diff --git a/src/main/resources/db/migration/V28__claim_reassign.sql b/src/main/resources/db/migration/V28__claim_reassign.sql
+new file mode 100644
+index 00000000..4123e7f7
+--- /dev/null
++++ b/src/main/resources/db/migration/V28__claim_reassign.sql
+@@ -0,0 +1,3 @@
++-- A claim moved to another person is listed as that person's newest claim: its list rank (none: its
++-- id) places it in the newest-first list, ties going to the higher id.
++ALTER TABLE claim ADD COLUMN list_rank BIGINT;
