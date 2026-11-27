@@ -13,6 +13,8 @@ export type PlanView = {
   every: number | null;
   day: number | null;
   end: string;
+  // The descendant sheet its claims are made on (null: this sheet).
+  sheet?: string | null;
   generated: number;
   // The first five plan dates after the sheet's today and on or before the end.
   nextDates: string[];

@@ -8,8 +8,8 @@ import { usePersonRowAction } from '../people/usePersonRowAction';
 import type { PersonView } from '../people/usePeople';
 import { plansKey, usePlans, type PlanView } from './usePlans';
 
-type Fields = { amount: string; start: string; every: string; day: string; end: string };
-const EMPTY: Fields = { amount: '', start: '', every: '', day: '', end: '' };
+type Fields = { amount: string; start: string; every: string; day: string; end: string; sheet: string };
+const EMPTY: Fields = { amount: '', start: '', every: '', day: '', end: '', sheet: '' };
 // An amount the claim form takes for a claim that corrects nothing: at most two decimals, not negative.
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 const NUMBER = /^\d+$/;
@@ -76,7 +76,13 @@ function PlanRow({ sheetId, user, personId, plan: p }: { sheetId: string; user: 
         </>
       )}{' '}
       from{' '}
-      <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>; made{' '}
+      <span data-testid="plan-start">{p.start}</span> to <span data-testid="plan-end">{p.end}</span>
+      {p.sheet ? (
+        <>
+          {' '}on sheet <span data-testid="plan-sheet">{p.sheet}</span>
+        </>
+      ) : null}
+      ; made{' '}
       <span data-testid="plan-generated">{p.generated}</span>; next{' '}
       <span data-testid="plan-next-dates">{(p.nextDates ?? []).join(', ')}</span>; paused{' '}
       <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
@@ -126,7 +132,8 @@ function PlanRow({ sheetId, user, personId, plan: p }: { sheetId: string; user: 
 // The person's plans (each with how many claims it has made so far) and a form that adds one: an
 // amount, a start date (blank: the sheet's today), either every N days (at least 1) or a day of the
 // month (1 to 31, monthly), and an end date. An end before the start, a bad amount, interval or day, or
-// both or neither of every and day, is refused, shown on the row.
+// both or neither of every and day, is refused, shown on the row. A plan may name one of the sheet's
+// descendants: its claims are then made there, for the person of the same name; any other sheet is refused.
 function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const plans = usePlans(sheetId);
   const [fields, setFields] = useState<Fields>(EMPTY);
@@ -140,6 +147,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
         every: f.every.trim(),
         day: f.day.trim(),
         end: f.end.trim(),
+        sheet: f.sheet.trim(),
         user,
       };
       if (!AMOUNT.test(body.amount)) return Promise.reject(new Error('invalid amount'));
@@ -224,6 +232,13 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
           value={fields.end}
           onChange={(e) => change({ end: e.target.value })}
         />{' '}
+        <input
+          data-testid="plan-form-sheet"
+          aria-label="Plan sheet"
+          placeholder="Descendant sheet (optional)"
+          value={fields.sheet}
+          onChange={(e) => change({ sheet: e.target.value })}
+        />{' '}
         <button type="submit" data-testid="plan-form-submit" disabled={add.isPending}>
           Add plan
         </button>
@@ -231,7 +246,7 @@ function PersonPlans({ sheetId, user, person }: { sheetId: string; user: string;
       {add.isError && (
         <p role="alert" data-testid="plan-error">
           A plan needs an amount (not negative) with at most two decimals, either every 1 day or more or a day of
-          the month from 1 to 31, and an end not before its start.
+          the month from 1 to 31, an end not before its start, and a sheet (if any) that is one of this sheet's descendants.
         </p>
       )}
     </td>

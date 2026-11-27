@@ -33,7 +33,12 @@ public class PlanController {
     public record PlanRequest(@NotNull @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String amount,
             @Pattern(regexp = DATE) String start, @Pattern(regexp = NUMBER) String every,
             @Pattern(regexp = NUMBER) String day,
-            @NotNull @Pattern(regexp = DATE) String end, @NotBlank @Size(max = 200) String user) {
+            @NotNull @Pattern(regexp = DATE) String end, @Size(max = 200) String sheet,
+            @NotBlank @Size(max = 200) String user) {
+
+        String sheetValue() {
+            return sheet == null || sheet.isBlank() ? null : sheet.strip();
+        }
 
         BigDecimal amountValue() {
             return new BigDecimal(amount.strip()).setScale(2);
@@ -68,7 +73,8 @@ public class PlanController {
      * five after the sheet's today, on or before its end).
      */
     public record PlanView(long id, long personId, String amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, long generated, List<LocalDate> nextDates, boolean paused, List<ChangeView> changes) {
+            LocalDate end, String sheet, long generated, List<LocalDate> nextDates, boolean paused,
+            List<ChangeView> changes) {
         static final int NEXT = 5;
 
         static PlanView of(Plan p, long generated, LocalDate today, List<PlanPause> pauses) {
@@ -78,7 +84,7 @@ public class PlanController {
         static PlanView of(Plan p, long generated, LocalDate today, List<PlanPause> pauses,
                 List<PlanChange> changes) {
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2).toPlainString(), p.getStart(),
-                    p.getEvery(), p.getDay(), p.getEnd(), generated, p.datesAfter(today, NEXT, pauses),
+                    p.getEvery(), p.getDay(), p.getEnd(), p.getTargetSheet(), generated, p.datesAfter(today, NEXT, pauses),
                     pauses.stream().anyMatch(PlanPause::isOpen),
                     changes.stream().map(c -> new ChangeView(c.getChangedOn(),
                             c.getAmount().setScale(2).toPlainString())).toList());
@@ -121,7 +127,7 @@ public class PlanController {
         access.requireEditor(sheetId, request.user());
         Plan p = service.add(sheetId, personId, request.amountValue(), PlanRequest.date(request.start()),
                 PlanRequest.number(request.every()), PlanRequest.number(request.day()), PlanRequest.date(request.end()),
-                request.user());
+                request.sheetValue(), request.user());
         return PlanView.of(p, 0, service.today(sheetId), List.of());
     }
 

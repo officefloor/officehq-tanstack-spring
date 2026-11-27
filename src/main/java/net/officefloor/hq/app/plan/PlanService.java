@@ -12,7 +12,9 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.access.AccessService;
 import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetParentRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -42,11 +44,15 @@ public class PlanService {
     private final EntityManager entityManager;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate each;
+    private final SheetParentRepository parents;
+    private final AccessService access;
 
     public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses,
             PlanChangeRepository changes, PersonRepository people, SheetService sheets,
             ClaimService claims, EntityManager entityManager, ApplicationEventPublisher events,
-            PlatformTransactionManager txManager) {
+            PlatformTransactionManager txManager, SheetParentRepository parents, AccessService access) {
+        this.parents = parents;
+        this.access = access;
         this.plans = plans;
         this.made = made;
         this.pauses = pauses;
@@ -87,11 +93,12 @@ public class PlanService {
      * Add a plan to a person, either every N days ({@code every}) or monthly on a day of the month
      * ({@code day}, 1 to 31): exactly one of the two is given. A start left out takes the sheet's today.
      * An end before the start, an interval below 1, a day outside 1 to 31, or an amount the claim form would refuse for a claim correcting nothing
-     * (negative), is refused.
+     * (negative), is refused. A plan may name one of the sheet's descendants ({@code target}, null: none),
+     * on which its claims are then made; a sheet that is not a descendant is refused.
      */
     @Transactional
     public Plan add(String sheetId, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
-            LocalDate end, String user) {
+            LocalDate end, String target, String user) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
         LocalDate from = start != null ? start : sheets.get(sheetId).getToday();
@@ -110,11 +117,19 @@ public class PlanService {
         if (end == null || end.isBefore(from)) {
             throw refused("A plan's end cannot be before its start");
         }
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount.setScale(2), from, every, day, end));
-        events.publishEvent(new AuditEvent("PLAN_ADDED", sheetId, user.strip(), "name=" + person.getName(),
+        if (target != null && !parents.descendants(sheetId).contains(target)) {
+            throw refused("A plan's sheet must be one of the sheet's descendants");
+        }
+        Plan saved = plans.saveAndFlush(
+                new Plan(sheetId, personId, amount.setScale(2), from, every, day, end, target));
+        List<String> fields = new java.util.ArrayList<>(List.of("name=" + person.getName(),
                 "amount=" + saved.getAmount().setScale(2).toPlainString(), "start=" + saved.getStart(),
                 saved.getDay() != null ? "day=" + saved.getDay() : "every=" + saved.getEvery(),
                 "end=" + saved.getEnd()));
+        if (target != null) {
+            fields.add("sheet=" + target);
+        }
+        events.publishEvent(new AuditEvent("PLAN_ADDED", sheetId, user.strip(), fields.toArray(String[]::new)));
         return saved;
     }
 
@@ -253,9 +268,35 @@ public class PlanService {
                 || pauses.findByPlanIdOrderByIdAsc(planId).stream().anyMatch(p -> p.covers(day))) {
             return false;
         }
-        Claim claim = claims.add(sheetId, plan.getPersonId(), plan.getAmount().setScale(2), day, "", user);
+        String target = plan.getTargetSheet();
+        Claim claim;
+        if (target == null) {
+            claim = claims.add(sheetId, plan.getPersonId(), plan.getAmount().setScale(2), day, "", user);
+        } else {
+            // Made on the descendant, for its person of the same name (none: nothing made, tried again
+            // next time), by that sheet's rules and in its audit.
+            if (access.isArchived(target) || access.isViewer(target, user)) {
+                return false;
+            }
+            Long personId = namesake(sheetId, plan.getPersonId(), target);
+            if (personId == null) {
+                return false;
+            }
+            claim = claims.add(target, personId, plan.getAmount().setScale(2), day, "", user);
+        }
         made.saveAndFlush(new PlanClaim(sheetId, planId, day, claim.getId()));
         return true;
+    }
+
+    /** The id of the person on {@code target} with the same name as the plan's person, or null when none. */
+    private Long namesake(String sheetId, Long personId, String target) {
+        String name = people.findByIdAndSheetId(personId, sheetId).map(Person::getName).orElse(null);
+        if (name == null) {
+            return null;
+        }
+        List<Person> found = people.findBySheetIdAndNameIgnoreCase(target, name);
+        return found.stream().filter(p -> p.getName().equals(name)).findFirst()
+                .or(() -> found.stream().findFirst()).map(Person::getId).orElse(null);
     }
 
     private static ResponseStatusException refused(String why) {
