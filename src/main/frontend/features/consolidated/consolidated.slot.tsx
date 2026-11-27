@@ -3,8 +3,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useAsOf } from '../../api/asOf';
 import { SheetBody } from '../../slots/defs/sheetBody';
+import { GRADES } from '../people/usePeople';
+import { STATUSES } from '../summary/summary.slot';
 
-type ConsolidatedView = { people: number; dueTotal: string; overdueTotal: string };
+type ConsolidatedView = {
+  people: number;
+  dueTotal: string;
+  overdueTotal: string;
+  gradeDueTotals: Record<string, string>;
+  statusCounts: Record<string, number>;
+};
 
 /**
  * The consolidated figures of the sheet and all its descendants, as the store holds them now — or,
@@ -31,7 +39,8 @@ function useConsolidated(sheetId: string) {
 
 // Consolidated figures over the sheet and all its descendants: the number of people, and each
 // sheet's due-total and overdue-total (as that sheet shows them) added up. A sheet with no children
-// shows its own figures.
+// shows its own figures. Per grade: the due-totals of the people on it (retired people left out) added
+// up over the tree. Per status: how many claims of the tree have it.
 function Consolidated({ sheetId }: { sheetId: string; user: string }) {
   const data = useConsolidated(sheetId).data;
   return (
@@ -43,6 +52,38 @@ function Consolidated({ sheetId }: { sheetId: string; user: string }) {
         {' · '}
         Overdue total: <strong data-testid="consolidated-overdue-total">{data ? data.overdueTotal : ''}</strong>
       </p>
+      <table data-testid="consolidated-grades">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>Due total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g} data-testid={`consolidated-grade-${g}`}>
+              <td>{g}</td>
+              <td data-testid={`consolidated-grade-${g}-due-total`}>{data ? (data.gradeDueTotals[g] ?? '0.00') : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="consolidated-statuses">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {STATUSES.map((s) => (
+            <tr key={s} data-testid={`consolidated-status-${s}`}>
+              <td>{s}</td>
+              <td data-testid={`consolidated-status-${s}-count`}>{data ? (data.statusCounts[s] ?? 0) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
