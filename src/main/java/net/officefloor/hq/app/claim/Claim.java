@@ -63,6 +63,10 @@ public class Claim {
     @Column(name = "corrects_number")
     private String corrects;
 
+    /** Where the claim is listed, newest first (none: by its id); set when the claim moves to another person. */
+    @Column(name = "list_rank")
+    private Long listRank;
+
     protected Claim() {
     }
 
@@ -84,6 +88,17 @@ public class Claim {
 
     public Long getPersonId() {
         return personId;
+    }
+
+    /** Move the claim to another person, listed at the given rank (as their newest claim). */
+    public void moveTo(Long personId, long listRank) {
+        this.personId = personId;
+        this.listRank = listRank;
+    }
+
+    /** Where the claim is listed, newest first: its list rank, else its id. */
+    public long getListRank() {
+        return listRank != null ? listRank : id;
     }
 
     public BigDecimal getAmount() {

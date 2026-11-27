@@ -12,7 +12,7 @@ import { claimDue, useRates } from '../rates/rates';
 import { periodOf, usePeriods } from '../periods/periods';
 import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { dueBy, isOverdue } from '../overdue/overdue';
-import { gradeOn } from '../people/people';
+import { gradeOn, usePeople } from '../people/people';
 import { useSelectedClaims } from './selection';
 
 // A person's claims: their claimed total as a column on the row, and under the row the list of
@@ -68,12 +68,34 @@ function ClaimActions({
     },
   });
   const submitAct = useSubmitOnce(act);
+  const people = usePeople();
+  const [moveTo, setMoveTo] = useState('');
+  const move = useMutation({
+    mutationFn: (personId: number) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/reassign`, {
+        by: user,
+        personId,
+      }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitMove = useSubmitOnce(move);
   const run = (action: StatusAction) => {
     setEditRefused(false);
+    move.reset();
     submitAct(action);
+  };
+  const reassign = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    const target = Number(moveTo);
+    submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
   };
   const edit = () => {
     act.reset();
+    move.reset();
     if (claim.status !== 'DRAFT') {
       setEditRefused(true);
       return;
@@ -114,6 +136,29 @@ function ClaimActions({
         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
           Cancel
         </button>
+      )}
+      <select
+        data-testid="claim-reassign-to"
+        value={moveTo}
+        onChange={(e) => {
+          setMoveTo(e.target.value);
+          move.reset();
+        }}
+      >
+        <option value="">Move to…</option>
+        {(people.data ?? []).map((p) => (
+          <option key={p.id} value={String(p.id)}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <button type="button" data-testid="claim-reassign" disabled={move.isPending} onClick={reassign}>
+        Reassign
+      </button>
+      {move.isError && (
+        <span data-testid="claim-error">
+          Only a steward can move a claim, and only a draft, open or pending one, to another person on the sheet (not into a closed period, nor dated after that person retired).
+        </span>
       )}
       {editRefused && (
         <span data-testid="claim-error">

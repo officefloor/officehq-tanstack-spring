@@ -91,6 +91,10 @@ public class ClaimController {
     public record RejectForm(@NotBlank @Size(max = 500) String reason, @NotBlank @Size(max = 100) String by) {
     }
 
+    /** Who is moving a claim, and the person (by id) it moves to. */
+    public record ReassignForm(@NotNull Long personId, @NotBlank @Size(max = 100) String by) {
+    }
+
     /** The claims selected for a bulk action, and who takes it. */
     public record BulkForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotBlank @Size(max = 100) String by) {
     }
@@ -165,6 +169,13 @@ public class ClaimController {
     public ClaimView reject(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody RejectForm body) {
         return ClaimView.of(service.reject(sheet.trim(), id, body.reason().trim(), body.by().trim()));
+    }
+
+    /** Move a DRAFT, OPEN or PENDING claim to another person (a steward). */
+    @PostMapping("/claims/{id}/reassign")
+    public ClaimView reassign(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ReassignForm body) {
+        return ClaimView.of(service.reassign(sheet.trim(), id, body.personId(), body.by().trim()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim. */

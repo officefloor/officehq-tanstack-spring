@@ -47,7 +47,46 @@ public class ClaimService {
     /** Every claim on a sheet, newest first. */
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
-        return claims.findBySheetIdOrderByIdDesc(sheetId);
+        return claims.findListedBySheetId(sheetId);
+    }
+
+    /**
+     * A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. The claim keeps its
+     * number and date, loses any figure a statement bound it to (it is live again until its new person's
+     * next statement) and is listed as its new person's newest claim. Refused (409) for a user who is not
+     * a steward, a SETTLED or VOID claim, the claim's own person, a claim dated in a closed period or
+     * after the new person retired, and a correction the new person has no settled claim for.
+     */
+    @Transactional
+    public Claim reassign(String sheetId, Long id, Long toPersonId, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward moves a claim");
+        }
+        ClaimStatus status = claim.getStatus();
+        if (status != ClaimStatus.DRAFT && !status.isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + status + " claim cannot move");
+        }
+        Person from = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Person to = people.findByIdAndSheetId(toPersonId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no such person on the sheet"));
+        if (from.getId().equals(to.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is already " + to.getName() + "'s");
+        }
+        periods.requireOpenOn(sheetId, claim.getDate());
+        requireNotAfterRetirement(to, claim.getDate());
+        requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects());
+        Long top = claims.maxListRank(sheetId);
+        claim.moveTo(to.getId(), (top == null ? 0 : top) + 1);
+        claim.unbind();
+        Claim saved = claims.saveAndFlush(claim);
+        auditClaim("CLAIM_REASSIGNED", sheetId, by, to, claim, claim.getNumber(),
+                "from", from.getName(), "to", to.getName());
+        rollup.report(sheetId, by, before);
+        return saved;
     }
 
     /** Add a claim (not a correction) to a person; a missing date takes the sheet's today. */

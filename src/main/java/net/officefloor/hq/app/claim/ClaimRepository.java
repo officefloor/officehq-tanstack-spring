@@ -5,11 +5,21 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
     /** The claims on a sheet, newest first. */
     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
+
+    /** The claims on a sheet as they are listed, newest first (a moved claim by its list rank). */
+    @Query("select c from Claim c where c.sheetId = :sheetId order by coalesce(c.listRank, c.id) desc, c.id desc")
+    List<Claim> findListedBySheetId(@Param("sheetId") String sheetId);
+
+    /** The highest list rank on a sheet (a claim not moved ranks by its id); none for a sheet with no claims. */
+    @Query("select max(coalesce(c.listRank, c.id)) from Claim c where c.sheetId = :sheetId")
+    Long maxListRank(@Param("sheetId") String sheetId);
 
     /** A person's claims on a sheet, newest first. */
     List<Claim> findBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
