@@ -43,7 +43,7 @@ public class SheetController {
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
-            Long lastSettleBatch, String pot) {
+            Long lastSettleBatch, String pot, String parent) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -78,7 +78,7 @@ public class SheetController {
                     noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
                     settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold,
                     s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch(),
-                    settings.pot() == null ? null : settings.pot().toPlainString());
+                    settings.pot() == null ? null : settings.pot().toPlainString(), s.getParent());
         }
     }
 
@@ -228,6 +228,14 @@ public class SheetController {
 
     private static LocalDate dateOrNone(String value) {
         return value == null || value.isBlank() ? null : LocalDate.parse(value.trim());
+    }
+
+    /** The sheet's new parent: a sheet id, or blank: none. */
+    public record ParentForm(@Size(max = 100) String value, @NotBlank @Size(max = 100) String by) {
+
+        String parentValue() {
+            return value == null || value.isBlank() ? null : value.trim();
+        }
     }
 
     public record SetToday(@NotNull LocalDate today, @NotBlank @Size(max = 100) String by) {
@@ -400,5 +408,15 @@ public class SheetController {
     public SheetView setPeriodNumberingFrom(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody DateForm body) {
         return view(service.setPeriodNumberingFrom(id.trim(), body.dateValue(), body.by().trim()));
+    }
+
+    /**
+     * Name the sheet's parent sheet (blank: none); not dated. Refused when it is the sheet itself, a sheet
+     * never loaded, or one that has this sheet as an ancestor.
+     */
+    @PutMapping("/{id}/settings/parent")
+    public SheetView setParent(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody ParentForm body) {
+        return view(service.setParent(id.trim(), body.parentValue(), body.by().trim()));
     }
 }

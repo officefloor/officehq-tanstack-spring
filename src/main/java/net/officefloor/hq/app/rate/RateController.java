@@ -27,12 +27,13 @@ public class RateController {
 
     /**
      * A grade's rate as the screen shows it: the percent always with two decimals, and its from-date
-     * (none: from the beginning of time).
+     * (none: from the beginning of time); its level is 0 for the sheet's own rate, else how many sheets
+     * up its parent chain it is inherited from.
      */
-    public record RateView(String grade, String pct, LocalDate from, LocalDate to) {
+    public record RateView(String grade, String pct, LocalDate from, LocalDate to, int level) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getPct().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    r.getFromDate(), r.getToDate());
+                    r.getFromDate(), r.getToDate(), r.getLevel());
         }
     }
 

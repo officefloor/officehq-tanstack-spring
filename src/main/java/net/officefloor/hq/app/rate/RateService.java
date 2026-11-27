@@ -35,25 +35,26 @@ public class RateService {
         this.audit = audit;
     }
 
-    /** The rates set on a sheet, by grade then from-date (none first). */
+    /**
+     * The rates set on a sheet, by grade then from-date (none first), followed by those it inherits up
+     * its parent chain (each marked with its level), level by level in the same order.
+     */
     @Transactional(readOnly = true)
     public List<Rate> list(String sheetId) {
-        List<Rate> all = new ArrayList<>(rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId));
-        all.sort(Comparator.comparing(Rate::getGrade).thenComparing(BY_FROM));
+        List<Rate> all = new ArrayList<>(rollup.chainRates(sheetId));
+        all.sort(Comparator.comparingInt(Rate::getLevel).thenComparing(Rate::getGrade).thenComparing(BY_FROM));
         return all;
     }
 
     /**
      * The grade's rate in force on a date: the one whose from-date is the latest on or before it (a
      * rate with no from-date applies from the beginning of time); none when no rate applies yet, or
-     * when that rate's to-date is before the date.
+     * when that rate's to-date is before the date. With none on the sheet, its parent's in force then,
+     * and so on up to three sheets up the chain.
      */
     @Transactional(readOnly = true)
     public Optional<Rate> inForce(String sheetId, String grade, LocalDate on) {
-        return rates.findBySheetIdAndGrade(sheetId, grade).stream()
-                .filter(r -> r.appliesOn(on))
-                .max(BY_FROM)
-                .filter(r -> r.runsThrough(on));
+        return RollupService.inForce(rollup.chainRates(sheetId), grade, on);
     }
 
     /**

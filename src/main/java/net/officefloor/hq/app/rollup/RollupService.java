@@ -17,6 +17,8 @@ import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.history.AsOfContext;
+import net.officefloor.hq.app.history.HistoryService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -165,9 +167,12 @@ public class RollupService {
     private final SheetSettingRepository settings;
     private final Audit audit;
     private final ClaimLogRepository claimLog;
+    private final HistoryService history;
 
     public RollupService(PersonRepository people, ClaimRepository claims, RateRepository rates,
-            SheetRepository sheets, SheetSettingRepository settings, Audit audit, ClaimLogRepository claimLog) {
+            SheetRepository sheets, SheetSettingRepository settings, Audit audit, ClaimLogRepository claimLog,
+            HistoryService history) {
+        this.history = history;
         this.claimLog = claimLog;
         this.settings = settings;
         this.people = people;
@@ -202,7 +207,7 @@ public class RollupService {
     @Transactional(readOnly = true)
     public Snapshot snapshot(String sheetId) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<Rate> sheetRates = chainRates(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Late late = late(sheetId);
         BigDecimal cap = cap(sheetId);
@@ -254,7 +259,7 @@ public class RollupService {
     /** The due figure a claim of a person shows now, as the store holds the sheet now (none: n/a). */
     @Transactional(readOnly = true)
     public BigDecimal dueShown(String sheetId, Person p, Claim c) {
-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<Rate> sheetRates = chainRates(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         return figure(sheetRates, late(sheetId), p, c, sheetClaims);
     }
@@ -266,7 +271,7 @@ public class RollupService {
      */
     @Transactional(readOnly = true)
     public BigDecimal dueAsOpenUnbound(String sheetId, Person p, Claim c) {
-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<Rate> sheetRates = chainRates(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Late late = late(sheetId);
         BigDecimal base = inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
@@ -288,7 +293,7 @@ public class RollupService {
     @Transactional(readOnly = true)
     public Stated stated(String sheetId, Person p) {
         return stated(p, claims.findBySheetIdOrderByIdDesc(sheetId),
-                rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId), late(sheetId));
+                chainRates(sheetId), late(sheetId));
     }
 
     /**
@@ -339,7 +344,7 @@ public class RollupService {
     @Transactional(readOnly = true)
     public Map<Long, BigDecimal> personPeriodDueTotals(String sheetId, LocalDate from, LocalDate to) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
-        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<Rate> sheetRates = chainRates(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, List<ClaimLogEntry>> logs = new LinkedHashMap<>();
         for (ClaimLogEntry e : claimLog.findBySheetIdOrderByIdAsc(sheetId)) {
@@ -501,10 +506,87 @@ public class RollupService {
         return c.getDate();
     }
 
-    private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on) {
+    /** How many sheets up the parent chain a grade's rate is looked for when the sheet has none in force. */
+    public static final int PARENT_LEVELS = 3;
+
+    /**
+     * The sheet's own rates (level 0) followed by those of its parent (level 1), the parent's parent
+     * (level 2) and the one above that (level 3), as the store holds them now; the chain stops at a
+     * sheet with no parent or one already in it.
+     */
+    @Transactional(readOnly = true)
+    public List<Rate> chainRates(String sheetId) {
+        List<Rate> all = new ArrayList<>(rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId));
+        all.addAll(ancestorRates(sheetId));
+        return all;
+    }
+
+    /**
+     * The rates of the sheet's ancestors only (levels 1 to 3), as the store holds them now — or, while
+     * the request is an as-of view, as each ancestor stood at the end of that date.
+     */
+    @Transactional(readOnly = true)
+    public List<Rate> ancestorRates(String sheetId) {
+        return ancestorRates(sheetId, AsOfContext.current().orElse(null));
+    }
+
+    /**
+     * The rates of the sheet's ancestors only (levels 1 to 3): each ancestor's as they stood at the end
+     * of {@code asOf} (its live rates while its today has not passed it; none when it had none then),
+     * or as the store holds them now when {@code asOf} is none. The chain is the one the sheets name now.
+     */
+    @Transactional(readOnly = true)
+    public List<Rate> ancestorRates(String sheetId, LocalDate asOf) {
+        List<Rate> all = new ArrayList<>();
+        List<String> seen = new ArrayList<>(List.of(sheetId));
+        String at = sheetId;
+        for (int level = 1; level <= PARENT_LEVELS; level++) {
+            String parent = parentOf(at);
+            if (parent == null || seen.contains(parent)) {
+                break;
+            }
+            seen.add(parent);
+            for (Rate r : ratesOf(parent, asOf)) {
+                all.add(r.inherited(level));
+            }
+            at = parent;
+        }
+        return all;
+    }
+
+    /** A sheet's own rates now, or as they stood at the end of a date its today has passed. */
+    private List<Rate> ratesOf(String sheetId, LocalDate asOf) {
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        if (asOf == null || today == null || !today.isAfter(asOf)) {
+            return rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        }
+        return history.asOf(sheetId, asOf).map(HistoryService.State::rates).orElse(List.of());
+    }
+
+    /** A sheet's parent sheet id as the store holds it now; none when it names none. */
+    @Transactional(readOnly = true)
+    public String parentOf(String sheetId) {
+        return sheets.findById(sheetId).map(Sheet::getParent).orElse(null);
+    }
+
+    /**
+     * A grade's rate in force on a date from a chain of rates (see {@link #chainRates}): the sheet's own
+     * in force then, else its parent's, and so on up the chain; none when no level has one.
+     */
+    public static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on) {
+        for (int level = 0; level <= PARENT_LEVELS; level++) {
+            Optional<Rate> found = inForceAt(sheetRates, grade, on, level);
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<Rate> inForceAt(List<Rate> sheetRates, String grade, LocalDate on, int level) {
         List<Rate> mine = new ArrayList<>();
         for (Rate r : sheetRates) {
-            if (r.getGrade().equals(grade) && r.appliesOn(on)) {
+            if (r.getLevel() == level && r.getGrade().equals(grade) && r.appliesOn(on)) {
                 mine.add(r);
             }
         }

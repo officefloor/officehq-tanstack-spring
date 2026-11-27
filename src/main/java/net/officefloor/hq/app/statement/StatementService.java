@@ -10,6 +10,7 @@ import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.history.HistoryService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rate.Rate;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -114,7 +115,9 @@ public class StatementService {
         }
         RollupService.Late late = new RollupService.Late(new Settings(then.settings()), asOf,
                 then.sheet().getPolicyDate() != null ? then.sheet().getPolicyDate() : asOf);
-        return RollupService.stated(person, then.claims(), then.rates(), late);
+        List<Rate> chain = new ArrayList<>(then.rates());
+        chain.addAll(rollup.ancestorRates(sheetId, asOf));
+        return RollupService.stated(person, then.claims(), chain, late);
     }
 
     /**

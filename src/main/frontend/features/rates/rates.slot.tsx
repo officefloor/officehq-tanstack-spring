@@ -10,7 +10,7 @@ import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { counts, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { NA, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
+import { NA, isOwnRate, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
@@ -132,7 +132,7 @@ function RatesPanel() {
           </tr>
         </thead>
         <tbody>
-          {(rates.data ?? []).map((r) => (
+          {(rates.data ?? []).filter(isOwnRate).map((r) => (
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td data-testid="rate-grade">{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'start'}</td>

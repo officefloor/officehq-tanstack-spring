@@ -86,6 +86,7 @@ public class AsOfFilter extends OncePerRequestFilter {
         String dumped = live ? null : history.tablesAsOf(sheetId, asOf).orElse(null);
         ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
         lock.lock();
+        AsOfContext.set(asOf);
         try {
             Exception failed = tx.execute(status -> {
                 status.setRollbackOnly();
@@ -108,6 +109,7 @@ public class AsOfFilter extends OncePerRequestFilter {
                 throw se;
             }
         } finally {
+            AsOfContext.clear();
             lock.unlock();
         }
     }

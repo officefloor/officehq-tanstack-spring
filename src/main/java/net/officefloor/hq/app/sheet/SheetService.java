@@ -196,6 +196,40 @@ public class SheetService {
         return sheet;
     }
 
+    /**
+     * Name the sheet's parent sheet (none: no parent), in force on every date and kept on the sheet row
+     * (outside its history, so the as-of view shows it too): a grade with no rate in
+     * force on a date on this sheet takes its parent's then, and so up the chain. Refused (nothing
+     * written) when it is the sheet itself, a sheet never loaded, or a sheet that has this sheet as an
+     * ancestor. Figures move with it.
+     */
+    @Transactional
+    public Sheet setParent(String id, String parent, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        if (parent != null) {
+            if (parent.equals(id)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a sheet cannot be its own parent");
+            }
+            if (sheets.findById(parent).isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such sheet");
+            }
+            java.util.Set<String> seen = new java.util.HashSet<>();
+            for (String at = parent; at != null && seen.add(at);
+                    at = sheets.findById(at).map(Sheet::getParent).orElse(null)) {
+                if (at.equals(id)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "that sheet has this sheet as an ancestor");
+                }
+            }
+        }
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setParent(parent);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SETTING_CHANGED", id, by, "key", "parent", "value", parent == null ? "" : parent);
+        rollup.report(id, by, before);
+        return saved;
+    }
+
     /** Change the sheet's policy date (none: the sheet's today); live figures' rounding moves with it. */
     @Transactional
     public Sheet setPolicyDate(String id, LocalDate policyDate, String by) {

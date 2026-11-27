@@ -7,6 +7,7 @@ import { putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { sheetInfoKey, useSheetInfo } from '../sheet/sheet';
 import { poolsKey } from '../pools/pools';
+import { ratesKey } from '../rates/rates';
 import type { SheetInfo } from '../sheet/sheet';
 
 // The sheet's settings: its clerk limit (two decimals; blank: no limit) — a clerk can settle a claim
@@ -51,13 +52,17 @@ import type { SheetInfo } from '../sheet/sheet';
 
 // The pot (two decimals; blank: none; not dated): each member of a balanced pool shows their cut of it.
 
+// The parent sheet (a sheet id; blank: none; not dated): a grade with no rate in force on a date on this sheet
+// takes the parent's then, else the parent's parent's, up to three sheets up. It must be a sheet that has been
+// loaded, not this sheet, and not one that has this sheet as an ancestor.
+
 const GRADES = ['A', 'B', 'C'] as const;
 const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
 type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
 const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
-type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'grace-days' | 'entry-date' | 'pot';
-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'grace-days', 'entry-date', 'pot', ...PERM_KEYS];
-const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'grace-days': '', 'entry-date': '', pot: '' };
+type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'grace-days' | 'entry-date' | 'pot' | 'parent';
+const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'grace-days', 'entry-date', 'pot', 'parent', ...PERM_KEYS];
+const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'grace-days': '', 'entry-date': '', pot: '', parent: '' };
 /** The settings saved from a from-date; the policy date, the period numbering from-date and the permission matrix are not dated. */
 const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold']);
 type Change = { key: Key; value: string; from?: string };
@@ -84,6 +89,8 @@ function SettingsPanel() {
           await putJson<SheetInfo>(`/api/sheets/${encodeURIComponent(sheet)}/settings/${key}`, { value, from, by: user });
         }
       } finally {
+        // the parent sheet moves the rates inherited; refetched alongside, not waited on
+        void queryClient.invalidateQueries({ queryKey: ratesKey(sheet) });
         await queryClient.invalidateQueries({ queryKey: sheetInfoKey(sheet) });
         await queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
       }
@@ -214,6 +221,10 @@ function SettingsPanel() {
           Pot {field('pot', 'Amount (blank: none)')}
         </label>{' '}
         now <span data-testid="setting-pot-current">{info.data?.pot ?? ''}</span>{' '}
+        <label>
+          Parent sheet {field('parent', 'Sheet id (blank: none)', 'text')}
+        </label>{' '}
+        now <span data-testid="setting-parent-current">{info.data?.parent ?? ''}</span>{' '}
         <fieldset data-testid="permission-matrix">
           <legend>Permission matrix (roles, comma separated; blank: standing rule)</legend>
           {PERM_ACTIONS.map((a) => (
@@ -231,7 +242,7 @@ function SettingsPanel() {
         {save.isError && (
           <span data-testid="settings-error">
             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
+            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor, or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
           </span>
         )}
       </form>

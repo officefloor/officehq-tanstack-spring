@@ -7,13 +7,22 @@ import type { Late } from '../sheet/sheet';
 
 /**
  * A grade's rate, applying from its from-date (null: from the beginning of time) through its to-date
- * (null: with no end).
+ * (null: with no end). Its level is 0 (or absent) for the sheet's own rate, else how many sheets up the
+ * parent chain it is inherited from (1 to 3).
  */
-export type Rate = { grade: string; pct: string; from: string | null; to: string | null };
+export type Rate = { grade: string; pct: string; from: string | null; to: string | null; level?: number };
+
+/** How many sheets up the parent chain a grade's rate is looked for. */
+const PARENT_LEVELS = 3;
+
+/** Whether a rate is the sheet's own (not inherited from up its parent chain). */
+export function isOwnRate(r: Rate): boolean {
+  return (r.level ?? 0) === 0;
+}
 
 export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
 
-/** The rates set on the active sheet, by grade. Kept under ['sheet', id]. */
+/** The rates set on the active sheet, by grade, then those it inherits up its parent chain. Kept under ['sheet', id]. */
 export function useRates() {
   const [sheet] = useCurrentSheet();
   return useQuery({
@@ -136,12 +145,21 @@ export function excessOver(total: string, cap: string | null | undefined): strin
 /**
  * A grade's rate (two-decimal percent) in force on a date (yyyy-mm-dd): the one whose from-date is
  * the latest on or before it, a rate with no from-date applying from the beginning of time.
- * Undefined when no rate applies on that date, or when that rate's to-date is before it.
+ * Undefined when no rate applies on that date, or when that rate's to-date is before it. With none of
+ * the sheet's own, the parent's in force then, and so on up to three sheets up the chain.
  */
 export function rateOn(rates: Rate[], grade: string | undefined, date: string): string | undefined {
+  for (let level = 0; level <= PARENT_LEVELS; level++) {
+    const pct = rateAt(rates, grade, date, level);
+    if (pct !== undefined) return pct;
+  }
+  return undefined;
+}
+
+function rateAt(rates: Rate[], grade: string | undefined, date: string, level: number): string | undefined {
   let best: Rate | undefined;
   for (const r of rates) {
-    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if ((r.level ?? 0) !== level || r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
   if (best?.to != null && best.to < date) return undefined;

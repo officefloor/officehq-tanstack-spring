@@ -51,6 +51,10 @@ public class Sheet {
     @Column(name = "archived", nullable = false)
     private boolean archived;
 
+    /** The parent sheet's id: a grade with no rate in force here takes the parent's; none: no parent. */
+    @Column(name = "parent_id")
+    private String parent;
+
     protected Sheet() {
     }
 
@@ -123,5 +127,14 @@ public class Sheet {
     /** The policy date in force: the one set, else the sheet's today. */
     public LocalDate effectivePolicyDate() {
         return policyDate != null ? policyDate : today;
+    }
+
+    /** The parent sheet's id; none: no parent. */
+    public String getParent() {
+        return parent;
+    }
+
+    public void setParent(String parent) {
+        this.parent = parent;
     }
 }

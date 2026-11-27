@@ -6,6 +6,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -38,7 +39,27 @@ public class Rate {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /**
+     * How far up the sheet's parent chain this rate comes from: 0 its own sheet's, 1 the parent's, 2 the
+     * parent's parent, 3 the one above that. Never stored.
+     */
+    @Transient
+    private int level;
+
     protected Rate() {
+    }
+
+    /** A copy of this rate, not stored, as inherited from {@code level} sheets up the parent chain. */
+    public Rate inherited(int level) {
+        Rate copy = new Rate(sheetId, grade, pct, fromDate);
+        copy.id = id;
+        copy.toDate = toDate;
+        copy.level = level;
+        return copy;
+    }
+
+    public int getLevel() {
+        return level;
     }
 
     public Rate(String sheetId, String grade, BigDecimal pct, LocalDate fromDate) {
