@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -71,10 +72,26 @@ public class RateController {
         }
     }
 
-    private final RateService service;
+    /** The rate import box: lines of grade,rate,from,to, and who imports them. */
+    public record ImportForm(@NotNull @Size(max = 1_000_000) String text, @NotBlank @Size(max = 100) String by) {
+    }
 
-    public RateController(RateService service) {
+    /** What an import did: how many rates it set. */
+    public record ImportResult(int set) {
+    }
+
+    private final RateService service;
+    private final RateImportService importer;
+
+    public RateController(RateService service, RateImportService importer) {
         this.service = service;
+        this.importer = importer;
+    }
+
+    @PostMapping("/import")
+    public ImportResult importRates(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody ImportForm body) {
+        return new ImportResult(importer.importRates(sheet.trim(), body.text(), body.by().trim()));
     }
 
     @GetMapping

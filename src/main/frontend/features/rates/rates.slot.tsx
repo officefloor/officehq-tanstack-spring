@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
-import { putJson } from '../../api/http';
+import { postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
@@ -106,6 +106,7 @@ function RatesPanel() {
           </span>
         )}
       </form>
+      <RateImport />
       <table data-testid="rates-list">
         <thead>
           <tr>
@@ -144,6 +145,62 @@ function RatesPanel() {
       </table>
       <RatePreview />
     </section>
+  );
+}
+
+/**
+ * The rate import box: lines of grade,rate,from,to (from and to may be absent or blank), each set as
+ * the rate form would, in order. If any line breaks the form's rules nothing is set and the box shows
+ * an error. Shows how many were set; the count is gone while the next import runs.
+ */
+function RateImport() {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const queryClient = useQueryClient();
+  const [text, setText] = useState('');
+
+  const importRates = useMutation({
+    mutationFn: (t: string) =>
+      postJson<{ set: number }>(`/api/sheets/${encodeURIComponent(sheet)}/rates/import`, { text: t, by: user }),
+    // rates move every due figure: the sheet's data is re-read behind the count
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+  const submit = useSubmitOnce(importRates);
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    submit(text);
+  };
+
+  return (
+    <form onSubmit={onSubmit} data-testid="import-rates-form">
+      <textarea
+        data-testid="import-rates"
+        placeholder="grade,rate,from,to — one rate per line"
+        rows={3}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (importRates.isError) importRates.reset();
+        }}
+      />
+      <button type="submit" data-testid="import-rates-submit" disabled={importRates.isPending}>
+        Import rates
+      </button>
+      {importRates.isSuccess && (
+        <span>
+          {' '}Set <strong data-testid="import-rates-set">{importRates.data.set}</strong>
+        </span>
+      )}
+      {importRates.isError && (
+        <span data-testid="import-rates-error">
+          {' '}Each line needs a grade (A, B or C), a percent of 0.00 or more (up to two decimals) and
+          optional from- and to-dates as yyyy-mm-dd, the to-date not before the from-date; nothing was set.
+        </span>
+      )}
+    </form>
   );
 }
 

@@ -97,9 +97,10 @@ public class SheetTables {
         Map<String, String> sheet = dump.getOrDefault(SHEET, List.of()).stream().findFirst()
                 .map(r -> upper(r)).orElse(Map.of());
         jdbc.update("UPDATE sheet SET today = ?, last_claim_number = ?, policy_date = ?, period_numbering_from = ?,"
-                + " archived = ? WHERE id = ?", today,
+                + " archived = ?, last_settle_batch = ? WHERE id = ?", today,
                 sheet.getOrDefault("LAST_CLAIM_NUMBER", "0"), sheet.get("POLICY_DATE"),
-                sheet.get("PERIOD_NUMBERING_FROM"), sheet.getOrDefault("ARCHIVED", "FALSE"), sheetId);
+                sheet.get("PERIOD_NUMBERING_FROM"), sheet.getOrDefault("ARCHIVED", "FALSE"),
+                sheet.getOrDefault("LAST_SETTLE_BATCH", "0"), sheetId);
         for (int i = TABLES.size() - 1; i >= 0; i--) {
             String table = TABLES.get(i).name();
             List<Map<String, String>> rows = dump.getOrDefault(table, List.of());
