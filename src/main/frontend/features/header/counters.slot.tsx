@@ -1,14 +1,24 @@
 import { AppHeader } from '../../slots/defs/appHeader';
 import { usePeople } from '../people/people';
+import type { Person } from '../people/people';
 import { useClaims } from '../claims/claims';
 import { STATUSES } from '../summary/summary.slot';
-import { useSheetDueTotal } from '../rates/rates.slot';
-import { useSheetOverdue } from '../overdue/overdue.slot';
+import { usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
+import { usePersonOverdueTotal, useSheetOverdue } from '../overdue/overdue.slot';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 
 // The header's counters, shown at all times: the sheet's people (retired included), its claims per
 // status (as the summary counts them), and its due-total and overdue-total (as the rollups show them).
 // Each repeats a figure computed by the same code that computes the original, so they always agree.
+// The signed-in user's own figures: those of the person on the sheet who has the user's name, by
+// name or alias, as names are compared (without regard to case); nothing when there is none.
+const nameKey = (name: string) => name.trim().toLowerCase();
+
+function findByName(people: Person[], user: string): Person | undefined {
+  const key = nameKey(user);
+  return people.find((p) => nameKey(p.name) === key || p.aliases.some((a) => nameKey(a) === key));
+}
+
 function HeaderCounters() {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
@@ -16,6 +26,9 @@ function HeaderCounters() {
   const claims = useClaims();
   const due = useSheetDueTotal();
   const overdue = useSheetOverdue();
+  const me = people.isSuccess && user ? findByName(people.data, user) : undefined;
+  const myDue = usePersonDueTotal(me);
+  const myOverdue = usePersonOverdueTotal(me);
   if (!user || !sheet) return null;
   return (
     <div data-testid="header-counters">
@@ -38,6 +51,14 @@ function HeaderCounters() {
       <span>
         {' '}
         Overdue <strong data-testid="header-overdue-total">{overdue.total}</strong>
+      </span>
+      <span>
+        {' '}
+        My due <strong data-testid="my-due-total">{myDue}</strong>
+      </span>
+      <span>
+        {' '}
+        My overdue <strong data-testid="my-overdue-total">{myOverdue}</strong>
       </span>
     </div>
   );

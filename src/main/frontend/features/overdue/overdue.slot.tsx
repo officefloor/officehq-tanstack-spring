@@ -53,6 +53,13 @@ function OverdueCells({ person }: { person: Person }) {
   );
 }
 
+/** One person's overdue-total as their row shows it; '' while loading or when there is no person. */
+export function usePersonOverdueTotal(person: Person | undefined): string {
+  const inputs = useOverdueInputs();
+  if (!person || !inputs) return '';
+  return personOverdue(person, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late).total;
+}
+
 /**
  * The sheet's overdue figures over everyone (the total less the single highest and lowest person's
  * when three or more people); '' for each while loading.

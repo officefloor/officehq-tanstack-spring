@@ -278,6 +278,18 @@ export function useSheetDueTotal(): string {
   return ready ? sheetDueTotalOf(people.data, claims.data, rates.data, byGrade, floor, late) : '';
 }
 
+/** One person's due-total as their row shows it; '' while loading or when there is no person. */
+export function usePersonDueTotal(person: Person | undefined): string {
+  const claims = useClaims();
+  const rates = useRates();
+  const byGrade = useRateByGrade();
+  const today = useSheetToday();
+  const floor = useSheetFloor();
+  const late = useSheetLate();
+  if (!person || !claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return '';
+  return personDueTotal(person, claims.data, rates.data, byGrade, floor, late);
+}
+
 /** A sheet's due-total (see `useSheetDueTotal`) from its people, claims, rates and settings as read. */
 export function sheetDueTotalOf(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
   return trimmedSum(people.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)));
