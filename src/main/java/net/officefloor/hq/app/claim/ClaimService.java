@@ -59,12 +59,19 @@ public class ClaimService {
         return saved;
     }
 
-    /** Change a claim's amount, date and note; a missing date takes the sheet's today. */
+    /**
+     * Change a DRAFT claim's amount, date and note; a missing date takes the sheet's today. A claim
+     * that is no longer a draft cannot be edited (409): to change an open claim, void it and add a new one.
+     */
     @Transactional
     public Claim edit(String sheetId, Long id, BigDecimal amount, LocalDate date, String note, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be edited; only a DRAFT can");
+        }
         LocalDate on = date != null ? date : sheets.today(sheetId);
         periods.requireOpenOn(sheetId, claim.getDate());
         periods.requireOpenOn(sheetId, on);
@@ -96,12 +103,12 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
         }
-        // the number the claim had (a voided claim's line still carries it)
+        // the number the claim has: given when it is opened, and kept when it is voided (never reused)
         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.nextClaimNumber(sheetId)) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         claim.setStatus(next);
-        claim.setNumber(next == ClaimStatus.VOID ? null : number);
+        claim.setNumber(number);
         if (next == ClaimStatus.OPEN) {
             claim.setOpenedBy(by);
         }

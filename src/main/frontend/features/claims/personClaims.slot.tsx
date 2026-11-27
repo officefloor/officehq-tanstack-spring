@@ -30,12 +30,25 @@ const EMPTY: Form = { amount: '', date: '', note: '' };
 
 type StatusAction = 'open' | 'settle' | 'void';
 
-// A claim's status buttons. Every button is offered; one the claim's status does not allow is
-// refused by the server and shows the claim's error, which goes with the next action on the claim.
-function ClaimStatusActions({ claim }: { claim: Claim }) {
+// A claim's action buttons: its status buttons and its Edit. Every status button is offered; one the
+// claim's status does not allow is refused by the server and shows the claim's error. Only a DRAFT
+// can be edited: Edit on any other claim is refused with the claim's error and opens no editor (to
+// change an open claim, void it and add a new one). The error goes with the next action on the claim.
+function ClaimActions({
+  claim,
+  editing,
+  onEdit,
+  onCancel,
+}: {
+  claim: Claim;
+  editing: boolean;
+  onEdit: () => void;
+  onCancel: () => void;
+}) {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
+  const [editRefused, setEditRefused] = useState(false);
   const act = useMutation({
     mutationFn: (action: StatusAction) =>
       postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/${action}`, { by: user }),
@@ -43,7 +56,20 @@ function ClaimStatusActions({ claim }: { claim: Claim }) {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
   });
-  const run = useSubmitOnce(act);
+  const submitAct = useSubmitOnce(act);
+  const run = (action: StatusAction) => {
+    setEditRefused(false);
+    submitAct(action);
+  };
+  const edit = () => {
+    act.reset();
+    if (claim.status !== 'DRAFT') {
+      setEditRefused(true);
+      return;
+    }
+    setEditRefused(false);
+    onEdit();
+  };
   return (
     <>
       <button type="button" data-testid="claim-open" disabled={act.isPending} onClick={() => run('open')}>
@@ -55,6 +81,19 @@ function ClaimStatusActions({ claim }: { claim: Claim }) {
       <button type="button" data-testid="claim-void" disabled={act.isPending} onClick={() => run('void')}>
         Void
       </button>
+      <button type="button" data-testid="claim-edit" onClick={edit}>
+        Edit
+      </button>
+      {editing && (
+        <button type="button" data-testid="claim-cancel" onClick={onCancel}>
+          Cancel
+        </button>
+      )}
+      {editRefused && (
+        <span data-testid="claim-error">
+          Only a draft claim can be edited; to change an open claim, void it and add a new one.
+        </span>
+      )}
       {act.isError && (
         <span data-testid="claim-error">
           A draft claim can be opened or voided, an open claim settled (by someone other than who opened it) or voided; a settled or void claim cannot change, nor can a claim dated in a closed period.
@@ -130,15 +169,12 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
               <td data-testid="claim-period">{periodOf(periods.data ?? [], c.date)?.name ?? ''}</td>
               <td>
-                <ClaimStatusActions claim={c} />
-                <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
-                  Edit
-                </button>
-                {editing === c.id && (
-                  <button type="button" data-testid="claim-cancel" onClick={cancel}>
-                    Cancel
-                  </button>
-                )}
+                <ClaimActions
+                  claim={c}
+                  editing={editing === c.id}
+                  onEdit={() => openEditor(c)}
+                  onCancel={cancel}
+                />
               </td>
             </tr>
           ))}
@@ -169,7 +205,7 @@ function PersonClaims({ person }: { person: Person }) {
         </button>
         {save.isError && (
           <span data-testid="claim-form-error">
-            Enter an amount of 0.00 or more (up to two decimals) and a date as yyyy-mm-dd outside any closed period (a claim dated in a closed period cannot be edited).
+            Enter an amount of 0.00 or more (up to two decimals) and a date as yyyy-mm-dd outside any closed period; only a draft claim can be edited (a claim dated in a closed period cannot be).
           </span>
         )}
       </form>

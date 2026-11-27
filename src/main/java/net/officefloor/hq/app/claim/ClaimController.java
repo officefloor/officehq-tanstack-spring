@@ -94,6 +94,7 @@ public class ClaimController {
                 body.by().trim()));
     }
 
+    /** Edit a DRAFT claim; any other claim is refused (409). */
     @PutMapping("/claims/{id}")
     public ClaimView edit(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ClaimForm body) {
