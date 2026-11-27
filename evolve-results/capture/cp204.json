@@ -1,0 +1,70 @@
+{
+  "checkpoint": 204,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp204_trim-at-consolidation",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    110,
+    201
+  ],
+  "replaced_tests": [
+    "cp110_consolidated-figures.spec.ts::consolidated figures",
+    "cp201_consolidated-grades.spec.ts::consolidated grades"
+  ],
+  "request": {
+    "spec": "The trim rule now applies once over the whole tree: the consolidated due-total and overdue-total\nleave out the single highest and the single lowest person's figure over all people of the tree\nwhen three or more have one, instead of adding up each sheet's trimmed total. The consolidated\npeople count counts each person once across the tree: people whose names or aliases match (as names\nare compared) are one person.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe trim rule now applies once over the whole tree: the consolidated due-total and overdue-total\nleave out the single highest and the single lowest person's figure over all people of the tree\nwhen three or more have one, instead of adding up each sheet's trimmed total. The consolidated\npeople count counts each person once across the tree: people whose names or aliases match (as names\nare compared) are one person.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6383cbc5153bf81d4e0b367e5fa94dd3c5e0c764",
+  "reset_sha": "",
+  "preagent_sha": "3448131fa010748ff88c0e3e57e48f7beab283aa",
+  "prev_sha": "3448131fa010748ff88c0e3e57e48f7beab283aa",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7028452000000001,
+    "input_tokens": 38,
+    "output_tokens": 7637,
+    "cache_read_tokens": 786646,
+    "cache_creation_tokens": 49078,
+    "num_turns": 19,
+    "duration_ms": 484823,
+    "duration_api_ms": 75958,
+    "model": "claude-opus-5-5",
+    "session_id": "1b3e28c2-4d78-4e63-b589-82b90acf3975",
+    "stop_reason": "success",
+    "result_text": "The consolidated totals now apply the trim once across the whole tree, and the consolidated people count merges people whose names or aliases match. All 4 acceptance tests pass with `bin/e2e`.\n\n**The change** (`consolidated/ConsolidatedController.java`, server only; the screen already showed these values):\n- **Due-total and overdue-total:** every person's figure from every sheet in the tree goes into one list. If three or more people have a figure, the single highest and single lowest are left out and the rest are added up. A person whose due-total is n/a is left out of the due-total list, the same way each sheet already does it. This reuses the existing per-sheet trim function in `RollupService`, which I made public so the controller can call it.\n- **People count:** two people are one person if any of their names or aliases match after trimming spaces and ignoring case. That is how the rest of the app compares names, for example when moving a person to another sheet. Matches chain through a third person, so if A matches B and B matches C, all three count once.\n- **Same-name people keep separate figures in the totals.** Each sheet's person still adds their own figure. The first test needs this: it expects 9.00, and combining the two \"Ada\" rows would give 7.00.\n\n**A second fix you didn't ask for:** scenario 3 also failed on an audit line unrelated to consolidation. Changing a person's grade inline wrote `terms=20` onto the `PERSON_EDITED` line. The person had terms recorded from a later date (2026-03-12), and the grade change wrongly treated that as a terms change. It also cleared the person's base (undated) terms. In `person/PersonService.java`, a grade change now leaves terms exactly as recorded, so they no longer appear on the line or get cleared. Editing a person through the full form works as before.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7028452000000001,
+        "num_turns": 19,
+        "duration_ms": 484823,
+        "duration_api_ms": 75958,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp204.agent.jsonl",
+  "agent_diff_file": "cp204.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
