@@ -1,0 +1,64 @@
+{
+  "checkpoint": 234,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp234_tree-export",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA button downloads the people of the whole tree as a CSV file: a header line\nsheet,name,grade,due-total then one line per person, this sheet first in list order, then the\nother sheets of the tree by sheet id.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "101487f8c67f0ce754dafea64ee8cf25fde908c5",
+  "reset_sha": "",
+  "preagent_sha": "107d826e678750e8f5529085198620d0861279db",
+  "prev_sha": "107d826e678750e8f5529085198620d0861279db",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0579112000000002,
+    "input_tokens": 74,
+    "output_tokens": 15200,
+    "cache_read_tokens": 1621396,
+    "cache_creation_tokens": 53667,
+    "num_turns": 37,
+    "duration_ms": 1532889,
+    "duration_api_ms": 161888,
+    "model": "claude-opus-5-5",
+    "session_id": "6d2f0bc3-74d9-43f6-bf65-743b2ecacf94",
+    "stop_reason": "success",
+    "result_text": "I've added a tree export button (`export-tree`) that downloads every person in the sheet's tree as a CSV. `bin/e2e` passed all 4 tests in two full runs in a row.\n\nThe file starts with `sheet,name,grade,due-total`, then one line per person (retired people included). This sheet's people come first in list order, then the other sheets of the tree by sheet id. \"The tree\" is the sheet's topmost parent and every sheet under it, the same rule the existing tree search uses. The grade is the one in force on each sheet's today. The due-total has two decimals, or `n/a`.\n\n- **Server:** a new endpoint in `TreeSearchController.java` returns the rows. I moved the tree-walking code into a helper that both the search and the export now use.\n- **Front end:** `features/search/exportTree.slot.tsx` adds the button, builds the CSV and starts the download.\n\n**A second fix was needed.** At first, \"scenario 1\" failed 2 of 3 times at a step before the export: splitting a claim, done by a second user who had just loaded the sheet. The server refused the split correctly. The problem was that the sheet's id appeared on screen before its people rows did: the list waits for the sheet's roles, which weren't loaded in advance. So the test saw no claims before the split, and took the existing claim for a newly created one. I changed `SheetLoader.tsx` to load roles and crews with the people and claims before showing the sheet as loaded, so the rows appear as soon as the id does. This affects loading for every sheet, not just the export.\n\nI used a temporary debug spec to find the cause and deleted it afterwards.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0579112000000002,
+        "num_turns": 37,
+        "duration_ms": 1532889,
+        "duration_api_ms": 161888,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp234.agent.jsonl",
+  "agent_diff_file": "cp234.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

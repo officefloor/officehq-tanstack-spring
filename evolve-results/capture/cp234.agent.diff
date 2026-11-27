@@ -1,0 +1,162 @@
+diff --git a/src/main/frontend/features/search/exportTree.slot.tsx b/src/main/frontend/features/search/exportTree.slot.tsx
+new file mode 100644
+index 00000000..bf0127db
+--- /dev/null
++++ b/src/main/frontend/features/search/exportTree.slot.tsx
+@@ -0,0 +1,46 @@
++import { useState } from 'react';
++import { getJson } from '../../api/http';
++import { SheetBody } from '../../slots/defs/sheetBody';
++import { csvValue } from '../people/export.slot';
++
++type ExportRow = { sheet: string; name: string; grade: string; dueTotal: string };
++
++/** The tree's people as CSV: a header, then one line per person, each ending in a line feed. */
++export function treeCsv(rows: ExportRow[]): string {
++  const lines = [['sheet', 'name', 'grade', 'due-total'], ...rows.map((r) => [r.sheet, r.name, r.grade, r.dueTotal])];
++  return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
++}
++
++// A button that downloads the people of the whole tree (its topmost ancestor and every sheet under it)
++// as a CSV file: this sheet's people first in list order, then the other sheets' by sheet id. Read live
++// from the store, outside `/api/sheets/<id>`.
++function ExportTree({ sheetId }: { sheetId: string; user: string }) {
++  const [busy, setBusy] = useState(false);
++
++  const exportCsv = async () => {
++    setBusy(true);
++    try {
++      const rows = await getJson<ExportRow[]>(`/api/tree-search/${encodeURIComponent(sheetId)}/export`);
++      const url = URL.createObjectURL(new Blob([treeCsv(rows)], { type: 'text/csv;charset=utf-8' }));
++      const a = document.createElement('a');
++      a.href = url;
++      a.download = `tree-${sheetId}.csv`;
++      document.body.appendChild(a);
++      a.click();
++      a.remove();
++      setTimeout(() => URL.revokeObjectURL(url), 10_000);
++    } finally {
++      setBusy(false);
++    }
++  };
++
++  return (
++    <section data-testid="export-tree-panel">
++      <button type="button" data-testid="export-tree" disabled={busy} onClick={() => void exportCsv()}>
++        Export tree people (CSV)
++      </button>
++    </section>
++  );
++}
++
++export const contribution = SheetBody.fill({ order: 11.85, Component: ExportTree });
+diff --git a/src/main/frontend/features/sheet/SheetLoader.tsx b/src/main/frontend/features/sheet/SheetLoader.tsx
+index aa12968c..15b88766 100644
+--- a/src/main/frontend/features/sheet/SheetLoader.tsx
++++ b/src/main/frontend/features/sheet/SheetLoader.tsx
+@@ -1,11 +1,13 @@
+ import { useState } from 'react';
+ import { useQueryClient } from '@tanstack/react-query';
+-import { postJson } from '../../api/http';
++import { getJson, postJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { useCurrentSheet, useCurrentUser } from '../session/useSession';
+ import { peopleQuery } from '../people/usePeople';
+ import { claimsQuery } from '../claims/useClaims';
+ import { notesQuery } from '../notes/useNotes';
++import { rolesKey, type RoleView } from '../access/useAccess';
++import { crewsKey, type CrewView } from '../crews/useCrews';
+ 
+ // Choose a sheet by typing its id and loading it. A sheet never loaded before starts empty.
+ // Loading (even the same id again) re-reads everything kept for the sheet from the store.
+@@ -18,9 +20,13 @@ export function SheetLoader() {
+     mutationFn: (sheetId: string) => postJson<{ id: string }>('/api/sheets/load', { id: sheetId, user }),
+     onSuccess: async (res) => {
+       // The sheet's people, claims and notes are read before the sheet is shown as loaded, so the rows
+-      // (and every claim's status) and the notes are on screen as soon as its id is.
++      // (and every claim's status) and the notes are on screen as soon as its id is. The roles and crews
++      // decide which rows a user may see, so they are read first too.
++      const enc = encodeURIComponent(res.id);
+       await Promise.all([
+         queryClient.fetchQuery(peopleQuery(res.id)),
++        queryClient.fetchQuery({ queryKey: rolesKey(res.id), queryFn: () => getJson<RoleView[]>(`/api/sheets/${enc}/roles`) }),
++        queryClient.fetchQuery({ queryKey: crewsKey(res.id), queryFn: () => getJson<CrewView[]>(`/api/sheets/${enc}/crews`) }),
+         queryClient.fetchQuery(claimsQuery(res.id)),
+         queryClient.fetchQuery(notesQuery(res.id)),
+       ]);
+diff --git a/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java b/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java
+index 7707eb12..e309658f 100644
+--- a/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java
++++ b/src/main/java/net/officefloor/hq/app/search/TreeSearchController.java
+@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
+ /**
+  * Searches a sheet's whole tree (its topmost ancestor and every descendant of it) for people whose
+  * name or an alias contains the text, ignoring case. Served outside {@code /api/sheets/<id>}, so it
+- * reads the store as it is now.
++ * reads the store as it is now. Also exports everyone in the tree.
+  */
+ @RestController
+ @RequestMapping("/api/tree-search")
+@@ -48,19 +48,8 @@ public class TreeSearchController {
+     @Transactional(readOnly = true)
+     public List<Match> search(@PathVariable String sheetId, @RequestParam(defaultValue = "") String q) {
+         String text = q.toLowerCase(Locale.ROOT);
+-        String root = sheetId;
+-        Set<String> seen = new HashSet<>(List.of(sheetId));
+-        for (String at = parents.parentOf(sheetId); at != null && seen.add(at); at = parents.parentOf(at)) {
+-            root = at;
+-        }
+-        Set<String> tree = new HashSet<>(parents.descendants(root));
+-        tree.add(root);
+-        tree.remove(sheetId);
+-        List<String> ids = new ArrayList<>();
+-        ids.add(sheetId);
+-        ids.addAll(tree.stream().sorted().toList());
+         List<Match> out = new ArrayList<>();
+-        for (String id : ids) {
++        for (String id : treeOrder(sheetId)) {
+             RollupService.Snapshot snap = rollup.snapshot(id);
+             for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(id)) {
+                 if (!matches(p, text)) {
+@@ -73,6 +62,41 @@ public class TreeSearchController {
+         return out;
+     }
+ 
++    /** One exported person: the sheet, the name, the grade in force on that sheet's today, and the due-total (two decimals or n/a). */
++    public record ExportRow(String sheet, String name, String grade, String dueTotal) {
++    }
++
++    /** Everyone in the tree (retired too): this sheet's people first in list order, then the tree's other sheets' by sheet id. */
++    @GetMapping("/{sheetId}/export")
++    @Transactional(readOnly = true)
++    public List<ExportRow> export(@PathVariable String sheetId) {
++        List<ExportRow> out = new ArrayList<>();
++        for (String id : treeOrder(sheetId)) {
++            RollupService.Snapshot snap = rollup.snapshot(id);
++            for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(id)) {
++                RollupService.Figures f = snap.people().get(p.getId());
++                out.add(new ExportRow(id, p.getName(), personService.gradeToday(id, p), f == null ? "n/a" : f.dueTotal()));
++            }
++        }
++        return out;
++    }
++
++    /** This sheet, then every other sheet of its tree (its topmost ancestor and all under it) by sheet id. */
++    private List<String> treeOrder(String sheetId) {
++        String root = sheetId;
++        Set<String> seen = new HashSet<>(List.of(sheetId));
++        for (String at = parents.parentOf(sheetId); at != null && seen.add(at); at = parents.parentOf(at)) {
++            root = at;
++        }
++        Set<String> tree = new HashSet<>(parents.descendants(root));
++        tree.add(root);
++        tree.remove(sheetId);
++        List<String> ids = new ArrayList<>();
++        ids.add(sheetId);
++        ids.addAll(tree.stream().sorted().toList());
++        return ids;
++    }
++
+     private static boolean matches(Person p, String text) {
+         if (text.isEmpty() || p.getName().toLowerCase(Locale.ROOT).contains(text)) {
+             return true;
