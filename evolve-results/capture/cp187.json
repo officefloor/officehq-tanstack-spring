@@ -1,0 +1,64 @@
+{
+  "checkpoint": 187,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp187_cut-history",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "For every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nFor every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6020cc52d9997501da9316d80d1704c79003da17",
+  "reset_sha": "",
+  "preagent_sha": "7299422700a8438fab3e053b53d0c27c4c34cf05",
+  "prev_sha": "7299422700a8438fab3e053b53d0c27c4c34cf05",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7706440000000001,
+    "input_tokens": 34,
+    "output_tokens": 7414,
+    "cache_read_tokens": 723380,
+    "cache_creation_tokens": 59694,
+    "num_turns": 20,
+    "duration_ms": 322454,
+    "duration_api_ms": 75222,
+    "model": "claude-opus-5-5",
+    "session_id": "914928b5-3648-41fa-882c-7cdd1bfe5a02",
+    "stop_reason": "success",
+    "result_text": "Each pool member's line now shows their cut at the end of every period that has ended, and all 4 acceptance tests pass in `bin/e2e`.\n\n**How it works:** The app could already answer a read \"as of a date\" through the `X-As-Of` header. The server rebuilds the sheet as it stood at the end of that day, inside a transaction that is always rolled back, so nothing is written. I reused that, so there are no server or database changes. Only three front-end files changed:\n\n- **`api/http.ts`**: new `getJsonAsOf(path, date)`, which sends a read as of a given date regardless of the screen's own as-of date.\n- **`features/pools/usePools.ts`**:\n  - `usePoolHistory` fetches the pools as of the to-date of each period ending on or before the sheet's today. These queries sit under the sheet's cache key, so re-loading the sheet re-reads them.\n  - `cutThen` finds a member's past cut by pool id and person (or member pool). It returns empty when the member had no cut or wasn't in the pool then.\n- **`features/pools/pools.slot.tsx`**: each member line shows a `pool-cut-<period name>` value for every period. It's empty when the period hasn't ended yet or there was no cut.\n\n**Load:** the page makes one extra as-of request per ended period each time it loads or refreshes. The server takes a lock on the sheet for each one, so they run one at a time and briefly hold up other changes to that sheet. That's fine at the test's scale, but a sheet with many past periods would load more slowly. If that matters, the fix is to compute all period cuts on the server in one call.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7706440000000001,
+        "num_turns": 20,
+        "duration_ms": 322454,
+        "duration_api_ms": 75222,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp187.agent.jsonl",
+  "agent_diff_file": "cp187.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

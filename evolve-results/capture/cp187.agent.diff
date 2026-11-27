@@ -1,0 +1,141 @@
+diff --git a/src/main/frontend/api/http.ts b/src/main/frontend/api/http.ts
+index 43dcc7c0..36d5b649 100644
+--- a/src/main/frontend/api/http.ts
++++ b/src/main/frontend/api/http.ts
+@@ -12,8 +12,8 @@ export class HttpError extends Error {
+ /** The header that carries this screen's as-of date on every request about a sheet. */
+ const AS_OF_HEADER = 'X-As-Of';
+ 
+-async function send<T>(path: string, init?: RequestInit): Promise<T> {
+-  const asOf = getAsOf();
++async function send<T>(path: string, init?: RequestInit, asOfOverride?: string): Promise<T> {
++  const asOf = asOfOverride ?? getAsOf();
+   if (asOf !== '' && ((path.startsWith('/api/sheets/') && path !== '/api/sheets/load') || path.startsWith('/api/consolidated/'))) {
+     init = { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), [AS_OF_HEADER]: asOf } };
+   }
+@@ -28,6 +28,12 @@ export function getJson<T>(path: string): Promise<T> {
+   return send<T>(path);
+ }
+ 
++/** A read answered from the sheet as it stood at the end of the given date (its today that date), whatever
++ *  this screen's own as-of date. */
++export function getJsonAsOf<T>(path: string, asOf: string): Promise<T> {
++  return send<T>(path, undefined, asOf);
++}
++
+ export function postJson<T>(path: string, body: unknown): Promise<T> {
+   return send<T>(path, {
+     method: 'POST',
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index fa1a6795..03e1b81f 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -4,7 +4,9 @@ import { postJson } from '../../api/http';
+ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { usePeople, type PersonView } from '../people/usePeople';
+-import { poolsKey, usePools, type PoolView } from './usePools';
++import { usePeriods } from '../periods/usePeriods';
++import { useSheetToday } from '../sheet/useSheet';
++import { cutThen, poolsKey, usePoolHistory, usePools, type PoolView } from './usePools';
+ 
+ // A share percent: at most two decimals, more than 0.00 and at most 100.00.
+ const SHARE = /^\d{1,3}(\.\d{1,2})?$/;
+@@ -27,12 +29,16 @@ function PoolRow({
+   pool,
+   people,
+   pools,
++  periods,
++  history,
+ }: {
+   sheetId: string;
+   user: string;
+   pool: PoolView;
+   people: PersonView[];
+   pools: PoolView[];
++  periods: string[];
++  history: Map<string, PoolView[]>;
+ }) {
+   const [fields, setFields] = useState<MemberFields>(EMPTY_MEMBER);
+   const queryClient = useQueryClient();
+@@ -82,6 +88,11 @@ function PoolRow({
+               {m.retired ? ' (retired)' : ''}: <span data-testid="pool-share">{m.share}</span>%{' '}
+               cut <span data-testid="pool-cut">{m.cut ?? ''}</span>
+               {m.from !== null || m.to !== null ? ` (${m.from ?? '…'} to ${m.to ?? '…'})` : ''}
++              {periods.map((name) => (
++                <span key={name}>
++                  {' '}{name}: <span data-testid={`pool-cut-${name}`}>{cutThen(history.get(name), pool, m)}</span>
++                </span>
++              ))}
+             </li>
+           ))}
+         </ul>
+@@ -155,6 +166,11 @@ function PoolRow({
+ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
+   const pools = usePools(sheetId);
+   const people = usePeople(sheetId);
++  const periods = usePeriods(sheetId);
++  const today = useSheetToday(sheetId);
++  // Each member's cut as it stood at the end of each period ended by the sheet's today (empty otherwise).
++  const history = usePoolHistory(sheetId, periods.data ?? [], today);
++  const periodNames = (periods.data ?? []).map((p) => p.name);
+   const [name, setName] = useState('');
+   const queryClient = useQueryClient();
+ 
+@@ -191,6 +207,8 @@ function Pools({ sheetId, user }: { sheetId: string; user: string }) {
+               pool={p}
+               people={people.data ?? []}
+               pools={pools.data ?? []}
++              periods={periodNames}
++              history={history}
+             />
+           ))}
+         </tbody>
+diff --git a/src/main/frontend/features/pools/usePools.ts b/src/main/frontend/features/pools/usePools.ts
+index 41468564..c0521b9f 100644
+--- a/src/main/frontend/features/pools/usePools.ts
++++ b/src/main/frontend/features/pools/usePools.ts
+@@ -1,5 +1,5 @@
+-import { useQuery } from '@tanstack/react-query';
+-import { getJson } from '../../api/http';
++import { useQueries, useQuery } from '@tanstack/react-query';
++import { getJson, getJsonAsOf } from '../../api/http';
+ 
+ /** A member of a pool: a person of the sheet (personId) or another pool (memberPool, its name), with a share
+  *  percent (two decimals), and its cut of the pool's pot (two decimals; null when the pool is not balanced or has
+@@ -32,3 +32,35 @@ export function usePools(sheetId: string) {
+     queryFn: () => getJson<PoolView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`),
+   });
+ }
++
++/**
++ * The sheet's pools as they stood at the end of each period whose to-date is on or before the sheet's today
++ * (the pool, its members, the pot and the holds as they were then, that day the sheet's today), by period name.
++ * Keyed under the sheet, so re-loading the sheet re-reads them.
++ */
++export function usePoolHistory(sheetId: string, periods: { name: string; to: string }[], today: string) {
++  const past = today === '' ? [] : periods.filter((p) => p.to <= today);
++  return useQueries({
++    queries: past.map((p) => ({
++      queryKey: [...poolsKey(sheetId), 'asOf', p.to] as const,
++      queryFn: () => getJsonAsOf<PoolView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`, p.to),
++    })),
++    combine: (results) => {
++      const byPeriod = new Map<string, PoolView[]>();
++      past.forEach((p, i) => {
++        const data = results[i]?.data;
++        if (data) byPeriod.set(p.name, data);
++      });
++      return byPeriod;
++    },
++  });
++}
++
++/** A member's cut in a pool as it stood then (matched by pool id and the person or member pool), or '' when none. */
++export function cutThen(then: PoolView[] | undefined, pool: PoolView, m: PoolMemberView): string {
++  const p = then?.find((x) => x.id === pool.id);
++  const was = p?.members.find((x) =>
++    m.memberPool !== null ? x.memberPool === m.memberPool : x.memberPool === null && x.personId === m.personId,
++  );
++  return was?.cut ?? '';
++}
