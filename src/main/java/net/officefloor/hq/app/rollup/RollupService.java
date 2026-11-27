@@ -130,6 +130,7 @@ public class RollupService {
             BigDecimal settled = zero();
             BigDecimal open = zero();
             boolean anyFixed = false;
+            LocalDate latest = null;
             for (Claim c : all) {
                 if (!c.getPersonId().equals(p.getId())) {
                     continue;
@@ -141,6 +142,9 @@ public class RollupService {
                 }
                 if (!counts(p, c, today)) {
                     continue;
+                }
+                if (latest == null || c.getDate().isAfter(latest)) {
+                    latest = c.getDate();
                 }
                 BigDecimal figure = due(sheetId, p, c);
                 if (figure != null) {
@@ -175,9 +179,10 @@ public class RollupService {
                 settled = settled.add(part);
             }
             boolean rateToday = today != null && rateInForce(sheetId, p.gradeOn(today), today).isPresent();
-            // The due-total is held to the sheet's cap less the person's cut total (n/a is never capped).
+            // The due-total is held to the cap in force on the date of the person's latest claim that counts,
+            // less the person's cut total (n/a is never capped).
             if (sheet != null) {
-                due = sheet.capped(due, cutTotals.get(p.getId()));
+                due = sheet.capped(due, cutTotals.get(p.getId()), latest);
             }
             String dueText = !rateToday && !anyFixed ? "n/a" : due.setScale(2).toPlainString();
             if (!"n/a".equals(dueText)) {

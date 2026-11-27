@@ -9,7 +9,7 @@ import { claimed, claimsKey, isBound, isPendingLate, isReviewLate, commentLine, 
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetRealToday, useSheetToday } from '../sheet/useSheet';
-import { useDelegations, useRoles, useSettings } from '../access/useAccess';
+import { policyVersionOn, useDelegations, useRoles, useSettings } from '../access/useAccess';
 import { dueBy, isOverdue } from './overdue';
 import { useClaimSelection } from './useClaimSelection';
 import { useVoidReasons } from '../voidReasons/useVoidReasons';
@@ -927,6 +927,7 @@ function ClaimRow({
       <span data-testid="claim-tags">{c.tags ?? ''}</span>{' '}
       <span data-testid="claim-period">{periodOf(periods.data, c.dueBy)?.name ?? ''}</span>{' '}
       <span data-testid="claim-due">{claimDue(c, rates, grade, settings.data?.floor, late)}</span>{' '}
+      <span data-testid="claim-policy">{settings.data ? policyVersionOn(settings.data.policyVersions, c.date) : ''}</span>{' '}
       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-status">{c.status}</span>{' '}
       <span data-testid="claim-review-late">{isReviewLate(c, settings.data?.reviewSla, today) ? 'yes' : 'no'}</span>{' '}

@@ -86,7 +86,7 @@ public class SheetCloneService {
 
         // Sheet-wide lists.
         for (String t : List.of("SHEET_SETTING", "SHEET_PERMISSION", "SHEET_ROLE", "HOLIDAY", "VOID_REASON",
-                "SHEET_TAG", "CLAIM_TEMPLATE", "SHEET_GRADE")) {
+                "SHEET_TAG", "CLAIM_TEMPLATE", "SHEET_GRADE", "POLICY_VERSION")) {
             copy(t, "SELECT * FROM " + t + " WHERE sheet_id = ?" + (hasId(t) ? " ORDER BY id" : ""),
                     r -> r.put("SHEET_ID", toId), sheetId);
         }

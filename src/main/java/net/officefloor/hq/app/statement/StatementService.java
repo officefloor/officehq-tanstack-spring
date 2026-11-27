@@ -104,10 +104,14 @@ public class StatementService {
             boolean anyFixed = false;
             BigDecimal total = BigDecimal.ZERO.setScale(2);
             Map<Long, BigDecimal> bound = new HashMap<>();
+            LocalDate latest = null;
             for (Map.Entry<Long, Claim> e : then.entrySet()) {
                 Claim c = e.getValue();
                 if (!RollupService.counts(person, c, day)) {
                     continue;
+                }
+                if (latest == null || c.getDate().isAfter(latest)) {
+                    latest = c.getDate();
                 }
                 // The claim is bound to its due as shown on the day, late charge and floor included (a figure
                 // already bound stays as it is); the total is those dues.
@@ -139,7 +143,7 @@ public class StatementService {
             // As the screen shows it: n/a when the grade in force on the day has no rate in force then and no
             // counting claim keeps a fixed figure or has one dated up to the day.
             boolean rateThen = book.rateInForce(person.gradeOn(day), day).isPresent();
-            String dueTotal = !rateThen && !anyFixed ? "n/a" : book.sheet().capped(total, day.isBefore(today) ? null : rollup.cutTotals(sheetId).get(personId)).toPlainString();
+            String dueTotal = !rateThen && !anyFixed ? "n/a" : book.sheet().capped(total, day.isBefore(today) ? null : rollup.cutTotals(sheetId).get(personId), latest).toPlainString();
             Statement saved = statements.save(new Statement(sheetId, personId, day, dueTotal, bound.size(),
                     statements.nextListSeq()));
             List<String> fields = new ArrayList<>(List.of(

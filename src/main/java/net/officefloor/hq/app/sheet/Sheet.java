@@ -328,6 +328,10 @@ public class Sheet {
     public static final String REVIEW_THRESHOLD = "review-threshold";
     public static final String ROUNDING = "rounding";
 
+    /** The policy settings, versioned together: every change to one of them is a new policy version. */
+    public static final java.util.Set<String> POLICY_KEYS =
+            java.util.Set.of(ROUNDING, FLOOR, CAP, TERMS, LATE_PCT, CLERK_LIMIT);
+
     /**
      * The rounding modes a sheet may set, by name; recorded as their code (1 half-up, 2 half-even) in
      * the dated setting's value, so they are kept, snapshotted and cloned like every other dated setting.
@@ -440,12 +444,12 @@ public class Sheet {
     }
 
     /**
-     * The clerk limit in force on the sheet's today for a claim of a person of this grade: the grade's own
-     * when one is set, else the sheet's; null: no limit.
+     * The clerk limit in force on the date (a claim's own date) for a claim of a person of this grade: the
+     * grade's own when one is in force then, else the sheet's; null: no limit.
      */
-    public java.math.BigDecimal clerkLimitFor(String grade) {
-        java.math.BigDecimal limit = gradeClerkLimit(grade);
-        return limit != null ? limit : getClerkLimit();
+    public java.math.BigDecimal clerkLimitFor(String grade, LocalDate date) {
+        java.math.BigDecimal limit = grade == null ? null : settingOn(gradeClerkLimitKey(grade), date);
+        return limit != null ? limit : settingOn(CLERK_LIMIT, date);
     }
 
     /** The cap in force on the sheet's today; null: no cap. */
@@ -538,17 +542,13 @@ public class Sheet {
         return own != null ? own : termsOn(date);
     }
 
-    /** A due-total held to the cap in force today: the cap when above it, else the total (null, n/a, stays null). */
-    public java.math.BigDecimal capped(java.math.BigDecimal dueTotal) {
-        return capped(dueTotal, null);
-    }
-
     /**
-     * A person's due-total held to the cap in force today less their cut total (not below 0.00): that when the
-     * total is above it, else the total (null, n/a, stays null; a null cut total is none).
+     * A person's due-total held to the cap in force on the date (the date of their latest claim that counts;
+     * null: the sheet's today) less their cut total (not below 0.00): that when the total is above it, else
+     * the total (null, n/a, stays null; a null cut total is none).
      */
-    public java.math.BigDecimal capped(java.math.BigDecimal dueTotal, java.math.BigDecimal cutTotal) {
-        java.math.BigDecimal cap = getCap();
+    public java.math.BigDecimal capped(java.math.BigDecimal dueTotal, java.math.BigDecimal cutTotal, LocalDate capDate) {
+        java.math.BigDecimal cap = settingOn(CAP, capDate != null ? capDate : today);
         if (dueTotal == null || cap == null) {
             return dueTotal;
         }

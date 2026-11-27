@@ -254,6 +254,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         }}
       >
         <p>
+          Policy version: <strong data-testid="policy-version">{settings.data ? (settings.data.policyVersions ?? []).length : ''}</strong>
+          {' · '}
           Clerk limit: <strong data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</strong>
           {GRADES.map((g) => (
             <span key={g}>

@@ -385,16 +385,32 @@ export function capped(total: string, cap: string | null | undefined): string {
 }
 
 /**
- * A person's due-total as everything shows and adds it up: the sum of their figures (see
- * uncappedDueTotal), held to the sheet's cap less their cut total (not below 0.00).
+ * The cap in force for a person: the one in force on the date of their latest claim that counts (taken from the
+ * dated settings recorded); with none that counts, or without the settings loaded, the cap given (today's).
  */
-export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined, sharing?: Sharing): string {
-  return capped(uncappedDueTotal(person, mine, rates, today, floor, late, sharing), capFor(person, cap, sharing));
+function capInForce(mine: ClaimView[], late: Late | undefined, cap: string | null | undefined, holds: ReturnType<typeof holdsOf>): string | null | undefined {
+  if (late === undefined) return cap;
+  let latest: string | undefined;
+  for (const c of mine) {
+    if (counts(c, holds) && (latest === undefined || c.date > latest)) latest = c.date;
+  }
+  return latest === undefined ? cap : settingOn(late.history, 'cap', latest, null);
 }
 
-/** How far the sum of a person's figures is above the sheet's cap less their cut total; 0.00 when it is not (or is n/a). */
+/**
+ * A person's due-total as everything shows and adds it up: the sum of their figures (see
+ * uncappedDueTotal), held to the cap in force on the date of their latest claim that counts less their cut
+ * total (not below 0.00).
+ */
+export function personDueTotal(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined, sharing?: Sharing): string {
+  const inForce = capInForce(mine.filter((c) => c.personId === person.id), late, cap, holdsOf([person]));
+  return capped(uncappedDueTotal(person, mine, rates, today, floor, late, sharing), capFor(person, inForce, sharing));
+}
+
+/** How far the sum of a person's figures is above their cap in force (see personDueTotal) less their cut total; 0.00 when it is not (or is n/a). */
 export function personExcess(person: PersonView, mine: ClaimView[], rates: RateView[] | undefined, today: string, floor: string | undefined, late: Late | undefined, cap: string | null | undefined, sharing?: Sharing): string {
   const total = uncappedDueTotal(person, mine, rates, today, floor, late, sharing);
   if (total === 'n/a') return '0.00';
-  return format(hundredths(total) - hundredths(capped(total, capFor(person, cap, sharing))));
+  const inForce = capInForce(mine.filter((c) => c.personId === person.id), late, cap, holdsOf([person]));
+  return format(hundredths(total) - hundredths(capped(total, capFor(person, inForce, sharing))));
 }

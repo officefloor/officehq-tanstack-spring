@@ -7,6 +7,8 @@ import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.sheet.PolicyVersion;
+import net.officefloor.hq.app.sheet.PolicyVersionRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetParent;
 import net.officefloor.hq.app.sheet.SheetParentRepository;
@@ -30,10 +32,12 @@ public class AccessService {
     private final DelegationRepository delegations;
     private final SheetParentRepository parents;
     private final SheetRepository sheetRows;
+    private final PolicyVersionRepository policyVersions;
 
     public AccessService(SheetRoleRepository roles, SheetService sheets, EntityManager entityManager,
             ApplicationEventPublisher events, RollupService rollup, DelegationRepository delegations,
-            SheetParentRepository parents, SheetRepository sheetRows) {
+            SheetParentRepository parents, SheetRepository sheetRows, PolicyVersionRepository policyVersions) {
+        this.policyVersions = policyVersions;
         this.parents = parents;
         this.sheetRows = sheetRows;
         this.rollup = rollup;
@@ -156,14 +160,15 @@ public class AccessService {
         return sheets.get(sheetId).getClerkLimit();
     }
 
-    /** A sheet with its settings, and its parent sheet's id (null: none). */
-    public record SheetSettings(Sheet sheet, String parent) {
+    /** A sheet with its settings, its parent sheet's id (null: none) and its policy versions in the order made. */
+    public record SheetSettings(Sheet sheet, String parent, List<PolicyVersion> policyVersions) {
     }
 
     /** The sheet with its settings. */
     @Transactional(readOnly = true)
     public SheetSettings settings(String sheetId) {
-        return new SheetSettings(sheets.get(sheetId), parents.parentOf(sheetId));
+        return new SheetSettings(sheets.get(sheetId), parents.parentOf(sheetId),
+                policyVersions.findBySheetIdOrderByNumberAsc(sheetId));
     }
 
     /**
@@ -307,6 +312,11 @@ public class AccessService {
             LocalDate from = d.from() != null ? d.from() : sheet.getToday();
             rollup.tracking(sheetId, user, () -> {
                 sheet.recordSetting(d.key(), from, d.value());
+                if (Sheet.POLICY_KEYS.contains(d.key())) {
+                    // Every change to a policy setting is a new policy version, numbered in the order made.
+                    int number = (int) policyVersions.countBySheetId(sheetId) + 1;
+                    policyVersions.save(new PolicyVersion(sheetId, number, d.key(), from));
+                }
                 entityManager.flush();
                 if (d.from() == null) {
                     events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
@@ -459,17 +469,17 @@ public class AccessService {
                 return sheet;
             });
         }
-        return new SheetSettings(sheet, parents.parentOf(sheetId));
+        return new SheetSettings(sheet, parents.parentOf(sheetId), policyVersions.findBySheetIdOrderByNumberAsc(sheetId));
     }
 
     /**
      * Whether the user may settle outright a claim of this due: a due of n/a (null) is within any
      * limit, and a steward settles anything; a clerk's settle of a claim above the clerk limit in
-     * force for its person's grade (the grade's own when set, else the sheet's) instead sends it for a steward's approval. Runs in the caller's transaction.
+     * force on the claim's own date for its person's grade (the grade's own when set, else the sheet's) instead sends it for a steward's approval. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
-    public boolean maySettle(String sheetId, String user, String grade, BigDecimal due) {
-        BigDecimal limit = sheets.get(sheetId).clerkLimitFor(grade);
+    public boolean maySettle(String sheetId, String user, String grade, LocalDate claimDate, BigDecimal due) {
+        BigDecimal limit = sheets.get(sheetId).clerkLimitFor(grade, claimDate);
         if (due == null || limit == null || due.compareTo(limit) <= 0) {
             return true;
         }

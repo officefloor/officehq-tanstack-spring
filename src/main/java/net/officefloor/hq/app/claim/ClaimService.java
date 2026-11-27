@@ -326,7 +326,7 @@ public class ClaimService {
                 BigDecimal due = on != null ? on.due() : rollup.due(sheetId, person, claim);
                 // Before the clerk limit is considered: a claim that needs a proof never goes to PENDING without one.
                 requireProof(sheetId, claim, due, "settled");
-                if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), due)) {
+                if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), claim.getDate(), due)) {
                     // A clerk settles only a claim whose due is within the sheet's clerk limit; above it the
                     // claim waits, PENDING, for a steward, still held by its statement.
                     claim.setStatus(ClaimStatus.PENDING);
@@ -825,7 +825,7 @@ public class ClaimService {
             Person person = person(sheetId, part);
             part.setSettleBatch(null);
             BigDecimal due = rollup.due(sheetId, person, part);
-            if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), due)) {
+            if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), part.getDate(), due)) {
                 part.setStatus(ClaimStatus.PENDING);
                 part.setPendingOn(sheets.today(sheetId));
                 Claim saved = claims.save(part);
