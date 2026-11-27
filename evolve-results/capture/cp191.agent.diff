@@ -1,0 +1,282 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 7b201560..1c53f602 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -51,8 +51,8 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
+ // from-date falls in, FY<yyyy> by the calendar year of that fiscal year's first day.
+ // Its grace days (whole days; blank: off): when the sheet's today changes, each open period whose
+ // to-date plus the grace days is before the new today closes, as a close by hand would.
+-type Dated = 'rounding' | 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'noteThreshold' | 'reviewThreshold' | 'graceA' | 'graceB' | 'graceC';
+-const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC', 'noteThreshold', 'reviewThreshold', 'graceA', 'graceB', 'graceC', 'rounding'];
++type Dated = 'rounding' | 'clerkLimit' | 'clerkLimitA' | 'clerkLimitB' | 'clerkLimitC' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'noteThreshold' | 'reviewThreshold' | 'graceA' | 'graceB' | 'graceC';
++const DATED: Dated[] = ['clerkLimit', 'clerkLimitA', 'clerkLimitB', 'clerkLimitC', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC', 'noteThreshold', 'reviewThreshold', 'graceA', 'graceB', 'graceC', 'rounding'];
+ // Its rounding mode (half-up or half-even; blank: none; dated): a claim whose date has one in force rounds
+ // every live figure by it; one with none rounds by the policy date.
+ const ROUNDING = /^(half-up|half-even)$/;
+@@ -76,17 +76,18 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
+ const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
+ type FromKey = `${Dated}From`;
+ const fromKey = (k: Dated) => `${k}From` as FromKey;
+-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
++type SettingFields = { clerkLimit: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+ const UNTOUCHED: SettingFields = {
+-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, proofKinds: null, defaultGrade: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
++  clerkLimit: null, clerkLimitA: null, clerkLimitB: null, clerkLimitC: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, proofKinds: null, defaultGrade: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
+   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
+-  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', reviewThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
++  clerkLimitFrom: '', clerkLimitAFrom: '', clerkLimitBFrom: '', clerkLimitCFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', reviewThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
+ };
+ const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ const TERMS = /^\d{1,5}$/;
+ const MONTH = /^(0?[1-9]|1[0-2])$/;
+ const gradeGraceKey = (g: string) => `grace${g}` as 'graceA' | 'graceB' | 'graceC';
++const gradeClerkLimitKey = (g: string) => `clerkLimit${g}` as 'clerkLimitA' | 'clerkLimitB' | 'clerkLimitC';
+ const gradeProofKey = (g: string) => `proofThreshold${g}` as 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC';
+ 
+ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+@@ -98,6 +99,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+       const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'escalateAfter', 'reviewSla', 'proofKinds', 'defaultGrade', 'pot', 'alertThreshold', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
+       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
+       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
++      if (GRADES.some((g) => { const v = f[gradeClerkLimitKey(g)]; return v !== null && v !== '' && !LIMIT.test(v); })) return Promise.reject(new Error('invalid grade clerk limit'));
+       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
+       if (f.terms !== null && !TERMS.test(f.terms)) return Promise.reject(new Error('invalid terms'));
+       if (GRADES.some((g) => { const v = f[gradeTermsKey(g)]; return v !== null && v !== '' && !TERMS.test(v); })) return Promise.reject(new Error('invalid grade terms'));
+@@ -173,6 +175,9 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+           save.reset();
+           save.mutate({
+             clerkLimit: fields.clerkLimit?.trim() ?? null,
++            clerkLimitA: fields.clerkLimitA?.trim() ?? null,
++            clerkLimitB: fields.clerkLimitB?.trim() ?? null,
++            clerkLimitC: fields.clerkLimitC?.trim() ?? null,
+             floor: fields.floor?.trim() ?? null,
+             terms: fields.terms?.trim() ?? null,
+             latePct: fields.latePct?.trim() ?? null,
+@@ -203,6 +208,9 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             graceC: fields.graceC?.trim() ?? null,
+             rounding: fields.rounding?.trim() ?? null,
+             clerkLimitFrom: fields.clerkLimitFrom.trim(),
++            clerkLimitAFrom: fields.clerkLimitAFrom.trim(),
++            clerkLimitBFrom: fields.clerkLimitBFrom.trim(),
++            clerkLimitCFrom: fields.clerkLimitCFrom.trim(),
+             floorFrom: fields.floorFrom.trim(),
+             termsFrom: fields.termsFrom.trim(),
+             latePctFrom: fields.latePctFrom.trim(),
+@@ -231,6 +239,12 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+       >
+         <p>
+           Clerk limit: <strong data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</strong>
++          {GRADES.map((g) => (
++            <span key={g}>
++              {' · '}
++              Grade {g} clerk limit: <strong data-testid={`setting-clerk-limit-${g}-current`}>{settings.data?.[gradeClerkLimitKey(g)] ?? ''}</strong>
++            </span>
++          ))}
+           {' · '}
+           Floor: <strong data-testid="setting-floor-current">{settings.data?.floor ?? ''}</strong>
+           {' · '}
+@@ -313,6 +327,22 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+           />
+         </label>
+         {fromInput('clerkLimit', 'setting-clerk-limit-from')}{' '}
++        {GRADES.map((g) => (
++          <span key={g}>
++            <label>
++              New grade {g} clerk limit{' '}
++              <input
++                data-testid={`setting-clerk-limit-${g}`}
++                inputMode="decimal"
++                placeholder="blank: none (the sheet's)"
++                value={fields[gradeClerkLimitKey(g)] ?? ''}
++                onFocus={touch(gradeClerkLimitKey(g))}
++                onChange={change(gradeClerkLimitKey(g))}
++              />
++            </label>
++            {fromInput(gradeClerkLimitKey(g), `setting-clerk-limit-${g}-from`)}{' '}
++          </span>
++        ))}
+         <label>
+           New floor{' '}
+           <input
+@@ -598,7 +628,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+         </button>
+         {save.isError && (
+           <p role="alert" data-testid="settings-error">
+-            The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
++            The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; a grade's clerk limit is a number of 0.00 or more with at most two decimals, or blank for none (the sheet's); the floor
+             is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; a grade's grace is a whole number of days, or blank for none; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; a grade's proof threshold is a number of 0.00 or more with at most two decimals, or blank for none (the sheet's); the note threshold is a number of 0.00 or more with at most two decimals, or blank for none; the review threshold is a number of 0.00 or more with at most two decimals, or blank for none; the proof kinds are a comma separated list of kinds (receipt, photo), or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; the parent sheet is a sheet that has been loaded, not this sheet nor one that has it as an ancestor, or blank for none; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
+           </p>
+         )}
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index e1df5f3f..39b495e2 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -4,8 +4,8 @@ import { getJson } from '../../api/http';
+ /** A user name given a role on the sheet; any name without one is a clerk. */
+ export type RoleView = { name: string; role: 'clerk' | 'steward' | 'viewer' };
+ 
+-/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `entryDate` is null when blank (off: the sheet's today); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `pot` has two decimals, or is null for none (not dated); `noteThreshold` has two decimals, or is null for none; `graceA`, `graceB` and `graceC` are a grade's grace days, null when it has none; `proofThresholdA`, `proofThresholdB` and `proofThresholdC` are a grade's own proof threshold with two decimals, null when it uses the sheet's; `parent` is the parent sheet's id, or null for none (not dated); `fiscalStartMonth` is the fiscal year's start month, 1 to 12 (1 unless set; not dated); `alertThreshold` has two decimals, or is null when off (not dated); `rounding` is half-up or half-even, or null for none (claims round by the policy date); `reviewThreshold` has two decimals, or is null for none; `escalateAfter` is a whole number of days, or null when off (not dated); `reviewSla` is a whole number of days, or null for none (not dated); `proofKinds` is a comma separated list of proof kinds (receipt, photo), or null for none (not dated); `defaultGrade` is the grade a new person takes when none is given (A, B or C), or null for A (not dated). */
+-export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; pot: string | null; noteThreshold: string | null; entryDate: string | null; graceA: number | null; graceB: number | null; graceC: number | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; parent: string | null; fiscalStartMonth: number; alertThreshold: string | null; rounding: string | null; reviewThreshold: string | null; escalateAfter: number | null; reviewSla: number | null; proofKinds: string | null; defaultGrade: string | null };
++/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `entryDate` is null when blank (off: the sheet's today); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `pot` has two decimals, or is null for none (not dated); `noteThreshold` has two decimals, or is null for none; `graceA`, `graceB` and `graceC` are a grade's grace days, null when it has none; `proofThresholdA`, `proofThresholdB` and `proofThresholdC` are a grade's own proof threshold with two decimals, null when it uses the sheet's; `parent` is the parent sheet's id, or null for none (not dated); `fiscalStartMonth` is the fiscal year's start month, 1 to 12 (1 unless set; not dated); `alertThreshold` has two decimals, or is null when off (not dated); `rounding` is half-up or half-even, or null for none (claims round by the policy date); `reviewThreshold` has two decimals, or is null for none; `escalateAfter` is a whole number of days, or null when off (not dated); `reviewSla` is a whole number of days, or null for none (not dated); `proofKinds` is a comma separated list of proof kinds (receipt, photo), or null for none (not dated); `defaultGrade` is the grade a new person takes when none is given (A, B or C), or null for A (not dated); `clerkLimitA`, `clerkLimitB` and `clerkLimitC` are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
++export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; pot: string | null; noteThreshold: string | null; entryDate: string | null; graceA: number | null; graceB: number | null; graceC: number | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; parent: string | null; fiscalStartMonth: number; alertThreshold: string | null; rounding: string | null; reviewThreshold: string | null; escalateAfter: number | null; reviewSla: number | null; proofKinds: string | null; defaultGrade: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null };
+ 
+ /** One recorded value of a dated setting (floor, late-pct, terms, terms-A/B/C, clerk-limit, cap): in force from
+  *  its from-date (YYYY-MM-DD) until the key's next later one; a null value records none. */
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 31ca5338..306f2d14 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -58,6 +58,12 @@ public class AccessController {
+      */
+     public record SettingsRequest(
+             @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String clerkLimit,
++            @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String clerkLimitA,
++            @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String clerkLimitB,
++            @Pattern(regexp = "\\s*(\\d{1,12}(\\.\\d{1,2})?)?\\s*") String clerkLimitC,
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String clerkLimitAFrom,
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String clerkLimitBFrom,
++            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String clerkLimitCFrom,
+             @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String floor,
+             @Pattern(regexp = "\\s*\\d{1,5}\\s*") String terms,
+             @Pattern(regexp = "\\s*\\d{1,12}(\\.\\d{1,2})?\\s*") String latePct,
+@@ -196,13 +202,16 @@ public class AccessController {
+         }
+ 
+         /**
+-         * The dated settings sent, in the order they are saved: the clerk limit, the floor, the terms,
++         * The dated settings sent, in the order they are saved: the clerk limit, each grade's own clerk limit, the floor, the terms,
+          * each grade's own terms, the late percent, the cap, the proof threshold, each grade's own proof threshold, the note threshold, the review threshold, each grade's grace days, the rounding mode. A setting left out (null) is not changed;
+          * its from-date left blank is the sheet's today.
+          */
+         List<AccessService.DatedSetting> dated() {
+             List<AccessService.DatedSetting> out = new java.util.ArrayList<>();
+             money(out, Sheet.CLERK_LIMIT, clerkLimit, clerkLimitFrom);
++            money(out, Sheet.gradeClerkLimitKey("A"), clerkLimitA, clerkLimitAFrom);
++            money(out, Sheet.gradeClerkLimitKey("B"), clerkLimitB, clerkLimitBFrom);
++            money(out, Sheet.gradeClerkLimitKey("C"), clerkLimitC, clerkLimitCFrom);
+             money(out, Sheet.FLOOR, floor, floorFrom);
+             days(out, Sheet.TERMS, terms, termsFrom);
+             days(out, Sheet.gradeTermsKey("A"), termsA, termsAFrom);
+@@ -262,13 +271,14 @@ public class AccessController {
+         }
+     }
+ 
+-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated); {@code alertThreshold} has two decimals, or is null when off (not dated); {@code rounding} is half-up or half-even, or null for none (claims round by the policy date); {@code reviewThreshold} has two decimals, or is null for none; {@code escalateAfter} is a whole number of days, or null when off (not dated); {@code reviewSla} is a whole number of days, or null for none (not dated); {@code proofKinds} is a comma separated list of proof kinds, or null for none (not dated); {@code defaultGrade} is the grade a new person takes when none is given, or null for A (not dated). */
++    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated); {@code alertThreshold} has two decimals, or is null when off (not dated); {@code rounding} is half-up or half-even, or null for none (claims round by the policy date); {@code reviewThreshold} has two decimals, or is null for none; {@code escalateAfter} is a whole number of days, or null when off (not dated); {@code reviewSla} is a whole number of days, or null for none (not dated); {@code proofKinds} is a comma separated list of proof kinds, or null for none (not dated); {@code defaultGrade} is the grade a new person takes when none is given, or null for A (not dated); {@code clerkLimitA}, {@code clerkLimitB} and {@code clerkLimitC} are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
+     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
+             String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold,
+             String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String pot, String noteThreshold, String entryDate,
+             Integer graceA, Integer graceB, Integer graceC,
+             String proofThresholdA, String proofThresholdB, String proofThresholdC, String parent, int fiscalStartMonth,
+-            String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade) {
++            String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
++            String clerkLimitA, String clerkLimitB, String clerkLimitC) {
+         static SettingsView of(AccessService.SheetSettings settings) {
+             Sheet sheet = settings.sheet();
+             java.time.LocalDate today = sheet.getToday();
+@@ -289,7 +299,8 @@ public class AccessController {
+                     money(sheet.gradeProofThresholdOn("A", today)), money(sheet.gradeProofThresholdOn("B", today)),
+                     money(sheet.gradeProofThresholdOn("C", today)), settings.parent(), sheet.getFiscalStartMonth(),
+                     money(sheet.getAlertThreshold()), Sheet.roundingName(sheet.settingOn(Sheet.ROUNDING, today)),
+-                    money(sheet.getReviewThreshold()), sheet.getEscalateAfter(), sheet.getReviewSla(), sheet.getProofKinds(), sheet.getDefaultGrade());
++                    money(sheet.getReviewThreshold()), sheet.getEscalateAfter(), sheet.getReviewSla(), sheet.getProofKinds(), sheet.getDefaultGrade(),
++                    money(sheet.gradeClerkLimit("A")), money(sheet.gradeClerkLimit("B")), money(sheet.gradeClerkLimit("C")));
+         }
+ 
+         private static String money(BigDecimal value) {
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 1eafbb5e..9f5f31dc 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -423,12 +423,12 @@ public class AccessService {
+ 
+     /**
+      * Whether the user may settle outright a claim of this due: a due of n/a (null) is within any
+-     * limit, and a steward settles anything; a clerk's settle of a claim above the sheet's clerk
+-     * limit instead sends it for a steward's approval. Runs in the caller's transaction.
++     * limit, and a steward settles anything; a clerk's settle of a claim above the clerk limit in
++     * force for its person's grade (the grade's own when set, else the sheet's) instead sends it for a steward's approval. Runs in the caller's transaction.
+      */
+     @Transactional(readOnly = true)
+-    public boolean maySettle(String sheetId, String user, BigDecimal due) {
+-        BigDecimal limit = clerkLimit(sheetId);
++    public boolean maySettle(String sheetId, String user, String grade, BigDecimal due) {
++        BigDecimal limit = sheets.get(sheetId).clerkLimitFor(grade);
+         if (due == null || limit == null || due.compareTo(limit) <= 0) {
+             return true;
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 46533f5b..ee1966f7 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -308,7 +308,7 @@ public class ClaimService {
+                 BigDecimal due = rollup.due(sheetId, person, claim);
+                 // Before the clerk limit is considered: a claim that needs a proof never goes to PENDING without one.
+                 requireProof(sheetId, claim, due, "settled");
+-                if (!access.maySettle(sheetId, user, due)) {
++                if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), due)) {
+                     // A clerk settles only a claim whose due is within the sheet's clerk limit; above it the
+                     // claim waits, PENDING, for a steward, still held by its statement.
+                     claim.setStatus(ClaimStatus.PENDING);
+@@ -758,7 +758,7 @@ public class ClaimService {
+             Person person = person(sheetId, part);
+             part.setSettleBatch(null);
+             BigDecimal due = rollup.due(sheetId, person, part);
+-            if (!access.maySettle(sheetId, user, due)) {
++            if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), due)) {
+                 part.setStatus(ClaimStatus.PENDING);
+                 Claim saved = claims.save(part);
+                 log(sheetId, user, person, saved);
+@@ -901,7 +901,7 @@ public class ClaimService {
+      * and never given out again; it keeps its date, loses any figure a statement bound it to (it is live until its new person's next
+      * statement), and is listed as its new person's newest claim. Refused for a SETTLED or VOID claim, a
+      * user whose role may not reassign (the permission matrix), the claim's own person, a person retired before its date, a claim in a
+-     * closed period, and a correction (which names a settled claim of its own person).
++     * closed period, and an opened correction (which names a settled claim of its own person; a DRAFT one may move).
+      */
+     @Transactional
+     public Claim reassign(String sheetId, Long id, Long toPersonId, String user) {
+@@ -930,7 +930,11 @@ public class ClaimService {
+                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already " + to.getName() + "'s");
+             }
+             requireNotRetired(to, claim.getDate());
+-            requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects(), claim.getId());
++            if (claim.getStatus() != ClaimStatus.DRAFT) {
++                // A draft correction may move while it is still being prepared; an opened one stays with
++                // the person whose claim it corrects.
++                requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects(), claim.getId());
++            }
+             claim.moveTo(to.getId(), claims.nextListSeq());
+             if (claim.getNumber() != null) {
+                 // A moved (or bulk re-listed) claim takes the next number of its sequence; its old number is retired, never given out again.
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index d6651a6f..6a275c1c 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -369,6 +369,25 @@ public class Sheet {
+         return settingOn(CLERK_LIMIT, today);
+     }
+ 
++    /** The key of a grade's own clerk limit (clerk-limit-A, -B, -C). */
++    public static String gradeClerkLimitKey(String grade) {
++        return CLERK_LIMIT + "-" + grade;
++    }
++
++    /** The grade's own clerk limit in force on the sheet's today; null when it has none (it uses the sheet's). */
++    public java.math.BigDecimal gradeClerkLimit(String grade) {
++        return grade == null ? null : settingOn(gradeClerkLimitKey(grade), today);
++    }
++
++    /**
++     * The clerk limit in force on the sheet's today for a claim of a person of this grade: the grade's own
++     * when one is set, else the sheet's; null: no limit.
++     */
++    public java.math.BigDecimal clerkLimitFor(String grade) {
++        java.math.BigDecimal limit = gradeClerkLimit(grade);
++        return limit != null ? limit : getClerkLimit();
++    }
++
+     /** The cap in force on the sheet's today; null: no cap. */
+     public java.math.BigDecimal getCap() {
+         return settingOn(CAP, today);
