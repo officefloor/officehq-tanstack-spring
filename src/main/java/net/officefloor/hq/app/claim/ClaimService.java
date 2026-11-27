@@ -305,7 +305,7 @@ public class ClaimService {
                 requireProof(sheetId, claim, due, "settled");
                 if (!access.maySettle(sheetId, user, due)) {
                     // A clerk settles only a claim whose due is within the sheet's clerk limit; above it the
-                    // claim waits, PENDING, for a steward. Its statement no longer holds it meanwhile.
+                    // claim waits, PENDING, for a steward, still held by its statement.
                     claim.setStatus(ClaimStatus.PENDING);
                     Claim saved = claims.save(claim);
                     log(sheetId, user, person, saved);
@@ -485,8 +485,8 @@ public class ClaimService {
     }
 
     /**
-     * A steward approves a PENDING claim: it becomes SETTLED, its due fixed now as it shows it (its live
-     * figure with any late charge). Refused for any other claim, for a user who is not a steward, and
+     * A steward approves a PENDING claim: it becomes SETTLED, its due fixed now as it shows it (its bound
+     * or live figure with any late charge). Refused for any other claim, for a user who is not a steward, and
      * for the user who opened the claim.
      */
     @Transactional
@@ -537,7 +537,7 @@ public class ClaimService {
     }
 
     /**
-     * A steward rejects a PENDING claim, with a reason: it goes back to OPEN, bound again by its person's
+     * A steward rejects a PENDING claim, with a reason: it goes back to OPEN, still bound by its person's
      * last statement if that statement included it. Refused for any other claim, a blank reason, and a
      * user who is not a steward.
      */

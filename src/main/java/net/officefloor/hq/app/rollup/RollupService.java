@@ -435,8 +435,8 @@ public class RollupService {
 
     /**
      * The due a claim shows: its settled due (which froze any late charge in), else the greater of the
-     * floor in force on its date and its figure — the bound figure if a statement binds it (never while
-     * PENDING), else its rate figure — plus its late charge; a correction has neither (null: n/a).
+     * floor in force on its date and its figure — the bound figure if a statement binds it (a PENDING
+     * claim too), else its rate figure — plus its late charge; a correction has neither (null: n/a).
      * Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)

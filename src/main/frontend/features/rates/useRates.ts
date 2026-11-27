@@ -226,7 +226,7 @@ export function addDays(date: string, days: number): string {
 
 /**
  * A claim's due: the one fixed when it was settled (any late charge frozen in), or else the greater of the floor in
- * force on its date and its figure — the one its person's last statement bound it to (never while PENDING), or else
+ * force on its date and its figure — the one its person's last statement bound it to (a PENDING claim too), or else
  * its amount at the rate in force on its date for the grade its person had on that date — plus its late charge,
  * which no statement binds.
  * A correction (a negative amount) has neither floor nor late charge.

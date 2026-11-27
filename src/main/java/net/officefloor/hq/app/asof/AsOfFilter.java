@@ -83,12 +83,19 @@ public class AsOfFilter extends OncePerRequestFilter {
                 if (tree(request)) {
                     shown.addAll(parents.descendants(sheetId));
                 }
-                // The rates each sheet falls back on are its ancestors' as they stood on the date too.
-                for (String id : List.copyOf(shown)) {
-                    shown.addAll(parents.ancestors(id, SheetParentRepository.RATE_LEVELS));
-                }
+                // The rates each sheet falls back on are its ancestors' as they stood on the date too; an
+                // ancestor with nothing kept on or before the date (its own today always after it) is
+                // left as it stands, rather than shown as not yet made.
+                java.util.Set<String> ancestors = new java.util.LinkedHashSet<>();
                 for (String id : shown) {
-                    history.showAsOf(id, day);
+                    ancestors.addAll(parents.ancestors(id, SheetParentRepository.RATE_LEVELS));
+                }
+                ancestors.removeAll(shown);
+                for (String id : shown) {
+                    history.showAsOf(id, day, false);
+                }
+                for (String id : ancestors) {
+                    history.showAsOf(id, day, true);
                 }
                 try {
                     chain.doFilter(request, response);

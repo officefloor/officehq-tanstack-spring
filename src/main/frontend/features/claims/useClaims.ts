@@ -103,9 +103,9 @@ export function isOpen(c: ClaimView): boolean {
   return c.status === 'OPEN' || c.status === 'PENDING';
 }
 
-/** Whether its statement's figure holds the claim now: stated, and not PENDING (which shows its live figure). */
+/** Whether its statement's figure holds the claim now: stated (a PENDING claim too, like any other that counts). */
 export function isBound(c: ClaimView): boolean {
-  return c.stated && c.status !== 'PENDING';
+  return c.stated;
 }
 
 /**

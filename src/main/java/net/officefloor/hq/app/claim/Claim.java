@@ -313,11 +313,11 @@ public class Claim {
     }
 
     /**
-     * Whether its statement's figure holds the claim now: it is stated and not PENDING (a PENDING claim
-     * shows its live figure, and is bound again if it is rejected back to OPEN).
+     * Whether its statement's figure holds the claim now: it is stated (a PENDING claim too, like any
+     * other claim that counts).
      */
     public boolean isBound() {
-        return stated && status != ClaimStatus.PENDING;
+        return stated;
     }
 
     /** Bind the claim to a figure (null: n/a), or unbind it when {@code stated} is false. */
