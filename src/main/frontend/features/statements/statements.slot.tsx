@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
 import { postJson } from '../../api/http';
-import { useSubmitOnce } from '../../query/submitOnce';
+import { useRowAction } from '../../query/rowAction';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import type { Person } from '../people/people';
 import { claimsKey } from '../claims/claims';
@@ -38,7 +38,7 @@ function PersonStatements({ person }: { person: Person }) {
       ]);
     },
   });
-  const run = useSubmitOnce(take);
+  const run = useRowAction(`person-${person.id}`, take);
 
   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
   const last = mine.length > 0 ? mine[mine.length - 1] : undefined;

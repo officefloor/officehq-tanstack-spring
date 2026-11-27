@@ -3,7 +3,7 @@ import type { ChangeEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
 import { postJson } from '../../api/http';
-import { useSubmitOnce } from '../../query/submitOnce';
+import { useRowAction } from '../../query/rowAction';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { peopleKey } from './people';
 import type { Person } from './people';
@@ -42,7 +42,7 @@ function PersonHold({ person }: { person: Person }) {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
-  const run = useSubmitOnce(hold);
+  const run = useRowAction(`person-${person.id}`, hold);
   const change = (field: keyof Form) => (e: ChangeEvent<HTMLInputElement>) => {
     setForm((f) => ({ ...f, [field]: e.target.value }));
     hold.reset();

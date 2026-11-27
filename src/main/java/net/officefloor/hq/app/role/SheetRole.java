@@ -27,7 +27,7 @@ public class SheetRole {
     @Column(name = "user_name", nullable = false)
     private String userName;
 
-    /** The role's code: clerk or steward. */
+    /** The role's code: clerk, steward or viewer. */
     @Column(name = "role", nullable = false)
     private String role;
 

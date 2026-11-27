@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Set;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.role.RoleService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -27,11 +28,13 @@ public class ClaimBulkService {
     private final ClaimService service;
     private final ClaimRepository claims;
     private final PersonRepository people;
+    private final RoleService roles;
 
-    public ClaimBulkService(ClaimService service, ClaimRepository claims, PersonRepository people) {
+    public ClaimBulkService(ClaimService service, ClaimRepository claims, PersonRepository people, RoleService roles) {
         this.service = service;
         this.claims = claims;
         this.people = people;
+        this.roles = roles;
     }
 
     /**
@@ -53,6 +56,10 @@ public class ClaimBulkService {
     /** Move each selected claim to a status, in list order; each that is refused is left as it is. */
     private Result each(String sheetId, Collection<Long> ids, String by, ClaimStatus to) {
         Set<Long> selected = new LinkedHashSet<>(ids);
+        if (roles.isViewer(sheetId, by)) {
+            // a viewer's bulk action goes through with nothing done: every selected claim is refused
+            return new Result(0, selected.size());
+        }
         int done = 0;
         for (Claim c : inListOrder(sheetId, selected)) {
             try {

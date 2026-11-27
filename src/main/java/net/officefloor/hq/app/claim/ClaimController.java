@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.role.ViewerGoesThrough;
 import org.springframework.http.HttpStatus;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
@@ -144,6 +145,7 @@ public class ClaimController {
     }
 
     /** Open the selected claims together, in list order; each that cannot be opened is refused. */
+    @ViewerGoesThrough
     @PostMapping("/claims/bulk-open")
     public BulkOpenResult bulkOpen(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody BulkForm body) {
@@ -152,6 +154,7 @@ public class ClaimController {
     }
 
     /** Settle the selected claims together, in list order; each that cannot be settled is refused. */
+    @ViewerGoesThrough
     @PostMapping("/claims/bulk-settle")
     public BulkSettleResult bulkSettle(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody BulkForm body) {

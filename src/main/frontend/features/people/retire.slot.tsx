@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
 import { postJson } from '../../api/http';
-import { useSubmitOnce } from '../../query/submitOnce';
+import { useRowAction } from '../../query/rowAction';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { peopleKey } from './people';
 import type { Person } from './people';
@@ -36,7 +36,7 @@ function PersonRetire({ person }: { person: Person }) {
       await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
-  const run = useSubmitOnce(retire);
+  const run = useRowAction(`person-${person.id}`, retire);
 
   return (
     <>

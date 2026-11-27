@@ -34,6 +34,12 @@ public class RoleService {
         return roles.findBySheetIdAndUserName(sheetId, user).map(SheetRole::getRole).orElse(Role.CLERK);
     }
 
+    /** Whether a user is a viewer of a sheet: they see everything and can change nothing. */
+    @Transactional(readOnly = true)
+    public boolean isViewer(String sheetId, String user) {
+        return roleOf(sheetId, user) == Role.VIEWER;
+    }
+
     /**
      * Whether a user may take an action of the permission matrix (open, settle, void, reassign, close,
      * reopen): their role is among those the sheet's matrix gives it, or, with none given, the standing
@@ -42,6 +48,9 @@ public class RoleService {
     @Transactional(readOnly = true)
     public boolean may(String sheetId, String user, String action) {
         Role role = roleOf(sheetId, user);
+        if (role == Role.VIEWER) {
+            return false;
+        }
         String given = sheets.settings(sheetId).permRoles(action);
         if (given == null) {
             return switch (action) {
