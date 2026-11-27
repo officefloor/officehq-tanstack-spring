@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Set;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.person.PersonService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetParentRepository;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,18 +26,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/tree-search")
 public class TreeSearchController {
 
-    /** One match: the sheet it is on, the person's name and their due-total (two decimals or n/a). */
+    /** One match: the sheet it is on, the person's name with the grade in force on that sheet's today, and their due-total (two decimals or n/a). */
     public record Match(String sheet, String name, String dueTotal) {
     }
 
     private final RollupService rollup;
     private final SheetParentRepository parents;
     private final PersonRepository people;
+    private final PersonService personService;
 
-    public TreeSearchController(RollupService rollup, SheetParentRepository parents, PersonRepository people) {
+    public TreeSearchController(RollupService rollup, SheetParentRepository parents, PersonRepository people,
+            PersonService personService) {
         this.rollup = rollup;
         this.parents = parents;
         this.people = people;
+        this.personService = personService;
     }
 
     /** This sheet's matches first, in list order; then the tree's other sheets' by sheet id. */
@@ -63,7 +67,7 @@ public class TreeSearchController {
                     continue;
                 }
                 RollupService.Figures f = snap.people().get(p.getId());
-                out.add(new Match(id, p.getName(), f == null ? "n/a" : f.dueTotal()));
+                out.add(new Match(id, p.getName() + " (" + personService.gradeToday(id, p) + ")", f == null ? "n/a" : f.dueTotal()));
             }
         }
         return out;

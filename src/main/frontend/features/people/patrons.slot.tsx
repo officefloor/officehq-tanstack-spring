@@ -8,7 +8,7 @@ import { useSettings } from '../access/useAccess';
 import { useClaims } from '../claims/useClaims';
 import { addDays, claimDue, format, hundredths, useLate, useRates } from '../rates/useRates';
 import { useSheetToday } from '../sheet/useSheet';
-import { gradeOn, peopleKey, usePeople, type PersonView } from './usePeople';
+import { gradeOn, nameWithGrade, peopleKey, usePeople, type PersonView } from './usePeople';
 
 /** Hundredths divided by a whole number, rounded half to even. */
 function divideHalfEven(value: bigint, by: bigint): bigint {
@@ -77,7 +77,7 @@ function PersonPatrons({ sheetId, user, person }: { sheetId: string; user: strin
     .filter((p): p is PersonView => p !== undefined);
   const shares = patronShares(patrons.length);
   const labels = patrons
-    .map((p, i) => ({ name: p.name, label: `${p.name} ${format(shares[i])}` }))
+    .map((p, i) => ({ name: p.name, label: `${nameWithGrade(p)} ${format(shares[i])}` }))
     .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
     .map((x) => x.label);
   // Only the patrons' SETTLED claims dated within the 90 days up to and including the sheet's today

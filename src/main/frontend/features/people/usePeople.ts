@@ -70,6 +70,11 @@ export function findByNameOrAlias(people: PersonView[] | undefined, name: string
 }
 
 /** The person's grade in force on the date (an ISO date): the latest recorded on or before it. */
+/** How the screen shows a person's name: `<name> (<grade in force on the sheet's today>)`. */
+export function nameWithGrade(person: Pick<PersonView, 'name' | 'grade'>): string {
+  return `${person.name} (${person.grade})`;
+}
+
 export function gradeOn(person: PersonView, date: string): Grade {
   let best: { from: string | null; grade: Grade } | undefined;
   for (const g of person.grades) {

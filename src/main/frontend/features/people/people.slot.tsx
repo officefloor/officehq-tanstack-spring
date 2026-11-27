@@ -5,7 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { asFlag, asNumber, useSearchParam } from '../../url/useSearchParam';
-import { GRADES, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
+import { GRADES, nameWithGrade, peopleKey, peopleQuery, usePeople, type Grade, type PersonView } from './usePeople';
 import { QuickAdd } from './QuickAdd';
 import { ColumnChooser, useColumnShown } from './columns';
 import { SortSelect, useSortedPeople } from './sort';
@@ -237,7 +237,7 @@ function People({ sheetId, user }: { sheetId: string; user: string }) {
           {shown.map((p) => (
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>
-                {p.name}
+                {nameWithGrade(p)}
               </td>
               <td data-testid="person-grade">{p.grade}</td>
               {showTerms && <td data-testid="person-terms">{p.terms ?? ''}</td>}

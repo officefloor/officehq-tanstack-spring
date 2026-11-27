@@ -3,9 +3,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import { usePeople, type PersonView } from '../people/usePeople';
+import { nameWithGrade, usePeople, type PersonView } from '../people/usePeople';
 import { crewsKey, useCrews, type CrewView } from './useCrews';
 import { poolsKey } from '../pools/usePools';
+
+// The crew's lead as the screen shows names: with the grade in force on the sheet's today.
+function leadShown(crew: CrewView, people: PersonView[]): string {
+  const lead = people.find((p) => p.id === crew.leadId);
+  return lead ? nameWithGrade(lead) : crew.lead;
+}
 
 // One crew's row: its lead, members and due-total, and an entry that adds a member. The crew's lead, or a
 // person already in the crew, is refused, shown on the crew.
@@ -34,7 +40,7 @@ function CrewRow({ sheetId, user, crew, people }: { sheetId: string; user: strin
   return (
     <tr data-testid={`crew-row-${crew.name}`}>
       <td data-testid="crew-name">{crew.name}</td>
-      <td data-testid="crew-lead">{crew.lead}</td>
+      <td data-testid="crew-lead">{leadShown(crew, people)}</td>
       <td>
         <ul>
           {crew.members.map((m) => (
