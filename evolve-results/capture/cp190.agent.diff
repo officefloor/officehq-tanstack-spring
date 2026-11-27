@@ -1,0 +1,207 @@
+diff --git a/src/main/frontend/features/claims/bulk.slot.tsx b/src/main/frontend/features/claims/bulk.slot.tsx
+index 07c12c51..0a1b81e4 100644
+--- a/src/main/frontend/features/claims/bulk.slot.tsx
++++ b/src/main/frontend/features/claims/bulk.slot.tsx
+@@ -7,11 +7,13 @@ import { usePeople } from '../people/usePeople';
+ import { useSheet } from '../sheet/useSheet';
+ import { claimsKey } from './useClaims';
+ import { useClaimSelection } from './useClaimSelection';
++import { useVoidReasons } from '../voidReasons/useVoidReasons';
+ 
+ type BulkOpenResult = { opened: number; refused: number };
+ type BulkSettleResult = { settled: number; refused: number };
+ type BulkReassignResult = { reassigned: number; refused: number };
+ type BulkRedateResult = { redated: number; refused: number };
++type BulkVoidResult = { voided: number; refused: number };
+ 
+ // Bulk actions on the claims ticked in the list. Open opens each ticked claim that can be opened,
+ // numbered in list order (people in order, newest claim first within a person), leaves the rest as
+@@ -20,7 +22,9 @@ type BulkRedateResult = { redated: number; refused: number };
+ // they are, and shows how many were settled and how many refused. Move moves each ticked claim to the
+ // picked person in list order by the rules of moving one, leaves the rest, and shows both counts.
+ // Re-date re-dates each ticked claim to the entered date in list order by the rules of re-dating one,
+-// leaves the rest, and shows how many were re-dated and how many refused. The counts go while each runs.
++// leaves the rest, and shows how many were re-dated and how many refused. Void voids each ticked claim
++// in list order by the rules of voiding one (with the reason picked, while the sheet has void reasons),
++// leaves the rest, and shows how many were voided and how many refused. The counts go while each runs.
+ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const { selected, clear } = useClaimSelection(sheetId);
+@@ -56,6 +60,18 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+     onSuccess: () => clear(),
+     onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
+   });
++  const voidReasons = useVoidReasons(sheetId).data ?? [];
++  const [voidReason, setVoidReason] = useState('');
++  const voidAll = useSingleFlightMutation({
++    mutationFn: (ids: number[]) =>
++      postJson<BulkVoidResult>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/bulk-void`,
++        { ids, reason: voidReason === '' ? null : voidReason, user }),
++    onSuccess: () => {
++      clear();
++      setVoidReason('');
++    },
++    onSettled: () => queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] }),
++  });
+ 
+   return (
+     <section data-testid="bulk-claims">
+@@ -132,6 +148,37 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+           }}
+         >
+           Re-date selected
++        </button>{' '}
++        {voidReasons.length > 0 && (
++          <>
++            <select
++              data-testid="bulk-void-reason"
++              aria-label="Reason for voiding selected claims"
++              value={voidReason}
++              onChange={(e) => {
++                setVoidReason(e.target.value);
++                voidAll.reset();
++              }}
++            >
++              <option value="">Void reason…</option>
++              {voidReasons.map((v) => (
++                <option key={v.id} value={v.reason}>
++                  {v.reason}
++                </option>
++              ))}
++            </select>{' '}
++          </>
++        )}
++        <button
++          type="button"
++          data-testid="bulk-void"
++          disabled={voidAll.isPending}
++          onClick={() => {
++            voidAll.reset();
++            voidAll.mutate([...selected]);
++          }}
++        >
++          Void selected
+         </button>
+       </p>
+       {open.isSuccess && (
+@@ -158,6 +205,17 @@ function BulkClaims({ sheetId, user }: { sheetId: string; user: string }) {
+           <span data-testid="bulk-redate-refused">{redate.data.refused}</span>.
+         </p>
+       )}
++      {voidAll.isSuccess && (
++        <p>
++          Voided <span data-testid="bulk-voided">{voidAll.data.voided}</span>, refused{' '}
++          <span data-testid="bulk-void-refused">{voidAll.data.refused}</span>.
++        </p>
++      )}
++      {voidAll.isError && (
++        <p role="alert" data-testid="bulk-void-error">
++          The selected claims could not be voided.
++        </p>
++      )}
+       {redate.isError && (
+         <p role="alert" data-testid="bulk-redate-error">
+           The selected claims could not be re-dated.
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index bc9052b4..3c99617d 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -1,7 +1,7 @@
+ import { queryOptions, useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { addDays, format, hundredths } from '../rates/useRates';
+-import { heldOn, type Holds } from '../people/usePeople';
++import { heldOn, retiredIn, type Holds } from '../people/usePeople';
+ 
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
+ 
+@@ -176,10 +176,14 @@ export function countsClaimed(c: ClaimView): boolean {
+ }
+ 
+ /** The sum of the amounts of those of these claims that count toward claimed (open and SETTLED, held
+- *  ones included), with two decimals; added in whole cents, so the sum is exact. A correction (a claim
+- *  that corrects another) is left out. */
+-export function claimed(claims: ClaimView[], _holds?: Holds): string {
+-  return format(claims.filter((c) => countsClaimed(c) && c.corrects == null).reduce((sum, c) => sum + hundredths(c.amount), 0n));
++ *  ones included, but the open ones of a person whose retirement date is reached left out unless a
++ *  statement binds them), with two decimals; added in whole cents, so the sum is exact. A correction (a
++ *  claim that corrects another) is left out. */
++export function claimed(claims: ClaimView[], holds?: Holds): string {
++  return format(claims
++    .filter((c) => countsClaimed(c) && c.corrects == null)
++    .filter((c) => c.status === 'SETTLED' || isBound(c) || !retiredIn(holds?.get(c.personId)))
++    .reduce((sum, c) => sum + hundredths(c.amount), 0n));
+ }
+ 
+ export const tagsKey = (sheetId: string) => ['sheet', sheetId, 'tags'] as const;
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 1e2bfda2..f01a63a6 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -97,6 +97,11 @@ export function holdsOf(people: PersonView[] | undefined): Holds {
+   return new Map((people ?? []).map((p) => [p.id, p.retiredNow ? [...(p.holds ?? []), RETIRED_HOLD] : p.holds ?? []]));
+ }
+ 
++/** Whether these holds (from `holdsOf`) mark a person whose retirement date is reached. */
++export function retiredIn(holds: HoldView[] | undefined): boolean {
++  return (holds ?? []).includes(RETIRED_HOLD);
++}
++
+ /** Whether one of the holds covers the date (an ISO date). */
+ export function heldOn(holds: HoldView[] | undefined, date: string): boolean {
+   return (holds ?? []).some((h) => h.from <= date && (h.to === null || date <= h.to));
+diff --git a/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+index 5049f60d..a33aef9f 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/BulkClaimService.java
+@@ -114,6 +114,15 @@ public class BulkClaimService {
+         return each(sheetId, ids, user, c -> service.redate(sheetId, c.getId(), date, user));
+     }
+ 
++    /**
++     * Void each of the claims, with the reason (null: none), in list order, by exactly the rules of
++     * voiding one claim (each in its own transaction, with its own CLAIM_VOIDED and rollup lines); one
++     * that cannot be voided is left as it is and refused.
++     */
++    public Result voidAll(String sheetId, Collection<Long> ids, String reason, String user) {
++        return each(sheetId, ids, user, c -> service.changeStatus(sheetId, c.getId(), ClaimStatus.VOID, user, reason));
++    }
++
+     /** Move each claim to {@code next} in list order, each in its own transaction. */
+     private Result each(String sheetId, Collection<Long> ids, ClaimStatus next, String user) {
+         return each(sheetId, ids, user, c -> service.changeStatus(sheetId, c.getId(), next, user));
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 9dc48c75..70d99c87 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -192,6 +192,15 @@ public class ClaimController {
+             @NotBlank @Size(max = 200) String user) {
+     }
+ 
++    /** The claims (by id) a bulk void applies to, the reason from the sheet's list (null: none), and who asks for it. */
++    public record BulkVoidRequest(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 200) String reason,
++            @NotBlank @Size(max = 200) String user) {
++    }
++
++    /** How many claims a bulk void voided and how many it refused. */
++    public record BulkVoidView(int voided, int refused) {
++    }
++
+     /** How many claims a bulk re-date re-dated and how many it refused. */
+     public record BulkRedateView(int redated, int refused) {
+     }
+@@ -325,6 +334,14 @@ public class ClaimController {
+         return new BulkRedateView(r.done(), r.refused());
+     }
+ 
++    /** Void each of the selected claims in list order, as a single void would; the rest are refused. */
++    @PostMapping("/claims/bulk-void")
++    public BulkVoidView bulkVoid(@PathVariable String sheetId, @Valid @RequestBody BulkVoidRequest request) {
++        String reason = request.reason() == null || request.reason().isBlank() ? null : request.reason();
++        BulkClaimService.Result r = bulk.voidAll(sheetId, request.ids(), reason, request.user());
++        return new BulkVoidView(r.done(), r.refused());
++    }
++
+     /** Move each of the selected claims to the person in list order, as a single move would; the rest are refused. */
+     @PostMapping("/claims/bulk-reassign")
+     public BulkReassignView bulkReassign(@PathVariable String sheetId, @Valid @RequestBody BulkReassignRequest request) {
