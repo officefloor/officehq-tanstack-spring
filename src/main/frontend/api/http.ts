@@ -12,8 +12,8 @@ export class HttpError extends Error {
 /** The header that carries this screen's as-of date on every request about a sheet. */
 const AS_OF_HEADER = 'X-As-Of';
 
-async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  const asOf = getAsOf();
+async function send<T>(path: string, init?: RequestInit, asOfOverride?: string): Promise<T> {
+  const asOf = asOfOverride ?? getAsOf();
   if (asOf !== '' && ((path.startsWith('/api/sheets/') && path !== '/api/sheets/load') || path.startsWith('/api/consolidated/'))) {
     init = { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), [AS_OF_HEADER]: asOf } };
   }
@@ -26,6 +26,12 @@ async function send<T>(path: string, init?: RequestInit): Promise<T> {
 
 export function getJson<T>(path: string): Promise<T> {
   return send<T>(path);
+}
+
+/** A read answered from the sheet as it stood at the end of the given date (its today that date), whatever
+ *  this screen's own as-of date. */
+export function getJsonAsOf<T>(path: string, asOf: string): Promise<T> {
+  return send<T>(path, undefined, asOf);
 }
 
 export function postJson<T>(path: string, body: unknown): Promise<T> {

@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { getJson } from '../../api/http';
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { getJson, getJsonAsOf } from '../../api/http';
 
 /** A member of a pool: a person of the sheet (personId) or another pool (memberPool, its name), with a share
  *  percent (two decimals), and its cut of the pool's pot (two decimals; null when the pool is not balanced or has
@@ -31,4 +31,36 @@ export function usePools(sheetId: string) {
     queryKey: poolsKey(sheetId),
     queryFn: () => getJson<PoolView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`),
   });
+}
+
+/**
+ * The sheet's pools as they stood at the end of each period whose to-date is on or before the sheet's today
+ * (the pool, its members, the pot and the holds as they were then, that day the sheet's today), by period name.
+ * Keyed under the sheet, so re-loading the sheet re-reads them.
+ */
+export function usePoolHistory(sheetId: string, periods: { name: string; to: string }[], today: string) {
+  const past = today === '' ? [] : periods.filter((p) => p.to <= today);
+  return useQueries({
+    queries: past.map((p) => ({
+      queryKey: [...poolsKey(sheetId), 'asOf', p.to] as const,
+      queryFn: () => getJsonAsOf<PoolView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/pools`, p.to),
+    })),
+    combine: (results) => {
+      const byPeriod = new Map<string, PoolView[]>();
+      past.forEach((p, i) => {
+        const data = results[i]?.data;
+        if (data) byPeriod.set(p.name, data);
+      });
+      return byPeriod;
+    },
+  });
+}
+
+/** A member's cut in a pool as it stood then (matched by pool id and the person or member pool), or '' when none. */
+export function cutThen(then: PoolView[] | undefined, pool: PoolView, m: PoolMemberView): string {
+  const p = then?.find((x) => x.id === pool.id);
+  const was = p?.members.find((x) =>
+    m.memberPool !== null ? x.memberPool === m.memberPool : x.memberPool === null && x.personId === m.personId,
+  );
+  return was?.cut ?? '';
 }
