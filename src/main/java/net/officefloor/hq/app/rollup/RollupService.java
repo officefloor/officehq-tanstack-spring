@@ -265,6 +265,59 @@ public class RollupService {
     }
 
     /**
+     * What a statement of a person takes, as of {@code late}'s today (which stands in for the sheet's
+     * today throughout): the person's claims that count then (newest first), the figure each is bound
+     * to (settled, else the one it is bound to, else its rate figure alone — unfloored; the late charge
+     * and the floor on top are never bound), and the person's due-total then (n/a: none).
+     */
+    public record Stated(List<Claim> counted, List<BigDecimal> figures, BigDecimal dueTotal) {
+    }
+
+    /** A statement of a person as the store holds the sheet now, as of its today. */
+    @Transactional(readOnly = true)
+    public Stated stated(String sheetId, Person p) {
+        return stated(p, claims.findBySheetIdOrderByIdDesc(sheetId),
+                rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId), late(sheetId));
+    }
+
+    /**
+     * A statement of a person from the sheet's claims, rates and settings as given (live, or as they
+     * stood at the end of a past date), as of {@code late}'s today.
+     */
+    public static Stated stated(Person p, List<Claim> sheetClaims, List<Rate> sheetRates, Late late) {
+        LocalDate today = late.today();
+        List<Claim> counted = sheetClaims.stream()
+                .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
+        List<BigDecimal> figures = new ArrayList<>();
+        for (Claim c : counted) {
+            figures.add(c.getSettledDue() != null ? c.getSettledDue()
+                    : c.isBound() ? c.getStatedDue()
+                    : inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
+                            .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))
+                            .orElse(null));
+        }
+        List<BigDecimal> shown = new ArrayList<>();
+        for (int i = 0; i < counted.size(); i++) {
+            Claim c = counted.get(i);
+            shown.add(c.getSettledDue() != null ? c.getSettledDue() : late.due(c, figures.get(i)));
+        }
+        // n/a when the grade has no rate today and no counted claim keeps a fixed figure, a figure at a
+        // grade the person had on the claim's date other than today's, or a figure dated up to today
+        boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
+        String gradeToday = p.gradeOn(today);
+        boolean anyFixed = false;
+        for (int i = 0; i < counted.size(); i++) {
+            Claim c = counted.get(i);
+            anyFixed |= fixed(c) != null || ((!Objects.equals(p.gradeOn(c.getDate()), gradeToday)
+                    || !c.getDate().isAfter(today)) && figures.get(i) != null);
+        }
+        BigDecimal dueTotal = noRateToday && !anyFixed ? null
+                : shown.stream().filter(Objects::nonNull).reduce(zero(), BigDecimal::add);
+        dueTotal = capped(late.settings().capOn(today), dueTotal);
+        return new Stated(counted, figures, dueTotal);
+    }
+
+    /**
      * Each person's due-total for a period (from..to, inclusive) as the screen shows it now, by person
      * id in the order added: the due figures, as shown now, of their claims dated in it that counted by
      * the status each had at the end of the period's last day (as its status log records it: a claim

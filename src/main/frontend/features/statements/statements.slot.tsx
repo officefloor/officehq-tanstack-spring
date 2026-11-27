@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
 import { postJson } from '../../api/http';
@@ -9,7 +10,8 @@ import { statementsKey, useStatements } from './statements';
 import type { Statement } from './statements';
 
 // Statements: a person's statement button, which records their due-total now and binds each of
-// their counting claims to the figure it has now; and on the row their statement count, the last
+// their counting claims to the figure it has now — or, with a date entered beside it (on or before
+// the sheet's today), as of the end of that date, the row then showing that date; and on the row their statement count, the last
 // statement's due-total and its date. A steward can cancel the last statement: the claims it bound
 // are live again and the row shows the statement before it.
 
@@ -29,9 +31,14 @@ function PersonStatements({ person }: { person: Person }) {
   const [sheet] = useCurrentSheet();
   const statements = useStatements();
   const queryClient = useQueryClient();
+  const [asOf, setAsOf] = useState('');
   const take = useMutation({
-    mutationFn: () =>
-      postJson<Statement>(`/api/sheets/${encodeURIComponent(sheet)}/people/${person.id}/statement`, { by: user }),
+    mutationFn: (date: string) =>
+      postJson<Statement>(`/api/sheets/${encodeURIComponent(sheet)}/people/${person.id}/statement`, {
+        by: user,
+        asOf: date.trim(),
+      }),
+    onSuccess: () => setAsOf(''),
     onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: claimsKey(sheet) }),
@@ -62,7 +69,16 @@ function PersonStatements({ person }: { person: Person }) {
       <td data-testid="person-stated-total">{last?.dueTotal ?? ''}</td>
       <td data-testid="person-statement-date">{last?.date ?? ''}</td>
       <td>
-        <button type="button" data-testid="person-statement" disabled={take.isPending} onClick={() => run(undefined)}>
+        <input
+          data-testid="person-statement-asof"
+          placeholder="as of yyyy-mm-dd"
+          value={asOf}
+          onChange={(e) => {
+            setAsOf(e.target.value);
+            take.reset();
+          }}
+        />
+        <button type="button" data-testid="person-statement" disabled={take.isPending} onClick={() => run(asOf)}>
           Statement
         </button>
         <button
@@ -73,7 +89,7 @@ function PersonStatements({ person }: { person: Person }) {
         >
           Cancel statement
         </button>
-        {take.isError && <span data-testid="person-error">The statement could not be taken.</span>}
+        {take.isError && <span data-testid="person-error">The statement could not be taken (check the date).</span>}
         {cancel.isError && <span data-testid="person-error">The statement could not be cancelled.</span>}
       </td>
     </>

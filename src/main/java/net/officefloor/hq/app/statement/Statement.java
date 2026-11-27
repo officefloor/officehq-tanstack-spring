@@ -35,10 +35,16 @@ public class Statement {
     @Column(name = "taken_on", nullable = false)
     private LocalDate takenOn;
 
+    /** The date the statement was taken as of (on or before {@link #takenOn}); none: taken now. */
+    @Column(name = "as_of")
+    private LocalDate asOf;
+
     protected Statement() {
     }
 
-    public Statement(String sheetId, Long personId, BigDecimal dueTotal, int claims, LocalDate takenOn) {
+    public Statement(String sheetId, Long personId, BigDecimal dueTotal, int claims, LocalDate takenOn,
+            LocalDate asOf) {
+        this.asOf = asOf;
         this.sheetId = sheetId;
         this.personId = personId;
         this.dueTotal = dueTotal;
@@ -68,5 +74,14 @@ public class Statement {
 
     public LocalDate getTakenOn() {
         return takenOn;
+    }
+
+    public LocalDate getAsOf() {
+        return asOf;
+    }
+
+    /** The statement's date: the date it was taken as of, else the sheet's today when it was taken. */
+    public LocalDate getDate() {
+        return asOf != null ? asOf : takenOn;
     }
 }

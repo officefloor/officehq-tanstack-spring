@@ -3,6 +3,7 @@ package net.officefloor.hq.app.sheet;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.history.HistoryService;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +21,7 @@ public class SheetService {
     private final ClaimSequenceRepository sequences;
     private final SheetSettingRepository settings;
     private final ApplicationEventPublisher events;
+    private final HistoryService history;
 
     /**
      * Published within the today change, once the new today is set and before its rollup lines: the
@@ -29,7 +31,9 @@ public class SheetService {
     }
 
     public SheetService(SheetRepository sheets, RollupService rollup, Audit audit,
-            ClaimSequenceRepository sequences, SheetSettingRepository settings, ApplicationEventPublisher events) {
+            ClaimSequenceRepository sequences, SheetSettingRepository settings, ApplicationEventPublisher events,
+            HistoryService history) {
+        this.history = history;
         this.events = events;
         this.settings = settings;
         this.sequences = sequences;
@@ -73,12 +77,16 @@ public class SheetService {
 
     /**
      * Change the sheet's today. With grace days set, every open period whose to-date plus the grace
-     * days is before the new today is then closed (see {@link TodayChanged}).
+     * days is before the new today is then closed (see {@link TodayChanged}). The sheet as it stands
+     * before the change is recorded in its history, so a statement can be taken as of a past date.
      */
     @Transactional
     public Sheet setToday(String id, LocalDate today, String by) {
         Sheet sheet = load(id);
         RollupService.Snapshot before = rollup.snapshot(id);
+        if (!today.equals(sheet.getToday())) {
+            history.record(sheet, sheet.getToday(), today);
+        }
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
         events.publishEvent(new TodayChanged(id, today, settings(id).graceDays(), by));

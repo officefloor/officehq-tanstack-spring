@@ -1,19 +1,19 @@
 package net.officefloor.hq.app.statement;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.history.HistoryService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
-import net.officefloor.hq.app.rate.RateService;
 import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.sheet.Settings;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -26,20 +26,20 @@ public class StatementService {
     private final StatementRepository statements;
     private final ClaimRepository claims;
     private final PersonRepository people;
-    private final RateService rates;
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
     private final RoleService roles;
+    private final HistoryService history;
 
     public StatementService(StatementRepository statements, ClaimRepository claims, PersonRepository people,
-            RateService rates, SheetService sheets, Audit audit, RollupService rollup, RoleService roles) {
+            SheetService sheets, Audit audit, RollupService rollup, RoleService roles, HistoryService history) {
+        this.history = history;
         this.roles = roles;
         this.rollup = rollup;
         this.statements = statements;
         this.claims = claims;
         this.people = people;
-        this.rates = rates;
         this.sheets = sheets;
         this.audit = audit;
     }
@@ -56,45 +56,65 @@ public class StatementService {
      */
     @Transactional
     public Statement take(String sheetId, Long personId, String by) {
+        return take(sheetId, personId, by, null);
+    }
+
+    /**
+     * Take a statement of a person as of a date on or before the sheet's today (none: now). The
+     * sheet as it stood at the end of that date — every change made while the sheet's today was on or
+     * before it, none made later — gives the claims that counted then and their figures then, that date
+     * standing in for the sheet's today in every figure; each of those claims is bound to its figure
+     * then, and every other claim of the person is left unbound. Refused (409) for a date after the
+     * sheet's today, or one before the person was on the sheet.
+     */
+    @Transactional
+    public Statement take(String sheetId, Long personId, String by, LocalDate asOf) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate today = sheets.today(sheetId);
+        if (asOf != null && asOf.isAfter(today)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the date is after the sheet's today");
+        }
+        RollupService.Stated stated = asOf == null || !asOf.isBefore(today)
+                ? rollup.stated(sheetId, person)
+                : statedAsOf(sheetId, personId, asOf);
+        List<Long> counted = stated.counted().stream().map(Claim::getId).toList();
+
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
-        List<Claim> counted = mine.stream().filter(c -> RollupService.counts(person, c, today)).toList();
-        List<BigDecimal> figures = counted.stream().map(c -> figure(sheetId, person, c)).toList();
-        // the statement binds each rate figure (unfloored); the late charge and the floor on top are
-        // never bound and follow today
-        RollupService.Late late = rollup.late(sheetId);
-        List<BigDecimal> shown = counted.stream().map(c -> c.getSettledDue() != null ? c.getSettledDue()
-                : late.due(c, figures.get(counted.indexOf(c)))).toList();
-
-        // the due-total as the screen shows it: n/a when the grade has no rate today and no counted
-        // claim keeps a fixed figure; else the figures there are, added up
-        boolean noRateToday = rates.inForce(sheetId, person.gradeOn(today), today).isEmpty();
-        // (or a figure at a grade the person had on the claim's date other than today's, or a figure
-        // dated up to today, at a rate that has since ended)
-        String gradeToday = person.gradeOn(today);
-        boolean anyFixed = counted.stream().anyMatch(c -> fixed(c) != null
-                || ((!Objects.equals(person.gradeOn(c.getDate()), gradeToday) || !c.getDate().isAfter(today))
-                        && figures.get(counted.indexOf(c)) != null));
-        BigDecimal dueTotal = noRateToday && !anyFixed ? null
-                : shown.stream().filter(Objects::nonNull).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
-        dueTotal = RollupService.capped(rollup.cap(sheetId), dueTotal);
-
         for (Claim c : mine) {
-            if (RollupService.counts(person, c, today)) {
-                c.bind(figures.get(counted.indexOf(c)));
+            int at = counted.indexOf(c.getId());
+            if (at >= 0) {
+                c.bind(stated.figures().get(at));
             } else {
                 c.unbind();
             }
         }
         claims.saveAllAndFlush(mine);
-        Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, counted.size(), today));
-        audit.change("STATEMENT", sheetId, by, "name", person.getName(),
-                "due-total", dueTotal == null ? "n/a" : dueTotal.toPlainString(), "claims", counted.size());
+        BigDecimal dueTotal = stated.dueTotal();
+        int count = stated.counted().size();
+        Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, dueTotal, count, today, asOf));
+        List<Object> fields = new ArrayList<>(List.of("name", person.getName(),
+                "due-total", dueTotal == null ? "n/a" : dueTotal.toPlainString(), "claims", count));
+        if (asOf != null) {
+            fields.addAll(List.of("asof", asOf));
+        }
+        audit.change("STATEMENT", sheetId, by, fields.toArray());
         rollup.report(sheetId, by, before);
         return saved;
+    }
+
+    /** A statement of the person from the sheet as it stood at the end of a date before its today. */
+    private RollupService.Stated statedAsOf(String sheetId, Long personId, LocalDate asOf) {
+        HistoryService.State then = history.asOf(sheetId, asOf).orElse(null);
+        Person person = then == null ? null
+                : then.people().stream().filter(p -> p.getId().equals(personId)).findFirst().orElse(null);
+        if (person == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person was not on the sheet then");
+        }
+        RollupService.Late late = new RollupService.Late(new Settings(then.settings()), asOf,
+                then.sheet().getPolicyDate() != null ? then.sheet().getPolicyDate() : asOf);
+        return RollupService.stated(person, then.claims(), then.rates(), late);
     }
 
     /**
@@ -123,22 +143,5 @@ public class StatementService {
                 "due-total", last.getDueTotal() == null ? "n/a" : last.getDueTotal().toPlainString());
         rollup.report(sheetId, by, before);
         return last;
-    }
-
-    /** The figure a claim keeps whatever rates do: settled, else bound by a statement; none if live. */
-    private static BigDecimal fixed(Claim c) {
-        return c.getSettledDue() != null ? c.getSettledDue() : c.isBound() ? c.getStatedDue() : null;
-    }
-
-    /** The due figure a claim shows now (none: n/a). */
-    private BigDecimal figure(String sheetId, Person person, Claim c) {
-        if (c.getSettledDue() != null) {
-            return c.getSettledDue();
-        }
-        if (c.isBound()) {
-            return c.getStatedDue();
-        }
-        RoundingMode rounding = rollup.late(sheetId).rounding(rollup.roundOn(sheetId, c));
-        return rates.dueOn(sheetId, person.gradeOn(c.getDate()), c.getAmount(), c.getDate(), rounding);
     }
 }
