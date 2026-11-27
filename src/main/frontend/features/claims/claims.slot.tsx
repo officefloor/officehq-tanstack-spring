@@ -386,6 +386,12 @@ function ClaimRow({
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A steward waives an OPEN or PENDING claim's late charge; anyone else, any other status, or a claim
+  // already waived is refused by the server and shown as the row's error.
+  const waive = useSingleFlightMutation({
+    mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/waive`, { user }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // A proof raises the claim's proofs count by one; refused (the row's error) for a SETTLED or VOID
   // claim and for one in a closed period.
   const proof = useSingleFlightMutation({
@@ -490,6 +496,7 @@ function ClaimRow({
     lock.reset();
     move.reset();
     defer.reset();
+    waive.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -505,6 +512,7 @@ function ClaimRow({
     lock.reset();
     status.reset();
     defer.reset();
+    waive.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -528,7 +536,24 @@ function ClaimRow({
     comment.reset();
     line.reset();
     defer.reset();
+    waive.reset();
     defer.mutate(deferTo.trim());
+  };
+  const waiveClaim = () => {
+    setEditRefused(false);
+    lock.reset();
+    status.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    split.reset();
+    redate.reset();
+    inline.reset();
+    comment.reset();
+    line.reset();
+    waive.reset();
+    waive.mutate();
   };
   const addProof = () => {
     setEditRefused(false);
@@ -536,6 +561,7 @@ function ClaimRow({
     status.reset();
     move.reset();
     defer.reset();
+    waive.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -551,6 +577,7 @@ function ClaimRow({
     status.reset();
     move.reset();
     defer.reset();
+    waive.reset();
     proof.reset();
     split.reset();
     redate.reset();
@@ -566,6 +593,7 @@ function ClaimRow({
     status.reset();
     move.reset();
     defer.reset();
+    waive.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -582,6 +610,7 @@ function ClaimRow({
     status.reset();
     move.reset();
     defer.reset();
+    waive.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -598,6 +627,7 @@ function ClaimRow({
     status.reset();
     move.reset();
     defer.reset();
+    waive.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -614,6 +644,7 @@ function ClaimRow({
     status.reset();
     move.reset();
     defer.reset();
+    waive.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -630,6 +661,7 @@ function ClaimRow({
     status.reset();
     move.reset();
     defer.reset();
+    waive.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -669,6 +701,7 @@ function ClaimRow({
       <span data-testid="claim-deferred">
         {c.deferred || (!!c.deferredUntil && !!today && today < c.deferredUntil) ? 'yes' : 'no'}
       </span>{' '}
+      <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
@@ -686,6 +719,7 @@ function ClaimRow({
             status.reset();
             move.reset();
             defer.reset();
+            waive.reset();
             proof.reset();
     remind.reset();
             split.reset();
@@ -817,10 +851,14 @@ function ClaimRow({
         onChange={(e) => {
           setDeferTo(e.target.value);
           defer.reset();
+          waive.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>
         Defer
+      </button>{' '}
+      <button type="button" data-testid="claim-waive" disabled={waive.isPending} onClick={waiveClaim}>
+        Waive late charge
       </button>{' '}
       <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={addProof}>
         Add proof
@@ -976,6 +1014,17 @@ function ClaimRow({
             : c.amount.startsWith('-')
             ? 'A correction stays with the person whose claim it corrects.'
             : 'The claim cannot be moved to that person (retired before its date).'}
+        </p>
+      )}
+      {waive.isError && (
+        <p role="alert" data-testid="claim-error">
+          {waive.error instanceof HttpError && waive.error.status === 403
+            ? 'Only a steward can waive a late charge.'
+            : c.waived
+            ? 'This claim\'s late charge is already waived.'
+            : c.status !== 'OPEN' && c.status !== 'PENDING'
+            ? `Only an OPEN or PENDING claim's late charge can be waived; this one is ${c.status}.`
+            : 'The late charge could not be waived.'}
         </p>
       )}
       {defer.isError && (

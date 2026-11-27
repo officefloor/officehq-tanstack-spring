@@ -92,6 +92,10 @@ public class Claim {
     @Column(name = "added_seq", nullable = false)
     private long addedSeq;
 
+    /** Whether a steward waived the claim's late charge: a waived claim bears none from then on. */
+    @Column(name = "waived", nullable = false)
+    private boolean waived;
+
     /** The date an OPEN claim is deferred until; none when it was never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -333,6 +337,14 @@ public class Claim {
     /** Raise the claim's proofs count by one. */
     public void addProof() {
         proofs++;
+    }
+
+    public boolean isWaived() {
+        return waived;
+    }
+
+    public void setWaived(boolean waived) {
+        this.waived = waived;
     }
 
     public LocalDate getDeferredUntil() {

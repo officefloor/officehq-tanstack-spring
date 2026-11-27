@@ -35,6 +35,8 @@ export type ClaimView = {
   /** The claim's status log, oldest first: one entry per status it has had, with who gave it, the
    *  sheet's today then (YYYY-MM-DD) and its due as computed then (null: n/a). */
   log: ClaimLogEntry[];
+  /** Whether a steward waived the claim's late charge: a waived claim bears none, whatever its overdue state. */
+  waived: boolean;
   /** The date the claim was deferred until (YYYY-MM-DD); null if it was never deferred. */
   deferredUntil: string | null;
   /** Whether the claim is deferred now: OPEN, and the sheet's today has not yet reached `deferredUntil`.

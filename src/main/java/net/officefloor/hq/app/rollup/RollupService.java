@@ -505,7 +505,8 @@ public class RollupService {
 
     /** The late charge on this figure as the sheet's today makes it, whatever the claim's status. */
     private BigDecimal charge(Book book, Person person, Claim c, BigDecimal figure) {
-        if (figure == null || c.isCorrection()) {
+        // A waived claim bears no late charge, whatever its overdue state.
+        if (figure == null || c.isCorrection() || c.isWaived()) {
             return null;
         }
         Sheet sheet = book.sheet();

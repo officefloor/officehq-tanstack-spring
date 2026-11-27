@@ -202,7 +202,8 @@ export function daysBetween(from: string, to: string): number {
  * a boundary whose percent is 0.00 adds nothing. Undefined when there is none, as for a correction.
  */
 export function lateCharge(c: ClaimView, figure: string, late: Late | undefined, grade?: Grade): string | undefined {
-  if (figure === 'n/a' || late === undefined || isCorrection(c) || !isOverdue(c, late.today, grade, late.history)) {
+  // A waived claim bears no late charge, whatever its overdue state.
+  if (figure === 'n/a' || late === undefined || isCorrection(c) || c.waived || !isOverdue(c, late.today, grade, late.history)) {
     return undefined;
   }
   const from = overdueFrom(c, grade, late.history);

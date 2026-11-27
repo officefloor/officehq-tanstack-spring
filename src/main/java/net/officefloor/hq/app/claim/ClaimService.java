@@ -622,6 +622,34 @@ public class ClaimService {
     }
 
     /**
+     * A steward waives an OPEN or PENDING claim's late charge: from then on it bears none, whatever its
+     * overdue state. Refused for a user who is not a steward, a claim of any other status, and a claim
+     * already waived.
+     */
+    @Transactional
+    public Claim waive(String sheetId, Long id, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            if (!access.isSteward(sheetId, user)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can waive a late charge");
+            }
+            if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim's late charge cannot be waived");
+            }
+            if (claim.isWaived()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim's late charge is already waived");
+            }
+            Person person = person(sheetId, claim);
+            claim.setWaived(true);
+            Claim saved = claims.save(claim);
+            audit("CLAIM_WAIVED", sheetId, user, person, saved);
+            return saved;
+        });
+    }
+
+    /**
      * Split an amount off an OPEN claim. The claim keeps the rest of its amount and loses any figure a
      * statement bound it to; a new OPEN claim with the split-off amount, the same date and note, the next
      * number, opened by the user, its due-by fixed now from the terms in force on the date and naming the
