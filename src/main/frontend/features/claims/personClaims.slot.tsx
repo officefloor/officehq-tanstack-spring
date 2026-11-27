@@ -49,18 +49,24 @@ function ClaimActions({
   onEdit,
   onEditRefused,
   onCancel,
+  formSubmits,
 }: {
   claim: Claim;
   editing: boolean;
   onEdit: () => void;
   onEditRefused: () => void;
   onCancel: () => void;
+  /** How many times the person's claim form has been submitted: a submit takes away a refused edit's error. */
+  formSubmits: number;
 }) {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
   const periods = usePeriods();
   const [editRefused, setEditRefused] = useState(false);
+  useEffect(() => {
+    setEditRefused(false);
+  }, [formSubmits]);
   const [reason, setReason] = useState('');
   // the reason a void is made with, chosen from the sheet's list (needed while the list is not empty)
   const voidReasons = useVoidReasons();
@@ -573,9 +579,11 @@ function PersonClaims({ person }: { person: Person }) {
     fromTemplate.reset();
   };
 
+  const [formSubmits, setFormSubmits] = useState(0);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     fromTemplate.reset();
+    setFormSubmits((n) => n + 1);
     submitSave({ id: editing, ...form });
   };
 
@@ -605,6 +613,8 @@ function PersonClaims({ person }: { person: Person }) {
 
   // the server refused to lock a claim whose editor was opened: close that editor (it holds no lock)
   const closeRefused = (id: number) => {
+    // the editor's save (if one was made) is refused with it: only the claim's error shows
+    save.reset();
     setEditing((e) => {
       if (e !== id) return e;
       setForm(EMPTY);
@@ -684,6 +694,7 @@ function PersonClaims({ person }: { person: Person }) {
                   onEdit={() => openEditor(c)}
                   onEditRefused={() => closeRefused(c.id)}
                   onCancel={cancel}
+                  formSubmits={formSubmits}
                 />
               </td>
             </tr>
