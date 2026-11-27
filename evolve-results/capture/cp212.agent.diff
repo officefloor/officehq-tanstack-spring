@@ -1,0 +1,46 @@
+diff --git a/src/main/frontend/features/claims/score.slot.tsx b/src/main/frontend/features/claims/score.slot.tsx
+index 6169e68d..c569d6c2 100644
+--- a/src/main/frontend/features/claims/score.slot.tsx
++++ b/src/main/frontend/features/claims/score.slot.tsx
+@@ -6,7 +6,7 @@ import { overdueOf, useOverdueInputs } from './overdue.slot';
+ import { settledOpenOf } from './settledOpen.slot';
+ 
+ /**
+- * A person's score: their settled-total divided by 100, minus 5 for every overdue claim of theirs that
++ * A person's score: their settled-total (corrections left out) divided by 100, minus 5 for every overdue claim of theirs that
+  * counts, rounded half to even to a whole number. Done in hundredths so it is exact.
+  */
+ export function scoreOf(settled: string, overdueCount: number): string {
+@@ -42,7 +42,8 @@ function BandHead() {
+ function usePersonScore(sheetId: string, person: PersonView): string {
+   const { claims, rates, today, floor, late } = useOverdueInputs(sheetId);
+   const mine = claims.filter((c) => c.personId === person.id);
+-  const { settled } = settledOpenOf(person, mine, rates, floor, late);
++  // Only SETTLED claims that correct nothing count toward the score's settled figures.
++  const { settled } = settledOpenOf(person, mine.filter((c) => c.corrects == null), rates, floor, late);
+   const { count } = overdueOf(person, mine, rates, today, floor, late);
+   return scoreOf(settled, count);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 1c31289e..0eb52dfc 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -306,7 +306,7 @@ public class RollupService {
+ 
+     /**
+      * Publish one SCORE line per person, in list order, with the score as it stands now: their
+-     * settled-total (the dues of their SETTLED claims that count, skipping n/a) divided by 100, minus 5 for
++     * settled-total (the dues of their SETTLED claims that count and correct nothing, skipping n/a) divided by 100, minus 5 for
+      * every overdue claim of theirs that counts, rounded half to even to a whole number. Written, while the
+      * sheet's score log is on, when the sheet's today is about to change, for the day being left.
+      */
+@@ -323,7 +323,8 @@ public class RollupService {
+                 if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)) {
+                     continue;
+                 }
+-                if (c.getStatus() == ClaimStatus.SETTLED) {
++                if (c.getStatus() == ClaimStatus.SETTLED && c.getCorrects() == null) {
++                    // A correction is left out of the score's settled figures.
+                     BigDecimal figure = due(sheetId, p, c);
+                     if (figure != null) {
+                         settled = settled.add(figure.setScale(2, java.math.RoundingMode.HALF_UP));
