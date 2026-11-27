@@ -8,8 +8,14 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { sheetInfoKey, useSheetInfo } from '../sheet/sheet';
 import type { SheetInfo } from '../sheet/sheet';
 
-// The sheet's settings: its clerk limit (two decimals; blank: no limit). A clerk can settle a claim
-// only when its due is at or below the limit.
+// The sheet's settings: its clerk limit (two decimals; blank: no limit) — a clerk can settle a claim
+// only when its due is at or below it — and its floor (two decimals) — a claim's live due is at
+// least it. Saving saves each setting whose field was visited since the last save, each its own
+// change.
+
+type Key = 'clerk-limit' | 'floor';
+const KEYS: Key[] = ['clerk-limit', 'floor'];
+const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '' };
 
 function Settings() {
   const [sheet] = useCurrentSheet();
@@ -22,48 +28,72 @@ function SettingsPanel() {
   const [sheet] = useCurrentSheet();
   const info = useSheetInfo();
   const queryClient = useQueryClient();
-  const [clerkLimit, setClerkLimit] = useState('');
+  const [values, setValues] = useState<Record<Key, string>>(EMPTY);
+  const [touched, setTouched] = useState<Set<Key>>(new Set());
 
   const save = useMutation({
-    mutationFn: (value: string) =>
-      putJson<SheetInfo>(`/api/sheets/${encodeURIComponent(sheet)}/settings/clerk-limit`, { value, by: user }),
-    onSuccess: async () => {
-      setClerkLimit('');
-      await queryClient.invalidateQueries({ queryKey: sheetInfoKey(sheet) });
+    mutationFn: async (changes: [Key, string][]) => {
+      try {
+        for (const [key, value] of changes) {
+          await putJson<SheetInfo>(`/api/sheets/${encodeURIComponent(sheet)}/settings/${key}`, { value, by: user });
+        }
+      } finally {
+        await queryClient.invalidateQueries({ queryKey: sheetInfoKey(sheet) });
+      }
+    },
+    onSuccess: () => {
+      setValues(EMPTY);
+      setTouched(new Set());
     },
   });
   const submitSave = useSubmitOnce(save);
 
   if (!user || !sheet) return null;
 
+  const touch = (key: Key) => {
+    if (!touched.has(key)) setTouched(new Set(touched).add(key));
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    submitSave(clerkLimit.trim());
+    submitSave(KEYS.filter((k) => touched.has(k)).map((k): [Key, string] => [k, values[k].trim()]));
   };
+
+  const field = (key: Key, placeholder: string) => (
+    <input
+      data-testid={`setting-${key}`}
+      placeholder={placeholder}
+      inputMode="decimal"
+      value={values[key]}
+      onFocus={() => touch(key)}
+      onChange={(e) => {
+        setValues({ ...values, [key]: e.target.value });
+        touch(key);
+        save.reset();
+      }}
+    />
+  );
 
   return (
     <section data-testid="settings">
       <h2>Settings</h2>
       <form onSubmit={submit} data-testid="settings-form">
         <label>
-          Clerk limit{' '}
-          <input
-            data-testid="setting-clerk-limit"
-            placeholder="Amount (blank: no limit)"
-            inputMode="decimal"
-            value={clerkLimit}
-            onChange={(e) => {
-              setClerkLimit(e.target.value);
-              save.reset();
-            }}
-          />
+          Clerk limit {field('clerk-limit', 'Amount (blank: no limit)')}
         </label>{' '}
         now <span data-testid="setting-clerk-limit-current">{info.data?.clerkLimit ?? ''}</span>{' '}
+        <label>
+          Floor {field('floor', 'Amount')}
+        </label>{' '}
+        now <span data-testid="setting-floor-current">{info.data?.floor ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
-          <span data-testid="settings-error">Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit.</span>
+          <span data-testid="settings-error">
+            Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
+            0.00 or more (up to two decimals).
+          </span>
         )}
       </form>
     </section>

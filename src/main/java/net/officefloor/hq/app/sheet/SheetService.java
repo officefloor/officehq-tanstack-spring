@@ -62,6 +62,24 @@ public class SheetService {
         return saved;
     }
 
+    /** The sheet's floor: a claim's live due is at least it. */
+    public BigDecimal floor(String sheetId) {
+        return load(sheetId).getFloor();
+    }
+
+    /** Change the sheet's floor; live dues (and so the figures) move with it. */
+    @Transactional
+    public Sheet setFloor(String id, BigDecimal floor, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setFloor(floor);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SETTING_CHANGED", id, by, "key", "floor", "value", floor.toPlainString());
+        rollup.report(id, by, before);
+        return saved;
+    }
+
     /**
      * Give out the next claim number on a sheet: 1, 2, ... with no gaps and never reused. The sheet
      * row is locked until the caller's transaction ends, so users opening claims at the same moment

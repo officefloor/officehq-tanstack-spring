@@ -67,6 +67,7 @@ public class RollupService {
     @Transactional(readOnly = true)
     public Snapshot snapshot(String sheetId) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ONE);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
@@ -80,7 +81,7 @@ public class RollupService {
             boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
             boolean anyFixed = counted.stream().anyMatch(c -> fixed(c) != null);
             BigDecimal due = noRateToday && !anyFixed ? null
-                    : counted.stream().map(c -> figure(sheetRates, p, c)).filter(Objects::nonNull)
+                    : counted.stream().map(c -> figure(sheetRates, floor, p, c)).filter(Objects::nonNull)
                             .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
@@ -101,6 +102,7 @@ public class RollupService {
     @Transactional(readOnly = true)
     public BigDecimal periodDueTotal(String sheetId, LocalDate from, LocalDate to) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ONE);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         BigDecimal total = zero();
@@ -113,7 +115,7 @@ public class RollupService {
             }
             for (Claim c : counted) {
                 if (!c.getDate().isBefore(from) && !c.getDate().isAfter(to)) {
-                    BigDecimal due = figure(sheetRates, p, c);
+                    BigDecimal due = figure(sheetRates, floor, p, c);
                     if (due != null) {
                         total = total.add(due);
                     }
@@ -161,8 +163,8 @@ public class RollupService {
         return c.getSettledDue() != null ? c.getSettledDue() : c.isStated() ? c.getStatedDue() : null;
     }
 
-    /** The due figure a claim shows now (none: n/a). */
-    private static BigDecimal figure(List<Rate> sheetRates, Person p, Claim c) {
+    /** The due figure a claim shows now (none: n/a); a live one is at least the floor. */
+    private static BigDecimal figure(List<Rate> sheetRates, BigDecimal floor, Person p, Claim c) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
@@ -171,7 +173,7 @@ public class RollupService {
         }
         return inForce(sheetRates, p.getGrade(), c.getDate())
                 .map(r -> c.getAmount().multiply(r.getPct()).divide(BigDecimal.valueOf(100), 2,
-                        RoundingMode.HALF_EVEN))
+                        RoundingMode.HALF_EVEN).max(floor))
                 .orElse(null);
     }
 

@@ -56,12 +56,14 @@ public class RateService {
 
     /**
      * An amount's due for a grade on a date: the amount times the rate in force then, divided by 100
-     * and rounded half to even to two decimals; none (n/a) when no rate of the grade applies then.
+     * and rounded half to even to two decimals, raised to the sheet's floor when below it; none (n/a)
+     * when no rate of the grade applies then.
      */
     @Transactional(readOnly = true)
     public BigDecimal dueOn(String sheetId, String grade, BigDecimal amount, LocalDate on) {
+        BigDecimal floor = sheets.floor(sheetId);
         return inForce(sheetId, grade, on)
-                .map(r -> amount.multiply(r.getPct()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_EVEN))
+                .map(r -> amount.multiply(r.getPct()).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_EVEN).max(floor))
                 .orElse(null);
     }
 

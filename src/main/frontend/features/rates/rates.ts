@@ -79,10 +79,15 @@ export function useRateByGrade(): Map<string, string> {
   return ratesOn(rates.data ?? [], today);
 }
 
-/** An amount's due for a grade on a date: n/a when no rate of the grade applies on that date. */
-export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string): string {
+/**
+ * An amount's due for a grade on a date, raised to the floor (two decimals) when below it: n/a when
+ * no rate of the grade applies on that date.
+ */
+export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, floor: string): string {
   const pct = rateOn(rates, grade, date);
-  return pct === undefined ? NA : applyRate(amount, pct);
+  if (pct === undefined) return NA;
+  const due = applyRate(amount, pct);
+  return hundredths(due) < hundredths(floor) ? show(hundredths(floor)) : due;
 }
 
 type DueClaim = { amount: string; date: string; settledDue: string | null; stated?: boolean; statedDue?: string | null };
@@ -94,10 +99,11 @@ export function fixedDue(claim: DueClaim): string | null {
 
 /**
  * A claim's due figure: the one fixed when it was settled, else the one its person's last statement
- * bound (n/a when it was), else live at the rate on its date (n/a when none).
+ * bound (n/a when it was), else live at the rate on its date, at least the sheet's floor (n/a when
+ * no rate).
  */
-export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[]): string {
+export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string): string {
   if (claim.settledDue !== null) return claim.settledDue;
   if (claim.stated) return claim.statedDue ?? NA;
-  return dueOn(claim.amount, grade, rates, claim.date);
+  return dueOn(claim.amount, grade, rates, claim.date, floor);
 }

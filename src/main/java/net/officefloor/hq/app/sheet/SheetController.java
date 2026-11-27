@@ -22,11 +22,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 public class SheetController {
 
-    /** The sheet: its today and its clerk limit (two decimals; null: no limit). */
-    public record SheetView(String id, LocalDate today, String clerkLimit) {
+    /** The sheet: its today, its clerk limit (two decimals; null: no limit) and its floor (two decimals). */
+    public record SheetView(String id, LocalDate today, String clerkLimit, String floor) {
         static SheetView of(Sheet s) {
             return new SheetView(s.getId(), s.getToday(),
-                    s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString());
+                    s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
+                    s.getFloor().setScale(2).toPlainString());
         }
     }
 
@@ -38,6 +39,16 @@ public class SheetController {
         BigDecimal limitValue() {
             return value == null || value.isBlank() ? null
                     : new BigDecimal(value.trim()).setScale(2, RoundingMode.UNNECESSARY);
+        }
+    }
+
+    /** The floor's new value: an amount of 0.00 or more, up to two decimals. */
+    public record FloorForm(
+            @NotNull @Size(max = 30) @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String value,
+            @NotBlank @Size(max = 100) String by) {
+
+        BigDecimal floorValue() {
+            return new BigDecimal(value.trim()).setScale(2, RoundingMode.UNNECESSARY);
         }
     }
 
@@ -74,5 +85,12 @@ public class SheetController {
     public SheetView setClerkLimit(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SettingForm body) {
         return SheetView.of(service.setClerkLimit(id.trim(), body.limitValue(), body.by().trim()));
+    }
+
+    /** Change the sheet's floor. */
+    @PutMapping("/{id}/settings/floor")
+    public SheetView setFloor(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody FloorForm body) {
+        return SheetView.of(service.setFloor(id.trim(), body.floorValue(), body.by().trim()));
     }
 }

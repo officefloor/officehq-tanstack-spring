@@ -11,7 +11,7 @@ import { counts, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { NA, claimDue, fixedDue, sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
-import { useSheetToday } from '../sheet/sheet';
+import { useSheetFloor, useSheetToday } from '../sheet/sheet';
 import { periodsKey, usePeriods } from './periods';
 import type { Period } from './periods';
 
@@ -31,14 +31,14 @@ type Form = { name: string; from: string; to: string };
 const EMPTY: Form = { name: '', from: '', to: '' };
 
 /** A period's due-total over every person's counted claims dated in it. */
-function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>): string {
+function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string): string {
   const dues: string[] = [];
   for (const person of people) {
     const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
     const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
     if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) continue; // their due-total is n/a
     for (const c of mine) {
-      if (period.from <= c.date && c.date <= period.to) dues.push(claimDue(c, person.grade, rates));
+      if (period.from <= c.date && c.date <= period.to) dues.push(claimDue(c, person.grade, rates, floor));
     }
   }
   return sumKnown(dues.filter((d) => d !== NA));
@@ -80,6 +80,7 @@ function PeriodsPanel() {
   const rates = useRates();
   const byGrade = useRateByGrade();
   const today = useSheetToday();
+  const floor = useSheetFloor();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
 
@@ -110,7 +111,7 @@ function PeriodsPanel() {
     submitAdd(form);
   };
 
-  const ready = people.isSuccess && claims.isSuccess && rates.isSuccess && today !== '';
+  const ready = people.isSuccess && claims.isSuccess && rates.isSuccess && today !== '' && floor !== '';
 
   return (
     <section data-testid="periods">
@@ -150,7 +151,7 @@ function PeriodsPanel() {
                 {p.closed && p.closedTotal !== null
                   ? p.closedTotal
                   : ready
-                    ? periodDueTotal(p, people.data, claims.data, rates.data, byGrade)
+                    ? periodDueTotal(p, people.data, claims.data, rates.data, byGrade, floor)
                     : ''}
               </td>
               <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
