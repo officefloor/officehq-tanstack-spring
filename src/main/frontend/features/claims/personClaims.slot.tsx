@@ -105,6 +105,14 @@ function ClaimActions({
     },
   });
   const submitProof = useSubmitOnce(proof);
+  // remind an OPEN or PENDING claim, once per sheet-today
+  const remind = useMutation({
+    mutationFn: () => postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/remind`, { by: user }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitRemind = useSubmitOnce(remind);
   // split an amount off an OPEN claim into a new OPEN claim (listed newest under the person)
   const [splitAmount, setSplitAmount] = useState('');
   const split = useMutation({
@@ -145,6 +153,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     submitRedate(newDate.trim());
@@ -155,6 +164,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     submitSplit(splitAmount.trim());
@@ -165,9 +175,21 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     submitProof(undefined);
+  };
+  const remindClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    split.reset();
+    redate.reset();
+    submitRemind(undefined);
   };
   const deferClaim = () => {
     setEditRefused(false);
@@ -175,6 +197,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     submitDefer(deferUntil.trim());
@@ -184,6 +207,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     submitAct(action);
@@ -194,6 +218,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     const target = Number(moveTo);
@@ -204,6 +229,7 @@ function ClaimActions({
     move.reset();
     defer.reset();
     proof.reset();
+    remind.reset();
     split.reset();
     redate.reset();
     setEditRefused(false);
@@ -288,6 +314,9 @@ function ClaimActions({
       <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={addProof}>
         Add proof
       </button>
+      <button type="button" data-testid="claim-remind" disabled={remind.isPending} onClick={remindClaim}>
+        Remind
+      </button>
       <input
         data-testid="claim-split-amount"
         placeholder="Split off amount"
@@ -326,6 +355,11 @@ function ClaimActions({
       {proof.isError && (
         <span data-testid="claim-error">
           A settled or void claim takes no more proofs, nor does a claim whose due-by is in a closed period.
+        </span>
+      )}
+      {remind.isError && (
+        <span data-testid="claim-error">
+          Only an open or pending claim can be reminded, and only once a day (the sheet's today), not by a viewer.
         </span>
       )}
       {defer.isError && (
@@ -465,6 +499,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</td>
+              <td data-testid="claim-reminded">{c.remindedOn ?? ''}</td>
               <td data-testid="claim-proofs">{c.proofs ?? 0}</td>
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
               <td data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</td>

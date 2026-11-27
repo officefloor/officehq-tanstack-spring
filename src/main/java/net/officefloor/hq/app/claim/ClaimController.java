@@ -38,7 +38,7 @@ public class ClaimController {
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
-            boolean lateEntry) {
+            boolean lateEntry, LocalDate remindedOn) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return of(c, c.getDate(), log, today);
@@ -59,7 +59,7 @@ public class ClaimController {
                     c.getCorrects(), roundOn, c.getDueBy(), log.stream().map(ClaimLogEntry::line).toList(), deferred,
                     c.getDeferredUntil(), c.getProofs(),
                     log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
-                    c.getLockedBy(), c.isLateEntry());
+                    c.getLockedBy(), c.isLateEntry(), c.getRemindedOn());
         }
     }
 
@@ -259,6 +259,13 @@ public class ClaimController {
     public ClaimView addProof(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
         return view(sheet, service.addProof(sheet.trim(), id, body.by().trim()));
+    }
+
+    /** Remind an OPEN or PENDING claim, once per sheet-today. */
+    @PostMapping("/claims/{id}/remind")
+    public ClaimView remind(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return view(sheet, service.remind(sheet.trim(), id, body.by().trim()));
     }
 
     /** Defer an OPEN claim until a date after the sheet's today. */

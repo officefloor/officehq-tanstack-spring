@@ -91,6 +91,10 @@ public class Claim {
     @Column(name = "locked_by", length = 100)
     private String lockedBy;
 
+    /** The last day (the sheet's today then) a reminder was written for the claim; none if never reminded. */
+    @Column(name = "reminded_on")
+    private LocalDate remindedOn;
+
     protected Claim() {
     }
 
@@ -288,5 +292,13 @@ public class Claim {
     /** Whether another user than {@code by} holds the claim's editor open. */
     public boolean isLockedAgainst(String by) {
         return lockedBy != null && !lockedBy.equals(by);
+    }
+
+    public LocalDate getRemindedOn() {
+        return remindedOn;
+    }
+
+    public void setRemindedOn(LocalDate remindedOn) {
+        this.remindedOn = remindedOn;
     }
 }
