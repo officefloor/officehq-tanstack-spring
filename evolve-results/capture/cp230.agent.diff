@@ -1,0 +1,379 @@
+diff --git a/src/main/frontend/features/access/access.slot.tsx b/src/main/frontend/features/access/access.slot.tsx
+index 1b977892..5849b1f1 100644
+--- a/src/main/frontend/features/access/access.slot.tsx
++++ b/src/main/frontend/features/access/access.slot.tsx
+@@ -44,6 +44,8 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
+ // its date goes to REVIEW when opened, for a steward to review before it is OPEN.
+ // Its review SLA (whole days; blank: none; not dated): a REVIEW claim whose review day plus the SLA is
+ // before the sheet's today is late for review.
++// Its pending SLA (whole days; blank: none; not dated): a PENDING claim whose pending day (the sheet's
++// today when it last went to PENDING) plus the SLA is before the sheet's today is late pending.
+ // The settings that carry a figure are dated: each is saved from a from-date (blank: the sheet's
+ // today), keeping the values recorded from other dates; the panel shows the value in force on the
+ // sheet's today. The policy date, the period-numbering-from date, the entry date and the grace days are not dated.
+@@ -76,9 +78,9 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
+ const PERM_ROLES = /^\s*(clerk|steward|viewer|restricted)\s*(,\s*(clerk|steward|viewer|restricted)\s*)*$/;
+ type FromKey = `${Dated}From`;
+ const fromKey = (k: Dated) => `${k}From` as FromKey;
+-type SettingFields = { clerkLimit: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; maxOpen: string | null; scoreLog: string | null; scoreMid: string | null; scoreHigh: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
++type SettingFields = { clerkLimit: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; pendingSla: string | null; maxOpen: string | null; scoreLog: string | null; scoreMid: string | null; scoreHigh: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+ const UNTOUCHED: SettingFields = {
+-  clerkLimit: null, clerkLimitA: null, clerkLimitB: null, clerkLimitC: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, maxOpen: null, scoreLog: null, scoreMid: null, scoreHigh: null, proofKinds: null, defaultGrade: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
++  clerkLimit: null, clerkLimitA: null, clerkLimitB: null, clerkLimitC: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, pendingSla: null, maxOpen: null, scoreLog: null, scoreMid: null, scoreHigh: null, proofKinds: null, defaultGrade: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
+   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
+   clerkLimitFrom: '', clerkLimitAFrom: '', clerkLimitBFrom: '', clerkLimitCFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', reviewThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
+ };
+@@ -97,7 +99,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+   const queryClient = useQueryClient();
+   const save = useSingleFlightMutation({
+     mutationFn: (f: SettingFields) => {
+-      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'escalateAfter', 'reviewSla', 'maxOpen', 'scoreLog', 'scoreMid', 'scoreHigh', 'proofKinds', 'defaultGrade', 'pot', 'alertThreshold', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
++      const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'escalateAfter', 'reviewSla', 'pendingSla', 'maxOpen', 'scoreLog', 'scoreMid', 'scoreHigh', 'proofKinds', 'defaultGrade', 'pot', 'alertThreshold', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
+       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
+       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
+       if (GRADES.some((g) => { const v = f[gradeClerkLimitKey(g)]; return v !== null && v !== '' && !LIMIT.test(v); })) return Promise.reject(new Error('invalid grade clerk limit'));
+@@ -118,6 +120,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+       if (f.graceDays !== null && f.graceDays !== '' && !TERMS.test(f.graceDays)) return Promise.reject(new Error('invalid grace days'));
+       if (f.escalateAfter !== null && f.escalateAfter !== '' && !TERMS.test(f.escalateAfter)) return Promise.reject(new Error('invalid escalation gap'));
+       if (f.reviewSla !== null && f.reviewSla !== '' && !TERMS.test(f.reviewSla)) return Promise.reject(new Error('invalid review SLA'));
++      if (f.pendingSla !== null && f.pendingSla.trim() !== '' && !TERMS.test(f.pendingSla.trim())) return Promise.reject(new Error('invalid pending SLA: a whole number of days'));
+       if (f.maxOpen !== null && f.maxOpen.trim() !== '' && !TERMS.test(f.maxOpen.trim())) return Promise.reject(new Error('invalid maximum of open claims: a whole number'));
+       if (f.scoreLog !== null && f.scoreLog.trim() !== '' && f.scoreLog.trim() !== 'on') return Promise.reject(new Error('invalid score log: on or blank'));
+       if (f.scoreMid !== null && f.scoreMid !== '' && !WHOLE.test(f.scoreMid)) return Promise.reject(new Error('invalid mid score threshold'));
+@@ -192,6 +195,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             graceDays: fields.graceDays?.trim() ?? null,
+             escalateAfter: fields.escalateAfter?.trim() ?? null,
+             reviewSla: fields.reviewSla?.trim() ?? null,
++            pendingSla: fields.pendingSla?.trim() ?? null,
+             maxOpen: fields.maxOpen?.trim() ?? null,
+             scoreLog: fields.scoreLog?.trim() ?? null,
+             scoreMid: fields.scoreMid?.trim() ?? null,
+@@ -280,6 +284,8 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+           {' · '}
+           Review SLA: <strong data-testid="setting-review-sla-current">{settings.data?.reviewSla ?? ''}</strong>
+           {' · '}
++          Pending SLA: <strong data-testid="setting-pending-sla-current">{settings.data?.pendingSla ?? ''}</strong>
++          {' · '}
+           Max open claims: <strong data-testid="setting-max-open-current">{settings.data?.maxOpen ?? ''}</strong>
+           {' · '}
+           Score log: <strong data-testid="setting-score-log-current">{settings.data?.scoreLog ?? ''}</strong>
+@@ -488,6 +494,17 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
+             onChange={change('reviewSla')}
+           />
+         </label>{' '}
++        <label>
++          New pending SLA{' '}
++          <input
++            data-testid="setting-pending-sla"
++            inputMode="numeric"
++            placeholder="whole days; blank: none"
++            value={fields.pendingSla ?? ''}
++            onFocus={touch('pendingSla')}
++            onChange={change('pendingSla')}
++          />
++        </label>{' '}
+         <label>
+           New max open claims{' '}
+           <input
+diff --git a/src/main/frontend/features/access/useAccess.ts b/src/main/frontend/features/access/useAccess.ts
+index 9dad60d7..d155587b 100644
+--- a/src/main/frontend/features/access/useAccess.ts
++++ b/src/main/frontend/features/access/useAccess.ts
+@@ -4,8 +4,8 @@ import { getJson } from '../../api/http';
+ /** A user name given a role on the sheet; any name without one is a clerk. */
+ export type RoleView = { name: string; role: 'clerk' | 'steward' | 'viewer' | 'restricted' };
+ 
+-/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `entryDate` is null when blank (off: the sheet's today); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `pot` has two decimals, or is null for none (not dated); `noteThreshold` has two decimals, or is null for none; `graceA`, `graceB` and `graceC` are a grade's grace days, null when it has none; `proofThresholdA`, `proofThresholdB` and `proofThresholdC` are a grade's own proof threshold with two decimals, null when it uses the sheet's; `parent` is the parent sheet's id, or null for none (not dated); `fiscalStartMonth` is the fiscal year's start month, 1 to 12 (1 unless set; not dated); `alertThreshold` has two decimals, or is null when off (not dated); `rounding` is half-up or half-even, or null for none (claims round by the policy date); `reviewThreshold` has two decimals, or is null for none; `escalateAfter` is a whole number of days, or null when off (not dated); `reviewSla` is a whole number of days, or null for none (not dated); `maxOpen` is the most OPEN or PENDING claims a person may have, or null for none (not dated); `scoreMid` and `scoreHigh` are the score thresholds, whole numbers, or null when blank (not dated); `scoreLog` is on, or null when blank (not dated); `proofKinds` is a comma separated list of proof kinds (receipt, photo), or null for none (not dated); `defaultGrade` is the grade a new person takes when none is given (A, B or C), or null for A (not dated); `clerkLimitA`, `clerkLimitB` and `clerkLimitC` are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
+-export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; pot: string | null; noteThreshold: string | null; entryDate: string | null; graceA: number | null; graceB: number | null; graceC: number | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; parent: string | null; fiscalStartMonth: number; alertThreshold: string | null; rounding: string | null; reviewThreshold: string | null; escalateAfter: number | null; reviewSla: number | null; maxOpen: number | null; scoreLog: string | null; scoreMid: number | null; scoreHigh: number | null; proofKinds: string | null; defaultGrade: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null };
++/** The sheet's settings; `clerkLimit` has two decimals, or is null for no limit; `floor` has two decimals; `terms` is a number of days; `latePct` has two decimals; `policyDate` is null when blank (the sheet's today); `periodNumberingFrom` is null when blank (off); `entryDate` is null when blank (off: the sheet's today); `termsA`, `termsB` and `termsC` are a grade's own terms in days, null when it uses the sheet's terms; `cap` has two decimals, or is null for no cap; `proofThreshold` has two decimals, or is null for none; `permOpen` .. `permReopen` are the roles that may take each action, comma separated, or null for the standing rule; `graceDays` is a whole number of days, or null when off; `pot` has two decimals, or is null for none (not dated); `noteThreshold` has two decimals, or is null for none; `graceA`, `graceB` and `graceC` are a grade's grace days, null when it has none; `proofThresholdA`, `proofThresholdB` and `proofThresholdC` are a grade's own proof threshold with two decimals, null when it uses the sheet's; `parent` is the parent sheet's id, or null for none (not dated); `fiscalStartMonth` is the fiscal year's start month, 1 to 12 (1 unless set; not dated); `alertThreshold` has two decimals, or is null when off (not dated); `rounding` is half-up or half-even, or null for none (claims round by the policy date); `reviewThreshold` has two decimals, or is null for none; `escalateAfter` is a whole number of days, or null when off (not dated); `reviewSla` is a whole number of days, or null for none (not dated); `pendingSla` is a whole number of days, or null for none (not dated); `maxOpen` is the most OPEN or PENDING claims a person may have, or null for none (not dated); `scoreMid` and `scoreHigh` are the score thresholds, whole numbers, or null when blank (not dated); `scoreLog` is on, or null when blank (not dated); `proofKinds` is a comma separated list of proof kinds (receipt, photo), or null for none (not dated); `defaultGrade` is the grade a new person takes when none is given (A, B or C), or null for A (not dated); `clerkLimitA`, `clerkLimitB` and `clerkLimitC` are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
++export type SettingsView = { history: DatedValue[]; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; termsA: number | null; termsB: number | null; termsC: number | null; cap: string | null; proofThreshold: string | null; permOpen: string | null; permSettle: string | null; permVoid: string | null; permReassign: string | null; permClose: string | null; permReopen: string | null; graceDays: number | null; pot: string | null; noteThreshold: string | null; entryDate: string | null; graceA: number | null; graceB: number | null; graceC: number | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; parent: string | null; fiscalStartMonth: number; alertThreshold: string | null; rounding: string | null; reviewThreshold: string | null; escalateAfter: number | null; reviewSla: number | null; pendingSla: number | null; maxOpen: number | null; scoreLog: string | null; scoreMid: number | null; scoreHigh: number | null; proofKinds: string | null; defaultGrade: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null };
+ 
+ /** One recorded value of a dated setting (floor, late-pct, terms, terms-A/B/C, clerk-limit, cap): in force from
+  *  its from-date (YYYY-MM-DD) until the key's next later one; a null value records none. */
+diff --git a/src/main/frontend/features/claims/claims.slot.tsx b/src/main/frontend/features/claims/claims.slot.tsx
+index 99b7f2d4..423a429b 100644
+--- a/src/main/frontend/features/claims/claims.slot.tsx
++++ b/src/main/frontend/features/claims/claims.slot.tsx
+@@ -5,7 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
+ import { PersonCells, PersonHead } from '../../slots/defs/personRow';
+ import { useColumnShown } from '../people/columns';
+ import { gradeOn, holdsOf, retiredAround, usePeople, type Grade, type PersonView } from '../people/usePeople';
+-import { claimed, claimsKey, isReviewLate, commentLine, lineLine, logLine, sharesLine, tagsKey, useClaims, type ClaimView } from './useClaims';
++import { claimed, claimsKey, isPendingLate, isReviewLate, commentLine, lineLine, logLine, sharesLine, tagsKey, useClaims, type ClaimView } from './useClaims';
+ import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
+ import { periodOf, usePeriods } from '../periods/usePeriods';
+ import { useSheetRealToday, useSheetToday } from '../sheet/useSheet';
+@@ -873,6 +873,7 @@ function ClaimRow({
+       <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-status">{c.status}</span>{' '}
+       <span data-testid="claim-review-late">{isReviewLate(c, settings.data?.reviewSla, today) ? 'yes' : 'no'}</span>{' '}
++      <span data-testid="claim-pending-late">{isPendingLate(c, settings.data?.pendingSla, today) ? 'yes' : 'no'}</span>{' '}
+       <span data-testid="claim-batch">{c.settleBatch ?? ''}</span>{' '}
+       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+       <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 022e4513..cb59b4b9 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -77,6 +77,8 @@ export type ClaimView = {
+   lines?: ClaimLine[];
+   /** The sheet's today when the claim last went to REVIEW (YYYY-MM-DD); null when it never has. */
+   reviewOn?: string | null;
++  /** The sheet's today when the claim last went to PENDING (YYYY-MM-DD); null when it never has. */
++  pendingOn?: string | null;
+   /** The claim's shares, in the order given: another person on the sheet holds a percent (two decimals)
+    *  of its due. */
+   shares?: ClaimShare[];
+@@ -98,6 +100,13 @@ export function isReviewLate(c: ClaimView, sla: number | null | undefined, today
+   return addDays(c.reviewOn, sla) < today;
+ }
+ 
++/** Whether a PENDING claim is late: with a pending SLA (whole days; null: none), and its pending day
++ *  (the sheet's today when it last went to PENDING) plus the SLA before the sheet's today. */
++export function isPendingLate(c: ClaimView, sla: number | null | undefined, today: string | undefined): boolean {
++  if (c.status !== 'PENDING' || sla === null || sla === undefined || !c.pendingOn || !today) return false;
++  return addDays(c.pendingOn, sla) < today;
++}
++
+ /** One line of a claim: its label, quantity and unit amount (two decimals). */
+ export type ClaimLine = { label: string; qty: number; unit: string };
+ 
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index a4cfe9b8..4acbd000 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,7 +1,7 @@
+ import { usePools } from '../pools/usePools';
+ import { SheetBody } from '../../slots/defs/sheetBody';
+ import { usePeople } from '../people/usePeople';
+-import { isReviewLate, useClaims } from '../claims/useClaims';
++import { isPendingLate, isReviewLate, useClaims } from '../claims/useClaims';
+ import { format, hundredths, personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRates';
+ import { useSettings } from '../access/useAccess';
+ import { useSheetToday } from '../sheet/useSheet';
+@@ -66,6 +66,8 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+   const voidReasons = useVoidReasons(sheetId).data ?? [];
+   const reviewSla = useSettings(sheetId).data?.reviewSla;
+   const reviewLate = allClaims.filter((c) => isReviewLate(c, reviewSla, today)).length;
++  const pendingSla = useSettings(sheetId).data?.pendingSla;
++  const pendingLate = allClaims.filter((c) => isPendingLate(c, pendingSla, today)).length;
+ 
+   const grades = useGradeSummary(sheetId);
+ 
+@@ -141,6 +143,8 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
+       </table>
+       <p>
+         Late for review: <strong data-testid="summary-review-late-count">{reviewLate}</strong>
++        {' · '}
++        Late pending: <strong data-testid="summary-pending-late-count">{pendingLate}</strong>
+       </p>
+       <table data-testid="summary-void-reasons">
+         <thead>
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessController.java b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+index 58e90ef8..0e3dc829 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessController.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessController.java
+@@ -97,6 +97,7 @@ public class AccessController {
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String graceDays,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String escalateAfter,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*") String reviewSla,
++            @Pattern(regexp = "\\s*(\\d{1,5})?\\s*", message = "must be a whole number") String pendingSla,
+             @Pattern(regexp = "\\s*(\\d{1,5})?\\s*", message = "must be a whole number") String maxOpen,
+             @Pattern(regexp = "\\s*(on)?\\s*", message = "must be on or blank") String scoreLog,
+             @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*", message = "must be a whole number") String scoreMid,
+@@ -164,6 +165,11 @@ public class AccessController {
+             return reviewSla == null || reviewSla.isBlank() ? null : Integer.valueOf(reviewSla.strip());
+         }
+ 
++        /** The pending SLA sent, in days; null when blank (none). */
++        Integer pendingSlaValue() {
++            return pendingSla == null || pendingSla.isBlank() ? null : Integer.valueOf(pendingSla.strip());
++        }
++
+         /** The maximum of open claims per person sent; null when blank (none). */
+         Integer maxOpenValue() {
+             return maxOpen == null || maxOpen.isBlank() ? null : Integer.valueOf(maxOpen.strip());
+@@ -295,14 +301,14 @@ public class AccessController {
+         }
+     }
+ 
+-    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated); {@code alertThreshold} has two decimals, or is null when off (not dated); {@code rounding} is half-up or half-even, or null for none (claims round by the policy date); {@code reviewThreshold} has two decimals, or is null for none; {@code escalateAfter} is a whole number of days, or null when off (not dated); {@code reviewSla} is a whole number of days, or null for none (not dated); {@code maxOpen} is the most OPEN or PENDING claims a person may have, a whole number, or null for none (not dated); {@code scoreMid} and {@code scoreHigh} are the score thresholds, whole numbers, or null when blank (not dated); {@code scoreLog} is on, or null when blank (not dated); {@code proofKinds} is a comma separated list of proof kinds, or null for none (not dated); {@code defaultGrade} is the grade a new person takes when none is given, or null for A (not dated); {@code clerkLimitA}, {@code clerkLimitB} and {@code clerkLimitC} are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
++    /** The sheet's settings: {@code history} every recorded value of the dated settings; then each dated one as in force on the sheet's today; {@code clerkLimit} has two decimals, or is null for no limit; {@code floor} has two decimals; {@code terms} is in days; {@code latePct} has two decimals; {@code policyDate} is null when blank (the sheet's today); {@code periodNumberingFrom} is null when blank (off); {@code entryDate} is null when blank (off); {@code termsA}, {@code termsB} and {@code termsC} are a grade's own terms in days, null when it uses the sheet's terms; {@code cap} has two decimals, or is null for no cap; {@code proofThreshold} has two decimals, or is null for none; {@code permOpen} .. {@code permReopen} are the roles that may take each action, comma separated, or null for the standing rule; {@code graceDays} is a whole number of days, or null when off; {@code pot} has two decimals, or is null for none (not dated); {@code noteThreshold} has two decimals, or is null for none; {@code graceA}, {@code graceB} and {@code graceC} are a grade's grace days, null when it has none; {@code proofThresholdA}, {@code proofThresholdB} and {@code proofThresholdC} are a grade's own proof threshold with two decimals, null when it uses the sheet's; {@code parent} is the parent sheet's id, or null for none (not dated); {@code fiscalStartMonth} is the fiscal year's start month, 1 to 12 (1 unless set; not dated); {@code alertThreshold} has two decimals, or is null when off (not dated); {@code rounding} is half-up or half-even, or null for none (claims round by the policy date); {@code reviewThreshold} has two decimals, or is null for none; {@code escalateAfter} is a whole number of days, or null when off (not dated); {@code reviewSla} is a whole number of days, or null for none (not dated); {@code pendingSla} is a whole number of days, or null for none (not dated); {@code maxOpen} is the most OPEN or PENDING claims a person may have, a whole number, or null for none (not dated); {@code scoreMid} and {@code scoreHigh} are the score thresholds, whole numbers, or null when blank (not dated); {@code scoreLog} is on, or null when blank (not dated); {@code proofKinds} is a comma separated list of proof kinds, or null for none (not dated); {@code defaultGrade} is the grade a new person takes when none is given, or null for A (not dated); {@code clerkLimitA}, {@code clerkLimitB} and {@code clerkLimitC} are a grade's own clerk limit with two decimals, null when it uses the sheet's. */
+     public record SettingsView(List<DatedView> history, String clerkLimit, String floor, int terms, String latePct, String policyDate,
+             String periodNumberingFrom, Integer termsA, Integer termsB, Integer termsC, String cap, String proofThreshold,
+             String permOpen, String permSettle, String permVoid, String permReassign, String permClose, String permReopen, Integer graceDays, String pot, String noteThreshold, String entryDate,
+             Integer graceA, Integer graceB, Integer graceC,
+             String proofThresholdA, String proofThresholdB, String proofThresholdC, String parent, int fiscalStartMonth,
+             String alertThreshold, String rounding, String reviewThreshold, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
+-            String clerkLimitA, String clerkLimitB, String clerkLimitC, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen) {
++            String clerkLimitA, String clerkLimitB, String clerkLimitC, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
+         static SettingsView of(AccessService.SheetSettings settings) {
+             Sheet sheet = settings.sheet();
+             java.time.LocalDate today = sheet.getToday();
+@@ -325,7 +331,7 @@ public class AccessController {
+                     money(sheet.getAlertThreshold()), Sheet.roundingName(sheet.settingOn(Sheet.ROUNDING, today)),
+                     money(sheet.getReviewThreshold()), sheet.getEscalateAfter(), sheet.getReviewSla(), sheet.getProofKinds(), sheet.getDefaultGrade(),
+                     money(sheet.gradeClerkLimit("A")), money(sheet.gradeClerkLimit("B")), money(sheet.gradeClerkLimit("C")),
+-                    sheet.getScoreMid(), sheet.getScoreHigh(), sheet.isScoreLog() ? "on" : null, sheet.getMaxOpen());
++                    sheet.getScoreMid(), sheet.getScoreHigh(), sheet.isScoreLog() ? "on" : null, sheet.getMaxOpen(), sheet.getPendingSla());
+         }
+ 
+         private static String money(BigDecimal value) {
+@@ -393,6 +399,7 @@ public class AccessController {
+                 request.graceDays() != null, request.graceDaysValue(),
+                 request.escalateAfter() != null, request.escalateAfterValue(),
+                 request.reviewSla() != null, request.reviewSlaValue(),
++                request.pendingSla() != null, request.pendingSlaValue(),
+                 request.maxOpen() != null, request.maxOpenValue(),
+                 request.scoreLog() != null, request.scoreLogValue(),
+                 request.scoreMid() != null, request.scoreMidValue(),
+diff --git a/src/main/java/net/officefloor/hq/app/access/AccessService.java b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+index 266fd4c2..64659692 100644
+--- a/src/main/java/net/officefloor/hq/app/access/AccessService.java
++++ b/src/main/java/net/officefloor/hq/app/access/AccessService.java
+@@ -287,13 +287,13 @@ public class AccessService {
+      * recorded from its from-date (a value already recorded from that date is replaced; the values
+      * recorded from other dates are kept), then the policy date when {@code setPolicyDate} (null
+      * clears it), then the period-numbering-from date when {@code setPeriodNumberingFrom} (null clears
+-     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the escalation gap when {@code setEscalateAfter} (null: off), then the review SLA when {@code setReviewSla} (null: none), then the maximum of open claims per person when {@code setMaxOpen} (null: none), then the score log when {@code setScoreLog} (false: off), then the mid score threshold when {@code setScoreMid} (null: blank), then the high score threshold when {@code setScoreHigh} (null: blank), then the proof kinds when {@code setProofKinds} (null: none), then the default grade when {@code setDefaultGrade} (null: A), then the pot when {@code setPot} (null: none), then the fiscal year start month when not null, then the alert threshold when {@code setAlertThreshold} (null: off), then the parent sheet when {@code setParent} (null: none; refused, before anything is saved, when it is the sheet itself, a sheet never loaded, or one that has this sheet as an ancestor). Each change is followed by the rollup lines of the figures it moved.
++     * it), then the entry date when {@code setEntryDate} (null: off), then the grace days when {@code setGraceDays} (null: off), then the escalation gap when {@code setEscalateAfter} (null: off), then the review SLA when {@code setReviewSla} (null: none), then the pending SLA when {@code setPendingSla} (null: none), then the maximum of open claims per person when {@code setMaxOpen} (null: none), then the score log when {@code setScoreLog} (false: off), then the mid score threshold when {@code setScoreMid} (null: blank), then the high score threshold when {@code setScoreHigh} (null: blank), then the proof kinds when {@code setProofKinds} (null: none), then the default grade when {@code setDefaultGrade} (null: A), then the pot when {@code setPot} (null: none), then the fiscal year start month when not null, then the alert threshold when {@code setAlertThreshold} (null: off), then the parent sheet when {@code setParent} (null: none; refused, before anything is saved, when it is the sheet itself, a sheet never loaded, or one that has this sheet as an ancestor). Each change is followed by the rollup lines of the figures it moved.
+      */
+     @Transactional
+     public SheetSettings saveSettings(String sheetId, List<DatedSetting> dated, boolean setPolicyDate, LocalDate policyDate,
+             boolean setPeriodNumberingFrom, LocalDate periodNumberingFrom, boolean setEntryDate, LocalDate entryDate,
+             boolean setGraceDays, Integer graceDays, boolean setEscalateAfter, Integer escalateAfter,
+-            boolean setReviewSla, Integer reviewSla, boolean setMaxOpen, Integer maxOpen, boolean setScoreLog, boolean scoreLog, boolean setScoreMid, Integer scoreMid, boolean setScoreHigh, Integer scoreHigh,
++            boolean setReviewSla, Integer reviewSla, boolean setPendingSla, Integer pendingSla, boolean setMaxOpen, Integer maxOpen, boolean setScoreLog, boolean scoreLog, boolean setScoreMid, Integer scoreMid, boolean setScoreHigh, Integer scoreHigh,
+             boolean setProofKinds, String proofKinds, boolean setDefaultGrade, String defaultGrade, boolean setPot, BigDecimal pot, Integer fiscalStartMonth,
+             boolean setAlertThreshold, BigDecimal alertThreshold,
+             List<Permission> permissions, boolean setParent, String parent, String user) {
+@@ -361,6 +361,13 @@ public class AccessService {
+             events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
+                     "key=review-sla", "value=" + (reviewSla == null ? "" : reviewSla.toString())));
+         }
++        if (setPendingSla) {
++            // Decides only which PENDING claims show as late, worked out as they are shown: no figure moves.
++            sheet.setPendingSla(pendingSla);
++            entityManager.flush();
++            events.publishEvent(new AuditEvent("SETTING_CHANGED", sheetId, user.strip(),
++                    "key=pending-sla", "value=" + (pendingSla == null ? "" : pendingSla.toString())));
++        }
+         if (setMaxOpen) {
+             // Decides only which later openings are refused: no figure moves.
+             sheet.setMaxOpen(maxOpen);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 138af2be..ed311a51 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -156,6 +156,10 @@ public class Claim {
+     @Column(name = "review_on")
+     private LocalDate reviewOn;
+ 
++    /** The sheet's today when the claim last went to PENDING; none when it never has. */
++    @Column(name = "pending_on")
++    private LocalDate pendingOn;
++
+     /** The claim's external reference, unique on its sheet without regard to case; none when not given. */
+     @Column(name = "ref")
+     private String ref;
+@@ -467,6 +471,14 @@ public class Claim {
+         this.reviewOn = reviewOn;
+     }
+ 
++    public LocalDate getPendingOn() {
++        return pendingOn;
++    }
++
++    public void setPendingOn(LocalDate pendingOn) {
++        this.pendingOn = pendingOn;
++    }
++
+     public boolean isEscalated() {
+         return escalated;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 58b41b3f..d6c9d553 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -124,7 +124,7 @@ public class ClaimController {
+             int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
+             String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch,
+             List<LineView> lines, long addedSeq, LocalDate reviewOn, boolean waived, boolean held,
+-            List<ShareView> shares, String reviewAssigned) {
++            List<ShareView> shares, String reviewAssigned, LocalDate pendingOn) {
+         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
+                 List<ClaimComment> comments, List<ClaimLine> lines, List<ClaimShare> shares) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
+@@ -139,7 +139,7 @@ public class ClaimController {
+                     comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch(),
+                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
+                     c.getReviewOn(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList(),
+-                    c.getReviewAssigned());
++                    c.getReviewAssigned(), c.getPendingOn());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index ab0d6c3c..6f86fcaf 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -330,6 +330,7 @@ public class ClaimService {
+                     // A clerk settles only a claim whose due is within the sheet's clerk limit; above it the
+                     // claim waits, PENDING, for a steward, still held by its statement.
+                     claim.setStatus(ClaimStatus.PENDING);
++                    claim.setPendingOn(sheets.today(sheetId));
+                     Claim saved = claims.save(claim);
+                     log(sheetId, user, person, saved);
+                     audit("CLAIM_PENDING", sheetId, user, person, saved);
+@@ -824,6 +825,7 @@ public class ClaimService {
+             BigDecimal due = rollup.due(sheetId, person, part);
+             if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), due)) {
+                 part.setStatus(ClaimStatus.PENDING);
++                part.setPendingOn(sheets.today(sheetId));
+                 Claim saved = claims.save(part);
+                 log(sheetId, user, person, saved);
+                 audit("CLAIM_PENDING", sheetId, user, person, saved);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index a7dc4c62..a316c887 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -64,6 +64,10 @@ public class Sheet {
+     @Column(name = "review_sla")
+     private Integer reviewSla;
+ 
++    /** The pending SLA in whole days; null: none (not dated). */
++    @Column(name = "pending_sla")
++    private Integer pendingSla;
++
+     /** The most OPEN or PENDING claims a person may have; null: none (not dated). */
+     @Column(name = "max_open")
+     private Integer maxOpen;
+@@ -233,6 +237,14 @@ public class Sheet {
+         this.reviewSla = reviewSla;
+     }
+ 
++    public Integer getPendingSla() {
++        return pendingSla;
++    }
++
++    public void setPendingSla(Integer pendingSla) {
++        this.pendingSla = pendingSla;
++    }
++
+     public Integer getGraceDays() {
+         return graceDays;
+     }
+diff --git a/src/main/resources/db/migration/V115__pending_sla.sql b/src/main/resources/db/migration/V115__pending_sla.sql
+new file mode 100644
+index 00000000..a478aae5
+--- /dev/null
++++ b/src/main/resources/db/migration/V115__pending_sla.sql
+@@ -0,0 +1,8 @@
++-- The sheet's pending SLA (whole days; null: none; not dated). A PENDING claim whose pending day plus the
++-- SLA is before the sheet's today is late pending.
++ALTER TABLE sheet ADD COLUMN pending_sla INT;
++-- The sheet's today when the claim last went to PENDING; none when it never has.
++ALTER TABLE claim ADD COLUMN pending_on DATE;
++UPDATE claim SET pending_on = (
++    SELECT MAX(l.log_date) FROM claim_log l WHERE l.claim_id = claim.id AND l.status = 'PENDING')
++WHERE status = 'PENDING';
