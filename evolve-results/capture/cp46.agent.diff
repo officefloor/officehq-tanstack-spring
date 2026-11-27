@@ -1,0 +1,142 @@
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 253b0081..8d36fa85 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -32,7 +32,7 @@ function Claimed({ person }: { person: Person }) {
+ type Form = { amount: string; date: string; note: string; corrects: string };
+ const EMPTY: Form = { amount: '', date: '', note: '', corrects: '' };
+ 
+-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
++type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+ 
+ // A claim's action buttons: its status buttons and its Edit. Every status button is offered; one the
+ // claim's status does not allow is refused by the server and shows the claim's error. Only a DRAFT
+@@ -129,6 +129,9 @@ function ClaimActions({
+       <button type="button" data-testid="claim-reject" disabled={act.isPending} onClick={() => run('reject')}>
+         Reject
+       </button>
++      <button type="button" data-testid="claim-resettle" disabled={act.isPending} onClick={() => run('resettle')}>
++        Re-settle
++      </button>
+       <button type="button" data-testid="claim-edit" onClick={edit}>
+         Edit
+       </button>
+@@ -167,7 +170,7 @@ function ClaimActions({
+       )}
+       {act.isError && (
+         <span data-testid="claim-error">
+-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled or void claim cannot change, nor can a claim dated in a closed period.
++          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward; a void claim cannot change, nor can a claim dated in a closed period.
+         </span>
+       )}
+     </>
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 415db6d7..44a746fa 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -189,6 +189,13 @@ public class ClaimController {
+         return view(sheet, service.approve(sheet.trim(), id, body.by().trim()));
+     }
+ 
++    /** Re-settle a SETTLED claim (a steward): its figure frozen again at today's live figure. */
++    @PostMapping("/claims/{id}/resettle")
++    public ClaimView resettle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @Valid @RequestBody ByForm body) {
++        return view(sheet, service.resettle(sheet.trim(), id, body.by().trim()));
++    }
++
+     /** Reject a PENDING claim with a reason (a steward): it goes back to OPEN. */
+     @PostMapping("/claims/{id}/reject")
+     public ClaimView reject(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 0c872ed2..5a19b104 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -285,6 +285,41 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /**
++     * A steward re-settles a SETTLED claim: its figure is frozen again at what it would be today as an
++     * OPEN claim bound by no statement (today's rates, grades, floor and late charge). Refused (409) for
++     * a user who is not a steward, a claim that is not SETTLED, and a claim dated in a closed period.
++     */
++    @Transactional
++    public Claim resettle(String sheetId, Long id, String by) {
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward re-settles a claim");
++        }
++        if (claim.getStatus() != ClaimStatus.SETTLED) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim cannot be re-settled");
++        }
++        periods.requireOpenOn(sheetId, claim.getDate());
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        BigDecimal old = claim.getSettledDue();
++        BigDecimal due = rollup.dueAsOpenUnbound(sheetId, person, claim);
++        claim.setSettledDue(due);
++        Claim saved = claims.saveAndFlush(claim);
++        logStatus(sheetId, person, saved, by);
++        auditClaim("CLAIM_RESETTLED", sheetId, by, person, claim, claim.getNumber(),
++                "old", shownDue(old), "new", shownDue(due));
++        rollup.report(sheetId, by, before);
++        return saved;
++    }
++
++    private static String shownDue(BigDecimal due) {
++        return due == null ? "n/a" : due.setScale(2).toPlainString();
++    }
++
+     /** A PENDING claim a steward may decide on (409 when it is not PENDING or the user is no steward). */
+     private Claim pending(String sheetId, Long id, String by) {
+         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 5b420894..f2f9e93a 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -82,8 +82,15 @@ public class RollupService {
+ 
+         /** The late charge on a claim whose figure (bound, else floored live) is {@code base}. */
+         public BigDecimal charge(Claim c, BigDecimal base) {
+-            if (base == null || today == null || !c.getStatus().isOpen() || pct.signum() == 0
+-                    || c.isCorrection()) {
++            if (!c.getStatus().isOpen()) {
++                return zero();
++            }
++            return chargeAsOpen(c, base);
++        }
++
++        /** The late charge a claim would have were it OPEN, whatever its status. */
++        public BigDecimal chargeAsOpen(Claim c, BigDecimal base) {
++            if (base == null || today == null || pct.signum() == 0 || c.isCorrection()) {
+                 return zero();
+             }
+             LocalDate dueBy = c.getDueBy() != null ? c.getDueBy() : c.getDate().plusDays(terms);
+@@ -184,6 +191,23 @@ public class RollupService {
+         return figure(sheetRates, floor, late(sheetId), p, c, sheetClaims);
+     }
+ 
++    /**
++     * The figure a claim would have now as an OPEN claim bound by no statement: the rate in force on
++     * its date for the grade its person had then, at least the floor, with its late charge on top as
++     * of the sheet's today (none: n/a when no rate applies).
++     */
++    @Transactional(readOnly = true)
++    public BigDecimal dueAsOpenUnbound(String sheetId, Person p, Claim c) {
++        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ONE);
++        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
++        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
++        Late late = late(sheetId);
++        BigDecimal base = inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
++                .map(r -> applyRate(c.getAmount(), r.getPct(), floor, late.rounding(roundOn(c, sheetClaims))))
++                .orElse(null);
++        return base == null ? null : base.add(late.chargeAsOpen(c, base));
++    }
++
+     /**
+      * The due-total of a period (from..to, inclusive) as the screen shows it now: the due figures of
+      * the counted claims dated in it, added up the same way as the sheet's due-total (a person whose
