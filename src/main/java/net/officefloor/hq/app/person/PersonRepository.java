@@ -3,6 +3,8 @@ package net.officefloor.hq.app.person;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface PersonRepository extends JpaRepository<Person, Long> {
 
@@ -25,4 +27,18 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     /** Whether a contact is held by someone on the sheet other than this person. */
     boolean existsBySheetIdAndContactAndIdNot(String sheetId, String contact, Long id);
+
+    /** The person on the sheet with this name or alias, compared without regard to case. */
+    @Query("select distinct p from Person p left join p.aliases a where p.sheetId = :sheetId"
+            + " and (lower(p.name) = lower(:name) or lower(a.alias) = lower(:name))")
+    List<Person> findAllBySheetIdAndNameOrAlias(@Param("sheetId") String sheetId, @Param("name") String name);
+
+    default Optional<Person> findBySheetIdAndNameOrAlias(String sheetId, String name) {
+        return findAllBySheetIdAndNameOrAlias(sheetId, name).stream().findFirst();
+    }
+
+    /** Whether a name is an alias of anyone on the sheet (but the given person, when one is given). */
+    @Query("select count(a) > 0 from Person p join p.aliases a where p.sheetId = :sheetId"
+            + " and lower(a.alias) = lower(:name) and (:id is null or p.id <> :id)")
+    boolean aliasInUse(@Param("sheetId") String sheetId, @Param("name") String name, @Param("id") Long id);
 }

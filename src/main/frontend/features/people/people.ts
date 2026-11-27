@@ -29,6 +29,8 @@ export type Person = {
   terms: number | null;
   /** The person's contact (trimmed, lower-cased); null: none. */
   contact: string | null;
+  /** The person's aliases (other names they go by), sorted as names are compared. */
+  aliases: string[];
 };
 
 /** One hold on a person: from its from-date to its to-date, both inclusive (null: open-ended). */

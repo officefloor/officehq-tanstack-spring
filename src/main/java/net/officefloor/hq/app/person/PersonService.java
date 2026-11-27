@@ -91,7 +91,7 @@ public class PersonService {
     public Person add(String sheetId, String name, String grade, Integer terms, String contact, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheets.load(sheetId);
-        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name)) {
+        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name) || people.aliasInUse(sheetId, name, null)) {
             throw nameInUse();
         }
         if (contact != null && people.existsBySheetIdAndContact(sheetId, contact)) {
@@ -129,7 +129,8 @@ public class PersonService {
         if (person.getVersion() != version) {
             throw staleVersion();
         }
-        if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, name, id)) {
+        if (people.existsBySheetIdAndNameIgnoreCaseAndIdNot(sheetId, name, id)
+                || people.aliasInUse(sheetId, name, id)) {
             throw nameInUse();
         }
         if (contact != null && people.existsBySheetIdAndContactAndIdNot(sheetId, contact, id)) {
@@ -154,6 +155,26 @@ public class PersonService {
         }
         audit.change("PERSON_EDITED", sheetId, by, fields.toArray());
         rollup.report(sheetId, by, before);
+        return saved;
+    }
+
+    /**
+     * Give a person an alias (already trimmed). Refused (400) when blank; refused (409) when it equals,
+     * without regard to case, any name or alias on the sheet (the person's own included).
+     */
+    @Transactional
+    public Person addAlias(String sheetId, Long id, String alias, String by) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (alias == null || alias.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "an alias is required");
+        }
+        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, alias) || people.aliasInUse(sheetId, alias, null)) {
+            throw nameInUse();
+        }
+        person.addAlias(alias);
+        Person saved = save(person);
+        audit.change("PERSON_ALIAS_ADDED", sheetId, by, "name", person.getName(), "alias", alias);
         return saved;
     }
 

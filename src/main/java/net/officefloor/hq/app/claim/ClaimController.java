@@ -51,7 +51,10 @@ public class ClaimController {
          */
         public static ClaimView of(Claim c, LocalDate roundOn, List<ClaimLogEntry> log, List<ClaimComment> comments,
                 LocalDate today) {
-            boolean deferred = c.isDeferredOn(today);
+            // a voided claim keeps showing the deferral it had while its date is still ahead (it counts
+            // in no total either way)
+            boolean deferred = c.isDeferredOn(today) || (c.getStatus() == ClaimStatus.VOID
+                    && c.getDeferredUntil() != null && today != null && today.isBefore(c.getDeferredUntil()));
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),

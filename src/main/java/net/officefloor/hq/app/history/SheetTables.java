@@ -36,6 +36,7 @@ public class SheetTables {
             new Table("person_patron", BY_PERSON),
             new Table("person_grade", BY_PERSON),
             new Table("person_hold", BY_PERSON),
+            new Table("person_alias", BY_PERSON),
             new Table("person_watch", BY_PERSON),
             new Table("claim_log", BY_SHEET),
             new Table("claim_comment", BY_SHEET),

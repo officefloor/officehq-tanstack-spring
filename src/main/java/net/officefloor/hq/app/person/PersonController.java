@@ -38,13 +38,13 @@ public class PersonController {
     /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
-            List<GradeView> grades, Integer terms, String contact) {
+            List<GradeView> grades, Integer terms, String contact, List<String> aliases) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
-                    p.getTerms(), p.getContact());
+                    p.getTerms(), p.getContact(), p.getAliases());
         }
     }
 
@@ -93,6 +93,10 @@ public class PersonController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "gradeFrom must be yyyy-mm-dd");
             }
         }
+    }
+
+    /** The alias form: the alias (blank is refused) and who is acting. */
+    public record AliasForm(@Size(max = 200) String alias, @NotBlank @Size(max = 100) String by) {
     }
 
     /** The retire form: the date the person is retired from (blank takes the sheet's today). */
@@ -203,6 +207,13 @@ public class PersonController {
     public PersonView addPatron(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody PatronForm body) {
         return view(service.addPatron(sheet.trim(), id, body.patronId(), body.by().trim()));
+    }
+
+    @PostMapping("/{id}/aliases")
+    public PersonView addAlias(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody AliasForm body) {
+        return view(service.addAlias(sheet.trim(), id, body.alias() == null ? null : body.alias().trim(),
+                body.by().trim()));
     }
 
     @PostMapping("/{id}/hold")

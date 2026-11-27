@@ -61,6 +61,13 @@ public class Person {
     @OrderBy("id")
     private List<PersonHold> holds = new ArrayList<>();
 
+    /** The person's aliases: other names they go by, in the order they were added. */
+    @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "person_id", nullable = false)
+    @Fetch(FetchMode.SUBSELECT)
+    @OrderBy("id")
+    private List<PersonAlias> aliases = new ArrayList<>();
+
     /** Raised on every save; an edit made from an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -171,5 +178,18 @@ public class Person {
     /** Whether the person's retirement date is reached on {@code today} (today on or after it). */
     public boolean retiredOn(LocalDate today) {
         return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+    }
+
+    /** The person's aliases, sorted as names are compared (without regard to case). */
+    public List<String> getAliases() {
+        return aliases.stream().map(PersonAlias::getAlias)
+                .sorted(Comparator.comparing((String a) -> a.toLowerCase(java.util.Locale.ROOT))
+                        .thenComparing(Comparator.naturalOrder()))
+                .toList();
+    }
+
+    /** Give the person another name they go by. */
+    public void addAlias(String alias) {
+        aliases.add(new PersonAlias(alias));
     }
 }

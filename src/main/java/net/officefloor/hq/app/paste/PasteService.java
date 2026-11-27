@@ -74,7 +74,7 @@ public class PasteService {
         if (name.isEmpty()) {
             throw refused(n, "a name is required");
         }
-        Person person = people.findBySheetIdAndNameIgnoreCase(sheetId, name)
+        Person person = people.findBySheetIdAndNameOrAlias(sheetId, name)
                 .orElseThrow(() -> refused(n, name + " is not on the sheet"));
         String amountText = f[1].trim();
         if (!AMOUNT.matcher(amountText).matches()) {
