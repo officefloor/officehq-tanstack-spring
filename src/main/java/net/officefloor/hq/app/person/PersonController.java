@@ -60,6 +60,10 @@ public class PersonController {
     public record FlagRequest(@Size(max = 200) String reason, LocalDate until, @NotBlank @Size(max = 200) String user) {
     }
 
+    /** Name the user who may approve the person's PENDING claims as a steward may (blank: none). */
+    public record ApproverRequest(@Size(max = 200) String approver, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** A hold on a person, both dates inclusive ({@code to} null: open-ended). */
     public record HoldView(LocalDate from, LocalDate to) {
     }
@@ -102,7 +106,7 @@ public class PersonController {
     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
             Integer terms, String contact, String tags, List<String> aliases, boolean clashing, String origin,
-            List<HoldView> pastRetirements, Integer ownTerms, List<TermsView> termsHistory, String flag) {
+            List<HoldView> pastRetirements, Integer ownTerms, List<TermsView> termsHistory, String flag, String approver) {
         static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean clashing) {
             List<GradeView> grades = p.grades().entrySet().stream()
                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
@@ -113,7 +117,7 @@ public class PersonController {
                     p.getTags() == null ? "" : p.getTags().replace(",", ", "), p.getAliases(), clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new HoldView(r.getFrom(), r.getTo())).toList(),
                     p.getTerms(), p.getTermsFrom().stream().map(t -> new TermsView(t.getFrom(), t.getTerms())).toList(),
-                    p.flagShownOn(today));
+                    p.flagShownOn(today), p.getApprover() == null ? "" : p.getApprover());
         }
     }
 
@@ -244,6 +248,14 @@ public class PersonController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can flag a person");
         }
         return view(sheetId, service.flag(sheetId, id, request.reason(), request.until(), request.user()));
+    }
+
+    /** Name the person's approver: that user may approve or reject their PENDING claims as a steward may. */
+    @PostMapping("/{id}/approver")
+    public PersonView approver(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody ApproverRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.setApprover(sheetId, id, request.approver(), request.user()));
     }
 
     /** Swap the person with the one above or below; the top cannot move up nor the bottom down. */

@@ -1279,7 +1279,7 @@ function ClaimRow({
             ? 'A void needs a reason chosen from the sheet\'s list.'
             : (status.variables === 'approve' || status.variables === 'reject') && c.status === 'PENDING'
                 && status.error instanceof HttpError && status.error.status === 403
-            ? `Only a steward can ${status.variables} a pending claim.`
+            ? `Only a steward or the person's approver can ${status.variables} a pending claim.`
             : status.variables === 'review' && c.status === 'REVIEW'
                 && status.error instanceof HttpError && status.error.status === 403
             ? 'Only a steward can review a claim.'

@@ -517,14 +517,16 @@ public class ClaimService {
         return rollup.tracking(sheetId, user, () -> {
             periods.requireOpen(sheetId, claim.getDueBy());
             requirePending(claim, "approved");
-            access.requireSteward(sheetId, user);
+            Person person = person(sheetId, claim);
+            if (!person.approvedBy(user)) {
+                access.requireSteward(sheetId, user);
+            }
             if (user.strip().equals(claim.getOpenedBy())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot approve it");
             }
             if (user.strip().equals(claim.getEditedBy())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot approve it");
             }
-            Person person = person(sheetId, claim);
             BigDecimal due = rollup.due(sheetId, person, claim);
             requireProof(sheetId, claim, due, "approved");
             return settle(sheetId, user, person, claim, due, "CLAIM_APPROVED");
@@ -572,8 +574,10 @@ public class ClaimService {
             if (reason == null || reason.isBlank()) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A rejection needs a reason");
             }
-            access.requireSteward(sheetId, user);
             Person person = person(sheetId, claim);
+            if (!person.approvedBy(user)) {
+                access.requireSteward(sheetId, user);
+            }
             claim.setStatus(ClaimStatus.OPEN);
             claim.setSettleBatch(null);
             Claim saved = claims.save(claim);

@@ -299,6 +299,22 @@ public class PersonService {
         return saved;
     }
 
+    /**
+     * Name the user who may approve or reject the person's PENDING claims as a steward may (blank: none).
+     */
+    @Transactional
+    public Person setApprover(String sheetId, Long id, String approver, String user) {
+        sheets.get(sheetId);
+        String clean = approver == null ? "" : approver.strip();
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        person.setApprover(clean.isEmpty() ? null : clean);
+        Person saved = people.saveAndFlush(person);
+        events.publishEvent(new AuditEvent("APPROVER_SET", sheetId, user.strip(),
+                "name=" + saved.getName(), "user=" + clean));
+        return saved;
+    }
+
     /** Each person's patrons (by id), keyed by the person's id, in the order they were named. */
     @Transactional(readOnly = true)
     public Map<Long, List<Long>> patrons(String sheetId) {

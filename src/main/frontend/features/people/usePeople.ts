@@ -40,6 +40,8 @@ export type PersonView = {
   termsHistory: { from: string; terms: number | null }[];
   /** The reason of the person's flag while the sheet's today is on or before its until date, else "". */
   flag: string;
+  /** The user who may approve or reject the person's PENDING claims as a steward may, else "". */
+  approver: string;
   /** The person's contact, trimmed and lower-cased, or null when they have none. */
   contact: string | null;
   /** The person's tags: sorted, comma and space separated; blank when none. */
