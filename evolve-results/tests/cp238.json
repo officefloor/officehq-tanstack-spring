@@ -1,0 +1,66 @@
+{
+  "checkpoint": 238,
+  "checkpoint_id": "cp238_merge-undo",
+  "kind": "checkpoint",
+  "run_id": "202611221-ts",
+  "condition": "just-solve",
+  "chain": 3,
+  "branch": "evolve/202611221-ts/just-solve/chain3",
+  "commit_sha": "7c8de46fc73332b799ec172877854d63884b20fb",
+  "harness_sha": "562078c378de1699e96ac5567a7245af34e9051d",
+  "harness_dirty": [],
+  "workers": 3,
+  "port": 3007,
+  "started_at": "2026-11-27T18:03:26",
+  "seconds": 225,
+  "build_log_file": "cp238.test.log",
+  "replaced_tests": [],
+  "tests": {
+    "gated": true,
+    "scope": "checkpoint",
+    "build_ok": true,
+    "build_output": "",
+    "total_selected": 4,
+    "results": {
+      "cp238_merge-undo.spec.ts::merge undo": true,
+      "cp238_merge-undo.spec.ts::merge undo scenario 1": true,
+      "cp238_merge-undo.spec.ts::merge undo scenario 2": true,
+      "cp238_merge-undo.spec.ts::merge undo scenario 3": true
+    },
+    "detail": [
+      {
+        "test_id": "cp238_merge-undo.spec.ts::merge undo",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 28175,
+        "failure": ""
+      },
+      {
+        "test_id": "cp238_merge-undo.spec.ts::merge undo scenario 1",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 44589,
+        "failure": ""
+      },
+      {
+        "test_id": "cp238_merge-undo.spec.ts::merge undo scenario 2",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 29013,
+        "failure": ""
+      },
+      {
+        "test_id": "cp238_merge-undo.spec.ts::merge undo scenario 3",
+        "category": "functionality",
+        "passed": true,
+        "duration_ms": 25537,
+        "failure": ""
+      }
+    ],
+    "error": "",
+    "gate_invalid": false,
+    "app_broken": false,
+    "gate_attempts": 1,
+    "seed_contract": null
+  }
+}

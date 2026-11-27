@@ -1,0 +1,71 @@
+$ bin/build  (attempt 1)
+Picked up JAVA_TOOL_OPTIONS: -Djava.io.tmpdir=/tmp/202611221-ts-testing-cp178-7_jgoo4_
+
+$ npm ci --silent (cwd e2e)
+
+$ npx playwright install chromium (cwd e2e)
+
+$ npx playwright test --reporter=json,list --workers=3 --output=/home/daniel/ui-work/runs/202611221-ts/testing/.run/pw-artifacts  (attempt 1, exit 1)
+
+Running 4 tests using 1 worker
+
+  ✓  1 [chromium] › cp178_steward-dashboard.spec.ts:6:7 › steward dashboard › steward dashboard (11.8s)
+  ✓  2 [chromium] › cp178_steward-dashboard.spec.ts:78:7 › steward dashboard › steward dashboard scenario 1 (55.8s)
+  ✓  3 [chromium] › cp178_steward-dashboard.spec.ts:535:7 › steward dashboard › steward dashboard scenario 2 (33.5s)
+  ✘  4 [chromium] › cp178_steward-dashboard.spec.ts:973:7 › steward dashboard › steward dashboard scenario 3 (12.2s)
+
+
+  1) [chromium] › cp178_steward-dashboard.spec.ts:973:7 › steward dashboard › steward dashboard scenario 3 
+
+    Error: [31mTimed out 8000ms waiting for [39m[2mexpect([22m[31mlocator[39m[2m).[22mtoHaveText[2m([22m[32mexpected[39m[2m)[22m
+
+    Locator: getByTestId('setting-cap-current')
+    Expected string: [32m"2.00"[39m
+    Received string: [31m""[39m
+    Call log:
+      [2m- expect.toHaveText with timeout 8000ms[22m
+    [2m  - waiting for getByTestId('setting-cap-current')[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+    [2m  -   locator resolved to <span data-testid="setting-cap-current"></span>[22m
+    [2m  -   unexpected value ""[22m
+
+
+       at ../support/ui.ts:1195
+
+      1193 |   await setField(page, `setting-${key}-from`, undefined);    // undated: from the sheet's today
+      1194 |   await page.getByTestId('settings-save').click();
+    > 1195 |   await expect(page.getByTestId(`setting-${key}-current`)).toHaveText(value, { timeout: WAIT });
+           |                                                            ^
+      1196 | }
+      1197 |
+      1198 | /** Save a setting where the screen may refuse it: true when the value in force shows it. */
+
+        at Object.setSetting (/home/daniel/ui-work/runs/202611221-ts/testing/e2e/support/ui.ts:1195:60)
+        at /home/daniel/ui-work/runs/202611221-ts/testing/e2e/specs/cp178_steward-dashboard.spec.ts:983:5
+
+  Slow test file: [chromium] › cp178_steward-dashboard.spec.ts (1.9m)
+  Consider splitting slow test files to speed up parallel execution
+  1 failed
+    [chromium] › cp178_steward-dashboard.spec.ts:973:7 › steward dashboard › steward dashboard scenario 3 
+  3 passed (1.9m)
