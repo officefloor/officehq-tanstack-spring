@@ -1,0 +1,117 @@
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanClaim.java b/src/main/java/net/officefloor/hq/app/plan/PlanClaim.java
+index 0d994438..745b5098 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanClaim.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanClaim.java
+@@ -43,6 +43,10 @@ public class PlanClaim {
+         return planId;
+     }
+ 
++    public Long getClaimId() {
++        return claimId;
++    }
++
+     public LocalDate getPlanDate() {
+         return planDate;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java b/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java
+index 26594a45..f1de0c43 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanClaimRepository.java
+@@ -12,6 +12,8 @@ public interface PlanClaimRepository extends JpaRepository<PlanClaim, Long> {
+ 
+     List<PlanClaim> findByPlanId(Long planId);
+ 
++    List<PlanClaim> findByPlanIdOrderByPlanDateAscIdAsc(Long planId);
++
+     /** How many claims each of the sheet's plans has made: rows of [plan id, count]. */
+     @Query("SELECT pc.planId, COUNT(pc) FROM PlanClaim pc WHERE pc.sheetId = :sheetId GROUP BY pc.planId")
+     List<Object[]> countsBySheet(@Param("sheetId") String sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanController.java b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+index 31b9f08c..3750ad04 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanController.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanController.java
+@@ -153,7 +153,7 @@ public class PlanController {
+         service.resume(sheetId, planId, request.user());
+     }
+ 
+-    /** Change a plan's amount: the claims generated from then on take it. */
++    /** Change a plan's amount: the claims generated from then on take it, and its DRAFT claims are edited to it. */
+     @PostMapping("/plans/{planId}/amount")
+     @ResponseStatus(HttpStatus.NO_CONTENT)
+     public void changeAmount(@PathVariable String sheetId, @PathVariable long planId,
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index 84cc6d2a..cc526e26 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -9,7 +9,9 @@ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.AuditEvent;
+ import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.access.AccessService;
+@@ -46,11 +48,14 @@ public class PlanService {
+     private final TransactionTemplate each;
+     private final SheetParentRepository parents;
+     private final AccessService access;
++    private final ClaimRepository claimRepository;
+ 
+     public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses,
+             PlanChangeRepository changes, PersonRepository people, SheetService sheets,
+             ClaimService claims, EntityManager entityManager, ApplicationEventPublisher events,
+-            PlatformTransactionManager txManager, SheetParentRepository parents, AccessService access) {
++            PlatformTransactionManager txManager, SheetParentRepository parents, AccessService access,
++            ClaimRepository claimRepository) {
++        this.claimRepository = claimRepository;
+         this.parents = parents;
+         this.access = access;
+         this.plans = plans;
+@@ -185,10 +190,25 @@ public class PlanService {
+ 
+     /**
+      * Change a plan's amount as of the sheet's today: the claims generated from then on take the new
+-     * amount; those already made keep theirs. A negative amount is refused.
++     * amount, and those it already made that are still DRAFT are changed to it, each as the claim form
++     * would edit it (its own transaction and audit lines, after the plan's change; one the claim form
++     * refuses keeps its amount). Claims in any other status keep theirs. A negative amount is refused.
+      */
+-    @Transactional
+     public Plan changeAmount(String sheetId, Long planId, BigDecimal amount, String user) {
++        Plan plan = each.execute(status -> changePlanAmount(sheetId, planId, amount, user));
++        BigDecimal value = plan.getAmount().setScale(2);
++        String claimSheet = plan.getTargetSheet() != null ? plan.getTargetSheet() : sheetId;
++        for (PlanClaim pc : made.findByPlanIdOrderByPlanDateAscIdAsc(planId)) {
++            try {
++                each.executeWithoutResult(status -> editDraft(claimSheet, pc.getClaimId(), value, user));
++            } catch (ResponseStatusException e) {
++                // refused by the claim form: that draft keeps its amount
++            }
++        }
++        return plan;
++    }
++
++    private Plan changePlanAmount(String sheetId, Long planId, BigDecimal amount, String user) {
+         Plan plan = locked(sheetId, planId);
+         if (amount.signum() < 0) {
+             throw refused("A plan's amount cannot be negative");
+@@ -203,6 +223,17 @@ public class PlanService {
+         return plan;
+     }
+ 
++    /** Edit one of the plan's claims to the amount, keeping the rest, when it is a DRAFT of another amount. */
++    private void editDraft(String claimSheet, Long claimId, BigDecimal value, String user) {
++        Claim claim = claimRepository.findByIdAndSheetId(claimId, claimSheet).orElse(null);
++        if (claim == null || claim.getStatus() != ClaimStatus.DRAFT
++                || claim.getAmount().compareTo(value) == 0) {
++            return;
++        }
++        claims.update(claimSheet, claimId, value, claim.getDate(), claim.getNote(), claim.getCorrects(),
++                claim.getRef(), claim.getTags(), user);
++    }
++
+     private Plan locked(String sheetId, Long planId) {
+         Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such plan"));
