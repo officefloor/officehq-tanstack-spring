@@ -1,0 +1,64 @@
+{
+  "checkpoint": 79,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp79_entry-date",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet may have an entry date (settings, a date, blank means off, not dated; SETTING_CHANGED\nkey=entry-date value=<date>). While it is set, it is the default date of a new claim wherever the\nsheet's today was: the claim form, the quick-add bar, a pasted line with a blank date and a\ncorrection.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet may have an entry date (settings, a date, blank means off, not dated; SETTING_CHANGED\nkey=entry-date value=<date>). While it is set, it is the default date of a new claim wherever the\nsheet's today was: the claim form, the quick-add bar, a pasted line with a blank date and a\ncorrection.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "a9d11e80ed276b0b143e42c86235fba845dfe32d",
+  "reset_sha": "",
+  "preagent_sha": "0e486e587f5da3e042f3b1690beed07b863f2914",
+  "prev_sha": "0e486e587f5da3e042f3b1690beed07b863f2914",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9371958000000001,
+    "input_tokens": 42,
+    "output_tokens": 8861,
+    "cache_read_tokens": 1080879,
+    "cache_creation_tokens": 67954,
+    "num_turns": 22,
+    "duration_ms": 394293,
+    "duration_api_ms": 90205,
+    "model": "claude-opus-5-5",
+    "session_id": "7362a046-ae03-4f85-b809-d97caf567d27",
+    "stop_reason": "success",
+    "result_text": "The entry-date setting is in, and all 4 tests in `e2e/specs/acceptance.spec.ts` pass under `bin/e2e`.\n\n**What the setting does**\n- A new \"Entry date\" field in Settings. It holds one date for the whole sheet, and blank means off. Saving it writes `SETTING_CHANGED key=entry-date value=<date>`, or `value=` when it is cleared.\n- While it is set, a new claim with no date gets the entry date instead of the sheet's today. That covers the claim form, the quick-add bar, a pasted line with a blank date, and a correction. When it is off, those fall back to the sheet's today as before.\n\n**Where the change is**\n- **Server:** the setting is stored like the existing undated settings (such as grace days), so no database change was needed. There is a new save endpoint at `/settings/entry-date`, and the sheet now returns `entryDate`. The four entry points above all add claims through the same method in `ClaimService.add`, so changing its default date in that one place covers them all.\n- **Front end:** the field and its current-value display (`setting-entry-date`, `setting-entry-date-current`) are in `settings.slot.tsx`. I also updated the hint text in the claim form's date box and the comments in the related files.\n\n**One fix outside the request:** \"entry date scenario 1\" first failed because a viewer pressing bulk grade got an error instead of a count of 0. The other bulk actions already let a viewer's press go through and change nothing, but bulk grade didn't. I made it work the same way, in `PersonController.java` and `PersonBulkService.java`. On an archived sheet it now also changes nothing.\n\nEditing an existing claim with a blank date still uses the sheet's today, because the request didn't list the claim editor.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9371958000000001,
+        "num_turns": 22,
+        "duration_ms": 394293,
+        "duration_api_ms": 90205,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp79.agent.jsonl",
+  "agent_diff_file": "cp79.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

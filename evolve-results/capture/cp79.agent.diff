@@ -1,0 +1,299 @@
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 0d957f44..87f10441 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -501,7 +501,7 @@ function PersonClaims({ person }: { person: Person }) {
+         />
+         <input
+           data-testid="claim-form-date"
+-          placeholder="yyyy-mm-dd (today)"
++          placeholder="yyyy-mm-dd (entry date, else today)"
+           value={form.date}
+           onChange={(e) => change({ date: e.target.value })}
+         />
+diff --git a/src/main/frontend/features/paste/pasteClaims.slot.tsx b/src/main/frontend/features/paste/pasteClaims.slot.tsx
+index 75aa5b78..3b935d38 100644
+--- a/src/main/frontend/features/paste/pasteClaims.slot.tsx
++++ b/src/main/frontend/features/paste/pasteClaims.slot.tsx
+@@ -9,7 +9,7 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ type Result = { added: number };
+ 
+ // The paste box: lines of name,amount,date,note (the note may hold commas; a blank date takes the
+-// sheet's today; the note may be absent) each add a DRAFT claim for the named person, in order. If
++// sheet's entry date (else its today); the note may be absent) each add a DRAFT claim for the named person, in order. If
+ // any line breaks the claim form's rules nothing is added and the box shows an error. Shows how many
+ // were added; the count is gone while the next paste runs.
+ function PasteClaims() {
+diff --git a/src/main/frontend/features/quickAdd/quickAdd.slot.tsx b/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
+index 872e3a99..caf19906 100644
+--- a/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
++++ b/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
+@@ -10,7 +10,7 @@ import { claimsKey } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ 
+ // The quick-add bar over the people list: a name and an amount make a DRAFT claim dated the
+-// sheet's today with an empty note; a name not on the sheet adds that person first (grade A).
++// sheet's entry date (else its today) with an empty note; a name not on the sheet adds that person first (grade A).
+ function QuickAdd() {
+   const [sheet] = useCurrentSheet();
+   // a fresh bar (nothing typed, no old error) for each sheet loaded
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 90ed8eee..78201701 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -37,6 +37,10 @@ import type { SheetInfo } from '../sheet/sheet';
+ // (a comma separated list of roles: clerk, steward; not dated). Blank keeps the standing rule: open, settle,
+ // void and close by clerk and steward; reassign and reopen by steward.
+ 
++// The entry date (yyyy-mm-dd; blank: off; not dated): while it is set, it is the default date of a new claim
++// wherever the sheet's today was — the claim form, the quick-add bar, a pasted line with a blank date and a
++// correction.
++
+ // Grace days (a whole number of days; blank: off; not dated): when the sheet's today is changed, every open
+ // period whose to-date plus the grace days is before the new today is closed.
+ 
+@@ -44,9 +48,9 @@ const GRADES = ['A', 'B', 'C'] as const;
+ const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+ type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
+ const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
+-type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'note-threshold' | 'grace-days';
+-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'note-threshold', 'grace-days', ...PERM_KEYS];
+-const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'note-threshold': '', 'grace-days': '' };
++type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'note-threshold' | 'grace-days' | 'entry-date';
++const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'note-threshold', 'grace-days', 'entry-date', ...PERM_KEYS];
++const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'note-threshold': '', 'grace-days': '', 'entry-date': '' };
+ /** The settings saved from a from-date; the policy date, the period numbering from-date and the permission matrix are not dated. */
+ const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'cap', 'proof-threshold', 'note-threshold']);
+ type Change = { key: Key; value: string; from?: string };
+@@ -178,6 +182,10 @@ function SettingsPanel() {
+           Grace days {field('grace-days', 'Days (blank: off)', 'numeric')}
+         </label>{' '}
+         now <span data-testid="setting-grace-days-current">{info.data?.graceDays ?? ''}</span>{' '}
++        <label>
++          Entry date {field('entry-date', 'yyyy-mm-dd (blank: off)', 'text')}
++        </label>{' '}
++        now <span data-testid="setting-entry-date-current">{info.data?.entryDate ?? ''}</span>{' '}
+         <fieldset data-testid="permission-matrix">
+           <legend>Permission matrix (roles, comma separated; blank: standing rule)</legend>
+           {PERM_ACTIONS.map((a) => (
+@@ -195,7 +203,7 @@ function SettingsPanel() {
+         {save.isError && (
+           <span data-testid="settings-error">
+             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
+-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none, a note threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
++            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none, a note threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/sheet/sheet.ts b/src/main/frontend/features/sheet/sheet.ts
+index 5a175af0..91bd4af6 100644
+--- a/src/main/frontend/features/sheet/sheet.ts
++++ b/src/main/frontend/features/sheet/sheet.ts
+@@ -11,7 +11,7 @@ export type Dated = { from: string; value: string | null };
+  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
+  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
+  */
+-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; noteThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; dated?: Record<string, Dated[]>; archived?: boolean };
++export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; noteThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean };
+ 
+ /** The sheet's starting floor and late percent: in force before every from-date recorded. */
+ export const START_FLOOR = '1.00';
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 7af7e56f..7b709e45 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -123,14 +123,14 @@ public class ClaimService {
+         return person.getTerms() != null ? person.getTerms() : sheets.termsFor(sheetId, person.gradeOn(on), on);
+     }
+ 
+-    /** Add a claim (not a correction) to a person; a missing date takes the sheet's today. */
++    /** Add a claim (not a correction) to a person; a missing date takes the sheet's entry date, else its today. */
+     @Transactional
+     public Claim add(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, String by) {
+         return add(sheetId, personId, amount, date, note, null, by);
+     }
+ 
+     /**
+-     * Add a claim to a person; a missing date takes the sheet's today. A negative amount is a correction:
++     * Add a claim to a person; a missing date takes the sheet's entry date, else its today. A negative amount is a correction:
+      * it must name, by number, a SETTLED claim of the same person ({@code corrects}); else it is refused.
+      */
+     @Transactional
+@@ -139,7 +139,7 @@ public class ClaimService {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.findByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+-        LocalDate on = date != null ? date : sheets.today(sheetId);
++        LocalDate on = date != null ? date : sheets.entryDefault(sheetId);
+         periods.requireOpenOn(sheetId, on);
+         requireNotAfterRetirement(person, on);
+         requireCorrects(sheetId, personId, amount, corrects);
+diff --git a/src/main/java/net/officefloor/hq/app/paste/PasteService.java b/src/main/java/net/officefloor/hq/app/paste/PasteService.java
+index 2377a29b..e304c34e 100644
+--- a/src/main/java/net/officefloor/hq/app/paste/PasteService.java
++++ b/src/main/java/net/officefloor/hq/app/paste/PasteService.java
+@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
+ 
+ /**
+  * The paste box: each line {@code name,amount,date,note} (the note may hold commas; a blank date takes
+- * the sheet's today; the note may be absent) adds a DRAFT claim for the named person, in order. Every
++ * the sheet's entry date, else its today; the note may be absent) adds a DRAFT claim for the named person, in order. Every
+  * line is checked with the claim form's rules first; the whole paste is one change, so if any line is
+  * refused nothing is added and nothing is written.
+  */
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+index aff4a9a4..66120bac 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonBulkService.java
+@@ -4,6 +4,8 @@ import java.time.LocalDate;
+ import java.util.Collection;
+ import java.util.Set;
+ import java.util.LinkedHashSet;
++import net.officefloor.hq.app.role.RoleService;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -16,10 +18,14 @@ public class PersonBulkService {
+ 
+     private final PersonService service;
+     private final PersonRepository people;
++    private final RoleService roles;
++    private final SheetService sheets;
+ 
+-    public PersonBulkService(PersonService service, PersonRepository people) {
++    public PersonBulkService(PersonService service, PersonRepository people, RoleService roles, SheetService sheets) {
+         this.service = service;
+         this.people = people;
++        this.roles = roles;
++        this.sheets = sheets;
+     }
+ 
+     /**
+@@ -29,6 +35,10 @@ public class PersonBulkService {
+      * of this sheet, or a person whose save is refused, is left as it is.
+      */
+     public int grade(String sheetId, Collection<Long> ids, String grade, LocalDate from, String by) {
++        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
++            // a viewer's (or an archived sheet's) bulk action goes through with nothing done
++            return 0;
++        }
+         Set<Long> selected = new LinkedHashSet<>(ids);
+         int changed = 0;
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 14014113..8db3c244 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -10,6 +10,7 @@ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.util.List;
+ import java.util.Map;
++import net.officefloor.hq.app.role.ViewerGoesThrough;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+@@ -150,6 +151,7 @@ public class PersonController {
+     }
+ 
+     /** Give the selected people a grade from a from-date together, in list order, as each one's form would. */
++    @ViewerGoesThrough
+     @PostMapping("/bulk-grade")
+     public BulkGradeResult bulkGrade(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @Valid @RequestBody BulkGradeForm body) {
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+index a48c417a..183d9f18 100644
+--- a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+@@ -10,7 +10,7 @@ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+- * The quick-add bar: a DRAFT claim for a person named by typing, dated the sheet's today with an
++ * The quick-add bar: a DRAFT claim for a person named by typing, dated the sheet's entry date (else its today) with an
+  * empty note. A name not on the sheet adds that person first, with grade A. The whole quick-add is
+  * one change: a refused claim leaves no new person behind and writes nothing.
+  */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Settings.java b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+index b1ccab5b..18094280 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Settings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+@@ -23,6 +23,8 @@ public final class Settings {
+     public static final String NOTE_THRESHOLD = "note-threshold";
+     /** Grace days: a whole number, not dated; none: off. */
+     public static final String GRACE_DAYS = "grace-days";
++    /** Entry date: a date, not dated; none: off (a new claim's default date is the sheet's today). */
++    public static final String ENTRY_DATE = "entry-date";
+ 
+     /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
+     public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
+@@ -128,4 +130,10 @@ public final class Settings {
+         String v = valueOn(GRACE_DAYS, null);
+         return v == null ? null : Integer.valueOf(v);
+     }
++
++    /** The sheet's entry date (not dated); none: off. */
++    public LocalDate entryDate() {
++        String v = valueOn(ENTRY_DATE, null);
++        return v == null ? null : LocalDate.parse(v);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 33ad4aba..922d1d3b 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -42,7 +42,7 @@ public class SheetController {
+     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
+             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
+             String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
+-            Integer graceDays, boolean archived) {
++            Integer graceDays, boolean archived, LocalDate entryDate) {
+         static SheetView of(Sheet s, Settings settings) {
+             LocalDate today = s.getToday();
+             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
+@@ -66,7 +66,7 @@ public class SheetController {
+                     cap == null ? null : cap.toPlainString(),
+                     proofThreshold == null ? null : proofThreshold.toPlainString(),
+                     noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
+-                    settings.graceDays(), s.isArchived());
++                    settings.graceDays(), s.isArchived(), settings.entryDate());
+         }
+     }
+ 
+@@ -344,6 +344,15 @@ public class SheetController {
+                 body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
+     }
+ 
++    /** Change the sheet's entry date (blank: off — a new claim defaults to the sheet's today); not dated. */
++    @PutMapping("/{id}/settings/entry-date")
++    public SheetView setEntryDate(@PathVariable @NotBlank @Size(max = 100) String id,
++            @Valid @RequestBody DateForm body) {
++        LocalDate date = body.dateValue();
++        return view(service.setUndated(id.trim(), Settings.ENTRY_DATE, date == null ? null : date.toString(),
++                body.by().trim()));
++    }
++
+     /** Change the sheet's policy date (blank: the sheet's today). */
+     @PutMapping("/{id}/settings/policy-date")
+     public SheetView setPolicyDate(@PathVariable @NotBlank @Size(max = 100) String id,
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 7666d2be..6440d2cc 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -99,6 +99,16 @@ public class SheetService {
+         return saved;
+     }
+ 
++    /**
++     * The default date of a new claim (the claim form, the quick-add bar, a pasted line with a blank
++     * date, a correction): the sheet's entry date while it is set, else the sheet's today.
++     */
++    @Transactional(readOnly = true)
++    public LocalDate entryDefault(String sheetId) {
++        LocalDate entry = settings(sheetId).entryDate();
++        return entry != null ? entry : today(sheetId);
++    }
++
+     /** The sheet's dated settings as the store holds them now. */
+     @Transactional(readOnly = true)
+     public Settings settings(String sheetId) {
