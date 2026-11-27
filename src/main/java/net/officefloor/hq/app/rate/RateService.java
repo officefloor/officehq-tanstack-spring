@@ -104,4 +104,33 @@ public class RateService {
             return saved;
         });
     }
+
+    /**
+     * Withdraw the newest version of the grade's rate with this from-date (null: the one with no
+     * from-date): the version before it, when there is one, applies again; with none the rate is gone.
+     * Refused (404) when the sheet holds no such rate.
+     */
+    @Transactional
+    public void withdraw(String sheetId, String grade, LocalDate from, String user) {
+        sheets.get(sheetId);
+        Rate rate = rates.findExact(sheetId, grade, from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such rate"));
+        rollup.tracking(sheetId, user, () -> {
+            List<RateVersion> older = versions.findByRateIdOrderByVersionDesc(rate.getId());
+            if (older.isEmpty()) {
+                rates.delete(rate);
+            } else {
+                RateVersion previous = older.get(0);
+                rate.restore(previous);
+                versions.delete(previous);
+                rates.save(rate);
+            }
+            List<String> fields = new ArrayList<>(List.of("grade=" + grade));
+            if (from != null) {
+                fields.add("from=" + from);
+            }
+            events.publishEvent(new AuditEvent("RATE_WITHDRAWN", sheetId, user.strip(), fields.toArray(String[]::new)));
+            return rate;
+        });
+    }
 }

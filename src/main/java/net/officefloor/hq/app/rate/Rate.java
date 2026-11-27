@@ -104,6 +104,17 @@ public class Rate {
         return older;
     }
 
+    /**
+     * Withdraw the newest version: the older version given (the one just before it) becomes the newest
+     * again, the one in force.
+     */
+    public void restore(RateVersion older) {
+        version = older.getVersion();
+        pct = older.getPct();
+        toDate = older.getToDate();
+        forwardAfter = older.getForwardAfter();
+    }
+
     /** The stamp of a forward-only rate's newest version; null when it applies to every claim. */
     public Long getForwardAfter() {
         return forwardAfter;

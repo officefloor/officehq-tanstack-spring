@@ -34,11 +34,13 @@ export const ratesKey = (sheetId: string) => ['sheet', sheetId, 'rates'] as cons
 
 // The sheet's rates; a grade without one is not listed. Keyed under the sheet, so re-loading the
 // sheet re-reads them.
+export const ratesQuery = (sheetId: string) => ({
+  queryKey: ratesKey(sheetId),
+  queryFn: () => getJson<RateView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/rates`),
+});
+
 export function useRates(sheetId: string) {
-  return useQuery({
-    queryKey: ratesKey(sheetId),
-    queryFn: () => getJson<RateView[]>(`/api/sheets/${encodeURIComponent(sheetId)}/rates`),
-  });
+  return useQuery(ratesQuery(sheetId));
 }
 
 /**

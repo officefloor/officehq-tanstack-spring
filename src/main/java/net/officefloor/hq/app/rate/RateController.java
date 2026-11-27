@@ -11,10 +11,13 @@ import java.time.LocalDate;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
 
 @RestController
 @RequestMapping("/api/sheets/{sheetId}/rates")
@@ -85,5 +88,18 @@ public class RateController {
             @Valid @RequestBody RateRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(service.set(sheetId, grade, request.from(), request.to(), request.pctValue(), request.user()), 0);
+    }
+
+    /** Which rate to withdraw: its from-date (missing: the one from the beginning of time), and who withdraws it. */
+    public record WithdrawRequest(LocalDate from, @NotBlank @Size(max = 200) String user) {
+    }
+
+    /** Withdraw the newest version of a grade's rate from a from-date; only a steward may. */
+    @PostMapping("/{grade:[A-Z]{1,3}}/withdraw")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@PathVariable String sheetId, @PathVariable String grade,
+            @Valid @RequestBody WithdrawRequest request) {
+        access.requireSteward(sheetId, request.user(), "Only a steward can withdraw a rate");
+        service.withdraw(sheetId, grade, request.from(), request.user());
     }
 }

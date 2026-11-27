@@ -1,7 +1,7 @@
 import { usePools } from '../pools/usePools';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { putJson } from '../../api/http';
+import { postJson, putJson } from '../../api/http';
 import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
@@ -54,6 +54,20 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
       await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
     },
   });
+
+  // Withdraw a rate's newest version (a steward only): the version before it applies again, or with
+  // none the rate is gone. A refusal shows the rate form's error.
+  const withdraw = useSingleFlightMutation({
+    mutationFn: ({ g, f }: { g: Grade; f: string | null }) =>
+      postJson<void>(`/api/sheets/${encodeURIComponent(sheetId)}/rates/${g}/withdraw`, { from: f, user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ratesKey(sheetId) });
+    },
+  });
+  const resetErrors = () => {
+    save.reset();
+    withdraw.reset();
+  };
 
   return (
     <section data-testid="rates-panel">
@@ -109,6 +123,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             <th>To</th>
             <th>Rate %</th>
             <th>Versions</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -119,6 +134,19 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.pct}</td>
               <td data-testid="rate-version">{r.version ?? 1}</td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="rate-withdraw"
+                  disabled={withdraw.isPending}
+                  onClick={() => {
+                    resetErrors();
+                    withdraw.mutate({ g: r.grade, f: r.from });
+                  }}
+                >
+                  Withdraw
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>
@@ -127,7 +155,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
         data-testid="rate-form"
         onSubmit={(e) => {
           e.preventDefault();
-          save.reset();
+          resetErrors();
           save.mutate({ g: grade, p: pct.trim(), f: from.trim(), t: to.trim() });
         }}
       >
@@ -138,7 +166,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             value={grade}
             onChange={(e) => {
               setGrade(e.target.value as Grade);
-              save.reset();
+              resetErrors();
             }}
           >
             {gradeCodes.map((g) => (
@@ -156,7 +184,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             value={pct}
             onChange={(e) => {
               setPct(e.target.value);
-              save.reset();
+              resetErrors();
             }}
           />
         </label>{' '}
@@ -168,7 +196,7 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             value={from}
             onChange={(e) => {
               setFrom(e.target.value);
-              save.reset();
+              resetErrors();
             }}
           />
         </label>{' '}
@@ -180,13 +208,18 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
             value={to}
             onChange={(e) => {
               setTo(e.target.value);
-              save.reset();
+              resetErrors();
             }}
           />
         </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
+        {withdraw.isError && (
+          <p role="alert" data-testid="rate-form-error">
+            Only a steward can withdraw a rate.
+          </p>
+        )}
         {save.isError && (
           <p role="alert" data-testid="rate-form-error">
             A rate is a percent of 0.00 or more, with at most two decimals, an optional from-date and an optional to-date on or after it.

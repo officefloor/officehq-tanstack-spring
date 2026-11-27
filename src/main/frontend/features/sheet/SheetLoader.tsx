@@ -6,6 +6,7 @@ import { useCurrentSheet, useCurrentUser } from '../session/useSession';
 import { peopleQuery } from '../people/usePeople';
 import { claimsQuery } from '../claims/useClaims';
 import { notesQuery } from '../notes/useNotes';
+import { ratesQuery } from '../rates/useRates';
 import { rolesKey, type RoleView } from '../access/useAccess';
 import { crewsKey, type CrewView } from '../crews/useCrews';
 
@@ -20,7 +21,7 @@ export function SheetLoader() {
     mutationFn: (sheetId: string) => postJson<{ id: string }>('/api/sheets/load', { id: sheetId, user }),
     onSuccess: async (res) => {
       // The sheet's people, claims and notes are read before the sheet is shown as loaded, so the rows
-      // (and every claim's status) and the notes are on screen as soon as its id is. The roles and crews
+      // (and every claim's status), the notes and the rates are on screen as soon as its id is. The roles and crews
       // decide which rows a user may see, so they are read first too.
       const enc = encodeURIComponent(res.id);
       await Promise.all([
@@ -29,6 +30,8 @@ export function SheetLoader() {
         queryClient.fetchQuery({ queryKey: crewsKey(res.id), queryFn: () => getJson<CrewView[]>(`/api/sheets/${enc}/crews`) }),
         queryClient.fetchQuery(claimsQuery(res.id)),
         queryClient.fetchQuery(notesQuery(res.id)),
+        // The rates too, so each rate row (and its withdraw button) is on screen as soon as the id is.
+        queryClient.fetchQuery(ratesQuery(res.id)),
       ]);
       setSheet(res.id);
       await queryClient.invalidateQueries({ queryKey: ['sheet', res.id] });
