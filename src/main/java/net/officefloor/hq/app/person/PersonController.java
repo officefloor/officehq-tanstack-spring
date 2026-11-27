@@ -309,6 +309,18 @@ public class PersonController {
         return view(sheetId, merges.merge(sheetId, id, request.intoId(), request.user()));
     }
 
+    /**
+     * The steward who made the last merge into the person undoes it, on the same sheet-today: the merged
+     * person is back at the end of the list. Returns the person restored.
+     */
+    @PostMapping("/{id}/merge-undo")
+    public PersonView undoMerge(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody UserRequest request) {
+        access.requireEditor(sheetId, request.user());
+        access.requireSteward(sheetId, request.user(), "Only a steward can undo a merge");
+        return view(sheetId, merges.undoMerge(sheetId, id, request.user()));
+    }
+
     /** A steward transfers the person to another sheet; they leave this one entirely. */
     @PostMapping("/{id}/transfer")
     @ResponseStatus(HttpStatus.NO_CONTENT)

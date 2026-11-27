@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.person;
 
 import jakarta.persistence.EntityManager;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import net.officefloor.hq.app.AuditEvent;
@@ -67,7 +68,170 @@ public class PersonMergeService {
         if (from.isRetired() || into.isRetired()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A retired person cannot be merged");
         }
-        return rollup.tracking(sheetId, user, () -> absorb(sheetId, from, into, from.getName(), user));
+        return rollup.tracking(sheetId, user, () -> {
+            record(sheetId, from, into, user);
+            return absorb(sheetId, from, into, from.getName(), user);
+        });
+    }
+
+    /**
+     * Keep what the merge of {@code from} into {@code into} is about to change, so it can be undone: the
+     * merged person's own record (with their dated grades and terms and their own aliases), the names
+     * the merge adds to the other's aliases, and the claims it moves.
+     */
+    private void record(String sheetId, Person from, Person into, String user) {
+        LocalDate today = sheets.today(sheetId);
+        Long mergeId = ((Number) entityManager.createNativeQuery("SELECT id FROM FINAL TABLE (INSERT INTO "
+                + "person_merge (sheet_id, into_id, person_id, name, grade, terms, contact, tags, origin_sheet, "
+                + "arrived_on, flag_reason, flag_until, approver, merged_on, merged_by) SELECT sheet_id, :to, id, "
+                + "name, grade, terms, contact, tags, origin_sheet, arrived_on, flag_reason, flag_until, approver, "
+                + ":on, :by FROM person WHERE id = :from)")
+                .setParameter("to", into.getId()).setParameter("from", from.getId())
+                .setParameter("on", today).setParameter("by", user.strip())
+                .getSingleResult()).longValue();
+        entityManager.createNativeQuery("INSERT INTO person_merge_grade (merge_id, from_date, grade) "
+                + "SELECT :m, from_date, grade FROM person_grade WHERE person_id = :from")
+                .setParameter("m", mergeId).setParameter("from", from.getId()).executeUpdate();
+        entityManager.createNativeQuery("INSERT INTO person_merge_terms (merge_id, from_date, terms) "
+                + "SELECT :m, from_date, terms FROM person_terms WHERE person_id = :from ORDER BY id")
+                .setParameter("m", mergeId).setParameter("from", from.getId()).executeUpdate();
+        entityManager.createNativeQuery("INSERT INTO person_merge_claim (merge_id, claim_id) "
+                + "SELECT :m, id FROM claim WHERE sheet_id = :s AND person_id = :from")
+                .setParameter("m", mergeId).setParameter("s", sheetId).setParameter("from", from.getId())
+                .executeUpdate();
+        // The names the merge adds to the other's aliases, as absorb decides them.
+        java.util.Map<String, boolean[]> names = new java.util.LinkedHashMap<>();
+        names.put(from.getName(), new boolean[] {false, false});
+        for (String a : from.getAliases()) {
+            names.put(a, new boolean[] {true, false});
+        }
+        for (var e : names.entrySet()) {
+            String n = e.getKey();
+            e.getValue()[1] = !n.strip().equalsIgnoreCase(into.getName().strip()) && !into.getAliases().contains(n);
+            entityManager.createNativeQuery("INSERT INTO person_merge_alias (merge_id, alias, own, added) "
+                    + "VALUES (:m, :a, :own, :added)")
+                    .setParameter("m", mergeId).setParameter("a", n)
+                    .setParameter("own", e.getValue()[0]).setParameter("added", e.getValue()[1])
+                    .executeUpdate();
+        }
+    }
+
+    /**
+     * Undo the last merge into the person ({@code id}), by the user who made it and on the same
+     * sheet-today: the merged person is back at the end of the list, with their own record, the claims
+     * that came from them still with the other (as they are now), and their own aliases, which leave the
+     * other's (as does the name the merge added). Patron, pool and other changes of the merge stay.
+     * Refused when the person has no merge to undo, it was made on another day or by anyone else, or the
+     * merged person's name is now taken. Followed by the rollup lines for the figures it moved.
+     */
+    @Transactional
+    public Person undoMerge(String sheetId, Long id, String user) {
+        LocalDate today = sheets.today(sheetId);
+        Person into = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        @SuppressWarnings("unchecked")
+        List<Object[]> last = entityManager.createNativeQuery("SELECT id, person_id, name, merged_on, merged_by "
+                + "FROM person_merge WHERE sheet_id = :s AND into_id = :to ORDER BY id DESC FETCH FIRST 1 ROW ONLY")
+                .setParameter("s", sheetId).setParameter("to", into.getId()).getResultList();
+        if (last.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "There is no merge to undo");
+        }
+        Object[] m = last.get(0);
+        Long mergeId = ((Number) m[0]).longValue();
+        Long fromId = ((Number) m[1]).longValue();
+        String name = (String) m[2];
+        LocalDate mergedOn = m[3] instanceof java.sql.Date d ? d.toLocalDate() : (LocalDate) m[3];
+        String by = (String) m[4];
+        if (!today.equals(mergedOn)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A merge can only be undone on the day it was made");
+        }
+        if (!by.equals(user.strip())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the steward who made a merge can undo it");
+        }
+        if (people.findById(fromId).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The merged person is already back");
+        }
+        @SuppressWarnings("unchecked")
+        List<Object[]> aliasRows = entityManager.createNativeQuery(
+                "SELECT alias, own, added FROM person_merge_alias WHERE merge_id = :m ORDER BY alias")
+                .setParameter("m", mergeId).getResultList();
+        java.util.Set<String> leaving = new java.util.HashSet<>();
+        List<String> own = new java.util.ArrayList<>();
+        for (Object[] a : aliasRows) {
+            if (Boolean.TRUE.equals(a[2])) {
+                leaving.add(((String) a[0]).toLowerCase(java.util.Locale.ROOT));
+            }
+            if (Boolean.TRUE.equals(a[1])) {
+                own.add((String) a[0]);
+            }
+        }
+        // The merged person's name and own aliases must be free again once they leave the other's.
+        List<String> needed = new java.util.ArrayList<>(own);
+        needed.add(name);
+        for (String n : needed) {
+            boolean taken = people.findBySheetIdAndNameIgnoreCase(sheetId, n.strip()).stream().findAny().isPresent()
+                    || people.findBySheetIdAndAliasIgnoreCase(sheetId, n.strip()).stream()
+                            .anyMatch(p -> !p.getId().equals(into.getId())
+                                    || !leaving.contains(n.toLowerCase(java.util.Locale.ROOT)));
+            if (taken) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Name already in use");
+            }
+        }
+        return rollup.tracking(sheetId, user, () -> {
+            // The names the merge added leave the other's aliases.
+            for (Object[] a : aliasRows) {
+                if (Boolean.TRUE.equals(a[2])) {
+                    entityManager.createNativeQuery("DELETE FROM person_alias WHERE person_id = :to AND alias = :a")
+                            .setParameter("to", into.getId()).setParameter("a", a[0]).executeUpdate();
+                }
+            }
+            // The person is back, as they were, at the end of the list.
+            long position = people.maxPosition(sheetId) + 1;
+            entityManager.createNativeQuery("INSERT INTO person (id, sheet_id, name, grade, terms, contact, tags, "
+                    + "origin_sheet, arrived_on, flag_reason, flag_until, approver, position, version) "
+                    + "SELECT person_id, sheet_id, name, grade, terms, contact, tags, origin_sheet, arrived_on, "
+                    + "flag_reason, flag_until, approver, :pos, 0 FROM person_merge WHERE id = :m")
+                    .setParameter("pos", position).setParameter("m", mergeId).executeUpdate();
+            entityManager.createNativeQuery("INSERT INTO person_grade (person_id, from_date, grade) "
+                    + "SELECT :p, from_date, grade FROM person_merge_grade WHERE merge_id = :m")
+                    .setParameter("p", fromId).setParameter("m", mergeId).executeUpdate();
+            entityManager.createNativeQuery("INSERT INTO person_terms (person_id, from_date, terms) "
+                    + "SELECT :p, from_date, terms FROM person_merge_terms WHERE merge_id = :m ORDER BY id")
+                    .setParameter("p", fromId).setParameter("m", mergeId).executeUpdate();
+            for (String a : own) {
+                entityManager.createNativeQuery("INSERT INTO person_alias (person_id, alias) VALUES (:p, :a)")
+                        .setParameter("p", fromId).setParameter("a", a).executeUpdate();
+            }
+            // The claims that came from them, still the other's, go back as they are now, in the order
+            // they were added.
+            @SuppressWarnings("unchecked")
+            List<Number> claimIds = entityManager.createNativeQuery("SELECT c.id FROM claim c "
+                    + "JOIN person_merge_claim mc ON mc.claim_id = c.id WHERE mc.merge_id = :m "
+                    + "AND c.person_id = :to AND c.sheet_id = :s ORDER BY c.id")
+                    .setParameter("m", mergeId).setParameter("to", into.getId()).setParameter("s", sheetId)
+                    .getResultList();
+            entityManager.flush();
+            entityManager.clear();
+            for (Number cid : claimIds) {
+                Claim c = claims.findById(cid.longValue()).orElseThrow();
+                c.moveTo(fromId, claims.nextListSeq());
+                claims.save(c);
+            }
+            claims.flush();
+            // The merge is undone: an earlier one into the person becomes their last.
+            for (String t : List.of("person_merge_grade", "person_merge_terms", "person_merge_alias",
+                    "person_merge_claim")) {
+                entityManager.createNativeQuery("DELETE FROM " + t + " WHERE merge_id = :m")
+                        .setParameter("m", mergeId).executeUpdate();
+            }
+            entityManager.createNativeQuery("DELETE FROM person_merge WHERE id = :m")
+                    .setParameter("m", mergeId).executeUpdate();
+            entityManager.flush();
+            entityManager.clear();
+            events.publishEvent(new AuditEvent("PERSON_MERGE_UNDONE", sheetId, user.strip(),
+                    "name=" + name, "from=" + into.getName()));
+            return people.findByIdAndSheetId(fromId, sheetId).orElseThrow();
+        });
     }
 
     /**
