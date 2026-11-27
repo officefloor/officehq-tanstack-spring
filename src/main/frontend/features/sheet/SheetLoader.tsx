@@ -5,6 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { useCurrentSheet, useCurrentUser } from '../session/useSession';
 import { peopleQuery } from '../people/usePeople';
 import { claimsQuery } from '../claims/useClaims';
+import { notesQuery } from '../notes/useNotes';
 
 // Choose a sheet by typing its id and loading it. A sheet never loaded before starts empty.
 // Loading (even the same id again) re-reads everything kept for the sheet from the store.
@@ -16,9 +17,13 @@ export function SheetLoader() {
   const load = useSingleFlightMutation({
     mutationFn: (sheetId: string) => postJson<{ id: string }>('/api/sheets/load', { id: sheetId, user }),
     onSuccess: async (res) => {
-      // The sheet's people and claims are read before the sheet is shown as loaded, so the rows
-      // (and every claim's status) are on screen as soon as its id is.
-      await Promise.all([queryClient.fetchQuery(peopleQuery(res.id)), queryClient.fetchQuery(claimsQuery(res.id))]);
+      // The sheet's people, claims and notes are read before the sheet is shown as loaded, so the rows
+      // (and every claim's status) and the notes are on screen as soon as its id is.
+      await Promise.all([
+        queryClient.fetchQuery(peopleQuery(res.id)),
+        queryClient.fetchQuery(claimsQuery(res.id)),
+        queryClient.fetchQuery(notesQuery(res.id)),
+      ]);
       setSheet(res.id);
       await queryClient.invalidateQueries({ queryKey: ['sheet', res.id] });
     },
