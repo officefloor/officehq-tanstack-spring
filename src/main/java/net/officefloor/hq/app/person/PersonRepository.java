@@ -11,6 +11,9 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
 
+    /** The person on the sheet with this name, compared without regard to case. */
+    Optional<Person> findBySheetIdAndNameIgnoreCase(String sheetId, String name);
+
     /** Whether a name is in use on the sheet, compared without regard to case. */
     boolean existsBySheetIdAndNameIgnoreCase(String sheetId, String name);
 
