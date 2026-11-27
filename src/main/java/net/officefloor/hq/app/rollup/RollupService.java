@@ -58,8 +58,8 @@ public class RollupService {
     /**
      * What a late charge needs: the sheet's dated settings (the late percent and the terms in force on a
      * claim's date are the claim's), its today and its policy date in force. An OPEN (or PENDING) claim whose due-by (fixed when it was created) is before today is overdue; its due
-     * gains the late percent of its figure for every full 30 days it is overdue, rounded to two
-     * decimals by the claim's rounding (see {@link #rounding}). The charge always follows today: a
+     * gains, for every full 30 days it is overdue, the late percent in force on that boundary date of
+     * its figure, each rounded to two decimals by the claim's rounding (see {@link #rounding}). The charge always follows today: a
      * statement never binds it, settling fixes it in.
      */
     public record Late(Settings settings, LocalDate today, LocalDate policy) {
@@ -101,19 +101,26 @@ public class RollupService {
             return chargeAsOpen(c, base);
         }
 
-        /** The late charge a claim would have were it OPEN, whatever its status. */
+        /**
+         * The late charge a claim would have were it OPEN, whatever its status: for each full 30 days
+         * it is overdue, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ...
+         * days) of its figure, each rounded like the claim, added up; a boundary at 0.00 adds nothing.
+         */
         public BigDecimal chargeAsOpen(Claim c, BigDecimal base) {
-            BigDecimal pct = settings.latePctOn(c.getDate());
-            if (base == null || today == null || pct.signum() == 0 || c.isCorrection()) {
+            if (base == null || today == null || c.isCorrection()) {
                 return zero();
             }
             LocalDate dueBy = dueBy(c);
             long periods = dueBy.isBefore(today) ? ChronoUnit.DAYS.between(dueBy, today) / 30 : 0;
-            if (periods == 0) {
-                return zero();
+            BigDecimal total = zero();
+            RoundingMode mode = rounding(c.getDate());
+            for (long i = 1; i <= periods; i++) {
+                BigDecimal pct = settings.latePctOn(dueBy.plusDays(30 * i));
+                if (pct.signum() != 0) {
+                    total = total.add(base.multiply(pct).divide(BigDecimal.valueOf(100), 2, mode));
+                }
             }
-            return base.multiply(pct).multiply(BigDecimal.valueOf(periods))
-                    .divide(BigDecimal.valueOf(100), 2, rounding(c.getDate()));
+            return total;
         }
 
         /** A figure with the claim's late charge added on top (none stays none). */

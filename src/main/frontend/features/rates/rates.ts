@@ -153,22 +153,35 @@ function daysBetween(from: string, to: string): number {
   return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
 
+/** A date (yyyy-mm-dd) some whole days later. */
+function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
 /**
  * The late charge on a claim whose figure (bound, else floored live) is `base`: an OPEN (or PENDING) claim whose
- * due-by (fixed when it was created; else its date plus the terms) is before today gains the late percent of its figure for every
- * full 30 days it is overdue, rounded to two decimals by the claim's rounding. Never bound by a statement.
+ * due-by (fixed when it was created; else its date plus the terms) is before today gains, for every full 30 days
+ * it is overdue, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of its
+ * figure, each rounded to two decimals by the claim's rounding, added up; a boundary at 0.00 adds nothing.
+ * Never bound by a statement.
  */
 export function lateCharge(claim: DueClaim, base: string, late: Late): string {
   if (base === NA || (claim.status !== 'OPEN' && claim.status !== 'PENDING') || isCorrection(claim)) return '0.00';
-  const overdueDays = claim.dueBy ? daysBetween(claim.dueBy, late.today) : daysBetween(claim.date, late.today) - late.terms;
+  const dueBy = claim.dueBy ?? addDays(claim.date, late.terms);
+  const overdueDays = daysBetween(dueBy, late.today);
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
-  if (periods === 0) return '0.00';
-  return applyRate(base, show(hundredths(latePctOn(claim, late)) * BigInt(periods)), roundingOf(claim, late));
+  const charges: string[] = [];
+  for (let i = 1; i <= periods; i++) {
+    const pct = latePctOn(addDays(dueBy, 30 * i), late);
+    if (hundredths(pct) !== 0n) charges.push(applyRate(base, pct, roundingOf(claim, late)));
+  }
+  return charges.length === 0 ? '0.00' : sumKnown(charges);
 }
 
-/** A claim's late percent: the one in force on its date (the sheet's starting one before any recorded). */
-function latePctOn(claim: DueClaim, late: Late): string {
-  return late.pcts ? datedOn(late.pcts, claim.date, START_LATE_PCT) : late.pct;
+/** The late percent in force on a date (the sheet's starting one before any recorded). */
+function latePctOn(on: string, late: Late): string {
+  return late.pcts ? datedOn(late.pcts, on, START_LATE_PCT) : late.pct;
 }
 
 /** A claim's floor: the one in force on its date (the sheet's starting one before any recorded). */
