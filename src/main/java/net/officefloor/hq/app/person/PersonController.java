@@ -166,6 +166,19 @@ public class PersonController {
     public record BulkGradeResult(int graded) {
     }
 
+    /** The bulk retire form: the selected people's ids, a from-date (blank: the sheet's today) and who acts. */
+    public record BulkRetireForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 20) String from,
+            @NotBlank @Size(max = 100) String by) {
+
+        LocalDate fromValue() {
+            return date(from, "from");
+        }
+    }
+
+    /** What a bulk retire did: how many people it retired. */
+    public record BulkRetireResult(int retired) {
+    }
+
     private final PersonService service;
     private final PersonBulkService bulk;
     private final PersonMergeService merges;
@@ -186,6 +199,15 @@ public class PersonController {
             @Valid @RequestBody BulkGradeForm body) {
         LocalDate from = body.fromValue();
         return new BulkGradeResult(bulk.grade(sheet.trim(), body.ids(), body.grade(), from, body.by().trim()));
+    }
+
+    /** Retire the selected people from a date together, in list order, as each one's retire would. */
+    @ViewerGoesThrough
+    @PostMapping("/bulk-retire")
+    public BulkRetireResult bulkRetire(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody BulkRetireForm body) {
+        LocalDate from = body.fromValue();
+        return new BulkRetireResult(bulk.retire(sheet.trim(), body.ids(), from, body.by().trim()));
     }
 
     @GetMapping

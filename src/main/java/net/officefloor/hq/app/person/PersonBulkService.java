@@ -54,4 +54,29 @@ public class PersonBulkService {
         }
         return changed;
     }
+
+    /**
+     * Retire each selected person from a date (null: the sheet's today), in list order, exactly as the
+     * row's own retire would (each with its PERSON_RETIRED and rollup lines). Returns how many were
+     * retired; a selected id that is not a person of this sheet, or a refused retire, is left as it is.
+     */
+    public int retire(String sheetId, Collection<Long> ids, LocalDate from, String by) {
+        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
+            return 0;
+        }
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        int retired = 0;
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            if (!selected.contains(p.getId())) {
+                continue;
+            }
+            try {
+                service.retire(sheetId, p.getId(), from, by);
+                retired++;
+            } catch (ResponseStatusException refused) {
+                // left as it is
+            }
+        }
+        return retired;
+    }
 }
