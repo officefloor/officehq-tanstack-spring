@@ -1,0 +1,64 @@
+{
+  "checkpoint": 189,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp189_default-grade",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a default grade (settings, one of the grades, blank means A, not dated;\nSETTING_CHANGED key=default-grade value=<grade>; anything else is refused). The quick-add bar gives\na new person that grade, and an import line with a blank grade uses it. Changing it changes no\none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a default grade (settings, one of the grades, blank means A, not dated;\nSETTING_CHANGED key=default-grade value=<grade>; anything else is refused). The quick-add bar gives\na new person that grade, and an import line with a blank grade uses it. Changing it changes no\none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "32800ac1b1e351caca935128d5c0f925914bce9b",
+  "reset_sha": "",
+  "preagent_sha": "9e7272ffd5be5e2f70b6ff71e835eb5885b99c71",
+  "prev_sha": "9e7272ffd5be5e2f70b6ff71e835eb5885b99c71",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9115492,
+    "input_tokens": 46,
+    "output_tokens": 9151,
+    "cache_read_tokens": 1169006,
+    "cache_creation_tokens": 61818,
+    "num_turns": 24,
+    "duration_ms": 333076,
+    "duration_api_ms": 90523,
+    "model": "claude-opus-5-5",
+    "session_id": "09a5cc54-1954-4f59-bbb8-ff38b8964f3d",
+    "stop_reason": "success",
+    "result_text": "I added the sheet's default grade, and all 4 tests in `bin/e2e` pass.\n\n**What it does**\n- **Stored:** migration `V100__default_grade.sql` adds a `default_grade` column to the sheet table. Blank (null) means A, and the setting isn't dated.\n- **Saving it:** the settings form has a new `setting-default-grade` input and shows the value in force in `setting-default-grade-current`. A value other than A, B, C or blank is refused with `settings-error` and writes nothing. A valid save writes `SETTING_CHANGED sheet=<id> by=<user> key=default-grade value=<grade>`, with `value=` left empty when it's cleared. The screen rejects bad values before sending, and the server rejects them too.\n- **Quick-add:** a name not yet on the sheet is now added with the default grade instead of always A.\n- **Import:** a line with a blank grade (e.g. `Ben,`) takes the default grade. This also applies when the line updates someone already on the sheet: a blank grade sets them to the default grade.\n- **Changing it changes no one:** saving the setting doesn't touch existing people or any figures.\n\n**Files changed**\n- Server: `Sheet.java`, `AccessService.java`, `AccessController.java`, `QuickAddService.java`, `PeopleImportService.java`.\n- Front end: `access.slot.tsx`, `useAccess.ts`, plus comment and error-text updates in `QuickAdd.tsx` and `import.slot.tsx`.\n\nCloning a sheet already copies its whole settings row, so a clone keeps the default grade without any extra change.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9115492,
+        "num_turns": 24,
+        "duration_ms": 333076,
+        "duration_api_ms": 90523,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp189.agent.jsonl",
+  "agent_diff_file": "cp189.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
