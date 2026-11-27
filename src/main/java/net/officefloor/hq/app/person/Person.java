@@ -267,6 +267,17 @@ public class Person {
         return all;
     }
 
+    /**
+     * Every grade record on {@code from} (the first one and the dated ones alike) becomes {@code into}, so the
+     * person has had {@code into} wherever they had {@code from}.
+     */
+    public void replaceGrade(String from, String into) {
+        if (from.equals(grade)) {
+            grade = into;
+        }
+        gradesFrom.replaceAll((day, g) -> from.equals(g) ? into : g);
+    }
+
     /** Record the grade from the date, replacing the one recorded from that same date. */
     public void setGradeFrom(LocalDate from, String grade) {
         gradesFrom.put(from, grade);

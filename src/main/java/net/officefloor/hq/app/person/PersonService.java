@@ -121,6 +121,15 @@ public class PersonService {
                 null, true, user, null);
     }
 
+    /** Every grade record of the person on {@code from} becomes {@code into}; writes no audit line itself. */
+    @Transactional
+    public void replaceGrade(String sheetId, Long id, String from, String into) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
+        person.replaceGrade(from, into);
+        people.saveAndFlush(person);
+    }
+
     /**
      * As above, setting the person's tags (a comma separated text; null or blank: none) unless
      * {@code keepTags}.

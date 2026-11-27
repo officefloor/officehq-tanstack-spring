@@ -19,7 +19,8 @@ import org.springframework.web.server.ResponseStatusException;
  * Merges one grade into another: every person whose grade in force on the sheet's today is the merged
  * grade is given the other from the sheet's today, in list order, each exactly as saving the person form
  * would ({@link PersonService#regrade}: PERSON_EDITED and the rollup lines), and the merge as a whole is
- * followed by the rollup lines of the figures it moved. Only a steward may merge; the
+ * followed by the rollup lines of the figures it moved. The merge is retroactive: every grade record of each
+ * person moved that is on the merged grade then becomes the other grade, whatever its date. Only a steward may merge; the
  * same grade twice, or a grade that is not one, is refused. All in one transaction: a refusal changes
  * nothing. Writes GRADE_MERGED before the people's lines.
  */
@@ -69,6 +70,11 @@ public class GradeMergeService {
                     .map(Person::getId).toList();
             for (Long id : ids) {
                 service.regrade(sheetId, id, t, user);
+            }
+            // Retroactive: every grade record of each person moved that is on the merged grade becomes the
+            // other one, so all their claims, whatever their date, take the other grade from now on.
+            for (Long id : ids) {
+                service.replaceGrade(sheetId, id, f, t);
             }
             return ids.size();
         });
