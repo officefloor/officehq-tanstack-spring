@@ -22,6 +22,7 @@ import { gradeOn } from '../people/people';
 // falls in it, added up the same way as the sheet's due-total (a person whose due-total is n/a adds
 // nothing). A period can be closed: its due-total is then the one fixed at that moment, and the
 // server refuses any change to a claim dated inside it.
+// A steward can reopen a closed period: its due-total is then live again.
 
 function Periods() {
   const [sheet] = useCurrentSheet();
@@ -49,16 +50,17 @@ function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates
   return sumKnown(dues.filter((d) => d !== NA));
 }
 
-// A period's close button; a refusal (already closed) shows the period's error, which goes with the
-// next action on the period.
+// A period's close and reopen buttons; a refusal (closing a closed period, reopening one that is not
+// closed, or reopening by anyone but a steward) shows the period's error, which goes with the next
+// action on the period.
 function PeriodActions({ period }: { period: Period }) {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
   const act = useMutation({
-    mutationFn: () =>
+    mutationFn: (action: 'close' | 'reopen') =>
       postJson<Period>(
-        `/api/sheets/${encodeURIComponent(sheet)}/periods/${encodeURIComponent(period.name)}/close`,
+        `/api/sheets/${encodeURIComponent(sheet)}/periods/${encodeURIComponent(period.name)}/${action}`,
         { by: user },
       ),
     onSettled: async () => {
@@ -68,10 +70,19 @@ function PeriodActions({ period }: { period: Period }) {
   const run = useSubmitOnce(act);
   return (
     <>
-      <button type="button" data-testid="period-close" disabled={act.isPending} onClick={() => run(undefined)}>
+      <button type="button" data-testid="period-close" disabled={act.isPending} onClick={() => run('close')}>
         Close
       </button>
-      {act.isError && <span data-testid="period-error">This period is already closed.</span>}
+      <button type="button" data-testid="period-reopen" disabled={act.isPending} onClick={() => run('reopen')}>
+        Reopen
+      </button>
+      {act.isError && (
+        <span data-testid="period-error">
+          {act.variables === 'reopen'
+            ? 'Only a steward can reopen a period, and only a closed one.'
+            : 'This period is already closed.'}
+        </span>
+      )}
     </>
   );
 }

@@ -74,4 +74,11 @@ public class PeriodController {
             @PathVariable @NotBlank @Size(max = 100) String name, @Valid @RequestBody ByForm body) {
         return PeriodView.of(service.close(sheet.trim(), name.trim(), body.by().trim()));
     }
+
+    /** Reopen a closed period, making its due-total live again (a steward only). */
+    @PostMapping("/{name}/reopen")
+    public PeriodView reopen(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 100) String name, @Valid @RequestBody ByForm body) {
+        return PeriodView.of(service.reopen(sheet.trim(), name.trim(), body.by().trim()));
+    }
 }
