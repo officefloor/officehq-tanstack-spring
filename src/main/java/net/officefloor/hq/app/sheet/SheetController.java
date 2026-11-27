@@ -42,7 +42,7 @@ public class SheetController {
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
-            Integer graceDays, boolean archived, LocalDate entryDate) {
+            Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -52,6 +52,11 @@ public class SheetController {
             Map<String, Integer> gradeGrace = new LinkedHashMap<>();
             for (String g : GRADES) {
                 gradeGrace.put(g, settings.gradeGraceOn(g, today));
+            }
+            Map<String, String> gradeProofThreshold = new LinkedHashMap<>();
+            for (String g : GRADES) {
+                BigDecimal t = settings.gradeProofThresholdOn(g, today);
+                gradeProofThreshold.put(g, t == null ? null : t.toPlainString());
             }
             Map<String, String> perms = new LinkedHashMap<>();
             for (String a : Settings.PERM_ACTIONS) {
@@ -70,7 +75,7 @@ public class SheetController {
                     cap == null ? null : cap.toPlainString(),
                     proofThreshold == null ? null : proofThreshold.toPlainString(),
                     noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
-                    settings.graceDays(), s.isArchived(), settings.entryDate());
+                    settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold);
         }
     }
 
@@ -295,6 +300,14 @@ public class SheetController {
     public SheetView setProofThreshold(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SettingForm body) {
         return view(service.setDated(id.trim(), Settings.PROOF_THRESHOLD, plain(body.limitValue()), body.fromDate(), body.by().trim()));
+    }
+
+    /** Give a grade (A, B or C) its own proof threshold (blank: none — the sheet's); dated like the floor. */
+    @PutMapping("/{id}/settings/proof-threshold-{grade:[ABC]}")
+    public SheetView setGradeProofThreshold(@PathVariable @NotBlank @Size(max = 100) String id,
+            @PathVariable String grade, @Valid @RequestBody SettingForm body) {
+        return view(service.setDated(id.trim(), Settings.PROOF_THRESHOLD + "-" + grade, plain(body.limitValue()),
+                body.fromDate(), body.by().trim()));
     }
 
     /** Change the sheet's note threshold (blank: none). */

@@ -127,6 +127,12 @@ public class SheetService {
         return settings(sheetId).proofThresholdOn(on);
     }
 
+    /** The proof threshold for a grade on a date (a claim's date): the grade's own when set, else the sheet's; none means no threshold. */
+    @Transactional(readOnly = true)
+    public BigDecimal proofThreshold(String sheetId, String grade, LocalDate on) {
+        return settings(sheetId).proofThresholdFor(grade, on);
+    }
+
     /** The sheet's note threshold in force on a date (a claim's date); none means no threshold. */
     @Transactional(readOnly = true)
     public BigDecimal noteThreshold(String sheetId, LocalDate on) {
@@ -156,7 +162,7 @@ public class SheetService {
         load(id);
         Sheet sheet = sheets.findForUpdate(id).orElseThrow();
         boolean figures = !Settings.CLERK_LIMIT.equals(key) && !Settings.PROOF_THRESHOLD.equals(key)
-                && !Settings.NOTE_THRESHOLD.equals(key);
+                && !Settings.NOTE_THRESHOLD.equals(key) && !key.startsWith(Settings.PROOF_THRESHOLD + "-");
         RollupService.Snapshot before = figures ? rollup.snapshot(id) : null;
         LocalDate on = from != null ? from : sheet.getToday();
         SheetSetting setting = settings.findBySheetIdAndKeyAndFrom(id, key, on)

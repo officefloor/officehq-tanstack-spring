@@ -432,7 +432,7 @@ public class ClaimService {
         // the due the claim has now, while still OPEN (so with its late charge)
         BigDecimal due = next == ClaimStatus.SETTLED ? dueNow(sheetId, person, claim) : null;
         if (next == ClaimStatus.SETTLED) {
-            requireProofs(sheetId, claim, due);
+            requireProofs(sheetId, person, claim, due);
         }
         if (next == ClaimStatus.OPEN) {
             requireNote(sheetId, claim, dueNow(sheetId, person, claim));
@@ -577,11 +577,12 @@ public class ClaimService {
     }
 
     /**
-     * A claim whose due is above the proof threshold in force on its date cannot be settled or approved
+     * A claim whose due is above the proof threshold in force on its date (its person's grade's own when
+     * set, else the sheet's) cannot be settled or approved
      * while it has no proofs (409); a due of n/a and no threshold need none.
      */
-    private void requireProofs(String sheetId, Claim claim, BigDecimal due) {
-        BigDecimal threshold = sheets.proofThreshold(sheetId, claim.getDate());
+    private void requireProofs(String sheetId, Person person, Claim claim, BigDecimal due) {
+        BigDecimal threshold = sheets.proofThreshold(sheetId, person.gradeOn(claim.getDate()), claim.getDate());
         if (threshold != null && due != null && due.compareTo(threshold) > 0 && claim.getProofs() == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a claim with a due above the proof threshold needs a proof first");
@@ -685,7 +686,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         BigDecimal due = dueNow(sheetId, person, claim);
-        requireProofs(sheetId, claim, due);
+        requireProofs(sheetId, person, claim, due);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
         Claim saved = claims.saveAndFlush(claim);

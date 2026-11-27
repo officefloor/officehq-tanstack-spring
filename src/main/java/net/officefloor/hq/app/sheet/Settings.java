@@ -130,6 +130,21 @@ public final class Settings {
         return v == null ? null : new BigDecimal(v).setScale(2);
     }
 
+    /** A grade's own proof threshold in force on a date (setting proof-threshold-&lt;grade&gt;, dated); none: the sheet's. */
+    public BigDecimal gradeProofThresholdOn(String grade, LocalDate on) {
+        if (grade == null) {
+            return null;
+        }
+        String v = valueOn(PROOF_THRESHOLD + "-" + grade, on);
+        return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The proof threshold for a grade on a date: the grade's own in force then when set, else the sheet's. */
+    public BigDecimal proofThresholdFor(String grade, LocalDate on) {
+        BigDecimal own = gradeProofThresholdOn(grade, on);
+        return own != null ? own : proofThresholdOn(on);
+    }
+
     /** The note threshold in force on a date; none: no threshold. */
     public BigDecimal noteThresholdOn(LocalDate on) {
         String v = valueOn(NOTE_THRESHOLD, on);
