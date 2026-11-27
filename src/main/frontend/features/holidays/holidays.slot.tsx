@@ -7,8 +7,9 @@ import { getJson, postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 
 // Holidays: the sheet's list of holiday dates. A claim's due-by, fixed when the claim is created, is
-// moved past the holidays on the sheet then (to the next day that is not one). A date already on the
-// list is refused.
+// moved past the holidays on the sheet then (to the next day that is not one). Adding a holiday re-fixes
+// the due-by of every claim not SETTLED or VOID whose due-by is on or after it, so the whole sheet's
+// figures are re-read. A date already on the list is refused.
 
 type HolidayRow = { id: number; date: string };
 
@@ -36,7 +37,8 @@ function HolidaysPanel() {
       postJson<HolidayRow>(`/api/sheets/${encodeURIComponent(sheet)}/holidays`, { date: d.trim(), by: user }),
     onSuccess: async () => {
       setDate('');
-      await queryClient.invalidateQueries({ queryKey: holidaysKey(sheet) });
+      // the holiday may move claims' due-by, overdue state and figures: re-read everything on the sheet
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
     },
   });
   const submitAdd = useSubmitOnce(add);

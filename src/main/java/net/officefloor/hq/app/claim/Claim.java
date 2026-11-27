@@ -75,6 +75,10 @@ public class Claim {
     @Column(name = "due_by")
     private LocalDate dueBy;
 
+    /** The terms (business days) the due-by was fixed with (none only for a claim the store held from before). */
+    @Column(name = "due_terms")
+    private Integer dueTerms;
+
     /** The date the claim is deferred until (none: never deferred); deferred while the sheet's today is before it. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -176,6 +180,15 @@ public class Claim {
 
     public void setDueBy(LocalDate dueBy) {
         this.dueBy = dueBy;
+    }
+
+    /** The terms (business days) the due-by was fixed with (none only for a claim the store held from before). */
+    public Integer getDueTerms() {
+        return dueTerms;
+    }
+
+    public void setDueTerms(Integer dueTerms) {
+        this.dueTerms = dueTerms;
     }
 
     /**

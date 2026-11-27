@@ -234,6 +234,7 @@ public class ClaimService {
         claim.setRef(ref);
         claim.setTags(claimTags);
         claim.setDueBy(dueBy);
+        claim.setDueTerms(termsFor(sheetId, person, on));
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, person, saved, by);
@@ -521,6 +522,7 @@ public class ClaimService {
         part.setSplitFrom(claim.getNumber());
         part.setTags(claim.getTags());
         part.setDueBy(partDueBy);
+        part.setDueTerms(termsFor(sheetId, person, claim.getDate()));
         // a late entry when a soft-closed period takes it, by its own due-by (the refusals above judge the original alone)
         part.setLateEntry(periods.softClosedOn(sheetId, partDueBy));
         Claim saved = claims.saveAndFlush(part);
