@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSubmitOnce } from '../../query/submitOnce';
+import { HomeMain } from '../../slots/defs/homeMain';
+import { postJson } from '../../api/http';
+import { useCurrentSheet, useCurrentUser } from '../session/session';
+import { usePeople } from '../people/people';
+import type { Person } from '../people/people';
+import { counts, useClaims } from '../claims/claims';
+import type { Claim } from '../claims/claims';
+import { NA, claimDue, fixedDue, sumKnown, useRateByGrade, useRates } from '../rates/rates';
+import type { Rate } from '../rates/rates';
+import { useSheetToday } from '../sheet/sheet';
+import { periodsKey, usePeriods } from './periods';
+import type { Period } from './periods';
+
+// The sheet's periods, added here: a name (unique on the sheet) and a from and to date, inclusive,
+// no two overlapping. Each shows its due-total: the due figures of the claims that count whose date
+// falls in it, added up the same way as the sheet's due-total (a person whose due-total is n/a adds
+// nothing).
+
+function Periods() {
+  const [sheet] = useCurrentSheet();
+  // a fresh form (nothing typed, no old error) for each sheet loaded
+  return <PeriodsPanel key={sheet} />;
+}
+
+type Form = { name: string; from: string; to: string };
+const EMPTY: Form = { name: '', from: '', to: '' };
+
+/** A period's due-total over every person's counted claims dated in it. */
+function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>): string {
+  const dues: string[] = [];
+  for (const person of people) {
+    const mine = claims.filter((c) => c.personId === person.id && counts(c));
+    const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
+    if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) continue; // their due-total is n/a
+    for (const c of mine) {
+      if (period.from <= c.date && c.date <= period.to) dues.push(claimDue(c, person.grade, rates));
+    }
+  }
+  return sumKnown(dues.filter((d) => d !== NA));
+}
+
+function PeriodsPanel() {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const periods = usePeriods();
+  const people = usePeople();
+  const claims = useClaims();
+  const rates = useRates();
+  const byGrade = useRateByGrade();
+  const today = useSheetToday();
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState<Form>(EMPTY);
+
+  const add = useMutation({
+    mutationFn: (v: Form) =>
+      postJson<Period>(`/api/sheets/${encodeURIComponent(sheet)}/periods`, {
+        name: v.name.trim(),
+        from: v.from.trim(),
+        to: v.to.trim(),
+        by: user,
+      }),
+    onSuccess: async () => {
+      setForm(EMPTY);
+      await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
+    },
+  });
+  const submitAdd = useSubmitOnce(add);
+
+  if (!user || !sheet) return null;
+
+  const change = (patch: Partial<Form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    add.reset();
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    submitAdd(form);
+  };
+
+  const ready = people.isSuccess && claims.isSuccess && rates.isSuccess && today !== '';
+
+  return (
+    <section data-testid="periods">
+      <h2>Periods</h2>
+      <form onSubmit={submit} data-testid="period-form">
+        <input data-testid="period-form-name" placeholder="Name" value={form.name} onChange={(e) => change({ name: e.target.value })} />
+        <input data-testid="period-form-from" placeholder="From yyyy-mm-dd" value={form.from} onChange={(e) => change({ from: e.target.value })} />
+        <input data-testid="period-form-to" placeholder="To yyyy-mm-dd" value={form.to} onChange={(e) => change({ to: e.target.value })} />
+        <button type="submit" data-testid="period-form-submit" disabled={add.isPending}>
+          Add period
+        </button>
+        {add.isError && (
+          <span data-testid="period-form-error">
+            Enter a name not already used, and a from and to date as yyyy-mm-dd (from on or before to) that
+            overlap no other period.
+          </span>
+        )}
+      </form>
+      <table data-testid="periods-list">
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>From</th>
+            <th>To</th>
+            <th>Due</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(periods.data ?? []).map((p) => (
+            <tr key={p.id} data-testid={`period-row-${p.name}`}>
+              <td data-testid="period-name">{p.name}</td>
+              <td data-testid="period-from">{p.from}</td>
+              <td data-testid="period-to">{p.to}</td>
+              <td data-testid="period-due-total">
+                {ready ? periodDueTotal(p, people.data, claims.data, rates.data, byGrade) : ''}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contributions = [HomeMain.fill({ order: 6, Component: Periods })];

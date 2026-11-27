@@ -1,0 +1,64 @@
+package net.officefloor.hq.app.period;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/sheets/{sheet}/periods")
+@Validated
+public class PeriodController {
+
+    /** A period as the screen shows it. */
+    public record PeriodView(Long id, String name, LocalDate from, LocalDate to) {
+        static PeriodView of(Period p) {
+            return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate());
+        }
+    }
+
+    /** The period form: a name (no spaces), and a from and to date (yyyy-mm-dd, inclusive). */
+    public record PeriodForm(
+            @NotBlank @Size(max = 100) @Pattern(regexp = "\\s*\\S+\\s*") String name,
+            @NotBlank @Size(max = 20) String from,
+            @NotBlank @Size(max = 20) String to,
+            @NotBlank @Size(max = 100) String by) {
+
+        static LocalDate date(String v, String field) {
+            try {
+                return LocalDate.parse(v.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, field + " must be yyyy-mm-dd");
+            }
+        }
+    }
+
+    private final PeriodService service;
+
+    public PeriodController(PeriodService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<PeriodView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        return service.list(sheet.trim()).stream().map(PeriodView::of).toList();
+    }
+
+    @PostMapping
+    public PeriodView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @Valid @RequestBody PeriodForm body) {
+        return PeriodView.of(service.add(sheet.trim(), body.name().trim(), PeriodForm.date(body.from(), "from"),
+                PeriodForm.date(body.to(), "to"), body.by().trim()));
+    }
+}

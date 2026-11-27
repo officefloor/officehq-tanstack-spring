@@ -9,6 +9,7 @@ import type { Person } from '../people/people';
 import { claimsKey, sumAmounts, useClaims } from './claims';
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
+import { periodOf, usePeriods } from '../periods/periods';
 
 // A person's claims: their claimed total as a column on the row, and under the row the list of
 // their claims (newest first) with one form that adds a claim or, once a claim's editor is
@@ -68,6 +69,7 @@ function PersonClaims({ person }: { person: Person }) {
   const [sheet] = useCurrentSheet();
   const claims = useClaims();
   const rates = useRates();
+  const periods = usePeriods();
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
   const [editing, setEditing] = useState<number | null>(null);
@@ -126,6 +128,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-status">{c.status}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
+              <td data-testid="claim-period">{periodOf(periods.data ?? [], c.date)?.name ?? ''}</td>
               <td>
                 <ClaimStatusActions claim={c} />
                 <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>

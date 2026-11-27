@@ -1,0 +1,23 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/http';
+import { useCurrentSheet } from '../session/session';
+
+/** A period of the sheet: a name and a from and to date (yyyy-mm-dd), both inclusive. */
+export type Period = { id: number; name: string; from: string; to: string };
+
+export const periodsKey = (sheet: string) => ['sheet', sheet, 'periods'] as const;
+
+/** The periods of the active sheet, earliest first. Kept under ['sheet', id]. */
+export function usePeriods() {
+  const [sheet] = useCurrentSheet();
+  return useQuery({
+    queryKey: periodsKey(sheet),
+    queryFn: () => getJson<Period[]>(`/api/sheets/${encodeURIComponent(sheet)}/periods`),
+    enabled: sheet !== '',
+  });
+}
+
+/** The period whose dates contain a date (periods never overlap); undefined when none does. */
+export function periodOf(periods: Period[], date: string): Period | undefined {
+  return periods.find((p) => p.from <= date && date <= p.to);
+}
