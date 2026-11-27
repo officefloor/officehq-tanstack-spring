@@ -247,6 +247,24 @@ public class Person {
         return p;
     }
 
+    /**
+     * A clone of the person for a cloned sheet: everything {@link #copyTo} carries, with their place in
+     * the list, their origin, their holds, their retirement and their past retirements.
+     */
+    public Person cloneTo(String sheetId) {
+        Person p = copyTo(sheetId);
+        p.originSheet = originSheet;
+        p.position = position;
+        p.retiredFrom = retiredFrom;
+        for (PersonHold h : holds) {
+            p.holds.add(new PersonHold(h.getFromDate(), h.getToDate()));
+        }
+        for (PersonRetirement r : pastRetirements) {
+            p.pastRetirements.add(new PersonRetirement(r.getFromDate(), r.getToDate()));
+        }
+        return p;
+    }
+
     /** The sheet the person was transferred from; null for anyone added on this sheet. */
     public String getOriginSheet() {
         return originSheet;

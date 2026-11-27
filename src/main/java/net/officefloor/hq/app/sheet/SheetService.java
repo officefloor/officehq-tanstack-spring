@@ -94,6 +94,31 @@ public class SheetService {
         return sheets.findById(sheetId).map(Sheet::isArchived).orElse(false);
     }
 
+    /** Whether a sheet id was ever used (loaded or written to). */
+    @Transactional(readOnly = true)
+    public boolean exists(String id) {
+        return sheets.existsById(id);
+    }
+
+    /**
+     * Start a sheet never used as a clone of another: it takes the other's today, policy date, period
+     * numbering from-date and parent. Refused (409) when the id is already used.
+     */
+    @Transactional
+    public Sheet createClone(String id, String from) {
+        if (sheets.existsById(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the other sheet is already used");
+        }
+        Sheet source = load(from);
+        Sheet clone = new Sheet(id);
+        clone.cloneFrom(source);
+        try {
+            return sheets.saveAndFlush(clone);
+        } catch (DataIntegrityViolationException raced) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the other sheet is already used");
+        }
+    }
+
     /** Archive the sheet: from then on every change to it is refused. */
     @Transactional
     public Sheet archive(String id, String by) {

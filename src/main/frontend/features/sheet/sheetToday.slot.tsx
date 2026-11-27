@@ -40,12 +40,26 @@ function SheetTodayForm() {
     },
   });
   const submitArchive = useSubmitOnce(archive);
+  // cloning (a steward, to an id never used) shares the same error element; the last clone made shows
+  const [cloneTo, setCloneTo] = useState('');
+  const [clonedTo, setClonedTo] = useState('');
+  const clone = useMutation({
+    mutationFn: (to: string) =>
+      postJson<{ to: string }>(`/api/sheets/${encodeURIComponent(sheet)}/clone`, { toSheet: to.trim(), by: user }),
+    onMutate: () => setClonedTo(''),
+    onSuccess: (r) => {
+      setClonedTo(r.to);
+      setCloneTo('');
+    },
+  });
+  const submitClone = useSubmitOnce(clone);
 
   if (!user || !sheet) return null;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
     archive.reset();
+    clone.reset();
     submitSave(date);
   };
 
@@ -64,14 +78,17 @@ function SheetTodayForm() {
             setDate(e.target.value);
             save.reset();
             archive.reset();
+            clone.reset();
           }}
         />
         <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
           Set today
         </button>
-        {(save.isError || archive.isError) && (
+        {(save.isError || archive.isError || clone.isError) && (
           <span data-testid="sheet-error">
-            {archive.isError ? 'Only a steward can archive the sheet, and only once.' : 'The sheet\'s today could not be changed.'}
+            {clone.isError
+              ? 'Only a steward can clone the sheet, and only to a sheet id never used.'
+              : archive.isError ? 'Only a steward can archive the sheet, and only once.' : 'The sheet\'s today could not be changed.'}
           </span>
         )}
       </form>
@@ -87,11 +104,36 @@ function SheetTodayForm() {
         disabled={archive.isPending}
         onClick={() => {
           save.reset();
+          clone.reset();
           submitArchive(undefined);
         }}
       >
         Archive sheet
       </button>
+      <span>
+        <input
+          data-testid="sheet-clone-to"
+          placeholder="Clone to sheet id"
+          value={cloneTo}
+          onChange={(e) => {
+            setCloneTo(e.target.value);
+            clone.reset();
+          }}
+        />
+        <button
+          type="button"
+          data-testid="sheet-clone"
+          disabled={clone.isPending}
+          onClick={() => {
+            save.reset();
+            archive.reset();
+            submitClone(cloneTo);
+          }}
+        >
+          Clone sheet
+        </button>
+        Cloned to <strong data-testid="sheet-cloned-to">{clonedTo}</strong>
+      </span>
     </div>
   );
 }

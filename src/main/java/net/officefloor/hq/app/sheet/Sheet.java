@@ -64,6 +64,14 @@ public class Sheet {
         this.today = LocalDate.now();
     }
 
+    /** Take another sheet's today, policy date, period numbering from-date and parent (for a clone). */
+    public void cloneFrom(Sheet other) {
+        this.today = other.today;
+        this.policyDate = other.policyDate;
+        this.periodNumberingFrom = other.periodNumberingFrom;
+        this.parent = other.parent;
+    }
+
     public String getId() {
         return id;
     }

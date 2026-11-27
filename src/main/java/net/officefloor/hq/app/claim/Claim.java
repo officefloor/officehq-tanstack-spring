@@ -157,6 +157,13 @@ public class Claim {
         return c;
     }
 
+    /** A clone of the claim for a cloned sheet: as {@link #copyTo}, keeping its reference too. */
+    public Claim cloneTo(String sheetId, Long personId) {
+        Claim c = copyTo(sheetId, personId);
+        c.ref = ref;
+        return c;
+    }
+
     public String getSheetId() {
         return sheetId;
     }
