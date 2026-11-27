@@ -1,0 +1,432 @@
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index 28349247..a1dd9333 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -3,7 +3,7 @@ import type { ChangeEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
+ import { postJson } from '../../api/http';
+-import { useSubmitOnce } from '../../query/submitOnce';
++import { useRowAction } from '../../query/rowAction';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { peopleKey } from './people';
+ import type { Person } from './people';
+@@ -42,7 +42,7 @@ function PersonHold({ person }: { person: Person }) {
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
+     },
+   });
+-  const run = useSubmitOnce(hold);
++  const run = useRowAction(`person-${person.id}`, hold);
+   const change = (field: keyof Form) => (e: ChangeEvent<HTMLInputElement>) => {
+     setForm((f) => ({ ...f, [field]: e.target.value }));
+     hold.reset();
+diff --git a/src/main/frontend/features/people/retire.slot.tsx b/src/main/frontend/features/people/retire.slot.tsx
+index caae3e9f..2974ea85 100644
+--- a/src/main/frontend/features/people/retire.slot.tsx
++++ b/src/main/frontend/features/people/retire.slot.tsx
+@@ -2,7 +2,7 @@ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
+ import { postJson } from '../../api/http';
+-import { useSubmitOnce } from '../../query/submitOnce';
++import { useRowAction } from '../../query/rowAction';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { peopleKey } from './people';
+ import type { Person } from './people';
+@@ -36,7 +36,7 @@ function PersonRetire({ person }: { person: Person }) {
+       await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
+     },
+   });
+-  const run = useSubmitOnce(retire);
++  const run = useRowAction(`person-${person.id}`, retire);
+ 
+   return (
+     <>
+diff --git a/src/main/frontend/features/roles/roles.slot.tsx b/src/main/frontend/features/roles/roles.slot.tsx
+index 58503f82..26e4fcc6 100644
+--- a/src/main/frontend/features/roles/roles.slot.tsx
++++ b/src/main/frontend/features/roles/roles.slot.tsx
+@@ -6,7 +6,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
+ import { getJson, putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ 
+-// The sheet's roles: a user name given a role, clerk (the default for any name) or steward. A
++// The sheet's roles: a user name given a role, clerk (the default for any name), steward or
++// viewer (sees everything, changes nothing). A
+ // steward settles any claim; a clerk only one whose due is within the sheet's clerk limit.
+ 
+ type RoleRow = { user: string; role: string };
+@@ -71,7 +72,7 @@ function RolesPanel() {
+         />
+         <input
+           data-testid="role-form-role"
+-          placeholder="Role (clerk or steward)"
++          placeholder="Role (clerk, steward or viewer)"
+           list="role-options"
+           value={form.role}
+           onChange={(e) => change({ role: e.target.value })}
+@@ -79,12 +80,13 @@ function RolesPanel() {
+         <datalist id="role-options">
+           <option value="clerk" />
+           <option value="steward" />
++          <option value="viewer" />
+         </datalist>
+         <button type="submit" data-testid="role-form-submit" disabled={save.isPending}>
+           Set role
+         </button>
+         {save.isError && (
+-          <span data-testid="role-form-error">Enter a user name and a role: clerk or steward.</span>
++          <span data-testid="role-form-error">Enter a user name and a role: clerk, steward or viewer.</span>
+         )}
+       </form>
+       <table data-testid="role-rows">
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index aaeb568f..18ddc938 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -1,7 +1,7 @@
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
+ import { postJson } from '../../api/http';
+-import { useSubmitOnce } from '../../query/submitOnce';
++import { useRowAction } from '../../query/rowAction';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import type { Person } from '../people/people';
+ import { claimsKey } from '../claims/claims';
+@@ -38,7 +38,7 @@ function PersonStatements({ person }: { person: Person }) {
+       ]);
+     },
+   });
+-  const run = useSubmitOnce(take);
++  const run = useRowAction(`person-${person.id}`, take);
+ 
+   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
+   const last = mine.length > 0 ? mine[mine.length - 1] : undefined;
+diff --git a/src/main/frontend/query/rowAction.ts b/src/main/frontend/query/rowAction.ts
+new file mode 100644
+index 00000000..e53f62ef
+--- /dev/null
++++ b/src/main/frontend/query/rowAction.ts
+@@ -0,0 +1,39 @@
++import { useEffect, useRef } from 'react';
++import { useSubmitOnce } from './submitOnce';
++
++type Submittable<TVars> = {
++  mutateAsync: (vars: TVars) => Promise<unknown>;
++  reset: () => void;
++};
++
++// The actions on one row (a person's statement, hold, retire, …) are separate features, each with
++// its own mutation, yet they share the row's one error element. Taking any action on a row clears
++// every other action's old error on that row, so only the newest action's outcome shows.
++
++const rows = new Map<string, Set<() => void>>();
++
++/** Submit a row action at most once at a time, first clearing the old errors of the row's other actions. */
++export function useRowAction<TVars>(row: string, mutation: Submittable<TVars>): (vars: TVars) => void {
++  const submit = useSubmitOnce(mutation);
++  const reset = useRef(mutation.reset);
++  reset.current = mutation.reset;
++  const mine = useRef(() => reset.current());
++
++  useEffect(() => {
++    const self = mine.current;
++    let peers = rows.get(row);
++    if (!peers) rows.set(row, (peers = new Set()));
++    peers.add(self);
++    return () => {
++      peers.delete(self);
++      if (peers.size === 0) rows.delete(row);
++    };
++  }, [row]);
++
++  return (vars: TVars) => {
++    rows.get(row)?.forEach((other) => {
++      if (other !== mine.current) other();
++    });
++    submit(vars);
++  };
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+index 25439e21..e8e2e2a0 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+@@ -10,6 +10,7 @@ import java.util.Map;
+ import java.util.Set;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
++import net.officefloor.hq.app.role.RoleService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -27,11 +28,13 @@ public class ClaimBulkService {
+     private final ClaimService service;
+     private final ClaimRepository claims;
+     private final PersonRepository people;
++    private final RoleService roles;
+ 
+-    public ClaimBulkService(ClaimService service, ClaimRepository claims, PersonRepository people) {
++    public ClaimBulkService(ClaimService service, ClaimRepository claims, PersonRepository people, RoleService roles) {
+         this.service = service;
+         this.claims = claims;
+         this.people = people;
++        this.roles = roles;
+     }
+ 
+     /**
+@@ -53,6 +56,10 @@ public class ClaimBulkService {
+     /** Move each selected claim to a status, in list order; each that is refused is left as it is. */
+     private Result each(String sheetId, Collection<Long> ids, String by, ClaimStatus to) {
+         Set<Long> selected = new LinkedHashSet<>(ids);
++        if (roles.isViewer(sheetId, by)) {
++            // a viewer's bulk action goes through with nothing done: every selected claim is refused
++            return new Result(0, selected.size());
++        }
+         int done = 0;
+         for (Claim c : inListOrder(sheetId, selected)) {
+             try {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index a2c48861..e44ba9d2 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -11,6 +11,7 @@ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.util.List;
+ import java.util.Map;
++import net.officefloor.hq.app.role.ViewerGoesThrough;
+ import org.springframework.http.HttpStatus;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.validation.annotation.Validated;
+@@ -144,6 +145,7 @@ public class ClaimController {
+     }
+ 
+     /** Open the selected claims together, in list order; each that cannot be opened is refused. */
++    @ViewerGoesThrough
+     @PostMapping("/claims/bulk-open")
+     public BulkOpenResult bulkOpen(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @Valid @RequestBody BulkForm body) {
+@@ -152,6 +154,7 @@ public class ClaimController {
+     }
+ 
+     /** Settle the selected claims together, in list order; each that cannot be settled is refused. */
++    @ViewerGoesThrough
+     @PostMapping("/claims/bulk-settle")
+     public BulkSettleResult bulkSettle(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @Valid @RequestBody BulkForm body) {
+diff --git a/src/main/java/net/officefloor/hq/app/role/Role.java b/src/main/java/net/officefloor/hq/app/role/Role.java
+index b62a7d15..e38cc8ae 100644
+--- a/src/main/java/net/officefloor/hq/app/role/Role.java
++++ b/src/main/java/net/officefloor/hq/app/role/Role.java
+@@ -3,9 +3,12 @@ package net.officefloor.hq.app.role;
+ import java.util.Arrays;
+ import java.util.Optional;
+ 
+-/** A user's role on a sheet: a clerk (the default for any name) or a steward. */
++/**
++ * A user's role on a sheet: a clerk (the default for any name), a steward, or a viewer (who sees
++ * everything and can change nothing).
++ */
+ public enum Role {
+-    CLERK, STEWARD;
++    CLERK, STEWARD, VIEWER;
+ 
+     /** The role as stored and shown: its lower-case name. */
+     public String code() {
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleController.java b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+index 97f9d275..92d27666 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleController.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleController.java
+@@ -27,7 +27,7 @@ public class RoleController {
+         }
+     }
+ 
+-    /** The role form: a user name and a role (clerk or steward). */
++    /** The role form: a user name and a role (clerk, steward or viewer). */
+     public record RoleForm(
+             @NotBlank @Size(max = 100) String user,
+             @NotNull @Size(max = 20) String role,
+@@ -35,7 +35,7 @@ public class RoleController {
+ 
+         Role roleValue() {
+             return Role.parse(role.trim())
+-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "role must be clerk or steward"));
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "role must be clerk, steward or viewer"));
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index e00e908a..de53cad4 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -34,6 +34,12 @@ public class RoleService {
+         return roles.findBySheetIdAndUserName(sheetId, user).map(SheetRole::getRole).orElse(Role.CLERK);
+     }
+ 
++    /** Whether a user is a viewer of a sheet: they see everything and can change nothing. */
++    @Transactional(readOnly = true)
++    public boolean isViewer(String sheetId, String user) {
++        return roleOf(sheetId, user) == Role.VIEWER;
++    }
++
+     /**
+      * Whether a user may take an action of the permission matrix (open, settle, void, reassign, close,
+      * reopen): their role is among those the sheet's matrix gives it, or, with none given, the standing
+@@ -42,6 +48,9 @@ public class RoleService {
+     @Transactional(readOnly = true)
+     public boolean may(String sheetId, String user, String action) {
+         Role role = roleOf(sheetId, user);
++        if (role == Role.VIEWER) {
++            return false;
++        }
+         String given = sheets.settings(sheetId).permRoles(action);
+         if (given == null) {
+             return switch (action) {
+diff --git a/src/main/java/net/officefloor/hq/app/role/SheetRole.java b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+index 6745007d..235c493c 100644
+--- a/src/main/java/net/officefloor/hq/app/role/SheetRole.java
++++ b/src/main/java/net/officefloor/hq/app/role/SheetRole.java
+@@ -27,7 +27,7 @@ public class SheetRole {
+     @Column(name = "user_name", nullable = false)
+     private String userName;
+ 
+-    /** The role's code: clerk or steward. */
++    /** The role's code: clerk, steward or viewer. */
+     @Column(name = "role", nullable = false)
+     private String role;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/role/ViewerGoesThrough.java b/src/main/java/net/officefloor/hq/app/role/ViewerGoesThrough.java
+new file mode 100644
+index 00000000..f8c76633
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/role/ViewerGoesThrough.java
+@@ -0,0 +1,18 @@
++package net.officefloor.hq.app.role;
++
++import java.lang.annotation.Documented;
++import java.lang.annotation.ElementType;
++import java.lang.annotation.Retention;
++import java.lang.annotation.RetentionPolicy;
++import java.lang.annotation.Target;
++
++/**
++ * Marks a handler a viewer's request still goes through to: a bulk or generate action, which for a
++ * viewer does nothing and reports every selected item refused. Every other change by a viewer is
++ * refused by {@link ViewerGuard}.
++ */
++@Documented
++@Retention(RetentionPolicy.RUNTIME)
++@Target(ElementType.METHOD)
++public @interface ViewerGoesThrough {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java
+new file mode 100644
+index 00000000..1d2f640f
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java
+@@ -0,0 +1,89 @@
++package net.officefloor.hq.app.role;
++
++import jakarta.servlet.http.HttpServletRequest;
++import java.lang.reflect.RecordComponent;
++import java.lang.reflect.Type;
++import java.util.Map;
++import org.springframework.core.MethodParameter;
++import org.springframework.http.HttpInputMessage;
++import org.springframework.http.HttpStatus;
++import org.springframework.http.converter.HttpMessageConverter;
++import org.springframework.web.bind.annotation.ControllerAdvice;
++import org.springframework.web.context.request.RequestAttributes;
++import org.springframework.web.context.request.RequestContextHolder;
++import org.springframework.web.context.request.ServletRequestAttributes;
++import org.springframework.web.servlet.HandlerMapping;
++import org.springframework.web.servlet.mvc.method.annotation.RequestBodyAdviceAdapter;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * A viewer can change nothing. Every change to a sheet is a request whose body names who takes it
++ * ({@code by}); when that user is a viewer of the sheet the request is refused before it reaches its
++ * handler, so it writes nothing. A handler marked {@link ViewerGoesThrough} (a bulk or generate
++ * action) is let through and does nothing for a viewer itself.
++ */
++@ControllerAdvice
++public class ViewerGuard extends RequestBodyAdviceAdapter {
++
++    private final RoleService roles;
++
++    public ViewerGuard(RoleService roles) {
++        this.roles = roles;
++    }
++
++    @Override
++    public boolean supports(MethodParameter parameter, Type targetType,
++            Class<? extends HttpMessageConverter<?>> converterType) {
++        return true;
++    }
++
++    @Override
++    public Object afterBodyRead(Object body, HttpInputMessage inputMessage, MethodParameter parameter,
++            Type targetType, Class<? extends HttpMessageConverter<?>> converterType) {
++        if (parameter.hasMethodAnnotation(ViewerGoesThrough.class)) {
++            return body;
++        }
++        String by = by(body);
++        String sheet = sheetId();
++        if (by != null && sheet != null && roles.isViewer(sheet, by.trim())) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "a viewer can change nothing");
++        }
++        return body;
++    }
++
++    /** Who takes the change: the body's {@code by}, if it has one. */
++    private static String by(Object body) {
++        if (body == null || !body.getClass().isRecord()) {
++            return null;
++        }
++        for (RecordComponent c : body.getClass().getRecordComponents()) {
++            if (c.getName().equals("by") && c.getType() == String.class) {
++                try {
++                    return (String) c.getAccessor().invoke(body);
++                } catch (ReflectiveOperationException e) {
++                    return null;
++                }
++            }
++        }
++        return null;
++    }
++
++    /** The sheet the request is on: its {@code sheet} (or, under /api/sheets, {@code id}) path variable. */
++    @SuppressWarnings("unchecked")
++    private static String sheetId() {
++        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
++        if (!(attrs instanceof ServletRequestAttributes servlet)) {
++            return null;
++        }
++        HttpServletRequest request = servlet.getRequest();
++        Object vars = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
++        if (!(vars instanceof Map<?, ?> map)) {
++            return null;
++        }
++        Object sheet = map.get("sheet");
++        if (sheet == null) {
++            sheet = map.get("id");
++        }
++        return sheet == null ? null : sheet.toString().trim();
++    }
++}
+diff --git a/src/main/resources/db/migration/V38__viewer_role.sql b/src/main/resources/db/migration/V38__viewer_role.sql
+new file mode 100644
+index 00000000..5b38f933
+--- /dev/null
++++ b/src/main/resources/db/migration/V38__viewer_role.sql
+@@ -0,0 +1,11 @@
++-- A third role, viewer: sees every screen and figure and can change nothing. The role's check is
++-- widened by rebuilding the table (its check constraint was unnamed).
++CREATE TABLE sheet_role_new (
++    sheet_id  VARCHAR(100) NOT NULL REFERENCES sheet (id),
++    user_name VARCHAR(100) NOT NULL,
++    role      VARCHAR(20)  NOT NULL CHECK (role IN ('clerk', 'steward', 'viewer')),
++    CONSTRAINT sheet_role_new_pk PRIMARY KEY (sheet_id, user_name)
++);
++INSERT INTO sheet_role_new (sheet_id, user_name, role) SELECT sheet_id, user_name, role FROM sheet_role;
++DROP TABLE sheet_role;
++ALTER TABLE sheet_role_new RENAME TO sheet_role;
