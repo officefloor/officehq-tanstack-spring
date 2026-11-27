@@ -1,0 +1,64 @@
+{
+  "checkpoint": 218,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp218_review-assignment",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can assign a REVIEW claim to a user (an entry and a button on the claim;\nREVIEW_ASSIGNED naming the claim and ending user=<user>; a blank user, any other status or anyone\nelse is refused). The claim shows the assigned user, and the header shows the signed-in user the\ncount of REVIEW claims assigned to them.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can assign a REVIEW claim to a user (an entry and a button on the claim;\nREVIEW_ASSIGNED naming the claim and ending user=<user>; a blank user, any other status or anyone\nelse is refused). The claim shows the assigned user, and the header shows the signed-in user the\ncount of REVIEW claims assigned to them.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6a919b48d60cebfd9b7123b677f8dcb15627abe1",
+  "reset_sha": "",
+  "preagent_sha": "8cfdcd7a81fd923eb5cf1d78d5e517e42ea65e6b",
+  "prev_sha": "8cfdcd7a81fd923eb5cf1d78d5e517e42ea65e6b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8423567999999999,
+    "input_tokens": 46,
+    "output_tokens": 7917,
+    "cache_read_tokens": 1084324,
+    "cache_creation_tokens": 58371,
+    "num_turns": 25,
+    "duration_ms": 237953,
+    "duration_api_ms": 78232,
+    "model": "claude-opus-5-5",
+    "session_id": "2707ac5f-d464-419f-90ab-a4d2328738fa",
+    "stop_reason": "success",
+    "result_text": "Stewards can now assign a REVIEW claim to a user, and the full test run passes: `bin/e2e` ran all 4 tests (the main case plus scenarios 1\u20133) and all passed.\n\n**Stored data:** a new migration, `V111__claim_review_assigned.sql`, adds a nullable `review_assigned` column to claims.\n\n**Server:**\n- A new endpoint, `POST /claims/{id}/assign-review`, takes the user to assign.\n- It refuses the request if the caller isn't a steward (403), the claim isn't in REVIEW (409), or the user is blank (400). A refusal writes nothing to the store or the audit file.\n- On success it writes `REVIEW_ASSIGNED \u2026 person= amount= date= user=<user>`. When the caller is a steward only through a delegation, the existing audit code adds `for=<steward>` at the end.\n- Each claim now also carries its assigned user (`reviewAssigned`) when sent to the screen.\n\n**Screen:**\n- Each claim row shows the assigned user (`claim-review-assigned`), with an entry (`claim-review-user`) and an \"Assign review\" button (`claim-review-assign`).\n- A refusal shows `claim-error`. That error clears when the entry is edited or any other action on the row is taken, like the row's other errors.\n- The header shows `my-reviews-count`: how many REVIEW claims are assigned to the signed-in user.\n\n**Behaviours you might not expect:**\n- The assigned user stays on a claim after it leaves REVIEW, because the test expects that. It no longer counts in the header once the claim isn't in REVIEW.\n- Splitting or cloning a claim doesn't copy the assignment.\n- Sheet history snapshots don't record it, since it doesn't change any figures.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8423567999999999,
+        "num_turns": 25,
+        "duration_ms": 237953,
+        "duration_api_ms": 78232,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp218.agent.jsonl",
+  "agent_diff_file": "cp218.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
