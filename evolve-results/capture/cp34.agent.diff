@@ -1,0 +1,234 @@
+diff --git a/src/main/frontend/features/claims/bulkOpen.slot.tsx b/src/main/frontend/features/claims/bulkOpen.slot.tsx
+new file mode 100644
+index 00000000..780e9647
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkOpen.slot.tsx
+@@ -0,0 +1,44 @@
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../query/submitOnce';
++import { useCurrentSheet, useCurrentUser } from '../session/session';
++import { useSelectedClaims } from './selection';
++
++type Result = { opened: number; refused: number };
++
++// Open the selected claims together: each that can be opened is opened, numbered in list order (the
++// order of people, newest claim first within a person); each that cannot is left as it is. Shows
++// how many were opened and how many refused; the counts are gone while the next press runs.
++function BulkOpen() {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const queryClient = useQueryClient();
++  const selected = useSelectedClaims();
++  const open = useMutation({
++    mutationFn: (ids: number[]) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/claims/bulk-open`, { ids, by: user }),
++    onSuccess: async () => {
++      selected.clear();
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++  const submit = useSubmitOnce(open);
++  if (!user || !sheet) return null;
++  return (
++    <section data-testid="bulk">
++      <button type="button" data-testid="bulk-open" disabled={open.isPending} onClick={() => submit([...selected.ids])}>
++        Open selected ({selected.ids.size})
++      </button>
++      {open.isSuccess && (
++        <span>
++          {' '}Opened <strong data-testid="bulk-opened">{open.data.opened}</strong>, refused{' '}
++          <strong data-testid="bulk-refused">{open.data.refused}</strong>
++        </span>
++      )}
++      {open.isError && <span data-testid="bulk-open-error"> The selected claims could not be opened.</span>}
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 15, Component: BulkOpen });
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index d39d7d62..0e80562f 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -13,6 +13,7 @@ import { periodOf, usePeriods } from '../periods/periods';
+ import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
+ import { dueBy, isOverdue } from '../overdue/overdue';
+ import { gradeOn } from '../people/people';
++import { useSelectedClaims } from './selection';
+ 
+ // A person's claims: their claimed total as a column on the row, and under the row the list of
+ // their claims (newest first) with one form that adds a claim or, once a claim's editor is
+@@ -119,6 +120,7 @@ function PersonClaims({ person }: { person: Person }) {
+   const queryClient = useQueryClient();
+   const [form, setForm] = useState<Form>(EMPTY);
+   const [editing, setEditing] = useState<number | null>(null);
++  const selected = useSelectedClaims();
+ 
+   const save = useMutation({
+     mutationFn: (v: { id: number | null } & Form) => {
+@@ -166,6 +168,14 @@ function PersonClaims({ person }: { person: Person }) {
+         <tbody>
+           {mine.map((c) => (
+             <tr key={c.id} data-testid={`claim-row-${c.id}`}>
++              <td>
++                <input
++                  type="checkbox"
++                  data-testid="claim-select"
++                  checked={selected.ids.has(c.id)}
++                  onChange={(e) => selected.toggle(c.id, e.target.checked)}
++                />
++              </td>
+               <td data-testid="claim-number">{c.number ?? ''}</td>
+               <td data-testid="claim-amount">{c.amount}</td>
+               <td data-testid="claim-date">{c.date}</td>
+diff --git a/src/main/frontend/features/claims/selection.ts b/src/main/frontend/features/claims/selection.ts
+new file mode 100644
+index 00000000..7ab7d606
+--- /dev/null
++++ b/src/main/frontend/features/claims/selection.ts
+@@ -0,0 +1,39 @@
++import { useSyncExternalStore } from 'react';
++import { useCurrentSheet } from '../session/session';
++
++// The claims selected (by their checkboxes) for a bulk action: this screen's own choice, kept for
++// the sheet it was made on — loading another sheet starts with nothing selected.
++let state: { sheet: string; ids: ReadonlySet<number> } = { sheet: '', ids: new Set() };
++const listeners = new Set<() => void>();
++
++function set(next: typeof state) {
++  state = next;
++  listeners.forEach((l) => l());
++}
++
++export function useSelectedClaims(): {
++  ids: ReadonlySet<number>;
++  toggle: (id: number, on: boolean) => void;
++  clear: () => void;
++} {
++  const [sheet] = useCurrentSheet();
++  const current = useSyncExternalStore(
++    (l) => {
++      listeners.add(l);
++      return () => listeners.delete(l);
++    },
++    () => state,
++  );
++  const ids = current.sheet === sheet ? current.ids : new Set<number>();
++  return {
++    ids,
++    toggle: (id, on) => {
++      const base = state.sheet === sheet ? state.ids : new Set<number>();
++      const next = new Set(base);
++      if (on) next.add(id);
++      else next.delete(id);
++      set({ sheet, ids: next });
++    },
++    clear: () => set({ sheet, ids: new Set() }),
++  };
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+new file mode 100644
+index 00000000..142d3c72
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+@@ -0,0 +1,64 @@
++package net.officefloor.hq.app.claim;
++
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Set;
++import net.officefloor.hq.app.person.Person;
++import net.officefloor.hq.app.person.PersonRepository;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Actions on many selected claims at once. Each claim is acted on in its own transaction (through
++ * {@link ClaimService}), so one that is refused changes nothing and leaves the others to go ahead.
++ */
++@Service
++public class ClaimBulkService {
++
++    /** How many of the selected claims were acted on, and how many were refused. */
++    public record Result(int done, int refused) {
++    }
++
++    private final ClaimService service;
++    private final ClaimRepository claims;
++    private final PersonRepository people;
++
++    public ClaimBulkService(ClaimService service, ClaimRepository claims, PersonRepository people) {
++        this.service = service;
++        this.claims = claims;
++        this.people = people;
++    }
++
++    /**
++     * Open each selected claim that can be opened, in list order (the order of people, newest claim
++     * first within a person), so their numbers follow that order; each that cannot is left as it is.
++     */
++    public Result open(String sheetId, Collection<Long> ids, String by) {
++        Set<Long> selected = new LinkedHashSet<>(ids);
++        Map<Long, Integer> personOrder = new HashMap<>();
++        List<Person> all = people.findBySheetIdOrderByIdAsc(sheetId);
++        for (int i = 0; i < all.size(); i++) {
++            personOrder.put(all.get(i).getId(), i);
++        }
++        List<Claim> chosen = new ArrayList<>(claims.findBySheetIdOrderByIdDesc(sheetId).stream()
++                .filter(c -> selected.contains(c.getId())).toList());
++        chosen.sort(Comparator.<Claim>comparingInt(c -> personOrder.getOrDefault(c.getPersonId(), Integer.MAX_VALUE))
++                .thenComparing(Claim::getId, Comparator.reverseOrder()));
++        int opened = 0;
++        for (Claim c : chosen) {
++            try {
++                service.changeStatus(sheetId, c.getId(), ClaimStatus.OPEN, by);
++                opened++;
++            } catch (ResponseStatusException refused) {
++                // left as it is
++            }
++        }
++        // a selected id that is not a claim of this sheet is refused too
++        return new Result(opened, selected.size() - opened);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index f4f44420..045d0e42 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -87,10 +87,28 @@ public class ClaimController {
+     public record ByForm(@NotBlank @Size(max = 100) String by) {
+     }
+ 
++    /** The claims selected for a bulk action, and who takes it. */
++    public record BulkForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotBlank @Size(max = 100) String by) {
++    }
++
++    /** What a bulk open did: how many it opened and how many it refused. */
++    public record BulkOpenResult(int opened, int refused) {
++    }
++
+     private final ClaimService service;
++    private final ClaimBulkService bulk;
+ 
+-    public ClaimController(ClaimService service) {
++    public ClaimController(ClaimService service, ClaimBulkService bulk) {
+         this.service = service;
++        this.bulk = bulk;
++    }
++
++    /** Open the selected claims together, in list order; each that cannot be opened is refused. */
++    @PostMapping("/claims/bulk-open")
++    public BulkOpenResult bulkOpen(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @Valid @RequestBody BulkForm body) {
++        ClaimBulkService.Result r = bulk.open(sheet.trim(), body.ids(), body.by().trim());
++        return new BulkOpenResult(r.done(), r.refused());
+     }
+ 
+     /** Every claim on the sheet, newest first. */
