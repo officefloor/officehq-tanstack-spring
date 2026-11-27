@@ -82,8 +82,15 @@ public class RollupService {
 
         /** The late charge on a claim whose figure (bound, else floored live) is {@code base}. */
         public BigDecimal charge(Claim c, BigDecimal base) {
-            if (base == null || today == null || !c.getStatus().isOpen() || pct.signum() == 0
-                    || c.isCorrection()) {
+            if (!c.getStatus().isOpen()) {
+                return zero();
+            }
+            return chargeAsOpen(c, base);
+        }
+
+        /** The late charge a claim would have were it OPEN, whatever its status. */
+        public BigDecimal chargeAsOpen(Claim c, BigDecimal base) {
+            if (base == null || today == null || pct.signum() == 0 || c.isCorrection()) {
                 return zero();
             }
             LocalDate dueBy = c.getDueBy() != null ? c.getDueBy() : c.getDate().plusDays(terms);
@@ -182,6 +189,23 @@ public class RollupService {
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         return figure(sheetRates, floor, late(sheetId), p, c, sheetClaims);
+    }
+
+    /**
+     * The figure a claim would have now as an OPEN claim bound by no statement: the rate in force on
+     * its date for the grade its person had then, at least the floor, with its late charge on top as
+     * of the sheet's today (none: n/a when no rate applies).
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal dueAsOpenUnbound(String sheetId, Person p, Claim c) {
+        BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ONE);
+        List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Late late = late(sheetId);
+        BigDecimal base = inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
+                .map(r -> applyRate(c.getAmount(), r.getPct(), floor, late.rounding(roundOn(c, sheetClaims))))
+                .orElse(null);
+        return base == null ? null : base.add(late.chargeAsOpen(c, base));
     }
 
     /**

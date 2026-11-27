@@ -189,6 +189,13 @@ public class ClaimController {
         return view(sheet, service.approve(sheet.trim(), id, body.by().trim()));
     }
 
+    /** Re-settle a SETTLED claim (a steward): its figure frozen again at today's live figure. */
+    @PostMapping("/claims/{id}/resettle")
+    public ClaimView resettle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return view(sheet, service.resettle(sheet.trim(), id, body.by().trim()));
+    }
+
     /** Reject a PENDING claim with a reason (a steward): it goes back to OPEN. */
     @PostMapping("/claims/{id}/reject")
     public ClaimView reject(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,

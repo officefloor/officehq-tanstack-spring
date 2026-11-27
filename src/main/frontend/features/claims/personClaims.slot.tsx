@@ -32,7 +32,7 @@ function Claimed({ person }: { person: Person }) {
 type Form = { amount: string; date: string; note: string; corrects: string };
 const EMPTY: Form = { amount: '', date: '', note: '', corrects: '' };
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
 
 // A claim's action buttons: its status buttons and its Edit. Every status button is offered; one the
 // claim's status does not allow is refused by the server and shows the claim's error. Only a DRAFT
@@ -129,6 +129,9 @@ function ClaimActions({
       <button type="button" data-testid="claim-reject" disabled={act.isPending} onClick={() => run('reject')}>
         Reject
       </button>
+      <button type="button" data-testid="claim-resettle" disabled={act.isPending} onClick={() => run('resettle')}>
+        Re-settle
+      </button>
       <button type="button" data-testid="claim-edit" onClick={edit}>
         Edit
       </button>
@@ -167,7 +170,7 @@ function ClaimActions({
       )}
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled or void claim cannot change, nor can a claim dated in a closed period.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward; a void claim cannot change, nor can a claim dated in a closed period.
         </span>
       )}
     </>

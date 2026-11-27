@@ -285,6 +285,41 @@ public class ClaimService {
         return saved;
     }
 
+    /**
+     * A steward re-settles a SETTLED claim: its figure is frozen again at what it would be today as an
+     * OPEN claim bound by no statement (today's rates, grades, floor and late charge). Refused (409) for
+     * a user who is not a steward, a claim that is not SETTLED, and a claim dated in a closed period.
+     */
+    @Transactional
+    public Claim resettle(String sheetId, Long id, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward re-settles a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.SETTLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be re-settled");
+        }
+        periods.requireOpenOn(sheetId, claim.getDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        BigDecimal old = claim.getSettledDue();
+        BigDecimal due = rollup.dueAsOpenUnbound(sheetId, person, claim);
+        claim.setSettledDue(due);
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, person, saved, by);
+        auditClaim("CLAIM_RESETTLED", sheetId, by, person, claim, claim.getNumber(),
+                "old", shownDue(old), "new", shownDue(due));
+        rollup.report(sheetId, by, before);
+        return saved;
+    }
+
+    private static String shownDue(BigDecimal due) {
+        return due == null ? "n/a" : due.setScale(2).toPlainString();
+    }
+
     /** A PENDING claim a steward may decide on (409 when it is not PENDING or the user is no steward). */
     private Claim pending(String sheetId, Long id, String by) {
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
