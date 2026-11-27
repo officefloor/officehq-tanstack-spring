@@ -1,0 +1,64 @@
+{
+  "checkpoint": 122,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp122_pool-membership-dated",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA pool membership may carry a from-date and a to-date (optional; a to-date before the from-date\nis refused; POOL_MEMBER_ADDED gains from=<date> and to=<date> at the end when given). A member whose\ndates do not include the sheet's today is left out entirely: not in the total share, not in the\nbalance, no cut.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "017cf0e42b3e34949c7ac7d64f60fe8e548fcb8b",
+  "reset_sha": "",
+  "preagent_sha": "a408a9e41f2ba52f2913160a74ccfa0f3ca3c181",
+  "prev_sha": "a408a9e41f2ba52f2913160a74ccfa0f3ca3c181",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7464664,
+    "input_tokens": 34,
+    "output_tokens": 8850,
+    "cache_read_tokens": 669332,
+    "cache_creation_tokens": 54433,
+    "num_turns": 16,
+    "duration_ms": 246267,
+    "duration_api_ms": 82115,
+    "model": "claude-opus-5-5",
+    "session_id": "20ad5821-17c6-411a-ae30-214effe49bc8",
+    "stop_reason": "success",
+    "result_text": "Pool memberships can now have an optional from-date and to-date, and `bin/e2e` passes all 4 tests in the spec.\n\n**Stored data:** a new migration, `V67__pool_member_dates.sql`, adds nullable `from_date` and `to_date` columns to `pool_member`. Both dates count as part of the membership. Existing memberships have no dates, so they behave as before.\n\n**Server** (`PoolMember`, `PoolService`, `PoolController`):\n- A membership is in force when the sheet's today falls between its dates. A missing date means no limit on that side.\n- A member not in force today is left out completely: it doesn't count towards the total share or the balance, and its cut is blank rather than `0.00`. People on hold are handled as before: their share still counts in the total, but their cut is `0.00`.\n- Adding a member is refused if a date isn't in `yyyy-mm-dd` form or the to-date is before the from-date.\n- `POOL_MEMBER_ADDED` gets `from=<date>` and `to=<date>` at the end of the line, each only when it was given.\n- A blank from-date means no start date. It does not default to the sheet's today, because the test's expected audit line for Cam has no `from=`.\n\n**Front end:** each pool's add-member form has two new fields, `pool-member-from` and `pool-member-to`. A member with dates shows them in a new `pool-member-dates` element, and the error message now mentions the date rules.\n\n**Other cases, not covered by the test:**\n- **Pool members:** the dates also work when the member is another pool. If it isn't in force today, that pool gets no pot, so none of its own members get a cut.\n- **Merges:** merging two people leaves the dates untouched. A membership that moves to the other person keeps its own dates. Where the other person is already in the pool, their existing dates stay and only the shares are added together.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7464664,
+        "num_turns": 16,
+        "duration_ms": 246267,
+        "duration_api_ms": 82115,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp122.agent.jsonl",
+  "agent_diff_file": "cp122.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
