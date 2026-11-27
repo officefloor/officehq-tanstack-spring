@@ -89,7 +89,7 @@ public class AsOfFilter extends OncePerRequestFilter {
                 // (unless the sheet shown had nothing made on or before the date itself).
                 java.util.Set<String> ancestors = new java.util.LinkedHashSet<>();
                 for (String id : shown) {
-                    ancestors.addAll(parents.ancestors(id, SheetParentRepository.RATE_LEVELS));
+                    ancestors.addAll(parents.rateSources(id));
                 }
                 ancestors.removeAll(shown);
                 // While no sheet shown had anything made on or before the date, it falls back on no

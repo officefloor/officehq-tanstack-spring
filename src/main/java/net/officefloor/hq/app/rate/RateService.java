@@ -53,7 +53,7 @@ public class RateService {
         List<Leveled> out = new ArrayList<>();
         list(sheetId).forEach(r -> out.add(new Leveled(r, 0)));
         int level = 0;
-        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
+        for (String ancestor : parents.rateSources(sheetId)) {
             level++;
             for (Rate r : rates.findBySheetIdOrderByGradeAscFromDateAsc(ancestor)) {
                 out.add(new Leveled(r, level));

@@ -3,6 +3,7 @@ package net.officefloor.hq.app.sheet;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 public interface SheetParentRepository extends JpaRepository<SheetParent, String> {
 
@@ -44,6 +45,35 @@ public interface SheetParentRepository extends JpaRepository<SheetParent, String
                 break;
             }
             out.add(at);
+        }
+        return out;
+    }
+
+    /** The sheet the sheet was cloned from, or null when it was not made by a clone. */
+    @Query(value = "SELECT cloned_from FROM sheet WHERE id = ?1", nativeQuery = true)
+    String clonedFromOf(String sheetId);
+
+    /**
+     * The sheets whose rates the sheet falls back on, in order: its ancestors (up to {@link #RATE_LEVELS}
+     * up), then, when it was cloned, the sheet it was cloned from, that sheet's ancestors and its source,
+     * and so on; each once, never the sheet itself.
+     */
+    default List<String> rateSources(String sheetId) {
+        List<String> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>(List.of(sheetId));
+        String at = sheetId;
+        while (at != null) {
+            for (String ancestor : ancestors(at, RATE_LEVELS)) {
+                if (seen.add(ancestor)) {
+                    out.add(ancestor);
+                }
+            }
+            String source = clonedFromOf(at);
+            if (source == null || !seen.add(source)) {
+                break;
+            }
+            out.add(source);
+            at = source;
         }
         return out;
     }

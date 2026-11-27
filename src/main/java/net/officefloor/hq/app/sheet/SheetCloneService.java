@@ -30,7 +30,8 @@ import org.springframework.web.server.ResponseStatusException;
  * aliases, holds, retirements and patrons), pools, periods (all open) and claims (with their logs and lines),
  * the claims numbered afresh by the clone's own numbering in the order the originals were opened.
  * Statements, watches, delegations, period totals, comments, retired numbers, the sheet's parent and
- * its as-of history are not copied.
+ * its as-of history are not copied. The clone records the sheet it was cloned from, whose rates (and
+ * its parents' and source's) it falls back on.
  */
 @Service
 public class SheetCloneService {
@@ -76,6 +77,7 @@ public class SheetCloneService {
         own.put("CREATED_AT", Timestamp.from(Instant.now()));
         own.put("ARCHIVED", false);
         own.put("LAST_CLAIM_NUMBER", 0L);
+        own.put("CLONED_FROM", sheetId);
         try {
             insert("SHEET", own, false);
         } catch (DataIntegrityViolationException raced) {

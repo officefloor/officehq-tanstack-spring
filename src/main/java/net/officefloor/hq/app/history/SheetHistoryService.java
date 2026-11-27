@@ -51,7 +51,7 @@ public class SheetHistoryService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void endOfDay(Sheet sheet) {
         java.util.List<java.util.List<net.officefloor.hq.app.rate.Rate>> ancestorRates = parents
-                .ancestors(sheet.getId(), SheetParentRepository.RATE_LEVELS).stream()
+                .rateSources(sheet.getId()).stream()
                 .map(rates::findBySheetIdOrderByGradeAscFromDateAsc).toList();
         SheetState state = SheetState.of(sheet, rates.findBySheetIdOrderByGradeAscFromDateAsc(sheet.getId()),
                 people.findBySheetIdOrderByPositionAscIdAsc(sheet.getId()), claims.findBySheetIdOrderByIdDesc(sheet.getId()),

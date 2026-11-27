@@ -38,7 +38,8 @@ public class RateController {
     /**
      * A grade's rate as the screen shows it; the percent always carries two decimals, and from is
      * null when the rate applies from the beginning of time; to is null when it has no to-date. Level 0
-     * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up. Version is
+     * is the sheet's own rate; 1 its parent sheet's, 2 the parent's parent's, 3 the next one up; higher levels
+     * are, for a cloned sheet, the sheet it was cloned from, its parents and its source, and so on. Version is
      * how many versions the rate has (it shows its newest). ForwardAfter is the stamp of a forward-only
      * rate (null: it applies to every claim): it applies only to claims whose addedSeq is greater; older
      * lists the rate's older versions, newest first, which a claim added before a forward-only version keeps.

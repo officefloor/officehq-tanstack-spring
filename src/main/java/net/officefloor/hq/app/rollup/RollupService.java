@@ -385,14 +385,15 @@ public class RollupService {
 
     /**
      * The grade's rate in force on the date on the sheet: its own, else (when it has none in force then)
-     * its parent's for that grade and date, then its parent's parent's, up to three levels up.
+     * its parent's for that grade and date, then its parent's parent's, up to three levels up; then, for a
+     * cloned sheet, the sheet it was cloned from (its own, its parents', its source's, and so on).
      */
     public java.util.Optional<Rate> rateInForce(String sheetId, String grade, LocalDate date) {
         java.util.Optional<Rate> own = rates.findInForce(sheetId, grade, date);
         if (own.isPresent()) {
             return own;
         }
-        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
+        for (String ancestor : parents.rateSources(sheetId)) {
             java.util.Optional<Rate> r = rates.findInForce(ancestor, grade, date);
             if (r.isPresent()) {
                 return r;
@@ -407,7 +408,7 @@ public class RollupService {
         if (own.isPresent()) {
             return own;
         }
-        for (String ancestor : parents.ancestors(sheetId, SheetParentRepository.RATE_LEVELS)) {
+        for (String ancestor : parents.rateSources(sheetId)) {
             java.util.Optional<Rate> r = claimRate(ancestor, grade, date, addedSeq);
             if (r.isPresent()) {
                 return r;
