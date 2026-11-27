@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.access.AccessService;
+import net.officefloor.hq.app.person.Person;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,10 +36,12 @@ public class CrewController {
     }
 
     /** A crew as the screen shows it: its lead, members and due-total (two decimals, n/a skipped). */
-    public record CrewView(long id, String name, long leadId, String lead, List<MemberView> members,
+    public record CrewView(long id, String name, Long leadId, String lead, List<MemberView> members,
             String dueTotal) {
         static CrewView of(Crew c, Map<Long, String> dues) {
-            return new CrewView(c.getId(), c.getName(), c.getLead().getId(), c.getLead().getName(),
+            Person lead = c.getLead();
+            return new CrewView(c.getId(), c.getName(), lead == null ? null : lead.getId(),
+                    lead == null ? "" : lead.getName(),
                     c.getMembers().stream().map(MemberView::of).toList(), CrewService.dueTotal(c, dues));
         }
     }

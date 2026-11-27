@@ -16,8 +16,10 @@ import { isOpen } from '../claims/useClaims';
 
 const PCT = /^\d{1,5}(\.\d{1,2})?$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
 
-// The sheet's rates: per grade the rate in force on the sheet's today, every rate the sheet holds
+// The sheet's rates: per grade the rate in force on the sheet's today and on the first of each
+// month of today's calendar year, every rate the sheet holds
 // (by grade, then from-date) with its newest version and how many versions it has, and a form that
 // sets one (setting a grade and from-date again adds a version).
 function Rates({ sheetId, user }: { sheetId: string; user: string }) {
@@ -69,6 +71,33 @@ function Rates({ sheetId, user }: { sheetId: string; user: string }) {
           ))}
         </tbody>
       </table>
+      {today && (
+        <table data-testid="rate-calendar">
+          <thead>
+            <tr>
+              <th>Grade</th>
+              {MONTHS.map((m) => (
+                <th key={m}>{`${today.slice(0, 4)}-${m}`}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {GRADES.map((g) => (
+              <tr key={g}>
+                <td>{g}</td>
+                {MONTHS.map((m) => {
+                  const month = `${today.slice(0, 4)}-${m}`;
+                  return (
+                    <td key={m} data-testid={`rate-month-${g}-${month}`}>
+                      {rateOn(rates.data, g, `${month}-01`) ?? 'n/a'}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       <table data-testid="rate-list">
         <thead>
           <tr>

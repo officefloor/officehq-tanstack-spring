@@ -65,8 +65,8 @@ public class PersonTransferService {
      * comments. Each claim that had a number takes the next number of the other sheet, in the order the
      * claims were opened (by the sheet's today when each was opened, then by the order they were added);
      * a figure a statement bound is kept, and their statements are carried with them; claim references and
-     * settle batches are not. They leave this sheet entirely: patron links (either way), crews they lead, crew
-     * memberships, pool
+     * settle batches are not. They leave this sheet entirely: patron links (either way), crew
+     * memberships, the lead of crews they lead (each crew kept, with its members, and no lead), pool
      * memberships, holds, watches and closed periods' fixed totals are dropped, and the
      * numbers their claims had in a period series are retired here. Refused for a retired person, this
      * sheet's own id (or none), a sheet the user may not change. When the person's name or an alias is
@@ -196,9 +196,8 @@ public class PersonTransferService {
         // Everything tying the person to this sheet is dropped.
         native_("DELETE FROM person_patron WHERE person_id = :p OR patron_id = :p", pid, null);
         native_("DELETE FROM pool_member WHERE person_id = :p", pid, null);
-        native_("DELETE FROM crew_member WHERE person_id = :p OR crew_id IN (SELECT id FROM crew WHERE lead_id = :p)",
-                pid, null);
-        native_("DELETE FROM crew WHERE lead_id = :p", pid, null);
+        native_("DELETE FROM crew_member WHERE person_id = :p", pid, null);
+        native_("UPDATE crew SET lead_id = NULL WHERE lead_id = :p", pid, null);
         native_("DELETE FROM person_watch WHERE person_id = :p", pid, null);
         native_("DELETE FROM person_snapshot_line WHERE person_id = :p", pid, null);
         native_("DELETE FROM person_hold WHERE person_id = :p", pid, null);

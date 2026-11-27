@@ -62,14 +62,19 @@ public class PoolService {
     /**
      * A crew as a pool (never stored): its name, the lead then the members in the order they were added, at
      * equal shares of 100.00 split as patrons' shares are (each the even split rounded down to the hundredth,
-     * the remainder on the lead). Its id and its members' ids are negative, so they never meet a stored one's.
+     * the remainder on the lead, or on the first member when the crew has no lead). Its id and its members' ids are negative, so they never meet a stored one's.
      */
     static Pool crewPool(Crew crew) {
         Pool pool = Pool.ofCrew(-crew.getId(), crew.getSheetId(), crew.getName());
         List<Person> persons = new java.util.ArrayList<>();
-        persons.add(crew.getLead());
+        if (crew.getLead() != null) {
+            persons.add(crew.getLead());
+        }
         crew.getMembers().forEach(m -> persons.add(m.getPerson()));
         long count = persons.size();
+        if (count == 0) {
+            return pool;
+        }
         long each = 10000 / count;
         long base = -crew.getId() * CREW_MEMBER_SPAN;
         for (int i = 0; i < persons.size(); i++) {

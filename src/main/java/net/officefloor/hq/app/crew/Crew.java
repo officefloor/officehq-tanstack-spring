@@ -31,8 +31,9 @@ public class Crew {
     @Column(name = "name", nullable = false, updatable = false)
     private String name;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "lead_id", nullable = false)
+    /** The crew's lead; null once the lead has left the sheet (transferred away). */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "lead_id")
     private Person lead;
 
     @OneToMany(mappedBy = "crew", cascade = CascadeType.ALL, orphanRemoval = true)

@@ -64,7 +64,9 @@ public class CrewService {
     public static String dueTotal(Crew crew, Map<Long, String> dues) {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         java.util.List<Long> ids = new java.util.ArrayList<>();
-        ids.add(crew.getLead().getId());
+        if (crew.getLead() != null) {
+            ids.add(crew.getLead().getId());
+        }
         crew.getMembers().forEach(m -> ids.add(m.getPerson().getId()));
         for (Long id : ids) {
             String due = dues.get(id);
@@ -114,7 +116,7 @@ public class CrewService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such crew"));
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
-        if (crew.getLead().getId().equals(person.getId())) {
+        if (crew.getLead() != null && crew.getLead().getId().equals(person.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The lead is not a member of their own crew");
         }
         if (crew.getMembers().stream().anyMatch(m -> m.getPerson().getId().equals(person.getId()))) {

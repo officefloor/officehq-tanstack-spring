@@ -5,12 +5,13 @@ import { getJson } from '../../api/http';
 /** A member of a crew: a person of the sheet (never the crew's lead). */
 export type CrewMemberView = { id: number; personId: number; name: string };
 
-/** One of the sheet's crews: a trimmed name (once per sheet), its lead, its members in the order they were
+/** One of the sheet's crews: a trimmed name (once per sheet), its lead (none, with a blank name, once the lead
+ *  was transferred away), its members in the order they were
  *  added, and its due-total: the lead's and the members' due-totals added up, n/a skipped (two decimals). */
 export type CrewView = {
   id: number;
   name: string;
-  leadId: number;
+  leadId: number | null;
   lead: string;
   members: CrewMemberView[];
   dueTotal: string;
