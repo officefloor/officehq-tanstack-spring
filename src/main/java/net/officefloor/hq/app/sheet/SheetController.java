@@ -41,13 +41,17 @@ public class SheetController {
      */
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
-            String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
+            Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
             for (String g : GRADES) {
                 gradeTerms.put(g, settings.gradeTermsOn(g, today));
+            }
+            Map<String, Integer> gradeGrace = new LinkedHashMap<>();
+            for (String g : GRADES) {
+                gradeGrace.put(g, settings.gradeGraceOn(g, today));
             }
             Map<String, String> perms = new LinkedHashMap<>();
             for (String a : Settings.PERM_ACTIONS) {
@@ -62,7 +66,7 @@ public class SheetController {
                     limit == null ? null : limit.toPlainString(),
                     settings.floorOn(today).toPlainString(), settings.termsOn(today),
                     settings.latePctOn(today).toPlainString(), s.getPolicyDate(),
-                    s.getPeriodNumberingFrom(), gradeTerms,
+                    s.getPeriodNumberingFrom(), gradeTerms, gradeGrace,
                     cap == null ? null : cap.toPlainString(),
                     proofThreshold == null ? null : proofThreshold.toPlainString(),
                     noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
@@ -326,6 +330,14 @@ public class SheetController {
     public SheetView setGradeTerms(@PathVariable @NotBlank @Size(max = 100) String id,
             @PathVariable String grade, @Valid @RequestBody GradeTermsForm body) {
         return view(service.setDated(id.trim(), Settings.TERMS + "-" + grade,
+                body.termsValue() == null ? null : body.termsValue().toString(), body.fromDate(), body.by().trim()));
+    }
+
+    /** Give a grade (A, B or C) grace days (a whole number, 0 to 36500), or blank: none; dated like the floor. */
+    @PutMapping("/{id}/settings/grace-{grade:[ABC]}")
+    public SheetView setGradeGrace(@PathVariable @NotBlank @Size(max = 100) String id,
+            @PathVariable String grade, @Valid @RequestBody GradeTermsForm body) {
+        return view(service.setDated(id.trim(), Settings.GRADE_GRACE_PREFIX + grade,
                 body.termsValue() == null ? null : body.termsValue().toString(), body.fromDate(), body.by().trim()));
     }
 

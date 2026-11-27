@@ -23,6 +23,8 @@ public final class Settings {
     public static final String NOTE_THRESHOLD = "note-threshold";
     /** Grace days: a whole number, not dated; none: off. */
     public static final String GRACE_DAYS = "grace-days";
+    /** A grade's grace days: grace-&lt;grade&gt;, a whole number, dated; none: no grace. */
+    public static final String GRADE_GRACE_PREFIX = "grace-";
     /** Entry date: a date, not dated; none: off (a new claim's default date is the sheet's today). */
     public static final String ENTRY_DATE = "entry-date";
 
@@ -94,6 +96,15 @@ public final class Settings {
     public int termsFor(String grade, LocalDate on) {
         Integer own = grade == null ? null : gradeTermsOn(grade, on);
         return own != null ? own : termsOn(on);
+    }
+
+    /** A grade's grace days in force on a date (setting grace-&lt;grade&gt;, dated); none: no grace. */
+    public Integer gradeGraceOn(String grade, LocalDate on) {
+        if (grade == null) {
+            return null;
+        }
+        String v = valueOn(GRADE_GRACE_PREFIX + grade, on);
+        return v == null ? null : Integer.valueOf(v);
     }
 
     /** The clerk limit in force on a date; none: no limit. */

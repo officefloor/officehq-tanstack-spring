@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { datedOn, START_FLOOR, START_LATE_PCT } from '../sheet/sheet';
+import { datedOn, graceOn, START_FLOOR, START_LATE_PCT } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 
 /**
@@ -177,11 +177,12 @@ function addDays(date: string, days: number): string {
  * due-by (fixed when it was created; else its date plus the terms) is before today gains, for every full 30 days
  * it is overdue, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of its
  * figure, each rounded to two decimals by the claim's rounding, added up; a boundary at 0.00 adds nothing.
- * Never bound by a statement.
+ * Never bound by a statement. With grace days in force on the claim's date for `grade` (its person's
+ * grade then), the overdue days and the boundaries count from its due-by plus the grace.
  */
-export function lateCharge(claim: DueClaim, base: string, late: Late): string {
+export function lateCharge(claim: DueClaim, base: string, late: Late, grade?: string): string {
   if (base === NA || (claim.status !== 'OPEN' && claim.status !== 'PENDING') || isCorrection(claim)) return '0.00';
-  const dueBy = claim.dueBy ?? addDays(claim.date, late.terms);
+  const dueBy = addDays(claim.dueBy ?? addDays(claim.date, late.terms), graceOn(late, grade, claim.date));
   const overdueDays = daysBetween(dueBy, late.today);
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
   const charges: string[] = [];
@@ -212,7 +213,7 @@ export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate
   if (claim.settledDue !== null) return claim.settledDue;
   const base = isBound(claim) ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, roundingOf(claim, late));
   if (base === NA) return NA;
-  const due = sumKnown([base, lateCharge(claim, base, late)]);
+  const due = sumKnown([base, lateCharge(claim, base, late, grade)]);
   if (isCorrection(claim)) return due;
   const min = floorOn(claim, late, floor);
   return hundredths(due) < hundredths(min) ? show(hundredths(min)) : due;

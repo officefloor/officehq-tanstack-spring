@@ -661,7 +661,7 @@ public class ClaimService {
         BigDecimal base = claim.isBound() ? claim.getStatedDue()
                 : rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate(), rounding);
         // the late charge on the figure, then the floor (a correction has neither)
-        return rollup.late(sheetId).due(claim, base);
+        return rollup.late(sheetId).due(claim, person.gradeOn(claim.getDate()), base);
     }
 
     /**

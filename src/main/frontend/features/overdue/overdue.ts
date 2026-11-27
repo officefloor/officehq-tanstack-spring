@@ -4,6 +4,7 @@ import type { Person } from '../people/people';
 import { claimDue, sumKnown } from '../rates/rates';
 import type { Rate } from '../rates/rates';
 import type { Late } from '../sheet/sheet';
+import { graceOn } from '../sheet/sheet';
 import { gradeOn } from '../people/people';
 
 /** A date (yyyy-mm-dd) plus a number of days, as yyyy-mm-dd. */
@@ -22,10 +23,11 @@ export function dueBy(claim: Claim, terms: number): string {
 
 /**
  * A claim is overdue when it is OPEN (or PENDING) and its due-by is before the sheet's today — unless
- * it is deferred (until a date after the sheet's today).
+ * it is deferred (until a date after the sheet's today). With grace days (those in force on the claim's
+ * date for its person's grade then — see `graceOn`), its due-by plus them must be before today.
  */
-export function isOverdue(claim: Claim, terms: number, today: string): boolean {
-  return isOpen(claim.status) && !claim.deferred && dueBy(claim, terms) < today;
+export function isOverdue(claim: Claim, terms: number, today: string, grace = 0): boolean {
+  return isOpen(claim.status) && !claim.deferred && addDays(dueBy(claim, terms), grace) < today;
 }
 
 /**
@@ -43,7 +45,7 @@ export function personOverdue(
 ): { count: number; total: string } {
   const held = heldIds([person]);
   const overdue = claims.filter(
-    (c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today),
+    (c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today, graceOn(late, gradeOn(person, c.date), c.date)),
   );
   return { count: overdue.length, total: sumKnown(overdue.map((c) => claimDue(c, gradeOn(person, c.date), rates, floor, { ...late, terms, today }))) };
 }

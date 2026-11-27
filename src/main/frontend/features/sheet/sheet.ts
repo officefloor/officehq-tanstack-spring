@@ -11,7 +11,7 @@ export type Dated = { from: string; value: string | null };
  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
  */
-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; noteThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean };
+export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; noteThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean };
 
 /** The sheet's starting floor and late percent: in force before every from-date recorded. */
 export const START_FLOOR = '1.00';
@@ -64,13 +64,26 @@ export function useSheetTerms(): number | undefined {
  * set) — a claim rounding by a date before it rounds half up, else half to even — and the sheet's cap
  * (two decimals; null: none): a person's due-total is at most it.
  */
-export type Late = { pct: string; terms: number; today: string; policy: string; cap?: string | null; floors?: Dated[]; pcts?: Dated[] };
+export type Late = { pct: string; terms: number; today: string; policy: string; cap?: string | null; floors?: Dated[]; pcts?: Dated[]; graces?: Record<string, Dated[]> };
+
+/**
+ * The grace days (setting grace-<grade>, dated) in force on a claim's date for the grade its person had
+ * on that date: an overdue claim counts from its due-by plus them; 0 when none.
+ */
+export function graceOn(late: Late | undefined, grade: string | undefined, date: string): number {
+  if (!late?.graces || !grade) return 0;
+  const v = datedOn(late.graces[grade], date, '');
+  return v === '' ? 0 : Number(v);
+}
 
 /** The late charge settings of a sheet as read: the dated floor and late percent go with them. */
 export function lateOf(data: SheetInfo): Late {
   return {
     pct: data.latePct, terms: data.terms, today: data.today, policy: data.policyDate ?? data.today, cap: data.cap,
     floors: data.dated?.floor ?? [], pcts: data.dated?.['late-pct'] ?? [],
+    graces: Object.fromEntries(
+      Object.entries(data.dated ?? {}).filter(([k]) => /^grace-[ABC]$/.test(k)).map(([k, v]) => [k.slice('grace-'.length), v]),
+    ),
   };
 }
 

@@ -10,7 +10,7 @@ import { claimsKey, heldIds, sumAmounts, useClaims } from './claims';
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
 import { claimPeriodDate, periodOf, usePeriods } from '../periods/periods';
-import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
+import { graceOn, useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { dueBy, isOverdue } from '../overdue/overdue';
 import { gradeOn, usePeople } from '../people/people';
 import { useSelectedClaims } from './selection';
@@ -494,7 +494,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-corrects">{c.corrects ?? ''}</td>
               <td data-testid="claim-split-from">{c.splitFrom ?? ''}</td>
               <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>
-              <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today) ? 'yes' : 'no') : ''}</td>
+              <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today, graceOn(late, gradeOn(person, c.date), c.date)) ? 'yes' : 'no') : ''}</td>
               <td data-testid="claim-status">{c.status}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</td>

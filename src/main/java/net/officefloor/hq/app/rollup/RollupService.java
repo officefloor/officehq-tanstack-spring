@@ -85,32 +85,42 @@ public class RollupService {
                     : RoundingMode.HALF_EVEN;
         }
 
-        /** Whether a claim is overdue: OPEN (or PENDING) and its due-by is before today. */
-        public boolean overdue(Claim c) {
+        /**
+         * The date a claim's overdue days count from: its due-by plus the grace days in force on its date
+         * for {@code grade} (the grade its person had on the claim's date), else its due-by.
+         */
+        public LocalDate graceDueBy(Claim c, String grade) {
+            LocalDate dueBy = dueBy(c);
+            Integer grace = settings.gradeGraceOn(grade, c.getDate());
+            return grace == null ? dueBy : dueBy.plusDays(grace);
+        }
+
+        /** Whether a claim is overdue: OPEN (or PENDING) and its due-by plus any grace is before today. */
+        public boolean overdue(Claim c, String grade) {
             if (today == null || !c.getStatus().isOpen()) {
                 return false;
             }
-            return dueBy(c).isBefore(today);
+            return graceDueBy(c, grade).isBefore(today);
         }
 
         /** The late charge on a claim whose figure (bound, else the rate figure alone) is {@code base}. */
-        public BigDecimal charge(Claim c, BigDecimal base) {
+        public BigDecimal charge(Claim c, String grade, BigDecimal base) {
             if (!c.getStatus().isOpen()) {
                 return zero();
             }
-            return chargeAsOpen(c, base);
+            return chargeAsOpen(c, grade, base);
         }
 
         /**
          * The late charge a claim would have were it OPEN, whatever its status: for each full 30 days
-         * it is overdue, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ...
-         * days) of its figure, each rounded like the claim, added up; a boundary at 0.00 adds nothing.
+         * it is overdue, the late percent in force on that boundary date (its due-by plus any grace, plus
+         * 30, 60, 90 ... days) of its figure, each rounded like the claim, added up; a boundary at 0.00 adds nothing.
          */
-        public BigDecimal chargeAsOpen(Claim c, BigDecimal base) {
+        public BigDecimal chargeAsOpen(Claim c, String grade, BigDecimal base) {
             if (base == null || today == null || c.isCorrection()) {
                 return zero();
             }
-            LocalDate dueBy = dueBy(c);
+            LocalDate dueBy = graceDueBy(c, grade);
             long periods = dueBy.isBefore(today) ? ChronoUnit.DAYS.between(dueBy, today) / 30 : 0;
             BigDecimal total = zero();
             RoundingMode mode = rounding(c.getDate());
@@ -124,21 +134,21 @@ public class RollupService {
         }
 
         /** A figure with the claim's late charge added on top (none stays none). */
-        public BigDecimal withCharge(Claim c, BigDecimal base) {
-            return base == null ? null : base.add(charge(c, base));
+        public BigDecimal withCharge(Claim c, String grade, BigDecimal base) {
+            return base == null ? null : base.add(charge(c, grade, base));
         }
 
         /**
          * A claim's due from its figure (bound, else the rate figure alone): the greater of the floor in
          * force on its date and the figure plus its late charge; a correction has neither (none stays none).
          */
-        public BigDecimal due(Claim c, BigDecimal base) {
-            return floored(c, withCharge(c, base));
+        public BigDecimal due(Claim c, String grade, BigDecimal base) {
+            return floored(c, withCharge(c, grade, base));
         }
 
         /** As {@link #due}, with the late charge the claim would have were it OPEN. */
-        public BigDecimal dueAsOpen(Claim c, BigDecimal base) {
-            return floored(c, base == null ? null : base.add(chargeAsOpen(c, base)));
+        public BigDecimal dueAsOpen(Claim c, String grade, BigDecimal base) {
+            return floored(c, base == null ? null : base.add(chargeAsOpen(c, grade, base)));
         }
 
         /** A figure raised to the claim's floor when below it; a correction has no floor. */
@@ -210,7 +220,7 @@ public class RollupService {
                     : counted.stream().map(c -> figure(sheetRates, late, p, c, sheetClaims)).filter(Objects::nonNull)
                             .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
             due = capped(cap, due);
-            BigDecimal overdue = counted.stream().filter(late::overdue)
+            BigDecimal overdue = counted.stream().filter(c -> late.overdue(c, p.gradeOn(c.getDate())))
                     .map(c -> figure(sheetRates, late, p, c, sheetClaims)).filter(Objects::nonNull)
                     .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
             overdues.add(overdue);
@@ -261,7 +271,7 @@ public class RollupService {
         BigDecimal base = inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
                 .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))
                 .orElse(null);
-        return late.dueAsOpen(c, base);
+        return late.dueAsOpen(c, p.gradeOn(c.getDate()), base);
     }
 
     /**
@@ -299,7 +309,7 @@ public class RollupService {
         List<BigDecimal> shown = new ArrayList<>();
         for (int i = 0; i < counted.size(); i++) {
             Claim c = counted.get(i);
-            shown.add(c.getSettledDue() != null ? c.getSettledDue() : late.due(c, figures.get(i)));
+            shown.add(c.getSettledDue() != null ? c.getSettledDue() : late.due(c, p.gradeOn(c.getDate()), figures.get(i)));
         }
         // n/a when the grade has no rate today and no counted claim keeps a fixed figure, a figure at a
         // grade the person had on the claim's date other than today's, or a figure dated up to today
@@ -449,9 +459,9 @@ public class RollupService {
             return c.getSettledDue();
         }
         if (c.isBound()) {
-            return late.due(c, c.getStatedDue());
+            return late.due(c, p.gradeOn(c.getDate()), c.getStatedDue());
         }
-        return late.due(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
+        return late.due(c, p.gradeOn(c.getDate()), inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
                 .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))
                 .orElse(null));
     }
