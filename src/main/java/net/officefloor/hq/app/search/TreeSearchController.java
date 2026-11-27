@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Searches a sheet's whole tree (its topmost ancestor and every descendant of it) for people whose
  * name or an alias contains the text, ignoring case. Served outside {@code /api/sheets/<id>}, so it
- * reads the store as it is now.
+ * reads the store as it is now. Also exports everyone in the tree.
  */
 @RestController
 @RequestMapping("/api/tree-search")
@@ -48,6 +48,41 @@ public class TreeSearchController {
     @Transactional(readOnly = true)
     public List<Match> search(@PathVariable String sheetId, @RequestParam(defaultValue = "") String q) {
         String text = q.toLowerCase(Locale.ROOT);
+        List<Match> out = new ArrayList<>();
+        for (String id : treeOrder(sheetId)) {
+            RollupService.Snapshot snap = rollup.snapshot(id);
+            for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(id)) {
+                if (!matches(p, text)) {
+                    continue;
+                }
+                RollupService.Figures f = snap.people().get(p.getId());
+                out.add(new Match(id, p.getName() + " (" + personService.gradeToday(id, p) + ")", f == null ? "n/a" : f.dueTotal()));
+            }
+        }
+        return out;
+    }
+
+    /** One exported person: the sheet, the name, the grade in force on that sheet's today, and the due-total (two decimals or n/a). */
+    public record ExportRow(String sheet, String name, String grade, String dueTotal) {
+    }
+
+    /** Everyone in the tree (retired too): this sheet's people first in list order, then the tree's other sheets' by sheet id. */
+    @GetMapping("/{sheetId}/export")
+    @Transactional(readOnly = true)
+    public List<ExportRow> export(@PathVariable String sheetId) {
+        List<ExportRow> out = new ArrayList<>();
+        for (String id : treeOrder(sheetId)) {
+            RollupService.Snapshot snap = rollup.snapshot(id);
+            for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(id)) {
+                RollupService.Figures f = snap.people().get(p.getId());
+                out.add(new ExportRow(id, p.getName(), personService.gradeToday(id, p), f == null ? "n/a" : f.dueTotal()));
+            }
+        }
+        return out;
+    }
+
+    /** This sheet, then every other sheet of its tree (its topmost ancestor and all under it) by sheet id. */
+    private List<String> treeOrder(String sheetId) {
         String root = sheetId;
         Set<String> seen = new HashSet<>(List.of(sheetId));
         for (String at = parents.parentOf(sheetId); at != null && seen.add(at); at = parents.parentOf(at)) {
@@ -59,18 +94,7 @@ public class TreeSearchController {
         List<String> ids = new ArrayList<>();
         ids.add(sheetId);
         ids.addAll(tree.stream().sorted().toList());
-        List<Match> out = new ArrayList<>();
-        for (String id : ids) {
-            RollupService.Snapshot snap = rollup.snapshot(id);
-            for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(id)) {
-                if (!matches(p, text)) {
-                    continue;
-                }
-                RollupService.Figures f = snap.people().get(p.getId());
-                out.add(new Match(id, p.getName() + " (" + personService.gradeToday(id, p) + ")", f == null ? "n/a" : f.dueTotal()));
-            }
-        }
-        return out;
+        return ids;
     }
 
     private static boolean matches(Person p, String text) {
