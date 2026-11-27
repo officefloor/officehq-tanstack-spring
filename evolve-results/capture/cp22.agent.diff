@@ -1,0 +1,390 @@
+diff --git a/src/main/frontend/features/claims/claimedTotal.slot.tsx b/src/main/frontend/features/claims/claimedTotal.slot.tsx
+index cceb6065..31165b28 100644
+--- a/src/main/frontend/features/claims/claimedTotal.slot.tsx
++++ b/src/main/frontend/features/claims/claimedTotal.slot.tsx
+@@ -1,12 +1,14 @@
+ import { HomeMain } from '../../slots/defs/homeMain';
+-import { sumAmounts, useClaims } from './claims';
++import { usePeople } from '../people/people';
++import { heldIds, sumAmounts, useClaims } from './claims';
+ 
+-// The sheet's claimed-total: everyone's claims added up.
++// The sheet's claimed-total: everyone's claims that count added up (not the open ones of people on hold).
+ function ClaimedTotal() {
+   const claims = useClaims();
++  const people = usePeople();
+   return (
+     <section data-testid="rollup">
+-      Claimed total <strong data-testid="rollup-claimed-total">{sumAmounts(claims.data ?? [])}</strong>
++      Claimed total <strong data-testid="rollup-claimed-total">{sumAmounts(claims.data ?? [], heldIds(people.data ?? []))}</strong>
+     </section>
+   );
+ }
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 3ac6de01..32243199 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -6,9 +6,20 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+ 
+ export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null };
+ 
+-/** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
+-export function counts(c: Claim): boolean {
+-  return c.status === 'OPEN' || c.status === 'SETTLED';
++/** The ids of the people on hold (from the sheet's people). */
++export function heldIds(people: ReadonlyArray<{ id: number; held: boolean }>): ReadonlySet<number> {
++  return new Set(people.filter((p) => p.held).map((p) => p.id));
++}
++
++const NONE_HELD: ReadonlySet<number> = new Set();
++
++/**
++ * Only OPEN and SETTLED claims count toward claimed, due-total and every total — except that the
++ * OPEN claims of a person on hold (their id in `held`) count in none of them.
++ */
++export function counts(c: Claim, held: ReadonlySet<number> = NONE_HELD): boolean {
++  if (c.status === 'SETTLED') return true;
++  return c.status === 'OPEN' && !held.has(c.personId);
+ }
+ 
+ export const claimsKey = (sheet: string) => ['sheet', sheet, 'claims'] as const;
+@@ -23,8 +34,8 @@ export function useClaims() {
+   });
+ }
+ 
+-/** The amounts of the claims that count (OPEN and SETTLED) added up exactly (in cents), shown with two decimals. */
+-export function sumAmounts(claims: Claim[]): string {
+-  const cents = claims.filter(counts).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
++/** The amounts of the claims that count (SETTLED, and OPEN unless their person is held) added up exactly (in cents), shown with two decimals. */
++export function sumAmounts(claims: Claim[], held: ReadonlySet<number> = NONE_HELD): string {
++  const cents = claims.filter((c) => counts(c, held)).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
+   return (cents / 100).toFixed(2);
+ }
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 697ec328..e86ffec0 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -22,7 +22,7 @@ function ClaimedHead() {
+ function Claimed({ person }: { person: Person }) {
+   const claims = useClaims();
+   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+-  return <td data-testid="person-claimed">{sumAmounts(mine)}</td>;
++  return <td data-testid="person-claimed">{sumAmounts(mine, person.held ? new Set([person.id]) : undefined)}</td>;
+ }
+ 
+ type Form = { amount: string; date: string; note: string };
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+new file mode 100644
+index 00000000..46b08a1c
+--- /dev/null
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -0,0 +1,62 @@
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../query/submitOnce';
++import { useCurrentSheet, useCurrentUser } from '../session/session';
++import { peopleKey } from './people';
++import type { Person } from './people';
++
++// Hold: on a person's row whether they are on hold, and a button that puts them on hold or takes
++// them off it. While held, their OPEN claims count in no live total (their settled ones still do).
++
++function HoldHead() {
++  return (
++    <>
++      <th>Hold</th>
++      <th />
++    </>
++  );
++}
++
++function PersonHold({ person }: { person: Person }) {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const queryClient = useQueryClient();
++  const toggle = useMutation({
++    mutationFn: (hold: boolean) =>
++      postJson<Person>(
++        `/api/sheets/${encodeURIComponent(sheet)}/people/${person.id}/${hold ? 'hold' : 'release'}`,
++        { by: user },
++      ),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
++    },
++  });
++  const run = useSubmitOnce(toggle);
++
++  return (
++    <>
++      <td data-testid="person-hold">{person.held ? 'yes' : 'no'}</td>
++      <td>
++        <button
++          type="button"
++          data-testid="person-hold-toggle"
++          disabled={toggle.isPending}
++          onClick={() => run(!person.held)}
++        >
++          {person.held ? 'Release' : 'Hold'}
++        </button>
++        {toggle.isError && (
++          <span data-testid="person-error">
++            The hold could not be changed (someone else may have changed it; re-load the sheet).
++          </span>
++        )}
++      </td>
++    </>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 35, Component: HoldHead }),
++  PersonColumns.fill({ order: 35, Component: PersonHold }),
++];
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index db38cbd7..6427867f 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -5,7 +5,8 @@ import { useCurrentSheet } from '../session/session';
+ 
+ /**
+  * A person; `version` is raised on every save (an edit sends the version its editor loaded). A
+- * person with a retirement date (`retiredFrom`) is retired, whatever the date.
++ * person with a retirement date (`retiredFrom`) is retired, whatever the date. A person on hold
++ * (`held`) has their OPEN claims counted in no live total.
+  */
+ export type Person = {
+   id: number;
+@@ -14,6 +15,7 @@ export type Person = {
+   version: number;
+   retired: boolean;
+   retiredFrom: string | null;
++  held: boolean;
+ };
+ 
+ export const GRADES = ['A', 'B', 'C'] as const;
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index c8f825e0..ba70f68a 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -7,7 +7,7 @@ import { postJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+-import { counts, useClaims } from '../claims/claims';
++import { counts, heldIds, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ import { NA, claimDue, fixedDue, sumKnown, useRateByGrade, useRates } from '../rates/rates';
+ import type { Rate } from '../rates/rates';
+@@ -34,7 +34,7 @@ const EMPTY: Form = { name: '', from: '', to: '' };
+ function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>): string {
+   const dues: string[] = [];
+   for (const person of people) {
+-    const mine = claims.filter((c) => c.personId === person.id && counts(c));
++    const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
+     const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
+     if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) continue; // their due-total is n/a
+     for (const c of mine) {
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index c95954a4..c1a1b3d9 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -8,7 +8,7 @@ import { putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { GRADES, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+-import { counts, useClaims } from '../claims/claims';
++import { counts, heldIds, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ import { NA, claimDue, fixedDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
+ import { useSheetToday } from '../sheet/sheet';
+@@ -144,7 +144,7 @@ function DueTotalHead() {
+  * that counts keeps a figure, when it is the sum of the figures there are.
+  */
+ function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>): string {
+-  const mine = claims.filter((c) => c.personId === person.id && counts(c));
++  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
+   const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
+   if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) return NA;
+   return sumKnown(mine.map((c) => claimDue(c, person.grade, rates)));
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 73aac9f7..9d879ec3 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -31,6 +31,10 @@ public class Person {
+     @Column(name = "retired_from")
+     private LocalDate retiredFrom;
+ 
++    /** Whether the person is on hold: their OPEN claims then count in no live total. */
++    @Column(name = "held", nullable = false)
++    private boolean held;
++
+     /** Raised on every save; an edit made from an older version is refused. */
+     @Version
+     @Column(name = "version", nullable = false)
+@@ -81,6 +85,14 @@ public class Person {
+         this.retiredFrom = retiredFrom;
+     }
+ 
++    public boolean isHeld() {
++        return held;
++    }
++
++    public void setHeld(boolean held) {
++        this.held = held;
++    }
++
+     public boolean isRetired() {
+         return retiredFrom != null;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 12f0a6bc..12719052 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -25,10 +25,10 @@ import org.springframework.web.server.ResponseStatusException;
+ public class PersonController {
+ 
+     public record PersonView(Long id, String name, String grade, long version, boolean retired,
+-            LocalDate retiredFrom) {
++            LocalDate retiredFrom, boolean held) {
+         static PersonView of(Person p) {
+             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
+-                    p.getRetiredFrom());
++                    p.getRetiredFrom(), p.isHeld());
+         }
+     }
+ 
+@@ -58,6 +58,10 @@ public class PersonController {
+         }
+     }
+ 
++    /** The hold / release form: who is acting. */
++    public record ByForm(@NotBlank @Size(max = 100) String by) {
++    }
++
+     private final PersonService service;
+ 
+     public PersonController(PersonService service) {
+@@ -90,4 +94,16 @@ public class PersonController {
+             @Valid @RequestBody RetireForm body) {
+         return PersonView.of(service.retire(sheet.trim(), id, body.fromValue(), body.by().trim()));
+     }
++
++    @PostMapping("/{id}/hold")
++    public PersonView hold(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @Valid @RequestBody ByForm body) {
++        return PersonView.of(service.setHeld(sheet.trim(), id, true, body.by().trim()));
++    }
++
++    @PostMapping("/{id}/release")
++    public PersonView release(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @Valid @RequestBody ByForm body) {
++        return PersonView.of(service.setHeld(sheet.trim(), id, false, body.by().trim()));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 8725a0bb..d03bf726 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -82,6 +82,26 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /**
++     * Put a person on hold, or take them off it. Refused (409) when they already are as asked (someone
++     * else held or released them meanwhile).
++     */
++    @Transactional
++    public Person setHeld(String sheetId, Long id, boolean held, String by) {
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        if (person.isHeld() == held) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    held ? "the person is already on hold" : "the person is not on hold");
++        }
++        person.setHeld(held);
++        Person saved = save(person);
++        audit.change(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, by, "name", person.getName());
++        rollup.report(sheetId, by, before);
++        return saved;
++    }
++
+     /** Save, refusing a name another person took meanwhile (the store keeps names unique). */
+     private Person save(Person person) {
+         try {
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index fc9b2a9a..1e69c428 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -13,6 +13,7 @@ import java.util.Optional;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.claim.Claim;
+ import net.officefloor.hq.app.claim.ClaimRepository;
++import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.rate.Rate;
+@@ -73,7 +74,7 @@ public class RollupService {
+         BigDecimal dueTotal = zero();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             List<Claim> counted = sheetClaims.stream()
+-                    .filter(c -> c.getPersonId().equals(p.getId()) && c.getStatus().counts()).toList();
++                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
+             BigDecimal claimed = counted.stream().map(Claim::getAmount).reduce(zero(), BigDecimal::add)
+                     .setScale(2, RoundingMode.UNNECESSARY);
+             boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
+@@ -105,7 +106,7 @@ public class RollupService {
+         BigDecimal total = zero();
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             List<Claim> counted = sheetClaims.stream()
+-                    .filter(c -> c.getPersonId().equals(p.getId()) && c.getStatus().counts()).toList();
++                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
+             boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
+             if (noRateToday && counted.stream().noneMatch(c -> fixed(c) != null)) {
+                 continue;
+@@ -143,6 +144,14 @@ public class RollupService {
+         }
+     }
+ 
++    /**
++     * Whether a person's claim counts toward live totals: OPEN and SETTLED claims do, except that a
++     * held person's OPEN claims do not.
++     */
++    public static boolean counts(Person p, Claim c) {
++        return c.getStatus().counts() && !(p.isHeld() && c.getStatus() == ClaimStatus.OPEN);
++    }
++
+     private static BigDecimal zero() {
+         return BigDecimal.ZERO.setScale(2);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementService.java b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+index ac1b123d..065b39a4 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementService.java
+@@ -56,7 +56,7 @@ public class StatementService {
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         LocalDate today = sheets.today(sheetId);
+         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
+-        List<Claim> counted = mine.stream().filter(c -> c.getStatus().counts()).toList();
++        List<Claim> counted = mine.stream().filter(c -> RollupService.counts(person, c)).toList();
+         List<BigDecimal> figures = counted.stream().map(c -> figure(sheetId, person, c)).toList();
+ 
+         // the due-total as the screen shows it: n/a when the grade has no rate today and no counted
+@@ -67,7 +67,7 @@ public class StatementService {
+                 : figures.stream().filter(Objects::nonNull).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+ 
+         for (Claim c : mine) {
+-            if (c.getStatus().counts()) {
++            if (RollupService.counts(person, c)) {
+                 c.bind(figures.get(counted.indexOf(c)));
+             } else {
+                 c.unbind();
+diff --git a/src/main/resources/db/migration/V17__person_held.sql b/src/main/resources/db/migration/V17__person_held.sql
+new file mode 100644
+index 00000000..89e3b543
+--- /dev/null
++++ b/src/main/resources/db/migration/V17__person_held.sql
+@@ -0,0 +1,2 @@
++-- A person on hold: while held, their OPEN claims count in no live total (settled ones still do).
++ALTER TABLE person ADD COLUMN held BOOLEAN DEFAULT FALSE NOT NULL;
