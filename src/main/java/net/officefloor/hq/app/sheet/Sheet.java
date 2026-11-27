@@ -369,6 +369,25 @@ public class Sheet {
         return settingOn(CLERK_LIMIT, today);
     }
 
+    /** The key of a grade's own clerk limit (clerk-limit-A, -B, -C). */
+    public static String gradeClerkLimitKey(String grade) {
+        return CLERK_LIMIT + "-" + grade;
+    }
+
+    /** The grade's own clerk limit in force on the sheet's today; null when it has none (it uses the sheet's). */
+    public java.math.BigDecimal gradeClerkLimit(String grade) {
+        return grade == null ? null : settingOn(gradeClerkLimitKey(grade), today);
+    }
+
+    /**
+     * The clerk limit in force on the sheet's today for a claim of a person of this grade: the grade's own
+     * when one is set, else the sheet's; null: no limit.
+     */
+    public java.math.BigDecimal clerkLimitFor(String grade) {
+        java.math.BigDecimal limit = gradeClerkLimit(grade);
+        return limit != null ? limit : getClerkLimit();
+    }
+
     /** The cap in force on the sheet's today; null: no cap. */
     public java.math.BigDecimal getCap() {
         return settingOn(CAP, today);

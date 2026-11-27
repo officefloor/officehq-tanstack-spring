@@ -51,8 +51,8 @@ const LIMIT = /^\d{1,12}(\.\d{1,2})?$/;
 // from-date falls in, FY<yyyy> by the calendar year of that fiscal year's first day.
 // Its grace days (whole days; blank: off): when the sheet's today changes, each open period whose
 // to-date plus the grace days is before the new today closes, as a close by hand would.
-type Dated = 'rounding' | 'clerkLimit' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'noteThreshold' | 'reviewThreshold' | 'graceA' | 'graceB' | 'graceC';
-const DATED: Dated[] = ['clerkLimit', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC', 'noteThreshold', 'reviewThreshold', 'graceA', 'graceB', 'graceC', 'rounding'];
+type Dated = 'rounding' | 'clerkLimit' | 'clerkLimitA' | 'clerkLimitB' | 'clerkLimitC' | 'floor' | 'terms' | 'latePct' | 'termsA' | 'termsB' | 'termsC' | 'cap' | 'proofThreshold' | 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC' | 'noteThreshold' | 'reviewThreshold' | 'graceA' | 'graceB' | 'graceC';
+const DATED: Dated[] = ['clerkLimit', 'clerkLimitA', 'clerkLimitB', 'clerkLimitC', 'floor', 'terms', 'termsA', 'termsB', 'termsC', 'latePct', 'cap', 'proofThreshold', 'proofThresholdA', 'proofThresholdB', 'proofThresholdC', 'noteThreshold', 'reviewThreshold', 'graceA', 'graceB', 'graceC', 'rounding'];
 // Its rounding mode (half-up or half-even; blank: none; dated): a claim whose date has one in force rounds
 // every live figure by it; one with none rounds by the policy date.
 const ROUNDING = /^(half-up|half-even)$/;
@@ -76,17 +76,18 @@ const PERMS: { key: Perm; action: string; standing: string }[] = [
 const PERM_ROLES = /^\s*(clerk|steward|viewer)\s*(,\s*(clerk|steward|viewer)\s*)*$/;
 type FromKey = `${Dated}From`;
 const fromKey = (k: Dated) => `${k}From` as FromKey;
-type SettingFields = { clerkLimit: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
+type SettingFields = { clerkLimit: string | null; clerkLimitA: string | null; clerkLimitB: string | null; clerkLimitC: string | null; floor: string | null; terms: string | null; latePct: string | null; policyDate: string | null; periodNumberingFrom: string | null; entryDate: string | null; graceDays: string | null; escalateAfter: string | null; reviewSla: string | null; proofKinds: string | null; defaultGrade: string | null; pot: string | null; alertThreshold: string | null; fiscalStartMonth: string | null; termsA: string | null; termsB: string | null; termsC: string | null; cap: string | null; proofThreshold: string | null; proofThresholdA: string | null; proofThresholdB: string | null; proofThresholdC: string | null; noteThreshold: string | null; reviewThreshold: string | null; graceA: string | null; graceB: string | null; graceC: string | null; rounding: string | null; parent: string | null } & Record<FromKey, string> & Record<Perm, string | null>;
 const UNTOUCHED: SettingFields = {
-  clerkLimit: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, proofKinds: null, defaultGrade: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
+  clerkLimit: null, clerkLimitA: null, clerkLimitB: null, clerkLimitC: null, floor: null, terms: null, latePct: null, policyDate: null, periodNumberingFrom: null, entryDate: null, graceDays: null, escalateAfter: null, reviewSla: null, proofKinds: null, defaultGrade: null, pot: null, alertThreshold: null, fiscalStartMonth: null, termsA: null, termsB: null, termsC: null, cap: null, proofThreshold: null, proofThresholdA: null, proofThresholdB: null, proofThresholdC: null, noteThreshold: null, reviewThreshold: null, graceA: null, graceB: null, graceC: null, rounding: null, parent: null,
   permOpen: null, permSettle: null, permVoid: null, permReassign: null, permClose: null, permReopen: null,
-  clerkLimitFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', reviewThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
+  clerkLimitFrom: '', clerkLimitAFrom: '', clerkLimitBFrom: '', clerkLimitCFrom: '', floorFrom: '', termsFrom: '', latePctFrom: '', termsAFrom: '', termsBFrom: '', termsCFrom: '', capFrom: '', proofThresholdFrom: '', proofThresholdAFrom: '', proofThresholdBFrom: '', proofThresholdCFrom: '', noteThresholdFrom: '', reviewThresholdFrom: '', graceAFrom: '', graceBFrom: '', graceCFrom: '', roundingFrom: '',
 };
 const gradeTermsKey = (g: string) => `terms${g}` as 'termsA' | 'termsB' | 'termsC';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TERMS = /^\d{1,5}$/;
 const MONTH = /^(0?[1-9]|1[0-2])$/;
 const gradeGraceKey = (g: string) => `grace${g}` as 'graceA' | 'graceB' | 'graceC';
+const gradeClerkLimitKey = (g: string) => `clerkLimit${g}` as 'clerkLimitA' | 'clerkLimitB' | 'clerkLimitC';
 const gradeProofKey = (g: string) => `proofThreshold${g}` as 'proofThresholdA' | 'proofThresholdB' | 'proofThresholdC';
 
 function Settings({ sheetId, user }: { sheetId: string; user: string }) {
@@ -98,6 +99,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       const values: (keyof SettingFields)[] = [...DATED, 'policyDate', 'periodNumberingFrom', 'entryDate', 'graceDays', 'escalateAfter', 'reviewSla', 'proofKinds', 'defaultGrade', 'pot', 'alertThreshold', 'fiscalStartMonth', 'parent', ...PERMS.map((p) => p.key)];
       if (values.every((k) => f[k] === null)) return Promise.reject(new Error('nothing to save'));
       if (f.clerkLimit !== null && f.clerkLimit !== '' && !LIMIT.test(f.clerkLimit)) return Promise.reject(new Error('invalid limit'));
+      if (GRADES.some((g) => { const v = f[gradeClerkLimitKey(g)]; return v !== null && v !== '' && !LIMIT.test(v); })) return Promise.reject(new Error('invalid grade clerk limit'));
       if (f.floor !== null && !LIMIT.test(f.floor)) return Promise.reject(new Error('invalid floor'));
       if (f.terms !== null && !TERMS.test(f.terms)) return Promise.reject(new Error('invalid terms'));
       if (GRADES.some((g) => { const v = f[gradeTermsKey(g)]; return v !== null && v !== '' && !TERMS.test(v); })) return Promise.reject(new Error('invalid grade terms'));
@@ -173,6 +175,9 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           save.reset();
           save.mutate({
             clerkLimit: fields.clerkLimit?.trim() ?? null,
+            clerkLimitA: fields.clerkLimitA?.trim() ?? null,
+            clerkLimitB: fields.clerkLimitB?.trim() ?? null,
+            clerkLimitC: fields.clerkLimitC?.trim() ?? null,
             floor: fields.floor?.trim() ?? null,
             terms: fields.terms?.trim() ?? null,
             latePct: fields.latePct?.trim() ?? null,
@@ -203,6 +208,9 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
             graceC: fields.graceC?.trim() ?? null,
             rounding: fields.rounding?.trim() ?? null,
             clerkLimitFrom: fields.clerkLimitFrom.trim(),
+            clerkLimitAFrom: fields.clerkLimitAFrom.trim(),
+            clerkLimitBFrom: fields.clerkLimitBFrom.trim(),
+            clerkLimitCFrom: fields.clerkLimitCFrom.trim(),
             floorFrom: fields.floorFrom.trim(),
             termsFrom: fields.termsFrom.trim(),
             latePctFrom: fields.latePctFrom.trim(),
@@ -231,6 +239,12 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
       >
         <p>
           Clerk limit: <strong data-testid="setting-clerk-limit-current">{settings.data?.clerkLimit ?? ''}</strong>
+          {GRADES.map((g) => (
+            <span key={g}>
+              {' · '}
+              Grade {g} clerk limit: <strong data-testid={`setting-clerk-limit-${g}-current`}>{settings.data?.[gradeClerkLimitKey(g)] ?? ''}</strong>
+            </span>
+          ))}
           {' · '}
           Floor: <strong data-testid="setting-floor-current">{settings.data?.floor ?? ''}</strong>
           {' · '}
@@ -313,6 +327,22 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
           />
         </label>
         {fromInput('clerkLimit', 'setting-clerk-limit-from')}{' '}
+        {GRADES.map((g) => (
+          <span key={g}>
+            <label>
+              New grade {g} clerk limit{' '}
+              <input
+                data-testid={`setting-clerk-limit-${g}`}
+                inputMode="decimal"
+                placeholder="blank: none (the sheet's)"
+                value={fields[gradeClerkLimitKey(g)] ?? ''}
+                onFocus={touch(gradeClerkLimitKey(g))}
+                onChange={change(gradeClerkLimitKey(g))}
+              />
+            </label>
+            {fromInput(gradeClerkLimitKey(g), `setting-clerk-limit-${g}-from`)}{' '}
+          </span>
+        ))}
         <label>
           New floor{' '}
           <input
@@ -598,7 +628,7 @@ function Settings({ sheetId, user }: { sheetId: string; user: string }) {
         </button>
         {save.isError && (
           <p role="alert" data-testid="settings-error">
-            The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; the floor
+            The clerk limit is a number of 0.00 or more with at most two decimals, or blank for no limit; a grade's clerk limit is a number of 0.00 or more with at most two decimals, or blank for none (the sheet's); the floor
             is a number of 0.00 or more with at most two decimals; the terms are a whole number of days; a grade's terms are a whole number of days, or blank for the sheet's terms; a grade's grace is a whole number of days, or blank for none; the late percent is a number of 0.00 or more with at most two decimals; the policy date is a date (YYYY-MM-DD), or blank for the sheet's today; the period numbering from-date is a date (YYYY-MM-DD), or blank for off; the cap is a number of 0.00 or more with at most two decimals, or blank for no cap; the proof threshold is a number of 0.00 or more with at most two decimals, or blank for none; a grade's proof threshold is a number of 0.00 or more with at most two decimals, or blank for none (the sheet's); the note threshold is a number of 0.00 or more with at most two decimals, or blank for none; the review threshold is a number of 0.00 or more with at most two decimals, or blank for none; the proof kinds are a comma separated list of kinds (receipt, photo), or blank for none; who may take an action is a comma separated list of roles (clerk, steward), or blank for the standing rule; the parent sheet is a sheet that has been loaded, not this sheet nor one that has it as an ancestor, or blank for none; a from-date is a date (YYYY-MM-DD), or blank for the sheet's today.
           </p>
         )}

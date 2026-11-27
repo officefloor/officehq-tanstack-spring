@@ -423,12 +423,12 @@ public class AccessService {
 
     /**
      * Whether the user may settle outright a claim of this due: a due of n/a (null) is within any
-     * limit, and a steward settles anything; a clerk's settle of a claim above the sheet's clerk
-     * limit instead sends it for a steward's approval. Runs in the caller's transaction.
+     * limit, and a steward settles anything; a clerk's settle of a claim above the clerk limit in
+     * force for its person's grade (the grade's own when set, else the sheet's) instead sends it for a steward's approval. Runs in the caller's transaction.
      */
     @Transactional(readOnly = true)
-    public boolean maySettle(String sheetId, String user, BigDecimal due) {
-        BigDecimal limit = clerkLimit(sheetId);
+    public boolean maySettle(String sheetId, String user, String grade, BigDecimal due) {
+        BigDecimal limit = sheets.get(sheetId).clerkLimitFor(grade);
         if (due == null || limit == null || due.compareTo(limit) <= 0) {
             return true;
         }

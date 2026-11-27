@@ -308,7 +308,7 @@ public class ClaimService {
                 BigDecimal due = rollup.due(sheetId, person, claim);
                 // Before the clerk limit is considered: a claim that needs a proof never goes to PENDING without one.
                 requireProof(sheetId, claim, due, "settled");
-                if (!access.maySettle(sheetId, user, due)) {
+                if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), due)) {
                     // A clerk settles only a claim whose due is within the sheet's clerk limit; above it the
                     // claim waits, PENDING, for a steward, still held by its statement.
                     claim.setStatus(ClaimStatus.PENDING);
@@ -758,7 +758,7 @@ public class ClaimService {
             Person person = person(sheetId, part);
             part.setSettleBatch(null);
             BigDecimal due = rollup.due(sheetId, person, part);
-            if (!access.maySettle(sheetId, user, due)) {
+            if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), due)) {
                 part.setStatus(ClaimStatus.PENDING);
                 Claim saved = claims.save(part);
                 log(sheetId, user, person, saved);
@@ -901,7 +901,7 @@ public class ClaimService {
      * and never given out again; it keeps its date, loses any figure a statement bound it to (it is live until its new person's next
      * statement), and is listed as its new person's newest claim. Refused for a SETTLED or VOID claim, a
      * user whose role may not reassign (the permission matrix), the claim's own person, a person retired before its date, a claim in a
-     * closed period, and a correction (which names a settled claim of its own person).
+     * closed period, and an opened correction (which names a settled claim of its own person; a DRAFT one may move).
      */
     @Transactional
     public Claim reassign(String sheetId, Long id, Long toPersonId, String user) {
@@ -930,7 +930,11 @@ public class ClaimService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "The claim is already " + to.getName() + "'s");
             }
             requireNotRetired(to, claim.getDate());
-            requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects(), claim.getId());
+            if (claim.getStatus() != ClaimStatus.DRAFT) {
+                // A draft correction may move while it is still being prepared; an opened one stays with
+                // the person whose claim it corrects.
+                requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects(), claim.getId());
+            }
             claim.moveTo(to.getId(), claims.nextListSeq());
             if (claim.getNumber() != null) {
                 // A moved (or bulk re-listed) claim takes the next number of its sequence; its old number is retired, never given out again.
