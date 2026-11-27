@@ -269,6 +269,12 @@ public class SheetController {
         return view(service.load(id.trim()));
     }
 
+    /** The ids of the sheet's descendants (its children, theirs, and so on), nearest first. */
+    @GetMapping("/{id}/descendants")
+    public java.util.List<String> descendants(@PathVariable @NotBlank @Size(max = 100) String id) {
+        return service.descendants(id.trim());
+    }
+
     /** Change the sheet's today. */
     @PutMapping("/{id}/today")
     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,

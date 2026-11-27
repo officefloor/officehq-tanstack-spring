@@ -47,6 +47,26 @@ public class SheetService {
         return sheets.findById(id).orElseGet(() -> create(id));
     }
 
+    /**
+     * The sheet's descendants: its children (the sheets naming it as their parent), their children,
+     * and so on down, nearest first.
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<String> descendants(String id) {
+        java.util.List<String> found = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>(java.util.List.of(id));
+        java.util.ArrayDeque<String> queue = new java.util.ArrayDeque<>(java.util.List.of(id));
+        while (!queue.isEmpty()) {
+            for (Sheet child : sheets.findByParentOrderByIdAsc(queue.poll())) {
+                if (seen.add(child.getId())) {
+                    found.add(child.getId());
+                    queue.add(child.getId());
+                }
+            }
+        }
+        return found;
+    }
+
     /** Whether the sheet is archived (a sheet never loaded is not). */
     @Transactional(readOnly = true)
     public boolean isArchived(String sheetId) {

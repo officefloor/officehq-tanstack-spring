@@ -218,9 +218,12 @@ export function useSheetDueTotal(): string {
   const floor = useSheetFloor();
   const late = useSheetLate();
   const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '' && floor !== '' && late;
-  return ready
-    ? trimmedSum(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)))
-    : '';
+  return ready ? sheetDueTotalOf(people.data, claims.data, rates.data, byGrade, floor, late) : '';
+}
+
+/** A sheet's due-total (see `useSheetDueTotal`) from its people, claims, rates and settings as read. */
+export function sheetDueTotalOf(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+  return trimmedSum(people.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)));
 }
 
 function DueRollup() {

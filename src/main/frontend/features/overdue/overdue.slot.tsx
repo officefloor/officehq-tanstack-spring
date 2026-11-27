@@ -3,6 +3,9 @@ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useClaims } from '../claims/claims';
+import type { Claim } from '../claims/claims';
+import type { Rate } from '../rates/rates';
+import type { Late } from '../sheet/sheet';
 import { trimmedSum, useRates } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { personOverdue } from './overdue';
@@ -58,7 +61,15 @@ export function useSheetOverdue(): { count: string; total: string } {
   const inputs = useOverdueInputs();
   const people = usePeople();
   if (!inputs || !people.isSuccess) return { count: '', total: '' };
-  const each = people.data.map((p) =>
+  return sheetOverdueOf(people.data, inputs);
+}
+
+/** A sheet's overdue figures over everyone (see `useSheetOverdue`) from its data as read. */
+export function sheetOverdueOf(
+  people: Person[],
+  inputs: { claims: Claim[]; rates: Rate[]; today: string; floor: string; terms: number; late: Late },
+): { count: string; total: string } {
+  const each = people.map((p) =>
     personOverdue(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late),
   );
   return { count: String(each.reduce((n, o) => n + o.count, 0)), total: trimmedSum(each.map((o) => o.total)) };
