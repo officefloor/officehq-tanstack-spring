@@ -82,6 +82,26 @@ public class PersonService {
         return saved;
     }
 
+    /**
+     * Put a person on hold, or take them off it. Refused (409) when they already are as asked (someone
+     * else held or released them meanwhile).
+     */
+    @Transactional
+    public Person setHeld(String sheetId, Long id, boolean held, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (person.isHeld() == held) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    held ? "the person is already on hold" : "the person is not on hold");
+        }
+        person.setHeld(held);
+        Person saved = save(person);
+        audit.change(held ? "PERSON_HELD" : "PERSON_RELEASED", sheetId, by, "name", person.getName());
+        rollup.report(sheetId, by, before);
+        return saved;
+    }
+
     /** Save, refusing a name another person took meanwhile (the store keeps names unique). */
     private Person save(Person person) {
         try {

@@ -56,7 +56,7 @@ public class StatementService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate today = sheets.today(sheetId);
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
-        List<Claim> counted = mine.stream().filter(c -> c.getStatus().counts()).toList();
+        List<Claim> counted = mine.stream().filter(c -> RollupService.counts(person, c)).toList();
         List<BigDecimal> figures = counted.stream().map(c -> figure(sheetId, person, c)).toList();
 
         // the due-total as the screen shows it: n/a when the grade has no rate today and no counted
@@ -67,7 +67,7 @@ public class StatementService {
                 : figures.stream().filter(Objects::nonNull).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
 
         for (Claim c : mine) {
-            if (c.getStatus().counts()) {
+            if (RollupService.counts(person, c)) {
                 c.bind(figures.get(counted.indexOf(c)));
             } else {
                 c.unbind();

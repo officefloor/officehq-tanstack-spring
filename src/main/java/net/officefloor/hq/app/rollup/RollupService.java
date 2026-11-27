@@ -13,6 +13,7 @@ import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.Rate;
@@ -73,7 +74,7 @@ public class RollupService {
         BigDecimal dueTotal = zero();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = sheetClaims.stream()
-                    .filter(c -> c.getPersonId().equals(p.getId()) && c.getStatus().counts()).toList();
+                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
             BigDecimal claimed = counted.stream().map(Claim::getAmount).reduce(zero(), BigDecimal::add)
                     .setScale(2, RoundingMode.UNNECESSARY);
             boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
@@ -105,7 +106,7 @@ public class RollupService {
         BigDecimal total = zero();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = sheetClaims.stream()
-                    .filter(c -> c.getPersonId().equals(p.getId()) && c.getStatus().counts()).toList();
+                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c)).toList();
             boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
             if (noRateToday && counted.stream().noneMatch(c -> fixed(c) != null)) {
                 continue;
@@ -141,6 +142,14 @@ public class RollupService {
             audit.change("TOTALS", sheetId, by, "claimed-total", after.claimedTotal(), "due-total",
                     after.dueTotal());
         }
+    }
+
+    /**
+     * Whether a person's claim counts toward live totals: OPEN and SETTLED claims do, except that a
+     * held person's OPEN claims do not.
+     */
+    public static boolean counts(Person p, Claim c) {
+        return c.getStatus().counts() && !(p.isHeld() && c.getStatus() == ClaimStatus.OPEN);
     }
 
     private static BigDecimal zero() {

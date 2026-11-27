@@ -6,9 +6,20 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null };
 
-/** Only OPEN and SETTLED claims count toward claimed, due-total and every total. */
-export function counts(c: Claim): boolean {
-  return c.status === 'OPEN' || c.status === 'SETTLED';
+/** The ids of the people on hold (from the sheet's people). */
+export function heldIds(people: ReadonlyArray<{ id: number; held: boolean }>): ReadonlySet<number> {
+  return new Set(people.filter((p) => p.held).map((p) => p.id));
+}
+
+const NONE_HELD: ReadonlySet<number> = new Set();
+
+/**
+ * Only OPEN and SETTLED claims count toward claimed, due-total and every total — except that the
+ * OPEN claims of a person on hold (their id in `held`) count in none of them.
+ */
+export function counts(c: Claim, held: ReadonlySet<number> = NONE_HELD): boolean {
+  if (c.status === 'SETTLED') return true;
+  return c.status === 'OPEN' && !held.has(c.personId);
 }
 
 export const claimsKey = (sheet: string) => ['sheet', sheet, 'claims'] as const;
@@ -23,8 +34,8 @@ export function useClaims() {
   });
 }
 
-/** The amounts of the claims that count (OPEN and SETTLED) added up exactly (in cents), shown with two decimals. */
-export function sumAmounts(claims: Claim[]): string {
-  const cents = claims.filter(counts).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
+/** The amounts of the claims that count (SETTLED, and OPEN unless their person is held) added up exactly (in cents), shown with two decimals. */
+export function sumAmounts(claims: Claim[], held: ReadonlySet<number> = NONE_HELD): string {
+  const cents = claims.filter((c) => counts(c, held)).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
 }

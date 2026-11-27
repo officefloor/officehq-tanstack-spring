@@ -25,10 +25,10 @@ import org.springframework.web.server.ResponseStatusException;
 public class PersonController {
 
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom) {
+            LocalDate retiredFrom, boolean held) {
         static PersonView of(Person p) {
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom());
+                    p.getRetiredFrom(), p.isHeld());
         }
     }
 
@@ -56,6 +56,10 @@ public class PersonController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must be yyyy-mm-dd");
             }
         }
+    }
+
+    /** The hold / release form: who is acting. */
+    public record ByForm(@NotBlank @Size(max = 100) String by) {
     }
 
     private final PersonService service;
@@ -89,5 +93,17 @@ public class PersonController {
     public PersonView retire(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody RetireForm body) {
         return PersonView.of(service.retire(sheet.trim(), id, body.fromValue(), body.by().trim()));
+    }
+
+    @PostMapping("/{id}/hold")
+    public PersonView hold(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return PersonView.of(service.setHeld(sheet.trim(), id, true, body.by().trim()));
+    }
+
+    @PostMapping("/{id}/release")
+    public PersonView release(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return PersonView.of(service.setHeld(sheet.trim(), id, false, body.by().trim()));
     }
 }

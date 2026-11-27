@@ -7,7 +7,7 @@ import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { counts, useClaims } from '../claims/claims';
+import { counts, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { NA, claimDue, fixedDue, sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
@@ -34,7 +34,7 @@ const EMPTY: Form = { name: '', from: '', to: '' };
 function periodDueTotal(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>): string {
   const dues: string[] = [];
   for (const person of people) {
-    const mine = claims.filter((c) => c.personId === person.id && counts(c));
+    const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
     const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
     if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) continue; // their due-total is n/a
     for (const c of mine) {

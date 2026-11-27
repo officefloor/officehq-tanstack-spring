@@ -8,7 +8,7 @@ import { putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { counts, useClaims } from '../claims/claims';
+import { counts, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { NA, claimDue, fixedDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
 import { useSheetToday } from '../sheet/sheet';
@@ -144,7 +144,7 @@ function DueTotalHead() {
  * that counts keeps a figure, when it is the sum of the figures there are.
  */
 function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>): string {
-  const mine = claims.filter((c) => c.personId === person.id && counts(c));
+  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
   const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
   if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) return NA;
   return sumKnown(mine.map((c) => claimDue(c, person.grade, rates)));

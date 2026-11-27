@@ -22,7 +22,7 @@ function ClaimedHead() {
 function Claimed({ person }: { person: Person }) {
   const claims = useClaims();
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  return <td data-testid="person-claimed">{sumAmounts(mine)}</td>;
+  return <td data-testid="person-claimed">{sumAmounts(mine, person.held ? new Set([person.id]) : undefined)}</td>;
 }
 
 type Form = { amount: string; date: string; note: string };
