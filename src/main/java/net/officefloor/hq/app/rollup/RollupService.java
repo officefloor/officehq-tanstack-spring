@@ -306,7 +306,7 @@ public class RollupService {
 
     /**
      * Publish one SCORE line per person, in list order, with the score as it stands now: their
-     * settled-total (the dues of their SETTLED claims that count, skipping n/a) divided by 100, minus 5 for
+     * settled-total (the dues of their SETTLED claims that count and correct nothing, skipping n/a) divided by 100, minus 5 for
      * every overdue claim of theirs that counts, rounded half to even to a whole number. Written, while the
      * sheet's score log is on, when the sheet's today is about to change, for the day being left.
      */
@@ -323,7 +323,8 @@ public class RollupService {
                 if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)) {
                     continue;
                 }
-                if (c.getStatus() == ClaimStatus.SETTLED) {
+                if (c.getStatus() == ClaimStatus.SETTLED && c.getCorrects() == null) {
+                    // A correction is left out of the score's settled figures.
                     BigDecimal figure = due(sheetId, p, c);
                     if (figure != null) {
                         settled = settled.add(figure.setScale(2, java.math.RoundingMode.HALF_UP));

@@ -6,7 +6,7 @@ import { overdueOf, useOverdueInputs } from './overdue.slot';
 import { settledOpenOf } from './settledOpen.slot';
 
 /**
- * A person's score: their settled-total divided by 100, minus 5 for every overdue claim of theirs that
+ * A person's score: their settled-total (corrections left out) divided by 100, minus 5 for every overdue claim of theirs that
  * counts, rounded half to even to a whole number. Done in hundredths so it is exact.
  */
 export function scoreOf(settled: string, overdueCount: number): string {
@@ -42,7 +42,8 @@ function BandHead() {
 function usePersonScore(sheetId: string, person: PersonView): string {
   const { claims, rates, today, floor, late } = useOverdueInputs(sheetId);
   const mine = claims.filter((c) => c.personId === person.id);
-  const { settled } = settledOpenOf(person, mine, rates, floor, late);
+  // Only SETTLED claims that correct nothing count toward the score's settled figures.
+  const { settled } = settledOpenOf(person, mine.filter((c) => c.corrects == null), rates, floor, late);
   const { count } = overdueOf(person, mine, rates, today, floor, late);
   return scoreOf(settled, count);
 }
