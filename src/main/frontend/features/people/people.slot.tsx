@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
+import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs/personColumns';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { GRADES, peopleKey, usePeople } from './people';
@@ -106,22 +107,31 @@ function PeoplePanel() {
           <tr>
             <th>Name</th>
             <th>Grade</th>
+            <PersonColumnHeads.Slot />
             <th />
           </tr>
         </thead>
-        <tbody>
-          {(people.data ?? []).map((p) => (
-            <tr key={p.id} data-testid={`person-row-${p.id}`}>
+        {(people.data ?? []).map((p) => (
+          // one body per person: their row, and under it what features show for them (inside the
+          // person's row element, so it belongs to that person)
+          <tbody key={p.id} data-testid={`person-row-${p.id}`}>
+            <tr>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
+              <PersonColumns.Slot person={p} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
                   Edit
                 </button>
               </td>
             </tr>
-          ))}
-        </tbody>
+            <tr>
+              <td colSpan={100}>
+                <PersonDetail.Slot person={p} />
+              </td>
+            </tr>
+          </tbody>
+        ))}
       </table>
     </section>
   );

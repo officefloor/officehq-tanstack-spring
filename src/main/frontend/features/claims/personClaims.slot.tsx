@@ -1,0 +1,136 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs/personColumns';
+import { postJson, putJson } from '../../api/http';
+import { useCurrentSheet, useCurrentUser } from '../session/session';
+import type { Person } from '../people/people';
+import { claimsKey, sumAmounts, useClaims } from './claims';
+import type { Claim } from './claims';
+
+// A person's claims: their claimed total as a column on the row, and under the row the list of
+// their claims (newest first) with one form that adds a claim or, once a claim's editor is
+// opened, saves that claim.
+
+function ClaimedHead() {
+  return <th>Claimed</th>;
+}
+
+function Claimed({ person }: { person: Person }) {
+  const claims = useClaims();
+  const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+  return <td data-testid="person-claimed">{sumAmounts(mine)}</td>;
+}
+
+type Form = { amount: string; date: string; note: string };
+const EMPTY: Form = { amount: '', date: '', note: '' };
+
+function PersonClaims({ person }: { person: Person }) {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const claims = useClaims();
+  const queryClient = useQueryClient();
+  const [form, setForm] = useState<Form>(EMPTY);
+  const [editing, setEditing] = useState<number | null>(null);
+
+  const save = useMutation({
+    mutationFn: (v: { id: number | null } & Form) => {
+      const base = `/api/sheets/${encodeURIComponent(sheet)}`;
+      const body = { amount: v.amount.trim(), date: v.date.trim(), note: v.note.trim(), by: user };
+      return v.id === null
+        ? postJson<Claim>(`${base}/people/${person.id}/claims`, body)
+        : putJson<Claim>(`${base}/claims/${v.id}`, body);
+    },
+    onSuccess: async () => {
+      setForm(EMPTY);
+      setEditing(null);
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+
+  const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
+
+  const change = (patch: Partial<Form>) => {
+    setForm((f) => ({ ...f, ...patch }));
+    save.reset();
+  };
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.reset();
+    save.mutate({ id: editing, ...form });
+  };
+
+  const openEditor = (c: Claim) => {
+    save.reset();
+    setEditing(c.id);
+    setForm({ amount: c.amount, date: c.date, note: c.note });
+  };
+
+  const cancel = () => {
+    save.reset();
+    setEditing(null);
+    setForm(EMPTY);
+  };
+
+  return (
+    <div data-testid="person-claims">
+      <table data-testid="claims-list">
+        <tbody>
+          {mine.map((c) => (
+            <tr key={c.id} data-testid={`claim-row-${c.id}`}>
+              <td data-testid="claim-amount">{c.amount}</td>
+              <td data-testid="claim-date">{c.date}</td>
+              <td data-testid="claim-note">{c.note}</td>
+              <td>
+                <button type="button" data-testid="claim-edit" onClick={() => openEditor(c)}>
+                  Edit
+                </button>
+                {editing === c.id && (
+                  <button type="button" data-testid="claim-cancel" onClick={cancel}>
+                    Cancel
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <form onSubmit={submit} data-testid="claim-form">
+        <input
+          data-testid="claim-form-amount"
+          placeholder="Amount"
+          inputMode="decimal"
+          value={form.amount}
+          onChange={(e) => change({ amount: e.target.value })}
+        />
+        <input
+          data-testid="claim-form-date"
+          placeholder="yyyy-mm-dd (today)"
+          value={form.date}
+          onChange={(e) => change({ date: e.target.value })}
+        />
+        <input
+          data-testid="claim-form-note"
+          placeholder="Note"
+          value={form.note}
+          onChange={(e) => change({ note: e.target.value })}
+        />
+        <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
+          {editing === null ? 'Add claim' : 'Save claim'}
+        </button>
+        {save.isError && (
+          <span data-testid="claim-form-error">
+            Enter an amount of 0.00 or more (up to two decimals) and a date as yyyy-mm-dd.
+          </span>
+        )}
+      </form>
+    </div>
+  );
+}
+
+export const contributions = [
+  PersonColumnHeads.fill({ order: 10, Component: ClaimedHead }),
+  PersonColumns.fill({ order: 10, Component: Claimed }),
+  PersonDetail.fill({ order: 10, Component: PersonClaims }),
+];

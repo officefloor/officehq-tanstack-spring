@@ -1,0 +1,94 @@
+package net.officefloor.hq.app.claim;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/sheets/{sheet}")
+@Validated
+public class ClaimController {
+
+    /** A claim as the screen shows it: the amount always with two decimals. */
+    public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note) {
+        static ClaimView of(Claim c) {
+            return new ClaimView(c.getId(), c.getPersonId(),
+                    c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote());
+        }
+    }
+
+    /**
+     * The claim form: an amount (0.00 or more, up to two decimals), a date (yyyy-mm-dd; blank takes
+     * the sheet's today) and a note (may be empty).
+     */
+    public record ClaimForm(
+            @NotNull @Pattern(regexp = "\\s*\\d+(\\.\\d{1,2})?\\s*") String amount,
+            @Size(max = 20) String date,
+            @Size(max = 1000) String note,
+            @NotBlank @Size(max = 100) String by) {
+
+        BigDecimal amountValue() {
+            return new BigDecimal(amount.trim()).setScale(2, RoundingMode.UNNECESSARY);
+        }
+
+        LocalDate dateValue() {
+            if (date == null || date.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(date.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "date must be yyyy-mm-dd");
+            }
+        }
+
+        String noteValue() {
+            return note == null ? "" : note.trim();
+        }
+    }
+
+    private final ClaimService service;
+
+    public ClaimController(ClaimService service) {
+        this.service = service;
+    }
+
+    /** Every claim on the sheet, newest first. */
+    @GetMapping("/claims")
+    public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+        return service.list(sheet.trim()).stream().map(ClaimView::of).toList();
+    }
+
+    @PostMapping("/people/{personId}/claims")
+    public ClaimView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
+            @Valid @RequestBody ClaimForm body) {
+        LocalDate date = body.dateValue();
+        return ClaimView.of(service.add(sheet.trim(), personId, body.amountValue(), date, body.noteValue(),
+                body.by().trim()));
+    }
+
+    @PutMapping("/claims/{id}")
+    public ClaimView edit(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ClaimForm body) {
+        LocalDate date = body.dateValue();
+        return ClaimView.of(service.edit(sheet.trim(), id, body.amountValue(), date, body.noteValue(),
+                body.by().trim()));
+    }
+}
