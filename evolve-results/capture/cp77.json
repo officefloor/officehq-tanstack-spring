@@ -1,0 +1,64 @@
+{
+  "checkpoint": 77,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp77_note-required",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a note threshold (settings, dated like the floor; SETTING_CHANGED\nkey=note-threshold value=<amount>; blank means none). A claim whose due is above the threshold in\nforce on its date cannot be opened with an empty note: opening it, alone or by the bulk button, is\nrefused with an error on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a note threshold (settings, dated like the floor; SETTING_CHANGED\nkey=note-threshold value=<amount>; blank means none). A claim whose due is above the threshold in\nforce on its date cannot be opened with an empty note: opening it, alone or by the bulk button, is\nrefused with an error on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "e2f217999b7dc20aa1516921cddc19a363edeebe",
+  "reset_sha": "",
+  "preagent_sha": "32bf9aaad537b64f41a82e1e9eb861b015cab5e3",
+  "prev_sha": "32bf9aaad537b64f41a82e1e9eb861b015cab5e3",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6365106,
+    "input_tokens": 32,
+    "output_tokens": 6433,
+    "cache_read_tokens": 586333,
+    "cache_creation_tokens": 48807,
+    "num_turns": 17,
+    "duration_ms": 178166,
+    "duration_api_ms": 59641,
+    "model": "claude-opus-5-5",
+    "session_id": "367e2488-26e1-43de-8bce-cd7e16009973",
+    "stop_reason": "success",
+    "result_text": "I added the note threshold, and all 4 acceptance tests pass under `bin/e2e`.\n\n**How it works**\n- The sheet has a new `note-threshold` setting, dated like the floor. Blank means no threshold.\n- Saving it writes `SETTING_CHANGED key=note-threshold value=<amount>` to the audit file, with `from=<date>` added when a from-date is given.\n- Changing it doesn't recalculate or report any totals, the same as the clerk limit and proof threshold.\n- A draft claim can't be opened if its note is empty and its due (including the floor) is above the threshold in force on the claim's date. The refusal shows the claim's existing error (`claim-error`) and changes nothing.\n- The bulk open button goes through the same single-claim open, so it refuses those claims too and counts them as refused.\n\n**What changed**\n- **Server:** `Settings.java` and `SheetService.java` read the threshold in force on a date. `SheetController.java` adds a `PUT \u2026/settings/note-threshold` endpoint and returns the current value as `noteThreshold`. The check itself is a new `requireNote` in `ClaimService.java`, run when a claim is opened.\n- **Front end:** `settings.slot.tsx` has the new field, its from-date and the \"now\" value (`setting-note-threshold`, `setting-note-threshold-from`, `setting-note-threshold-current`). I also added the `noteThreshold` type in `sheet.ts` and a sentence about the rule in the help text for claim errors.\n- No database migration was needed: settings are stored by key, so the new key fits the existing table.\n\nA note that is only spaces counts as empty. The tests don't cover that case.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6365106,
+        "num_turns": 17,
+        "duration_ms": 178166,
+        "duration_api_ms": 59641,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp77.agent.jsonl",
+  "agent_diff_file": "cp77.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
