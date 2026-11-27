@@ -1,0 +1,202 @@
+diff --git a/src/main/frontend/features/claims/settledOpen.slot.tsx b/src/main/frontend/features/claims/settledOpen.slot.tsx
+index 13c34f26..c37bf6ab 100644
+--- a/src/main/frontend/features/claims/settledOpen.slot.tsx
++++ b/src/main/frontend/features/claims/settledOpen.slot.tsx
+@@ -8,7 +8,7 @@ import { useSettings } from '../access/useAccess';
+ /**
+  * A person's settled-total and open-total: the dues (as each claim shows them — a settled claim's frozen
+  * figure, corrections included) of their SETTLED claims, and of their open (OPEN or PENDING) claims that
+- * count (not held, deferred or retired-and-excluded), skipping n/a. Together they make the person's
++ * count (not deferred or retired-and-excluded; held ones count), skipping n/a. Together they make the person's
+  * due-total before the cap.
+  */
+ export function settledOpenOf(
+diff --git a/src/main/frontend/features/claims/useClaims.ts b/src/main/frontend/features/claims/useClaims.ts
+index 3c99617d..64760f1e 100644
+--- a/src/main/frontend/features/claims/useClaims.ts
++++ b/src/main/frontend/features/claims/useClaims.ts
+@@ -1,7 +1,7 @@
+ import { queryOptions, useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { addDays, format, hundredths } from '../rates/useRates';
+-import { heldOn, retiredIn, type Holds } from '../people/usePeople';
++import { retiredIn, type Holds } from '../people/usePeople';
+ 
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
+ 
+@@ -37,7 +37,7 @@ export type ClaimView = {
+   log: ClaimLogEntry[];
+   /** Whether a steward waived the claim's late charge: a waived claim bears none, whatever its overdue state. */
+   waived: boolean;
+-  /** Whether the claim is held: while held, an open claim not bound by a statement counts in no total. */
++  /** Whether the claim is held: a hold leaves it in every total. */
+   held?: boolean;
+   /** The date the claim was deferred until (YYYY-MM-DD); null if it was never deferred. */
+   deferredUntil: string | null;
+@@ -118,8 +118,8 @@ export function isBound(c: ClaimView): boolean {
+ 
+ /**
+  * Only open (OPEN or PENDING) and SETTLED claims count toward claimed, due-total and every total — and
+- * an open claim only while not deferred, and while bound by a statement or dated outside every hold of its person (`holds`: each
+- * person's holds, by id).
++ * an open claim only while not deferred, and while bound by a statement or its person's retirement date is not reached (`holds`:
++ * from `holdsOf`, by person id).
+  */
+ export function counts(c: ClaimView, holds?: Holds): boolean {
+   return c.status === 'SETTLED' || (isOpen(c) && !c.deferred && (isBound(c) || !leftOut(c, holds)));
+@@ -140,20 +140,21 @@ export function statusAsOf(c: ClaimView, end: string): ClaimStatus | undefined {
+ /**
+  * Whether the claim counts as of the end of the day `end`: by the status it had then (see statusAsOf) —
+  * SETTLED counts, open (OPEN or PENDING) counts — and otherwise as the live rules say (not while deferred
+- * now, and one still open now only while bound by a statement or dated outside every hold of its person).
++ * now, and one still open now only while bound by a statement or its person is not retired).
+  */
+ export function countsAsOf(c: ClaimView, end: string, holds?: Holds): boolean {
+   const status = statusAsOf(c, end);
+   if (status === 'SETTLED') return true;
+   if (status !== 'OPEN' && status !== 'PENDING') return false;
+-  // A hold leaves out only the claims open now.
++  // A retirement leaves out only the claims open now.
+   const openNow = c.status === 'OPEN' || c.status === 'PENDING';
+   return !c.deferred && (isBound(c) || !openNow || !leftOut(c, holds));
+ }
+ 
+-/** Whether an open claim is left out: held itself, or dated within a hold of its person. */
++/** Whether an open claim is left out: its person's retirement date is reached. A hold (the person's or
++ *  the claim's own) leaves nothing out of any total — it only takes the person's pool cuts. */
+ function leftOut(c: ClaimView, holds?: Holds): boolean {
+-  return !!c.held || heldOn(holds?.get(c.personId), c.date);
++  return retiredIn(holds?.get(c.personId));
+ }
+ 
+ export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
+@@ -169,8 +170,7 @@ export function useClaims(sheetId: string) {
+   return useQuery(claimsQuery(sheetId));
+ }
+ 
+-/** Whether the claim counts toward claimed: as {@link counts}, but a hold (its person's or its own)
+- *  does not take it out — only the due figures leave the totals while held. */
++/** Whether the claim counts toward claimed, before the retirement rule: open (not deferred) or SETTLED. */
+ export function countsClaimed(c: ClaimView): boolean {
+   return c.status === 'SETTLED' || (isOpen(c) && !c.deferred);
+ }
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index c3275f9d..6301b4d6 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -14,8 +14,8 @@ function HoldHead() {
+ 
+ // Whether the person has any hold, a line per hold, and the dates and button that add one. A blank
+ // from-date takes the sheet's today, decided by the server; a blank to-date leaves the hold open-ended
+-// (a hold ends on its to-date, there is no release). Only the person's open (OPEN/PENDING) claims dated
+-// within a hold, and not bound by a statement, are left out of the live totals.
++// (a hold ends on its to-date, there is no release). A hold leaves every total as it is; a person with a
++// hold covering today only gets no pool cut.
+ function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
+   const showColumn = useColumnShown(user, 'hold');
+   const [from, setFrom] = useState('');
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index ee83f095..ed8edc38 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -97,7 +97,7 @@ public class Claim {
+     @Column(name = "waived", nullable = false)
+     private boolean waived;
+ 
+-    /** Whether the claim is held: while held, an open claim not bound by a statement counts in no live total. */
++    /** Whether the claim is held: a hold leaves it in every total. */
+     @Column(name = "held", nullable = false)
+     private boolean held;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index e9a3988d..157c7078 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -675,8 +675,8 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * Hold an OPEN or PENDING claim, or release it when it is held: while held, it counts in the live totals
+-     * exactly as a held person's open claims do (left out unless bound by a statement). Refused for a claim
++     * Hold an OPEN or PENDING claim, or release it when it is held: a hold leaves the claim in every
++     * total. Refused for a claim
+      * of any other status.
+      */
+     @Transactional
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index d0ca8d84..43fe5b0a 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -311,7 +311,7 @@ public class Person {
+ 
+     /**
+      * Whether the person's retirement date is reached on {@code today} (on or after it): from then their
+-     * open claims leave every live total unless a statement binds them, as a hold's would.
++     * open claims leave every live total unless a statement binds them (a hold leaves them in).
+      */
+     public boolean retiredOn(LocalDate today) {
+         return retiredFrom != null && today != null && !today.isBefore(retiredFrom);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 956f0e7a..0c88155a 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -106,8 +106,8 @@ public class RollupService {
+                     continue;
+                 }
+                 if (c.getCorrects() == null && countsClaimed(p, c, today)) {
+-                    // A correction is left out of claimed; its due still counts. A hold does not
+-                    // take a claim out of claimed — only its due leaves the totals while held.
++                    // A correction is left out of claimed; its due still counts. A hold leaves
++                    // nothing out of the totals.
+                     claimed = claimed.add(c.getAmount());
+                 }
+                 if (!counts(p, c, today)) {
+@@ -323,9 +323,8 @@ public class RollupService {
+     /**
+      * Whether a claim counts by the status it had at some past moment ({@code status}; null: it did
+      * not exist yet): SETTLED counts; open (OPEN or PENDING) counts unless deferred now on
+-     * {@code today}, or still open now, dated within a hold of its person (or its person's retirement
+-     * date reached on {@code today}) and not bound by a statement (a hold or a retirement leaves out only
+-     * the claims open now).
++     * {@code today}, or still open now, its person's retirement date reached on {@code today} and not bound
++     * by a statement (a retirement leaves out only the claims open now). A hold leaves nothing out.
+      */
+     public static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
+         return status == ClaimStatus.SETTLED
+@@ -334,9 +333,9 @@ public class RollupService {
+     }
+ 
+     /**
+-     * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or dated
+-     * within a hold of their person (or their person's retirement date is reached on {@code today}) and
+-     * not bound by a statement.
++     * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or their
++     * person's retirement date is reached on {@code today} and they are not bound by a statement. A hold
++     * (the person's or the claim's own) leaves nothing out: it only takes the person's pool cuts.
+      */
+     public static boolean counts(Person p, Claim c, LocalDate today) {
+         return c.getStatus() == ClaimStatus.SETTLED
+@@ -344,8 +343,7 @@ public class RollupService {
+     }
+ 
+     /**
+-     * Whether a claim counts toward claimed: as {@link #counts}, but a hold (its person's or its own)
+-     * does not take it out.
++     * Whether a claim counts toward claimed: as {@link #counts}.
+      */
+     public static boolean countsClaimed(Person p, Claim c, LocalDate today) {
+         return c.getStatus() == ClaimStatus.SETTLED
+@@ -353,11 +351,10 @@ public class RollupService {
+     }
+ 
+     /**
+-     * Whether an open claim is left out: it is held itself, or its person leaves it out (it is dated within
+-     * a hold, or they are retired on {@code today}).
++     * Whether an open claim is left out: its person is retired on {@code today}. A hold leaves nothing out.
+      */
+     private static boolean leftOut(Person p, Claim c, LocalDate today) {
+-        return c.isHeld() || p.heldOn(c.getDate()) || p.retiredOn(today);
++        return p.retiredOn(today);
+     }
+ 
+     /**
