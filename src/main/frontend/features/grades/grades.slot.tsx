@@ -12,6 +12,11 @@ import { gradesKey, useGrades, type GradeStatusView } from './useGrades';
 function Grades({ sheetId, user }: { sheetId: string; user: string }) {
   const grades = useGrades(sheetId);
   const [grade, setGrade] = useState<string>(GRADES[0]);
+  const [mergeFrom, setMergeFrom] = useState<string>(GRADES[0]);
+  const [mergeInto, setMergeInto] = useState<string>(GRADES[1]);
+  // The last merge done, numbered so two merges with the same result are told apart.
+  const [merged, setMerged] = useState<string>('');
+  const [merges, setMerges] = useState(0);
   const queryClient = useQueryClient();
 
   const retire = useSingleFlightMutation({
@@ -23,6 +28,26 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
       queryClient.setQueryData(gradesKey(sheetId), list);
     },
   });
+
+  const merge = useSingleFlightMutation({
+    mutationFn: (v: { from: string; into: string }) =>
+      postJson<{ from: string; into: string; people: number }>(
+        `/api/sheets/${encodeURIComponent(sheetId)}/grades/merge`,
+        { from: v.from, into: v.into, user },
+      ),
+    onSuccess: async (r) => {
+      // Every person's grade and figures may have moved: re-read the whole sheet.
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheetId] });
+      const n = merges + 1;
+      setMerges(n);
+      setMerged(`#${n}: ${r.from} into ${r.into} (${r.people} ${r.people === 1 ? 'person' : 'people'})`);
+    },
+  });
+
+  const clearErrors = () => {
+    retire.reset();
+    merge.reset();
+  };
 
   return (
     <section data-testid="grades-panel">
@@ -37,7 +62,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          retire.reset();
+          clearErrors();
           retire.mutate(grade);
         }}
       >
@@ -48,7 +73,7 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
             value={grade}
             onChange={(e) => {
               setGrade(e.target.value);
-              retire.reset();
+              clearErrors();
             }}
           >
             {GRADES.map((g) => (
@@ -61,11 +86,59 @@ function Grades({ sheetId, user }: { sheetId: string; user: string }) {
         <button type="submit" data-testid="grade-retire" disabled={retire.isPending}>
           Retire grade
         </button>
-        {retire.isError && (
+        {(retire.isError || merge.isError) && (
           <span role="alert" data-testid="grade-error">
-            {' '}That grade is already retired.
+            {' '}
+            {retire.isError ? 'That grade is already retired.' : 'That merge is refused: a steward merges two different grades.'}
           </span>
         )}
+      </form>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          clearErrors();
+          setMerged('');
+          merge.mutate({ from: mergeFrom, into: mergeInto });
+        }}
+      >
+        <label>
+          Merge{' '}
+          <select
+            data-testid="grade-merge-from"
+            value={mergeFrom}
+            onChange={(e) => {
+              setMergeFrom(e.target.value);
+              clearErrors();
+            }}
+          >
+            {GRADES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </label>{' '}
+        <label>
+          into{' '}
+          <select
+            data-testid="grade-merge-into"
+            value={mergeInto}
+            onChange={(e) => {
+              setMergeInto(e.target.value);
+              clearErrors();
+            }}
+          >
+            {GRADES.map((g) => (
+              <option key={g} value={g}>
+                {g}
+              </option>
+            ))}
+          </select>
+        </label>{' '}
+        <button type="submit" data-testid="grade-merge" disabled={merge.isPending}>
+          Merge grade
+        </button>{' '}
+        <span data-testid="grade-merged">{merged}</span>
       </form>
     </section>
   );
