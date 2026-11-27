@@ -425,6 +425,17 @@ function ClaimRow({
     onSuccess: () => setSplitAmount(''),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // An amount is split off an OPEN claim and the new claim settled at once (PENDING above the clerk
+  // limit); a split or a settle that would be refused refuses the whole action, shown as the row's error.
+  const [settlePartAmount, setSettlePartAmount] = useState('');
+  const settlePart = useSingleFlightMutation({
+    mutationFn: (amount: string) => {
+      if (!AMOUNT.test(amount)) return Promise.reject(new Error('invalid amount'));
+      return postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/settle-part`, { amount, user });
+    },
+    onSuccess: () => setSettlePartAmount(''),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // A steward re-dates an OPEN or PENDING claim; any other re-date is refused by the server and shown
   // as the row's error, which goes when the date is changed or the next action is taken.
   const [redateTo, setRedateTo] = useState('');
@@ -511,6 +522,7 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -528,6 +540,7 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -543,6 +556,7 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -561,6 +575,7 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -579,6 +594,7 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -595,6 +611,7 @@ function ClaimRow({
     waive.reset();
     hold.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -613,6 +630,7 @@ function ClaimRow({
     hold.reset();
     proof.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -631,11 +649,31 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
     line.reset();
     split.mutate(splitAmount.trim());
+  };
+
+  const settlePartClaim = () => {
+    setEditRefused(false);
+    lock.reset();
+    status.reset();
+    move.reset();
+    defer.reset();
+    waive.reset();
+    hold.reset();
+    proof.reset();
+    remind.reset();
+    split.reset();
+    settlePart.reset();
+    redate.reset();
+    inline.reset();
+    comment.reset();
+    line.reset();
+    settlePart.mutate(settlePartAmount.trim());
   };
 
   const redateClaim = () => {
@@ -649,6 +687,7 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -667,6 +706,7 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -685,6 +725,7 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -703,6 +744,7 @@ function ClaimRow({
     proof.reset();
     remind.reset();
     split.reset();
+    settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -765,6 +807,7 @@ function ClaimRow({
             proof.reset();
     remind.reset();
             split.reset();
+            settlePart.reset();
             redate.reset();
             inline.reset();
             comment.reset();
@@ -934,6 +977,7 @@ function ClaimRow({
         onChange={(e) => {
           setSplitAmount(e.target.value);
           split.reset();
+          settlePart.reset();
     redate.reset();
     inline.reset();
     comment.reset();
@@ -942,6 +986,20 @@ function ClaimRow({
       />{' '}
       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
         Split
+      </button>{' '}
+      <input
+        data-testid="claim-settle-part-amount"
+        aria-label="Amount to settle"
+        placeholder="Settle amount"
+        inputMode="decimal"
+        value={settlePartAmount}
+        onChange={(e) => {
+          setSettlePartAmount(e.target.value);
+          settlePart.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-settle-part" disabled={settlePart.isPending} onClick={settlePartClaim}>
+        Settle part
       </button>{' '}
       <input
         type="date"
@@ -1131,6 +1189,23 @@ function ClaimRow({
             : c.status !== 'OPEN' || c.deferred
             ? `Only an OPEN claim can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
             : `The amount split off must be more than 0.00 and less than ${c.amount}.`}
+        </p>
+      )}
+      {settlePart.isError && (
+        <p role="alert" data-testid="claim-error">
+          {!(settlePart.error instanceof HttpError)
+            ? 'The amount to settle is a number with at most two decimals.'
+            : settlePart.error.status === 403
+            ? 'Your role may not open and settle a claim on this sheet, so it may not part-settle one.'
+            : periodOf(periods.data, c.dueBy)?.closed
+            ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
+            : c.status !== 'OPEN' || c.deferred
+            ? `Only an OPEN claim can be part-settled; this one is ${c.deferred ? 'deferred' : c.status}.`
+            : settlePart.error.status === 428
+            ? 'This claim needs a proof before any part of it can be settled.'
+            : user.trim() === c.openedBy || user.trim() === c.editedBy
+            ? 'The user who opened or last edited a claim cannot settle any part of it.'
+            : `The amount settled must be more than 0.00 and less than ${c.amount}.`}
         </p>
       )}
       {redate.isError && (

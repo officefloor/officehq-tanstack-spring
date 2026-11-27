@@ -419,6 +419,18 @@ public class ClaimController {
         return view(sheetId, service.split(sheetId, id, request.amountValue(), request.user()));
     }
 
+    /**
+     * Part-settle an OPEN claim: the amount is split off it and the new claim settled at once (PENDING
+     * above the clerk limit). Answers the new claim.
+     */
+    @PostMapping("/claims/{id}/settle-part")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ClaimView settlePart(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody SplitRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.settlePart(sheetId, id, request.amountValue(), request.user()));
+    }
+
     /** A steward re-dates an OPEN or PENDING claim. */
     @PostMapping("/claims/{id}/redate")
     public ClaimView redate(@PathVariable String sheetId, @PathVariable long id,

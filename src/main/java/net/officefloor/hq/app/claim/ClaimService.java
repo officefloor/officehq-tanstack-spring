@@ -732,6 +732,44 @@ public class ClaimService {
     }
 
     /**
+     * Part-settle an OPEN claim: the amount is split off exactly as {@link #split} does, and the new claim
+     * is settled at once by the user exactly as a settle does (PENDING when the clerk limit says so). The
+     * four-eyes rules and the proof rule are judged on the original claim as it stands before the split
+     * (the new claim's opener is the user, who may still settle it). Any refusal refuses the whole action:
+     * one transaction, so nothing is stored and nothing audited.
+     */
+    @Transactional
+    public Claim settlePart(String sheetId, Long id, BigDecimal amount, String user) {
+        Claim original = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        periods.requireOpen(sheetId, original.getDueBy());
+        access.require(sheetId, user, "settle");
+        if (user.strip().equals(original.getOpenedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who opened a claim cannot settle it");
+        }
+        if (user.strip().equals(original.getEditedBy())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The user who last edited a claim cannot settle it");
+        }
+        if (original.getStatus() == ClaimStatus.OPEN) {
+            requireProof(sheetId, original, rollup.due(sheetId, person(sheetId, original), original), "settled");
+        }
+        Claim part = split(sheetId, id, amount, user);
+        return rollup.tracking(sheetId, user, () -> {
+            Person person = person(sheetId, part);
+            part.setSettleBatch(null);
+            BigDecimal due = rollup.due(sheetId, person, part);
+            if (!access.maySettle(sheetId, user, due)) {
+                part.setStatus(ClaimStatus.PENDING);
+                Claim saved = claims.save(part);
+                log(sheetId, user, person, saved);
+                audit("CLAIM_PENDING", sheetId, user, person, saved);
+                return saved;
+            }
+            return settle(sheetId, user, person, part, due, "CLAIM_SETTLED");
+        });
+    }
+
+    /**
      * A steward re-dates an OPEN or PENDING claim. Its due-by stays as it was fixed and a figure bound by
      * a statement stays bound; its period follows the new date. When per-period numbering is on and the
      * period changes, the claim takes the next number of its new period's series, and its old number is
