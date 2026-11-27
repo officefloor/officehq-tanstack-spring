@@ -41,4 +41,27 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     @Query("select count(a) > 0 from Person p join p.aliases a where p.sheetId = :sheetId"
             + " and lower(a.alias) = lower(:name) and (:id is null or p.id <> :id)")
     boolean aliasInUse(@Param("sheetId") String sheetId, @Param("name") String name, @Param("id") Long id);
+
+    /** The names (lower-cased) of everyone on these sheets but the given person (none: no one excluded). */
+    @Query("select lower(p.name) from Person p where p.sheetId in :sheetIds and (:id is null or p.id <> :id)")
+    List<String> lowerNamesOn(@Param("sheetIds") java.util.Collection<String> sheetIds, @Param("id") Long id);
+
+    /** The aliases (lower-cased) of everyone on these sheets but the given person (none: no one excluded). */
+    @Query("select lower(a.alias) from Person p join p.aliases a where p.sheetId in :sheetIds"
+            + " and (:id is null or p.id <> :id)")
+    List<String> lowerAliasesOn(@Param("sheetIds") java.util.Collection<String> sheetIds, @Param("id") Long id);
+
+    /**
+     * Every name and alias (lower-cased) used on these sheets, but by the given person (none: no one
+     * excluded).
+     */
+    default java.util.Set<String> namesAndAliasesOn(java.util.Collection<String> sheetIds, Long exceptId) {
+        java.util.Set<String> used = new java.util.HashSet<>();
+        if (sheetIds.isEmpty()) {
+            return used;
+        }
+        used.addAll(lowerNamesOn(sheetIds, exceptId));
+        used.addAll(lowerAliasesOn(sheetIds, exceptId));
+        return used;
+    }
 }

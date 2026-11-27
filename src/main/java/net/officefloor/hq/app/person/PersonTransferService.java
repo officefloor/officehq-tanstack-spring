@@ -110,6 +110,15 @@ public class PersonTransferService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, name + " is already on the other sheet");
             }
         }
+        // nor any name or alias used on another sheet of the other sheet's tree (the person themselves,
+        // who leave this sheet, aside)
+        java.util.List<String> tree = new ArrayList<>(sheets.tree(to));
+        java.util.Set<String> used = people.namesAndAliasesOn(tree, from.getId());
+        for (String name : names) {
+            if (used.contains(PersonService.key(name))) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, name + " is already used in the other sheet's tree");
+            }
+        }
         if (from.getContact() != null && people.existsBySheetIdAndContact(to, from.getContact())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the contact is already on the other sheet");
         }

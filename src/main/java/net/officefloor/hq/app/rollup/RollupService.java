@@ -105,9 +105,13 @@ public class RollupService {
             return graceDueBy(c, grade).isBefore(today);
         }
 
-        /** The late charge on a claim whose figure (bound, else the rate figure alone) is {@code base}. */
+        /**
+         * The late charge on a claim whose figure (bound, else the rate figure alone) is {@code base}; none
+         * while the claim is deferred.
+         */
         public BigDecimal charge(Claim c, String grade, BigDecimal base) {
-            if (!c.getStatus().isOpen()) {
+            // a claim deferred on today is not overdue: it gains no charge until its deferral ends
+            if (!c.getStatus().isOpen() || c.isDeferredOn(today)) {
                 return zero();
             }
             return chargeAsOpen(c, grade, base);

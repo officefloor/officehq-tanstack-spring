@@ -67,6 +67,27 @@ public class SheetService {
         return found;
     }
 
+    /**
+     * The other sheets of the sheet's tree, among the sheets that exist: its ancestors (its parent, the
+     * parent's parent, and so on up) followed by its descendants (see {@link #descendants}). The sheet
+     * itself is not among them.
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<String> tree(String id) {
+        java.util.LinkedHashSet<String> found = new java.util.LinkedHashSet<>();
+        String at = sheets.findById(id).map(Sheet::getParent).orElse(null);
+        while (at != null && !at.equals(id) && found.add(at)) {
+            at = sheets.findById(at).map(Sheet::getParent).orElse(null);
+        }
+        found.removeIf(s -> sheets.findById(s).isEmpty());
+        for (String d : descendants(id)) {
+            if (!d.equals(id)) {
+                found.add(d);
+            }
+        }
+        return new java.util.ArrayList<>(found);
+    }
+
     /** Whether the sheet is archived (a sheet never loaded is not). */
     @Transactional(readOnly = true)
     public boolean isArchived(String sheetId) {

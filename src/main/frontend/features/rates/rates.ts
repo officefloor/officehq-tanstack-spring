@@ -193,7 +193,7 @@ export function dueOn(amount: string, grade: string | undefined, rates: Rate[], 
   return applyRate(amount, pct, rounding);
 }
 
-type DueClaim = { amount: string; date: string; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null; dueBy?: string | null };
+type DueClaim = { amount: string; date: string; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null; dueBy?: string | null; deferred?: boolean };
 
 /** The figure a claim keeps whatever rates or grades do: settled, else bound by its statement; null when live. */
 export function fixedDue(claim: DueClaim): string | null {
@@ -226,10 +226,12 @@ function addDays(date: string, days: number): string {
  * it is overdue, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of its
  * figure plus the charges of the boundaries before it (compounding), each rounded to two decimals by the claim's rounding, added up; a boundary at 0.00 adds nothing.
  * Never bound by a statement. With grace days in force on the claim's date for `grade` (its person's
- * grade then), the overdue days and the boundaries count from its due-by plus the grace.
+ * grade then), the overdue days and the boundaries count from its due-by plus the grace. None while the
+ * claim is deferred.
  */
 export function lateCharge(claim: DueClaim, base: string, late: Late, grade?: string): string {
-  if (base === NA || (claim.status !== 'OPEN' && claim.status !== 'PENDING') || isCorrection(claim)) return '0.00';
+  // a claim deferred on today is not overdue: it gains no charge until its deferral ends
+  if (base === NA || (claim.status !== 'OPEN' && claim.status !== 'PENDING') || isCorrection(claim) || claim.deferred) return '0.00';
   const dueBy = addDays(claim.dueBy ?? addDays(claim.date, late.terms), graceOn(late, grade, claim.date));
   const overdueDays = daysBetween(dueBy, late.today);
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;

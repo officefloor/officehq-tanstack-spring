@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -91,7 +93,8 @@ public class PersonService {
     public Person add(String sheetId, String name, String grade, Integer terms, String contact, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheets.load(sheetId);
-        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name) || people.aliasInUse(sheetId, name, null)) {
+        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name) || people.aliasInUse(sheetId, name, null)
+                || treeNames(sheetId).contains(key(name))) {
             throw nameInUse();
         }
         if (contact != null && people.existsBySheetIdAndContact(sheetId, contact)) {
@@ -133,6 +136,11 @@ public class PersonService {
                 || people.aliasInUse(sheetId, name, id)) {
             throw nameInUse();
         }
+        // a person clashing with the sheet's tree is only saved once renamed to a name that does not
+        // clash (and with no alias that does)
+        if (clashing(name, person.getAliases(), treeNames(sheetId))) {
+            throw nameInUse();
+        }
         if (contact != null && people.existsBySheetIdAndContactAndIdNot(sheetId, contact, id)) {
             throw contactInUse();
         }
@@ -160,7 +168,8 @@ public class PersonService {
 
     /**
      * Give a person an alias (already trimmed). Refused (400) when blank; refused (409) when it equals,
-     * without regard to case, any name or alias on the sheet (the person's own included).
+     * without regard to case, any name or alias on the sheet (the person's own included) or on any other
+     * sheet of its tree (its ancestors and descendants).
      */
     @Transactional
     public Person addAlias(String sheetId, Long id, String alias, String by) {
@@ -169,7 +178,8 @@ public class PersonService {
         if (alias == null || alias.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "an alias is required");
         }
-        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, alias) || people.aliasInUse(sheetId, alias, null)) {
+        if (people.existsBySheetIdAndNameIgnoreCase(sheetId, alias) || people.aliasInUse(sheetId, alias, null)
+                || treeNames(sheetId).contains(key(alias))) {
             throw nameInUse();
         }
         person.addAlias(alias);
@@ -210,6 +220,38 @@ public class PersonService {
         audit.change("PERSON_HELD", sheetId, by, "name", person.getName(), "from", on);
         rollup.report(sheetId, by, before);
         return saved;
+    }
+
+    /**
+     * Every name and alias (lower-cased) in use on the other sheets of the sheet's tree: its ancestors
+     * and descendants among the sheets that exist.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> treeNames(String sheetId) {
+        return people.namesAndAliasesOn(sheets.tree(sheetId), null);
+    }
+
+    /** Whether the person's name or any alias is used on another sheet of their sheet's tree. */
+    @Transactional(readOnly = true)
+    public boolean clashing(Person person) {
+        return clashing(person, treeNames(person.getSheetId()));
+    }
+
+    /** Whether the person's name or any alias is among the tree's names (see {@link #treeNames}). */
+    public static boolean clashing(Person person, Set<String> treeNames) {
+        return clashing(person.getName(), person.getAliases(), treeNames);
+    }
+
+    private static boolean clashing(String name, List<String> aliases, Set<String> treeNames) {
+        if (treeNames.isEmpty()) {
+            return false;
+        }
+        return treeNames.contains(key(name)) || aliases.stream().anyMatch(a -> treeNames.contains(key(a)));
+    }
+
+    /** A name or alias as names are compared: without regard to case. */
+    public static String key(String name) {
+        return name.toLowerCase(Locale.ROOT);
     }
 
     /** Save, refusing a name another person took meanwhile (the store keeps names unique). */

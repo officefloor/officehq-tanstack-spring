@@ -38,13 +38,13 @@ public class PersonController {
     /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
-            List<GradeView> grades, Integer terms, String contact, List<String> aliases) {
-        static PersonView of(Person p, List<Long> patronIds, LocalDate today) {
+            List<GradeView> grades, Integer terms, String contact, List<String> aliases, boolean clashing) {
+        static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
-                    p.getTerms(), p.getContact(), p.getAliases());
+                    p.getTerms(), p.getContact(), p.getAliases(), clashing);
         }
     }
 
@@ -188,8 +188,9 @@ public class PersonController {
         List<Person> all = service.list(id);
         Map<Long, List<Long>> patrons = service.patronIds(all);
         LocalDate today = service.today(id);
-        return all.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()), today))
-                .toList();
+        java.util.Set<String> treeNames = service.treeNames(id);
+        return all.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()), today,
+                PersonService.clashing(p, treeNames))).toList();
     }
 
     @PostMapping
@@ -254,6 +255,6 @@ public class PersonController {
 
     private PersonView view(Person p) {
         return PersonView.of(p, service.patronIds(List.of(p)).getOrDefault(p.getId(), List.of()),
-                service.today(p.getSheetId()));
+                service.today(p.getSheetId()), service.clashing(p));
     }
 }
