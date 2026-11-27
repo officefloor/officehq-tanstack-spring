@@ -1,5 +1,5 @@
 import type { Claim } from '../claims/claims';
-import { counts } from '../claims/claims';
+import { counts, isOpen } from '../claims/claims';
 import type { Person } from '../people/people';
 import { claimDue, sumKnown } from '../rates/rates';
 import type { Rate } from '../rates/rates';
@@ -17,9 +17,9 @@ export function dueBy(claim: Claim, terms: number): string {
   return addDays(claim.date, terms);
 }
 
-/** A claim is overdue when it is OPEN and its due-by is before the sheet's today. */
+/** A claim is overdue when it is OPEN (or PENDING) and its due-by is before the sheet's today. */
 export function isOverdue(claim: Claim, terms: number, today: string): boolean {
-  return claim.status === 'OPEN' && dueBy(claim, terms) < today;
+  return isOpen(claim.status) && dueBy(claim, terms) < today;
 }
 
 /**

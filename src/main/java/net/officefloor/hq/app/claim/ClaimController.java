@@ -87,6 +87,10 @@ public class ClaimController {
     public record ByForm(@NotBlank @Size(max = 100) String by) {
     }
 
+    /** Who is rejecting a PENDING claim, and why (a reason is required). */
+    public record RejectForm(@NotBlank @Size(max = 500) String reason, @NotBlank @Size(max = 100) String by) {
+    }
+
     /** The claims selected for a bulk action, and who takes it. */
     public record BulkForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotBlank @Size(max = 100) String by) {
     }
@@ -142,14 +146,28 @@ public class ClaimController {
         return ClaimView.of(service.changeStatus(sheet.trim(), id, ClaimStatus.OPEN, body.by().trim()));
     }
 
-    /** Settle an OPEN claim. */
+    /** Settle an OPEN claim (a clerk above the clerk limit makes it PENDING). */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
         return ClaimView.of(service.changeStatus(sheet.trim(), id, ClaimStatus.SETTLED, body.by().trim()));
     }
 
-    /** Void a DRAFT or OPEN claim. */
+    /** Approve a PENDING claim (a steward other than who opened it): it becomes SETTLED. */
+    @PostMapping("/claims/{id}/approve")
+    public ClaimView approve(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return ClaimView.of(service.approve(sheet.trim(), id, body.by().trim()));
+    }
+
+    /** Reject a PENDING claim with a reason (a steward): it goes back to OPEN. */
+    @PostMapping("/claims/{id}/reject")
+    public ClaimView reject(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody RejectForm body) {
+        return ClaimView.of(service.reject(sheet.trim(), id, body.reason().trim(), body.by().trim()));
+    }
+
+    /** Void a DRAFT, OPEN or PENDING claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {

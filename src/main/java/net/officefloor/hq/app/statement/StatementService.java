@@ -92,7 +92,7 @@ public class StatementService {
 
     /** The figure a claim keeps whatever rates do: settled, else bound by a statement; none if live. */
     private static BigDecimal fixed(Claim c) {
-        return c.getSettledDue() != null ? c.getSettledDue() : c.isStated() ? c.getStatedDue() : null;
+        return c.getSettledDue() != null ? c.getSettledDue() : c.isBound() ? c.getStatedDue() : null;
     }
 
     /** The due figure a claim shows now (none: n/a). */
@@ -100,7 +100,7 @@ public class StatementService {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        if (c.isStated()) {
+        if (c.isBound()) {
             return c.getStatedDue();
         }
         RoundingMode rounding = rollup.late(sheetId).rounding(rollup.roundOn(sheetId, c));

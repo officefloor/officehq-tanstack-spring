@@ -2,7 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+
+/** Whether a claim is open: OPEN, or PENDING a steward's approval (handled like OPEN). */
+export function isOpen(status: string): boolean {
+  return status === 'OPEN' || status === 'PENDING';
+}
 
 export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string };
 
@@ -14,12 +19,12 @@ export function heldIds(people: ReadonlyArray<{ id: number; held: boolean }>): R
 const NONE_HELD: ReadonlySet<number> = new Set();
 
 /**
- * Only OPEN and SETTLED claims count toward claimed, due-total and every total — except that the
+ * Only OPEN (and PENDING) and SETTLED claims count toward claimed, due-total and every total — except that the
  * OPEN claims of a person on hold (their id in `held`) count in none of them.
  */
 export function counts(c: Claim, held: ReadonlySet<number> = NONE_HELD): boolean {
   if (c.status === 'SETTLED') return true;
-  return c.status === 'OPEN' && !held.has(c.personId);
+  return isOpen(c.status) && !held.has(c.personId);
 }
 
 export const claimsKey = (sheet: string) => ['sheet', sheet, 'claims'] as const;

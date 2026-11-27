@@ -159,6 +159,11 @@ public class Claim {
         return stated;
     }
 
+    /** Bound by the last statement now: stated, and not PENDING (a PENDING claim shows its live figure). */
+    public boolean isBound() {
+        return stated && status != ClaimStatus.PENDING;
+    }
+
     public BigDecimal getStatedDue() {
         return statedDue;
     }

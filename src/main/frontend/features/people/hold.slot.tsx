@@ -7,7 +7,7 @@ import { peopleKey } from './people';
 import type { Person } from './people';
 
 // Hold: on a person's row whether they are on hold, and a button that puts them on hold or takes
-// them off it. While held, their OPEN claims count in no live total (their settled ones still do).
+// them off it. While held, their OPEN (and PENDING) claims count in no live total (their settled ones still do).
 
 function HoldHead() {
   return (

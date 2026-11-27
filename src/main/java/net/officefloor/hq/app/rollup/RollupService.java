@@ -51,7 +51,7 @@ public class RollupService {
 
     /**
      * What a late charge needs: the sheet's late percent, its terms (days), its today and its policy
-     * date in force. An OPEN claim whose due-by (date plus terms) is before today is overdue; its due
+     * date in force. An OPEN (or PENDING) claim whose due-by (date plus terms) is before today is overdue; its due
      * gains the late percent of its figure for every full 30 days it is overdue, rounded to two
      * decimals by the claim's rounding (see {@link #rounding}). The charge always follows today: a
      * statement never binds it, settling fixes it in.
@@ -71,7 +71,7 @@ public class RollupService {
 
         /** The late charge on a claim whose figure (bound, else floored live) is {@code base}. */
         public BigDecimal charge(Claim c, BigDecimal base) {
-            if (base == null || today == null || c.getStatus() != ClaimStatus.OPEN || pct.signum() == 0
+            if (base == null || today == null || !c.getStatus().isOpen() || pct.signum() == 0
                     || c.isCorrection()) {
                 return zero();
             }
@@ -200,10 +200,10 @@ public class RollupService {
 
     /**
      * Whether a person's claim counts toward live totals: OPEN and SETTLED claims do, except that a
-     * held person's OPEN claims do not.
+     * held person's OPEN (and PENDING) claims do not.
      */
     public static boolean counts(Person p, Claim c) {
-        return c.getStatus().counts() && !(p.isHeld() && c.getStatus() == ClaimStatus.OPEN);
+        return c.getStatus().counts() && !(p.isHeld() && c.getStatus().isOpen());
     }
 
     private static BigDecimal zero() {
@@ -212,7 +212,7 @@ public class RollupService {
 
     /** The figure a claim keeps whatever rates do: settled, else bound by a statement; none if live. */
     private static BigDecimal fixed(Claim c) {
-        return c.getSettledDue() != null ? c.getSettledDue() : c.isStated() ? c.getStatedDue() : null;
+        return c.getSettledDue() != null ? c.getSettledDue() : c.isBound() ? c.getStatedDue() : null;
     }
 
     /**
@@ -238,7 +238,7 @@ public class RollupService {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
-        if (c.isStated()) {
+        if (c.isBound()) {
             return late.withCharge(c, c.getStatedDue());
         }
         return late.withCharge(c, inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
