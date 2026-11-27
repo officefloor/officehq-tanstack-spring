@@ -1,0 +1,348 @@
+diff --git a/src/main/frontend/features/people/flag.slot.tsx b/src/main/frontend/features/people/flag.slot.tsx
+new file mode 100644
+index 00000000..606d9299
+--- /dev/null
++++ b/src/main/frontend/features/people/flag.slot.tsx
+@@ -0,0 +1,85 @@
++import { useState } from 'react';
++import { useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
++import { PersonCells, PersonHead } from '../../slots/defs/personRow';
++import { usePersonRowAction } from './usePersonRowAction';
++import { peopleKey, type PersonView } from './usePeople';
++
++function FlagHead() {
++  return <th>Flag</th>;
++}
++
++// The person's flag: its reason while the sheet's today is on or before its until date (else
++// nothing), and the reason, until date and button that set it. Only a steward may flag, with a
++// reason; the server refuses anyone else and a blank reason. A blank until date takes the sheet's
++// today, decided by the server. While flagged, only a steward may open the person's claims.
++function PersonFlag({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
++  const [reason, setReason] = useState('');
++  const [until, setUntil] = useState('');
++  const queryClient = useQueryClient();
++
++  const flag = useSingleFlightMutation({
++    mutationFn: (f: { reason: string; until: string }) =>
++      postJson<PersonView>(`/api/sheets/${encodeURIComponent(sheetId)}/people/${person.id}/flag`, {
++        reason: f.reason,
++        until: f.until || null,
++        user,
++      }),
++    onSuccess: async () => {
++      setReason('');
++      setUntil('');
++      await queryClient.invalidateQueries({ queryKey: peopleKey(sheetId) });
++    },
++  });
++
++  const announce = usePersonRowAction(person.id, flag.reset);
++
++  return (
++    <td>
++      <span data-testid="person-flag-shown">{person.flag ?? ''}</span>{' '}
++      <input
++        data-testid="person-flag-reason"
++        aria-label="Flag reason"
++        placeholder="Reason"
++        value={reason}
++        onChange={(e) => {
++          setReason(e.target.value);
++          flag.reset();
++        }}
++      />{' '}
++      <input
++        type="date"
++        data-testid="person-flag-until"
++        aria-label="Flag until"
++        value={until}
++        onChange={(e) => {
++          setUntil(e.target.value);
++          flag.reset();
++        }}
++      />{' '}
++      <button
++        type="button"
++        data-testid="person-flag"
++        disabled={flag.isPending}
++        onClick={() => {
++          announce();
++          flag.reset();
++          flag.mutate({ reason: reason.trim(), until: until.trim() });
++        }}
++      >
++        Flag
++      </button>
++      {flag.isError && (
++        <p role="alert" data-testid="person-error">
++          The person could not be flagged.
++        </p>
++      )}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonHead.fill({ order: 46, Component: FlagHead }),
++  PersonCells.fill({ order: 46, Component: PersonFlag }),
++];
+diff --git a/src/main/frontend/features/people/usePeople.ts b/src/main/frontend/features/people/usePeople.ts
+index 06824991..1e2bfda2 100644
+--- a/src/main/frontend/features/people/usePeople.ts
++++ b/src/main/frontend/features/people/usePeople.ts
+@@ -38,6 +38,8 @@ export type PersonView = {
+   ownTerms: number | null;
+   /** The terms recorded since, earliest first, each in force from its from-date (null terms: none). */
+   termsHistory: { from: string; terms: number | null }[];
++  /** The reason of the person's flag while the sheet's today is on or before its until date, else "". */
++  flag: string;
+   /** The person's contact, trimmed and lower-cased, or null when they have none. */
+   contact: string | null;
+   /** The person's tags: sorted, comma and space separated; blank when none. */
+diff --git a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+index f83dd0c5..7d2da62b 100644
+--- a/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/asof/AsOfFilter.java
+@@ -85,17 +85,21 @@ public class AsOfFilter extends OncePerRequestFilter {
+                 }
+                 // The rates each sheet falls back on are its ancestors' as they stood on the date too; an
+                 // ancestor with nothing kept on or before the date (its own today always after it) is
+-                // left as it stands, rather than shown as not yet made.
++                // left as it stands, rather than shown as not yet made
++                // (unless the sheet shown had nothing made on or before the date itself).
+                 java.util.Set<String> ancestors = new java.util.LinkedHashSet<>();
+                 for (String id : shown) {
+                     ancestors.addAll(parents.ancestors(id, SheetParentRepository.RATE_LEVELS));
+                 }
+                 ancestors.removeAll(shown);
++                // While no sheet shown had anything made on or before the date, it falls back on no
++                // ancestor's rates either: its ancestors are shown as not yet made, too.
++                boolean made = false;
+                 for (String id : shown) {
+-                    history.showAsOf(id, day, false);
++                    made |= history.showAsOf(id, day, false);
+                 }
+                 for (String id : ancestors) {
+-                    history.showAsOf(id, day, true);
++                    history.showAsOf(id, day, made);
+                 }
+                 try {
+                     chain.doFilter(request, response);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 9d69d55b..f54e0cee 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -295,6 +295,10 @@ public class ClaimService {
+                         "A claim deferred until " + claim.getDeferredUntil() + " cannot be settled");
+             }
+             Person person = person(sheetId, claim);
++            if (next == ClaimStatus.OPEN && person.flaggedOn(sheets.today(sheetId)) && !access.isSteward(sheetId, user)) {
++                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
++                        "Only a steward can open a claim of a flagged person");
++            }
+             if (next == ClaimStatus.SETTLED) {
+                 // Settled one at a time: no batch (a bulk settle sets its batch afterwards, see settleInBatch).
+                 claim.setSettleBatch(null);
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java b/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
+index bdac2e08..d9f162c9 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetHistoryService.java
+@@ -89,14 +89,16 @@ public class SheetHistoryService {
+ 
+     /**
+      * As {@link #showAsOf(String, LocalDate)}; with {@code keepIfNone}, a sheet with nothing kept on or before
+-     * the date (its today always after it) is left as it stands rather than emptied.
++     * the date (its today always after it) is left as it stands rather than emptied. Returns false when the
++     * sheet is shown as not yet made on the date (emptied, or left as it stands for want of anything kept),
++     * true otherwise (and for a sheet that does not exist).
+      */
+     @Transactional(propagation = Propagation.MANDATORY)
+     @SuppressWarnings("unchecked")
+-    public void showAsOf(String sheetId, LocalDate day, boolean keepIfNone) {
++    public boolean showAsOf(String sheetId, LocalDate day, boolean keepIfNone) {
+         // Taking the sheet's row first keeps two such views of one sheet from interleaving.
+         if (jdbc.update("UPDATE sheet SET today = today WHERE id = ?", sheetId) == 0) {
+-            return;
++            return true;
+         }
+         LocalDate today = jdbc.queryForObject("SELECT today FROM sheet WHERE id = ?", LocalDate.class, sheetId);
+         if (today.isAfter(day)) {
+@@ -107,10 +109,15 @@ public class SheetHistoryService {
+                             java.util.Map.class))
+                     .orElse(null);
+             if (rows == null && keepIfNone) {
+-                return;
++                return false;
+             }
+             tables.write(sheetId, rows);
++            if (rows == null) {
++                jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", day, sheetId);
++                return false;
++            }
+         }
+         jdbc.update("UPDATE sheet SET today = ? WHERE id = ?", day, sheetId);
++        return true;
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 5db70fa5..7e1fa170 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -87,6 +87,14 @@ public class Person {
+     @Column(name = "arrived_on")
+     private LocalDate arrivedOn;
+ 
++    /** The reason a steward flagged the person, or null when never flagged. */
++    @Column(name = "flag_reason")
++    private String flagReason;
++
++    /** The last day (inclusive) the person's flag is in force, or null when never flagged. */
++    @Column(name = "flag_until")
++    private LocalDate flagUntil;
++
+     /** Raised on each save; a save against an older version is refused (optimistic locking). */
+     @Version
+     @Column(name = "version", nullable = false)
+@@ -322,4 +330,20 @@ public class Person {
+     public void addHold(Hold hold) {
+         holds.add(hold);
+     }
++
++    /** Flag the person with a reason until a date (inclusive). */
++    public void flag(String reason, LocalDate until) {
++        this.flagReason = reason;
++        this.flagUntil = until;
++    }
++
++    /** Whether the person's flag is in force on the day: on or before its until date. */
++    public boolean flaggedOn(LocalDate day) {
++        return flagReason != null && flagUntil != null && !day.isAfter(flagUntil);
++    }
++
++    /** The flag's reason while it is in force on the day, else "". */
++    public String flagShownOn(LocalDate day) {
++        return flaggedOn(day) ? flagReason : "";
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index a8d9aed6..1514a54d 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RequestParam;
+ import org.springframework.web.bind.annotation.ResponseStatus;
+ import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
+ 
+ @RestController
+ @RequestMapping("/api/sheets/{sheetId}/people")
+@@ -55,6 +56,10 @@ public class PersonController {
+     public record HoldRequest(LocalDate from, LocalDate to, @NotBlank @Size(max = 200) String user) {
+     }
+ 
++    /** A steward flags the person with a reason (blank: refused) until a date (missing: the sheet's today). */
++    public record FlagRequest(@Size(max = 200) String reason, LocalDate until, @NotBlank @Size(max = 200) String user) {
++    }
++
+     /** A hold on a person, both dates inclusive ({@code to} null: open-ended). */
+     public record HoldView(LocalDate from, LocalDate to) {
+     }
+@@ -97,7 +102,7 @@ public class PersonController {
+     public record PersonView(long id, String name, String grade, List<GradeView> grades, long version,
+             boolean retired, LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
+             Integer terms, String contact, String tags, List<String> aliases, boolean clashing, String origin,
+-            List<HoldView> pastRetirements, Integer ownTerms, List<TermsView> termsHistory) {
++            List<HoldView> pastRetirements, Integer ownTerms, List<TermsView> termsHistory, String flag) {
+         static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean clashing) {
+             List<GradeView> grades = p.grades().entrySet().stream()
+                     .map(e -> new GradeView(e.getKey(), e.getValue())).toList();
+@@ -107,7 +112,8 @@ public class PersonController {
+                     p.termsOn(today), p.getContact(),
+                     p.getTags() == null ? "" : p.getTags().replace(",", ", "), p.getAliases(), clashing, p.getOriginSheet(),
+                     p.getPastRetirements().stream().map(r -> new HoldView(r.getFrom(), r.getTo())).toList(),
+-                    p.getTerms(), p.getTermsFrom().stream().map(t -> new TermsView(t.getFrom(), t.getTerms())).toList());
++                    p.getTerms(), p.getTermsFrom().stream().map(t -> new TermsView(t.getFrom(), t.getTerms())).toList(),
++                    p.flagShownOn(today));
+         }
+     }
+ 
+@@ -229,6 +235,17 @@ public class PersonController {
+         return view(sheetId, service.hold(sheetId, id, request.from(), request.to(), request.user()));
+     }
+ 
++    /** A steward flags the person: while the sheet's today is on or before the until date, only a steward opens their claims. */
++    @PostMapping("/{id}/flag")
++    public PersonView flag(@PathVariable String sheetId, @PathVariable long id,
++            @Valid @RequestBody FlagRequest request) {
++        access.requireEditor(sheetId, request.user());
++        if (!access.isSteward(sheetId, request.user())) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a steward can flag a person");
++        }
++        return view(sheetId, service.flag(sheetId, id, request.reason(), request.until(), request.user()));
++    }
++
+     /** Swap the person with the one above or below; the top cannot move up nor the bottom down. */
+     @PostMapping("/{id}/move")
+     public PersonView move(@PathVariable String sheetId, @PathVariable long id,
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 6149d083..3845d58b 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -148,12 +148,15 @@ public class PersonService {
+             }
+             person.setName(trimmed);
+             // A save that changes the terms recorded puts the terms in force on the sheet's today on the
+-            // audit line (blank when none).
++            // audit line (blank when none); so does a save from the beginning of time whose terms are not
++            // the ones in force on the sheet's today (a later dated entry overrides them).
+             boolean termsChanged;
+             if (termsFrom != null) {
+                 termsChanged = person.setTermsFrom(termsFrom, terms);
+             } else {
+-                termsChanged = !java.util.Objects.equals(terms, person.getTerms());
++                Integer inForce = person.termsOn(sheets.today(sheetId));
++                termsChanged = !java.util.Objects.equals(terms, person.getTerms())
++                        || !java.util.Objects.equals(terms, inForce);
+                 person.setTerms(terms);
+             }
+             // A contact changed from the stored one is recorded on the audit line (blank when cleared).
+@@ -275,6 +278,27 @@ public class PersonService {
+         });
+     }
+ 
++    /**
++     * Flag the person with a reason until a date (a missing one takes the sheet's today); a blank reason is
++     * refused. Only a steward may flag (checked by the caller).
++     */
++    @Transactional
++    public Person flag(String sheetId, Long id, String reason, LocalDate until, String user) {
++        sheets.get(sheetId);
++        String clean = reason == null ? "" : reason.strip();
++        if (clean.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "A flag needs a reason");
++        }
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        LocalDate end = until != null ? until : sheets.today(sheetId);
++        person.flag(clean, end);
++        Person saved = people.saveAndFlush(person);
++        events.publishEvent(new AuditEvent("PERSON_FLAGGED", sheetId, user.strip(),
++                "name=" + saved.getName(), "reason=" + clean, "until=" + end));
++        return saved;
++    }
++
+     /** Each person's patrons (by id), keyed by the person's id, in the order they were named. */
+     @Transactional(readOnly = true)
+     public Map<Long, List<Long>> patrons(String sheetId) {
+diff --git a/src/main/resources/db/migration/V95__person_flag.sql b/src/main/resources/db/migration/V95__person_flag.sql
+new file mode 100644
+index 00000000..a565bad9
+--- /dev/null
++++ b/src/main/resources/db/migration/V95__person_flag.sql
+@@ -0,0 +1,3 @@
++-- A steward's flag on a person: its reason and the last day (inclusive) it is in force; null when never flagged.
++ALTER TABLE person ADD COLUMN flag_reason VARCHAR(200);
++ALTER TABLE person ADD COLUMN flag_until DATE;
