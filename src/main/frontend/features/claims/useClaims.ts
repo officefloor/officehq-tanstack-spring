@@ -77,6 +77,8 @@ export type ClaimView = {
   lines?: ClaimLine[];
   /** The sheet's today when the claim last went to REVIEW (YYYY-MM-DD); null when it never has. */
   reviewOn?: string | null;
+  /** The sheet's today when the claim last went to PENDING (YYYY-MM-DD); null when it never has. */
+  pendingOn?: string | null;
   /** The claim's shares, in the order given: another person on the sheet holds a percent (two decimals)
    *  of its due. */
   shares?: ClaimShare[];
@@ -96,6 +98,13 @@ export function sharesLine(c: ClaimView, people: { id: number; name: string }[])
 export function isReviewLate(c: ClaimView, sla: number | null | undefined, today: string | undefined): boolean {
   if (c.status !== 'REVIEW' || sla === null || sla === undefined || !c.reviewOn || !today) return false;
   return addDays(c.reviewOn, sla) < today;
+}
+
+/** Whether a PENDING claim is late: with a pending SLA (whole days; null: none), and its pending day
+ *  (the sheet's today when it last went to PENDING) plus the SLA before the sheet's today. */
+export function isPendingLate(c: ClaimView, sla: number | null | undefined, today: string | undefined): boolean {
+  if (c.status !== 'PENDING' || sla === null || sla === undefined || !c.pendingOn || !today) return false;
+  return addDays(c.pendingOn, sla) < today;
 }
 
 /** One line of a claim: its label, quantity and unit amount (two decimals). */

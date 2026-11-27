@@ -1,7 +1,7 @@
 import { usePools } from '../pools/usePools';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { usePeople } from '../people/usePeople';
-import { isReviewLate, useClaims } from '../claims/useClaims';
+import { isPendingLate, isReviewLate, useClaims } from '../claims/useClaims';
 import { format, hundredths, personDueTotal, sumSkippingNa, useLate, useRates } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
 import { useSheetToday } from '../sheet/useSheet';
@@ -66,6 +66,8 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
   const voidReasons = useVoidReasons(sheetId).data ?? [];
   const reviewSla = useSettings(sheetId).data?.reviewSla;
   const reviewLate = allClaims.filter((c) => isReviewLate(c, reviewSla, today)).length;
+  const pendingSla = useSettings(sheetId).data?.pendingSla;
+  const pendingLate = allClaims.filter((c) => isPendingLate(c, pendingSla, today)).length;
 
   const grades = useGradeSummary(sheetId);
 
@@ -141,6 +143,8 @@ function Summary({ sheetId }: { sheetId: string; user: string }) {
       </table>
       <p>
         Late for review: <strong data-testid="summary-review-late-count">{reviewLate}</strong>
+        {' · '}
+        Late pending: <strong data-testid="summary-pending-late-count">{pendingLate}</strong>
       </p>
       <table data-testid="summary-void-reasons">
         <thead>

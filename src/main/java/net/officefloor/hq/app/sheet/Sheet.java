@@ -64,6 +64,10 @@ public class Sheet {
     @Column(name = "review_sla")
     private Integer reviewSla;
 
+    /** The pending SLA in whole days; null: none (not dated). */
+    @Column(name = "pending_sla")
+    private Integer pendingSla;
+
     /** The most OPEN or PENDING claims a person may have; null: none (not dated). */
     @Column(name = "max_open")
     private Integer maxOpen;
@@ -231,6 +235,14 @@ public class Sheet {
 
     public void setReviewSla(Integer reviewSla) {
         this.reviewSla = reviewSla;
+    }
+
+    public Integer getPendingSla() {
+        return pendingSla;
+    }
+
+    public void setPendingSla(Integer pendingSla) {
+        this.pendingSla = pendingSla;
     }
 
     public Integer getGraceDays() {

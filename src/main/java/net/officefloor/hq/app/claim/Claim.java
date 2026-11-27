@@ -156,6 +156,10 @@ public class Claim {
     @Column(name = "review_on")
     private LocalDate reviewOn;
 
+    /** The sheet's today when the claim last went to PENDING; none when it never has. */
+    @Column(name = "pending_on")
+    private LocalDate pendingOn;
+
     /** The claim's external reference, unique on its sheet without regard to case; none when not given. */
     @Column(name = "ref")
     private String ref;
@@ -465,6 +469,14 @@ public class Claim {
 
     public void setReviewOn(LocalDate reviewOn) {
         this.reviewOn = reviewOn;
+    }
+
+    public LocalDate getPendingOn() {
+        return pendingOn;
+    }
+
+    public void setPendingOn(LocalDate pendingOn) {
+        this.pendingOn = pendingOn;
     }
 
     public boolean isEscalated() {

@@ -330,6 +330,7 @@ public class ClaimService {
                     // A clerk settles only a claim whose due is within the sheet's clerk limit; above it the
                     // claim waits, PENDING, for a steward, still held by its statement.
                     claim.setStatus(ClaimStatus.PENDING);
+                    claim.setPendingOn(sheets.today(sheetId));
                     Claim saved = claims.save(claim);
                     log(sheetId, user, person, saved);
                     audit("CLAIM_PENDING", sheetId, user, person, saved);
@@ -824,6 +825,7 @@ public class ClaimService {
             BigDecimal due = rollup.due(sheetId, person, part);
             if (!access.maySettle(sheetId, user, person.gradeOn(sheets.today(sheetId)), due)) {
                 part.setStatus(ClaimStatus.PENDING);
+                part.setPendingOn(sheets.today(sheetId));
                 Claim saved = claims.save(part);
                 log(sheetId, user, person, saved);
                 audit("CLAIM_PENDING", sheetId, user, person, saved);

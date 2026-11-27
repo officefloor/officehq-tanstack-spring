@@ -124,7 +124,7 @@ public class ClaimController {
             int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch,
             List<LineView> lines, long addedSeq, LocalDate reviewOn, boolean waived, boolean held,
-            List<ShareView> shares, String reviewAssigned) {
+            List<ShareView> shares, String reviewAssigned, LocalDate pendingOn) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
                 List<ClaimComment> comments, List<ClaimLine> lines, List<ClaimShare> shares) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
@@ -139,7 +139,7 @@ public class ClaimController {
                     comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch(),
                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
                     c.getReviewOn(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList(),
-                    c.getReviewAssigned());
+                    c.getReviewAssigned(), c.getPendingOn());
         }
     }
 
