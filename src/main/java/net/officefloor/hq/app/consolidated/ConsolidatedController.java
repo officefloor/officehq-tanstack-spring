@@ -42,10 +42,12 @@ public class ConsolidatedController {
      * decimals); per
      * grade, the due-totals of the people on it on each sheet's today (retired people and n/a left out)
      * added up over the tree (two decimals); per claim status, how many claims of the tree have it; and how
-     * many claims of the tree that count are overdue.
+     * many claims of the tree that count are overdue; and the settled-total, open-total and cut total over
+     * every person of the tree, trimmed once like the due-total.
      */
     public record ConsolidatedView(int people, String dueTotal, String overdueTotal, Map<String, String> gradeDueTotals,
-            Map<String, Integer> statusCounts, int overdueCount) {
+            Map<String, Integer> statusCounts, int overdueCount, String settledTotal, String openTotal,
+            String cutTotal) {
     }
 
     private final RollupService rollup;
@@ -73,6 +75,9 @@ public class ConsolidatedController {
         ids.addAll(parents.descendants(sheetId));
         List<BigDecimal> dueFigures = new ArrayList<>();
         List<BigDecimal> overdueFigures = new ArrayList<>();
+        List<BigDecimal> settledFigures = new ArrayList<>();
+        List<BigDecimal> openFigures = new ArrayList<>();
+        List<BigDecimal> cutFigures = new ArrayList<>();
         List<Set<String>> known = new ArrayList<>();
         Map<String, BigDecimal> grades = new LinkedHashMap<>();
         // The grades of every sheet of the tree: A, B and C, then those added, in the order met.
@@ -96,7 +101,11 @@ public class ConsolidatedController {
                     dueFigures.add(new BigDecimal(f.dueTotal()));
                 }
                 overdueFigures.add(new BigDecimal(f.overdueTotal()));
+                settledFigures.add(new BigDecimal(f.settledTotal()));
+                openFigures.add(new BigDecimal(f.openTotal()));
             });
+            Map<Long, BigDecimal> cuts = rollup.cutTotals(id);
+            s.people().keySet().forEach(pid -> cutFigures.add(cuts.getOrDefault(pid, BigDecimal.ZERO)));
             LocalDate today = sheets.findById(id).map(Sheet::getToday).orElse(null);
             for (Person p : persons.findBySheetIdOrderByPositionAscIdAsc(id)) {
                 RollupService.Figures f = s.people().get(p.getId());
@@ -115,7 +124,10 @@ public class ConsolidatedController {
         Map<String, String> gradeDueTotals = new LinkedHashMap<>();
         grades.forEach((g, t) -> gradeDueTotals.put(g, t.setScale(2).toPlainString()));
         return new ConsolidatedView(distinctPeople(known), RollupService.trimmedSum(dueFigures).toPlainString(),
-                RollupService.trimmedSum(overdueFigures).toPlainString(), gradeDueTotals, statuses, overdueCount);
+                RollupService.trimmedSum(overdueFigures).toPlainString(), gradeDueTotals, statuses, overdueCount,
+                RollupService.trimmedSum(settledFigures).toPlainString(),
+                RollupService.trimmedSum(openFigures).toPlainString(),
+                RollupService.trimmedSum(cutFigures).toPlainString());
     }
 
     /** A person's name and aliases as names are compared: trimmed, ignoring case. */

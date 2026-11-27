@@ -1,6 +1,6 @@
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
-import type { PersonView } from '../people/usePeople';
+import { usePeople, type PersonView } from '../people/usePeople';
 import { usePools, type PoolView } from './usePools';
 
 // Cuts are two-decimal strings; add them up in whole cents so no rounding creeps in.
@@ -22,15 +22,14 @@ function personCutCents(pools: PoolView[], personId: number): number {
   return total;
 }
 
-/** The sheet's cut total, in cents: every person's cuts, across every pool, added up. */
-function sheetCutCents(pools: PoolView[]): number {
-  let total = 0;
-  for (const p of pools) {
-    for (const m of p.members) {
-      if (m.personId !== null && m.cut !== null) total += cents(m.cut);
-    }
-  }
-  return total;
+/**
+ * The sheet's cut total, in cents: every person's cut total added up, leaving out the single highest
+ * and the single lowest when three or more people have one.
+ */
+function sheetCutCents(pools: PoolView[], people: PersonView[]): number {
+  const figures = people.map((p) => personCutCents(pools, p.id)).sort((a, b) => a - b);
+  const kept = figures.length >= 3 ? figures.slice(1, -1) : figures;
+  return kept.reduce((s, v) => s + v, 0);
 }
 
 function CutTotalHead() {
@@ -44,10 +43,11 @@ function PersonCutTotal({ sheetId, person }: { sheetId: string; user: string; pe
 
 function SheetCutTotal({ sheetId }: { sheetId: string; user: string }) {
   const pools = usePools(sheetId);
+  const people = usePeople(sheetId);
   return (
     <section data-testid="cut-rollup">
       <p>
-        Cut total: <strong data-testid="rollup-cut-total">{money(sheetCutCents(pools.data ?? []))}</strong>
+        Cut total: <strong data-testid="rollup-cut-total">{money(sheetCutCents(pools.data ?? [], people.data ?? []))}</strong>
       </p>
     </section>
   );

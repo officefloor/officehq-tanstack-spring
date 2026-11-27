@@ -14,6 +14,9 @@ type ConsolidatedView = {
   gradeDueTotals: Record<string, string>;
   statusCounts: Record<string, number>;
   overdueCount: number;
+  settledTotal: string;
+  openTotal: string;
+  cutTotal: string;
 };
 
 /**
@@ -42,7 +45,8 @@ export function useConsolidated(sheetId: string) {
 
 // Consolidated figures over the sheet and all its descendants: the number of people, and each
 // sheet's due-total and overdue-total (as that sheet shows them) added up. A sheet with no children
-// shows its own figures. Per grade: the due-totals of the people on it (retired people left out) added
+// shows its own figures. The settled-total, open-total and cut total over every person of the tree,
+// trimmed once (the single highest and lowest left out when three or more). Per grade: the due-totals of the people on it (retired people left out) added
 // up over the tree. Per status: how many claims of the tree have it.
 function Consolidated({ sheetId }: { sheetId: string; user: string }) {
   const sheetGrades = useGradeCodes(sheetId);
@@ -57,6 +61,12 @@ function Consolidated({ sheetId }: { sheetId: string; user: string }) {
         Due total: <strong data-testid="consolidated-due-total">{data ? data.dueTotal : ''}</strong>
         {' · '}
         Overdue total: <strong data-testid="consolidated-overdue-total">{data ? data.overdueTotal : ''}</strong>
+        {' · '}
+        Settled total: <strong data-testid="consolidated-settled-total">{data ? data.settledTotal : ''}</strong>
+        {' · '}
+        Open total: <strong data-testid="consolidated-open-total">{data ? data.openTotal : ''}</strong>
+        {' · '}
+        Cut total: <strong data-testid="consolidated-cut-total">{data ? data.cutTotal : ''}</strong>
       </p>
       <table data-testid="consolidated-grades">
         <thead>

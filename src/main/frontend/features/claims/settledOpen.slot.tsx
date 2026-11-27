@@ -2,7 +2,7 @@ import { SheetBody } from '../../slots/defs/sheetBody';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { usePeople, type PersonView } from '../people/usePeople';
 import { isOpen, useClaims, type ClaimView } from './useClaims';
-import { format, hundredths, personFigures, sumSkippingNa, useLate, useRates, type Late, type RateView, type Sharing } from '../rates/useRates';
+import { personFigures, sumSkippingNa, sumTrimmed, useLate, useRates, type Late, type RateView, type Sharing } from '../rates/useRates';
 import { useSettings } from '../access/useAccess';
 
 /**
@@ -56,18 +56,17 @@ function PersonSettledOpen({ sheetId, person }: { sheetId: string; user: string;
   );
 }
 
-/** The sheet's settled-total and open-total: everyone's figure simply added up (not trimmed). */
+/** The sheet's settled-total and open-total: everyone's figure added up, trimmed (see sumTrimmed). */
 function SheetSettledOpen({ sheetId }: { sheetId: string; user: string }) {
   const people = usePeople(sheetId);
   const { claims, rates, floor, late, sharing } = useSettledOpenInputs(sheetId);
   const each = (people.data ?? []).map((p) => settledOpenOf(p, claims.filter((c) => c.personId === p.id), rates, floor, late, sharing));
-  const add = (values: string[]) => format(values.reduce((s, v) => s + hundredths(v), 0n));
   return (
     <section data-testid="settled-open-rollup">
       <p>
-        Settled total: <strong data-testid="rollup-settled-total">{add(each.map((e) => e.settled))}</strong>
+        Settled total: <strong data-testid="rollup-settled-total">{sumTrimmed(each.map((e) => e.settled))}</strong>
         {' · '}
-        Open total: <strong data-testid="rollup-open-total">{add(each.map((e) => e.open))}</strong>
+        Open total: <strong data-testid="rollup-open-total">{sumTrimmed(each.map((e) => e.open))}</strong>
       </p>
     </section>
   );

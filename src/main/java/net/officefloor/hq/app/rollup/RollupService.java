@@ -39,9 +39,12 @@ public class RollupService {
 
     /**
      * One person's figures: claimed (two decimals), due-total (two decimals or n/a) and overdue-total
-     * (two decimals: the dues of their counting overdue claims, skipping n/a).
+     * (two decimals: the dues of their counting overdue claims, skipping n/a), settled-total and
+     * open-total (two decimals: the dues of their SETTLED, and of their counting open, claims — less the
+     * parts their holders hold, plus the parts they hold of such claims — skipping n/a).
      */
-    public record Figures(String name, String claimed, String dueTotal, String overdueTotal) {
+    public record Figures(String name, String claimed, String dueTotal, String overdueTotal, String settledTotal,
+            String openTotal) {
     }
 
     /** Every person's figures, in list order, and the sheet's totals. */
@@ -124,6 +127,8 @@ public class RollupService {
             BigDecimal claimed = zero();
             BigDecimal due = zero();
             BigDecimal overdue = zero();
+            BigDecimal settled = zero();
+            BigDecimal open = zero();
             boolean anyFixed = false;
             for (Claim c : all) {
                 if (!c.getPersonId().equals(p.getId())) {
@@ -140,7 +145,13 @@ public class RollupService {
                 BigDecimal figure = due(sheetId, p, c);
                 if (figure != null) {
                     // The holders' parts of a shared claim are left out of its own person's due-total.
-                    due = due.add(figure.subtract(parts.given().getOrDefault(c.getId(), zero())));
+                    BigDecimal own = figure.subtract(parts.given().getOrDefault(c.getId(), zero()));
+                    due = due.add(own);
+                    if (c.getStatus() == ClaimStatus.SETTLED) {
+                        settled = settled.add(own);
+                    } else if (c.getStatus().isOpen()) {
+                        open = open.add(own);
+                    }
                     if (overdue(sheet, p, c, today)) {
                         overdue = overdue.add(figure);
                     }
@@ -155,7 +166,13 @@ public class RollupService {
             for (BigDecimal part : held) {
                 // A part of a claim shared with them is a figure that keeps the total.
                 due = due.add(part);
+                open = open.add(part);
                 anyFixed = true;
+            }
+            for (BigDecimal part : parts.heldSettled().getOrDefault(p.getId(), List.of())) {
+                // A part of a settled shared claim is settled, not open.
+                open = open.subtract(part);
+                settled = settled.add(part);
             }
             boolean rateToday = today != null && rateInForce(sheetId, p.gradeOn(today), today).isPresent();
             // The due-total is held to the sheet's cap less the person's cut total (n/a is never capped).
@@ -169,7 +186,8 @@ public class RollupService {
             claimedTotal = claimedTotal.add(claimed);
             overdueFigures.add(overdue);
             figures.put(p.getId(), new Figures(p.getName(), claimed.setScale(2).toPlainString(), dueText,
-                    overdue.setScale(2).toPlainString()));
+                    overdue.setScale(2).toPlainString(), settled.setScale(2).toPlainString(),
+                    open.setScale(2).toPlainString()));
         }
         return new Snapshot(figures, claimedTotal.setScale(2).toPlainString(), trimmedSum(dueFigures).toPlainString(),
                 trimmedSum(overdueFigures).toPlainString());
@@ -179,7 +197,11 @@ public class RollupService {
      * The parts of the sheet's shared claims that count: by claim id, the parts its holders hold (taken
      * out of its own person's figures), and by holder's person id, the parts they hold.
      */
-    public record Parts(Map<Long, BigDecimal> given, Map<Long, List<BigDecimal>> held) {
+    public record Parts(Map<Long, BigDecimal> given, Map<Long, List<BigDecimal>> held,
+            Map<Long, List<BigDecimal>> heldSettled) {
+        public Parts(Map<Long, BigDecimal> given, Map<Long, List<BigDecimal>> held) {
+            this(given, held, Map.of());
+        }
     }
 
     /**
@@ -192,6 +214,7 @@ public class RollupService {
     public Parts parts(String sheetId, List<Person> everyone, List<Claim> all, LocalDate today) {
         Map<Long, BigDecimal> given = new java.util.HashMap<>();
         Map<Long, List<BigDecimal>> held = new java.util.HashMap<>();
+        Map<Long, List<BigDecimal>> heldSettled = new java.util.HashMap<>();
         List<net.officefloor.hq.app.claim.ClaimShare> list = shares.findBySheetIdOrderByIdAsc(sheetId);
         if (list.isEmpty()) {
             return new Parts(given, held);
@@ -225,8 +248,11 @@ public class RollupService {
             }
             given.merge(c.getId(), part, BigDecimal::add);
             held.computeIfAbsent(s.getPersonId(), k -> new java.util.ArrayList<>()).add(part);
+            if (c.getStatus() == ClaimStatus.SETTLED) {
+                heldSettled.computeIfAbsent(s.getPersonId(), k -> new java.util.ArrayList<>()).add(part);
+            }
         }
-        return new Parts(given, held);
+        return new Parts(given, held, heldSettled);
     }
 
     /**

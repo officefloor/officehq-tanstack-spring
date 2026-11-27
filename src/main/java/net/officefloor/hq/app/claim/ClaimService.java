@@ -1036,8 +1036,11 @@ public class ClaimService {
                 requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects(), claim.getId());
             }
             claim.moveTo(to.getId(), claims.nextListSeq());
-            // A person holds no share of their own claim: one the claim's new person held goes.
-            shares.deleteBySheetIdAndClaimIdAndPersonId(sheetId, claim.getId(), to.getId());
+            if (!bulk) {
+                // A person holds no share of their own claim: one the claim's new person held goes. A bulk
+                // move leaves the claim's shares as they are.
+                shares.deleteBySheetIdAndClaimIdAndPersonId(sheetId, claim.getId(), to.getId());
+            }
             if (claim.getNumber() != null) {
                 // A moved (or bulk re-listed) claim takes the next number of its sequence; its old number is retired, never given out again.
                 if (claim.getNumberSeries() != null && claim.getNumberSeq() != null) {
