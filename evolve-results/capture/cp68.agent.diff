@@ -1,0 +1,54 @@
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index 6efef6d7..c5d08c68 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -7,13 +7,23 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { peopleKey, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useClaims } from '../claims/claims';
+-import { sumKnown, useRateByGrade, useRates } from '../rates/rates';
+-import { personDueTotal } from '../rates/rates.slot';
+-import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
++import { sumKnown } from '../rates/rates';
++import { useSheetToday } from '../sheet/sheet';
+ 
+ // Patrons: a person may name other people on the sheet as their patrons, one at a time from their
+ // row (not themselves, not the same person twice). The row shows their patrons' names (sorted) and
+-// their backing: their patrons' due-totals added up, skipping n/a (0.00 with no patrons).
++// their backing: their patrons' settled figures (each frozen when settled) over their SETTLED claims
++// dated within the BACKING_DAYS days up to and including the sheet's today, added up (0.00 with none).
++
++/** How many days back from the sheet's today (inclusive of it) a settled claim counts toward backing. */
++const BACKING_DAYS = 90;
++
++/** A yyyy-mm-dd date moved by a number of days. */
++function plusDays(date: string, days: number): string {
++  const d = new Date(`${date}T00:00:00Z`);
++  d.setUTCDate(d.getUTCDate() + days);
++  return d.toISOString().slice(0, 10);
++}
+ 
+ function PatronHeads() {
+   return (
+@@ -27,14 +37,14 @@ function PatronHeads() {
+ 
+ function Backing({ patrons }: { patrons: Person[] }) {
+   const claims = useClaims();
+-  const rates = useRates();
+-  const byGrade = useRateByGrade();
+   const today = useSheetToday();
+-  const floor = useSheetFloor();
+-  const late = useSheetLate();
+-  if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <td data-testid="person-backing" />;
+-  const total = sumKnown(patrons.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)));
+-  return <td data-testid="person-backing">{total}</td>;
++  if (!claims.isSuccess || !today) return <td data-testid="person-backing" />;
++  const from = plusDays(today, 1 - BACKING_DAYS);
++  const ids = new Set(patrons.map((p) => p.id));
++  const figures = claims.data
++    .filter((c) => ids.has(c.personId) && c.status === 'SETTLED' && c.settledDue !== null && c.date >= from && c.date <= today)
++    .map((c) => c.settledDue as string);
++  return <td data-testid="person-backing">{sumKnown(figures)}</td>;
+ }
+ 
+ function PersonPatrons({ person }: { person: Person }) {
