@@ -115,7 +115,7 @@ public class ClaimController {
             LocalDate roundsBy, LocalDate dueBy, List<LogEntryView> log, LocalDate deferredUntil, boolean deferred,
             int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch,
-            List<LineView> lines, long addedSeq, LocalDate reviewOn, boolean waived) {
+            List<LineView> lines, long addedSeq, LocalDate reviewOn, boolean waived, boolean held) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
                 List<ClaimComment> comments, List<ClaimLine> lines) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
@@ -129,7 +129,7 @@ public class ClaimController {
                     c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
                     comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch(),
                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
-                    c.getReviewOn(), c.isWaived());
+                    c.getReviewOn(), c.isWaived(), c.isHeld());
         }
     }
 
@@ -397,6 +397,14 @@ public class ClaimController {
             @Valid @RequestBody StatusRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.waive(sheetId, id, request.user()));
+    }
+
+    /** Hold an OPEN or PENDING claim, or release it when held. */
+    @PostMapping("/claims/{id}/hold")
+    public ClaimView hold(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody StatusRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.toggleHold(sheetId, id, request.user()));
     }
 
     /**

@@ -655,6 +655,29 @@ public class ClaimService {
     }
 
     /**
+     * Hold an OPEN or PENDING claim, or release it when it is held: while held, it counts in the live totals
+     * exactly as a held person's open claims do (left out unless bound by a statement). Refused for a claim
+     * of any other status.
+     */
+    @Transactional
+    public Claim toggleHold(String sheetId, Long id, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        return rollup.tracking(sheetId, user, () -> {
+            if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A " + claim.getStatus() + " claim cannot be held or released");
+            }
+            Person person = person(sheetId, claim);
+            boolean hold = !claim.isHeld();
+            claim.setHeld(hold);
+            Claim saved = claims.save(claim);
+            audit(hold ? "CLAIM_HELD" : "CLAIM_RELEASED", sheetId, user, person, saved);
+            return saved;
+        });
+    }
+
+    /**
      * Split an amount off an OPEN claim. The claim keeps the rest of its amount and loses any figure a
      * statement bound it to; a new OPEN claim with the split-off amount, the same date and note, the next
      * number, opened by the user, its due-by fixed now from the terms in force on the date and naming the

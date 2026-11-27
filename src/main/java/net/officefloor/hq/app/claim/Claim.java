@@ -97,6 +97,10 @@ public class Claim {
     @Column(name = "waived", nullable = false)
     private boolean waived;
 
+    /** Whether the claim is held: while held, an open claim not bound by a statement counts in no live total. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     /** The date an OPEN claim is deferred until; none when it was never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -381,6 +385,14 @@ public class Claim {
 
     public void setWaived(boolean waived) {
         this.waived = waived;
+    }
+
+    public boolean isHeld() {
+        return held;
+    }
+
+    public void setHeld(boolean held) {
+        this.held = held;
     }
 
     public LocalDate getDeferredUntil() {

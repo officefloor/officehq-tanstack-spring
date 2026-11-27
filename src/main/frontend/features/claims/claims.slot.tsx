@@ -392,6 +392,12 @@ function ClaimRow({
     mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/waive`, { user }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // An OPEN or PENDING claim is held, or released when held; any other status is refused by the server
+  // and shown as the row's error, which goes when the next action on the row is taken.
+  const hold = useSingleFlightMutation({
+    mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/hold`, { user }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // A proof raises the claim's proofs count by one, and that of its kind (receipt or photo; a receipt
   // when none is chosen); refused (the row's error) for a SETTLED or VOID claim and for one in a closed
   // period. The kind goes back to none once the proof is added.
@@ -501,6 +507,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -517,6 +524,7 @@ function ClaimRow({
     status.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -541,6 +549,7 @@ function ClaimRow({
     line.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     defer.mutate(deferTo.trim());
   };
   const waiveClaim = () => {
@@ -557,7 +566,25 @@ function ClaimRow({
     comment.reset();
     line.reset();
     waive.reset();
+    hold.reset();
     waive.mutate();
+  };
+  const holdClaim = () => {
+    setEditRefused(false);
+    lock.reset();
+    status.reset();
+    move.reset();
+    defer.reset();
+    waive.reset();
+    proof.reset();
+    remind.reset();
+    split.reset();
+    redate.reset();
+    inline.reset();
+    comment.reset();
+    line.reset();
+    hold.reset();
+    hold.mutate();
   };
   const addProof = () => {
     setEditRefused(false);
@@ -566,6 +593,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     split.reset();
     redate.reset();
     inline.reset();
@@ -582,6 +610,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     proof.reset();
     split.reset();
     redate.reset();
@@ -598,6 +627,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -615,6 +645,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -632,6 +663,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -649,6 +681,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -666,6 +699,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    hold.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -705,6 +739,7 @@ function ClaimRow({
       <span data-testid="claim-deferred">
         {c.deferred || (!!c.deferredUntil && !!today && today < c.deferredUntil) ? 'yes' : 'no'}
       </span>{' '}
+      <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
@@ -726,6 +761,7 @@ function ClaimRow({
             move.reset();
             defer.reset();
             waive.reset();
+            hold.reset();
             proof.reset();
     remind.reset();
             split.reset();
@@ -858,6 +894,7 @@ function ClaimRow({
           setDeferTo(e.target.value);
           defer.reset();
           waive.reset();
+          hold.reset();
         }}
       />{' '}
       <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>
@@ -865,6 +902,9 @@ function ClaimRow({
       </button>{' '}
       <button type="button" data-testid="claim-waive" disabled={waive.isPending} onClick={waiveClaim}>
         Waive late charge
+      </button>{' '}
+      <button type="button" data-testid="claim-hold" disabled={hold.isPending} onClick={holdClaim}>
+        {c.held ? 'Release' : 'Hold'}
       </button>{' '}
       <select
         data-testid="claim-proof-kind"
@@ -1033,6 +1073,13 @@ function ClaimRow({
             : c.amount.startsWith('-')
             ? 'A correction stays with the person whose claim it corrects.'
             : 'The claim cannot be moved to that person (retired before its date).'}
+        </p>
+      )}
+      {hold.isError && (
+        <p role="alert" data-testid="claim-error">
+          {c.status !== 'OPEN' && c.status !== 'PENDING'
+            ? `Only an OPEN or PENDING claim can be held or released; this one is ${c.status}.`
+            : 'The claim could not be held or released.'}
         </p>
       )}
       {waive.isError && (

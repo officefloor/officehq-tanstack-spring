@@ -339,9 +339,12 @@ public class RollupService {
                 || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !leftOut(p, c, today)));
     }
 
-    /** Whether an open claim's person leaves it out: dated within a hold, or retired on {@code today}. */
+    /**
+     * Whether an open claim is left out: it is held itself, or its person leaves it out (it is dated within
+     * a hold, or they are retired on {@code today}).
+     */
     private static boolean leftOut(Person p, Claim c, LocalDate today) {
-        return p.heldOn(c.getDate()) || p.retiredOn(today);
+        return c.isHeld() || p.heldOn(c.getDate()) || p.retiredOn(today);
     }
 
     /**

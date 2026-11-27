@@ -55,7 +55,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
     public record ClaimState(long id, long personId, BigDecimal amount, LocalDate date, String note,
             ClaimStatus status, String number, BigDecimal settledDue, boolean stated, BigDecimal statedDue,
             String corrects, LocalDate dueBy, LocalDate deferredUntil, Integer terms, Long addedSeq,
-            Boolean waived) {
+            Boolean waived, Boolean held) {
     }
 
     /** The state of the sheet as the entities given hold it. */
@@ -88,7 +88,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                 .map(c -> new ClaimState(c.getId(), c.getPersonId(), c.getAmount(), c.getDate(), c.getNote(),
                         c.getStatus(), c.getNumber(), c.getSettledDue(), c.isStated(), c.getStatedDue(),
                         c.getCorrects(), c.getDueBy(), c.getDeferredUntil(), c.getTerms(), c.getAddedSeq(),
-                        c.isWaived()))
+                        c.isWaived(), c.isHeld()))
                 .toList();
         return new SheetState(sheet.getId(), sheet.getPolicyDate(), settings, rateStates, personStates, claimStates,
                 ancestors);
@@ -154,6 +154,7 @@ public record SheetState(String sheetId, LocalDate policyDate, List<SettingState
                 c.setTerms(cs.terms());
                 c.setDeferredUntil(cs.deferredUntil());
                 c.setWaived(Boolean.TRUE.equals(cs.waived()));
+                c.setHeld(Boolean.TRUE.equals(cs.held()));
                 c.setAddedSeq(cs.addedSeq() == null ? 0 : cs.addedSeq());
                 claims.put(cs.id(), c);
                 numbers.put(c, cs.number());

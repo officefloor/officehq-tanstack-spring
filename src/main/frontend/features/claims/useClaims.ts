@@ -37,6 +37,8 @@ export type ClaimView = {
   log: ClaimLogEntry[];
   /** Whether a steward waived the claim's late charge: a waived claim bears none, whatever its overdue state. */
   waived: boolean;
+  /** Whether the claim is held: while held, an open claim not bound by a statement counts in no total. */
+  held?: boolean;
   /** The date the claim was deferred until (YYYY-MM-DD); null if it was never deferred. */
   deferredUntil: string | null;
   /** Whether the claim is deferred now: OPEN, and the sheet's today has not yet reached `deferredUntil`.
@@ -120,7 +122,7 @@ export function isBound(c: ClaimView): boolean {
  * person's holds, by id).
  */
 export function counts(c: ClaimView, holds?: Holds): boolean {
-  return c.status === 'SETTLED' || (isOpen(c) && !c.deferred && (isBound(c) || !heldOn(holds?.get(c.personId), c.date)));
+  return c.status === 'SETTLED' || (isOpen(c) && !c.deferred && (isBound(c) || !leftOut(c, holds)));
 }
 
 /**
@@ -146,7 +148,12 @@ export function countsAsOf(c: ClaimView, end: string, holds?: Holds): boolean {
   if (status !== 'OPEN' && status !== 'PENDING') return false;
   // A hold leaves out only the claims open now.
   const openNow = c.status === 'OPEN' || c.status === 'PENDING';
-  return !c.deferred && (isBound(c) || !openNow || !heldOn(holds?.get(c.personId), c.date));
+  return !c.deferred && (isBound(c) || !openNow || !leftOut(c, holds));
+}
+
+/** Whether an open claim is left out: held itself, or dated within a hold of its person. */
+function leftOut(c: ClaimView, holds?: Holds): boolean {
+  return !!c.held || heldOn(holds?.get(c.personId), c.date);
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
