@@ -9,5 +9,11 @@ public interface PersonPatronRepository extends JpaRepository<PersonPatron, Long
     /** The patrons named by any of these people. */
     List<PersonPatron> findByPersonIdIn(Collection<Long> personIds);
 
+    /** The patrons a person has named, in the order named. */
+    List<PersonPatron> findByPersonIdOrderByIdAsc(Long personId);
+
+    /** Every naming of this person as a patron, in the order named. */
+    List<PersonPatron> findByPatronIdOrderByIdAsc(Long patronId);
+
     boolean existsByPersonIdAndPatronId(Long personId, Long patronId);
 }

@@ -95,6 +95,10 @@ public class PersonController {
         }
     }
 
+    /** The merge form: the id of the person to merge into, and who is acting. */
+    public record MergeForm(Long intoId, @NotBlank @Size(max = 100) String by) {
+    }
+
     /** The alias form: the alias (blank is refused) and who is acting. */
     public record AliasForm(@Size(max = 200) String alias, @NotBlank @Size(max = 100) String by) {
     }
@@ -154,10 +158,12 @@ public class PersonController {
 
     private final PersonService service;
     private final PersonBulkService bulk;
+    private final PersonMergeService merges;
 
-    public PersonController(PersonService service, PersonBulkService bulk) {
+    public PersonController(PersonService service, PersonBulkService bulk, PersonMergeService merges) {
         this.service = service;
         this.bulk = bulk;
+        this.merges = merges;
     }
 
     /** Give the selected people a grade from a from-date together, in list order, as each one's form would. */
@@ -207,6 +213,13 @@ public class PersonController {
     public PersonView addPatron(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody PatronForm body) {
         return view(service.addPatron(sheet.trim(), id, body.patronId(), body.by().trim()));
+    }
+
+    /** Merge the person into another; answers with the person merged into. */
+    @PostMapping("/{id}/merge")
+    public PersonView merge(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody MergeForm body) {
+        return view(merges.merge(sheet.trim(), id, body.intoId(), body.by().trim()));
     }
 
     @PostMapping("/{id}/aliases")

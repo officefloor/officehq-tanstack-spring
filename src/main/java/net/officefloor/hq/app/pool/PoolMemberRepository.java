@@ -8,5 +8,10 @@ public interface PoolMemberRepository extends JpaRepository<PoolMember, Long> {
     /** A sheet's pool members, in the order they were added. */
     List<PoolMember> findBySheetIdOrderByIdAsc(String sheetId);
 
+    /** A person's pool memberships, in the order they were added. */
+    List<PoolMember> findByPersonIdOrderByIdAsc(Long personId);
+
+    java.util.Optional<PoolMember> findByPoolIdAndPersonId(Long poolId, Long personId);
+
     boolean existsByPoolIdAndPersonId(Long poolId, Long personId);
 }

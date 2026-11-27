@@ -13,5 +13,8 @@ public interface PersonWatchRepository extends JpaRepository<PersonWatch, Long> 
     /** What a user watches among these people. */
     List<PersonWatch> findByUserNameAndPersonIdIn(String userName, Collection<Long> personIds);
 
+    /** Stop everyone watching the person. */
+    void deleteByPersonId(Long personId);
+
     Optional<PersonWatch> findByPersonIdAndUserName(Long personId, String userName);
 }
