@@ -127,11 +127,11 @@ public class ClaimService {
     }
 
     /**
-     * The due-by a person's claim dated on a date is fixed with now: its date plus its terms, moved past
-     * the holidays on the sheet now to the next day that is not one.
+     * The due-by a person's claim dated on a date is fixed with now: the terms-th business day after its
+     * date, skipping weekends and the holidays on the sheet now.
      */
     private LocalDate dueByFor(String sheetId, Person person, LocalDate on) {
-        return holidays.pastHolidays(sheetId, on.plusDays(termsFor(sheetId, person, on)));
+        return holidays.businessDaysAfter(sheetId, on, termsFor(sheetId, person, on));
     }
 
     /** Add a claim (not a correction) to a person; a missing date takes the sheet's entry date, else its today. */
@@ -151,7 +151,7 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate on = date != null ? date : sheets.entryDefault(sheetId);
-        // the claim belongs to the period of the due-by it would be fixed with: its date plus its terms, past any holiday
+        // the claim belongs to the period of the due-by it would be fixed with: the terms-th business day after its date
         LocalDate dueBy = dueByFor(sheetId, person, on);
         periods.requireOpenOn(sheetId, dueBy);
         requireNotAfterRetirement(person, on);

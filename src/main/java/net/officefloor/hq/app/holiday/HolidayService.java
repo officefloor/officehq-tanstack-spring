@@ -12,8 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The sheet's holidays. A claim's due-by, when fixed at creation, is moved past them: a due-by on a
- * holiday becomes the next day that is not one. Adding a holiday leaves due-by dates already fixed as
+ * The sheet's holidays. A claim's due-by, when fixed at creation, counts business days: it skips
+ * weekends and the holidays on the sheet then. Adding a holiday leaves due-by dates already fixed as
  * they are.
  */
 @Service
@@ -47,15 +47,14 @@ public class HolidayService {
         return saved;
     }
 
-    /** The date, or when it is a holiday on the sheet now, the next day that is not one. */
+    /**
+     * The terms-th business day after a date: counting forward from the day after it, skipping every
+     * Saturday, Sunday and holiday on the sheet now (terms of 0: the date itself).
+     */
     @Transactional(readOnly = true)
-    public LocalDate pastHolidays(String sheetId, LocalDate date) {
+    public LocalDate businessDaysAfter(String sheetId, LocalDate date, int terms) {
         Set<LocalDate> on = holidays.findBySheetIdOrderByDateAsc(sheetId).stream().map(Holiday::getDate)
                 .collect(Collectors.toSet());
-        LocalDate d = date;
-        while (on.contains(d)) {
-            d = d.plusDays(1);
-        }
-        return d;
+        return BusinessDays.after(date, terms, on);
     }
 }

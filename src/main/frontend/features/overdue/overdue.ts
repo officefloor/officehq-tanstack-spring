@@ -13,8 +13,8 @@ export function addDays(date: string, days: number): string {
 }
 
 /**
- * A claim's due-by: fixed when the claim was created (its date plus the terms of its person's grade
- * then); a claim without one takes its date plus the sheet's terms (days).
+ * A claim's due-by: fixed when the claim was created (the terms-th business day after its date,
+ * skipping weekends and the sheet's holidays then); a claim without one takes its date plus the sheet's terms (days).
  */
 export function dueBy(claim: Claim, terms: number): string {
   return claim.dueBy ?? addDays(claim.date, terms);
