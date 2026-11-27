@@ -11,7 +11,8 @@ import type { Person } from '../people/people';
 import { counts, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { NA, claimDue, fixedDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
-import { useSheetFloor, useSheetToday } from '../sheet/sheet';
+import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
 
 // The sheet's rates for each grade, each from a from-date (or from the start), set here; and the due
@@ -143,11 +144,11 @@ function DueTotalHead() {
  * (0.00 with none). When their grade has no rate today it is n/a — unless a settled or stated claim
  * that counts keeps a figure, when it is the sum of the figures there are.
  */
-function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string): string {
+function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
   const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
   const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
   if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) return NA;
-  return sumKnown(mine.map((c) => claimDue(c, person.grade, rates, floor)));
+  return sumKnown(mine.map((c) => claimDue(c, person.grade, rates, floor, late)));
 }
 
 function DueTotal({ person }: { person: Person }) {
@@ -156,8 +157,9 @@ function DueTotal({ person }: { person: Person }) {
   const byGrade = useRateByGrade();
   const today = useSheetToday();
   const floor = useSheetFloor();
-  if (!claims.isSuccess || !rates.isSuccess || !today || !floor) return <td data-testid="person-due-total" />;
-  return <td data-testid="person-due-total">{personDueTotal(person, claims.data, rates.data, byGrade, floor)}</td>;
+  const late = useSheetLate();
+  if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <td data-testid="person-due-total" />;
+  return <td data-testid="person-due-total">{personDueTotal(person, claims.data, rates.data, byGrade, floor, late)}</td>;
 }
 
 function DueRollup() {
@@ -167,9 +169,10 @@ function DueRollup() {
   const byGrade = useRateByGrade();
   const today = useSheetToday();
   const floor = useSheetFloor();
-  const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '' && floor !== '';
+  const late = useSheetLate();
+  const ready = claims.isSuccess && people.isSuccess && rates.isSuccess && today !== '' && floor !== '' && late;
   const total = ready
-    ? sumKnown(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor)))
+    ? sumKnown(people.data.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)))
     : '';
   return (
     <section data-testid="rollup-due">

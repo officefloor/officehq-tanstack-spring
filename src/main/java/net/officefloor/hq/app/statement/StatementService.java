@@ -58,13 +58,17 @@ public class StatementService {
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId);
         List<Claim> counted = mine.stream().filter(c -> RollupService.counts(person, c)).toList();
         List<BigDecimal> figures = counted.stream().map(c -> figure(sheetId, person, c)).toList();
+        // the statement binds each figure; the late charge on top is never bound and follows today
+        RollupService.Late late = rollup.late(sheetId);
+        List<BigDecimal> shown = counted.stream().map(c -> c.getSettledDue() != null ? c.getSettledDue()
+                : late.withCharge(c, figures.get(counted.indexOf(c)))).toList();
 
         // the due-total as the screen shows it: n/a when the grade has no rate today and no counted
         // claim keeps a fixed figure; else the figures there are, added up
         boolean noRateToday = rates.inForce(sheetId, person.getGrade(), today).isEmpty();
         boolean anyFixed = counted.stream().anyMatch(c -> fixed(c) != null);
         BigDecimal dueTotal = noRateToday && !anyFixed ? null
-                : figures.stream().filter(Objects::nonNull).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+                : shown.stream().filter(Objects::nonNull).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
 
         for (Claim c : mine) {
             if (RollupService.counts(person, c)) {

@@ -10,12 +10,13 @@ import type { SheetInfo } from '../sheet/sheet';
 
 // The sheet's settings: its clerk limit (two decimals; blank: no limit) — a clerk can settle a claim
 // only when its due is at or below it — and its floor (two decimals) — a claim's live due is at
-// least it — and its terms (whole days; a claim's due-by is its date plus them). Saving saves each setting whose field was visited since the last save, each its own
+// least it — its terms (whole days; a claim's due-by is its date plus them) and its late percent
+// (two decimals; an overdue claim's due gains it of its figure for every full 30 days overdue). Saving saves each setting whose field was visited since the last save, each its own
 // change.
 
-type Key = 'clerk-limit' | 'floor' | 'terms';
-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms'];
-const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '' };
+type Key = 'clerk-limit' | 'floor' | 'terms' | 'late-pct';
+const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'late-pct'];
+const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'late-pct': '' };
 
 function Settings() {
   const [sheet] = useCurrentSheet();
@@ -90,13 +91,17 @@ function SettingsPanel() {
           Terms (days) {field('terms', 'Days', 'numeric')}
         </label>{' '}
         now <span data-testid="setting-terms-current">{info.data?.terms ?? ''}</span>{' '}
+        <label>
+          Late % {field('late-pct', 'Percent')}
+        </label>{' '}
+        now <span data-testid="setting-late-pct-current">{info.data?.latePct ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error">
             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
-            0.00 or more (up to two decimals), and terms of 0 to 36500 whole days.
+            0.00 or more (up to two decimals), terms of 0 to 36500 whole days, and a late percent of 0.00 or more (up to two decimals).
           </span>
         )}
       </form>

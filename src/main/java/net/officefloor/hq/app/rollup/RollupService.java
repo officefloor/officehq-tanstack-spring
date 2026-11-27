@@ -3,6 +3,7 @@ package net.officefloor.hq.app.rollup;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -48,6 +49,36 @@ public class RollupService {
     public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {
     }
 
+    /**
+     * What a late charge needs: the sheet's late percent, its terms (days) and its today. An OPEN
+     * claim whose due-by (date plus terms) is before today is overdue; its due gains the late percent
+     * of its figure for every full 30 days it is overdue, rounded half to even to two decimals. The
+     * charge always follows today: a statement never binds it, settling fixes it in.
+     */
+    public record Late(BigDecimal pct, int terms, LocalDate today) {
+
+        static final Late NONE = new Late(BigDecimal.ZERO.setScale(2), 0, null);
+
+        /** The late charge on a claim whose figure (bound, else floored live) is {@code base}. */
+        public BigDecimal charge(Claim c, BigDecimal base) {
+            if (base == null || today == null || c.getStatus() != ClaimStatus.OPEN || pct.signum() == 0) {
+                return zero();
+            }
+            LocalDate dueBy = c.getDate().plusDays(terms);
+            long periods = dueBy.isBefore(today) ? ChronoUnit.DAYS.between(dueBy, today) / 30 : 0;
+            if (periods == 0) {
+                return zero();
+            }
+            return base.multiply(pct).multiply(BigDecimal.valueOf(periods))
+                    .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_EVEN);
+        }
+
+        /** A figure with the claim's late charge added on top (none stays none). */
+        public BigDecimal withCharge(Claim c, BigDecimal base) {
+            return base == null ? null : base.add(charge(c, base));
+        }
+    }
+
     private final PersonRepository people;
     private final ClaimRepository claims;
     private final RateRepository rates;
@@ -63,6 +94,13 @@ public class RollupService {
         this.audit = audit;
     }
 
+    /** The sheet's late charge settings as the store holds them now. */
+    @Transactional(readOnly = true)
+    public Late late(String sheetId) {
+        return sheets.findById(sheetId).map(s -> new Late(s.getLatePct(), s.getTerms(), s.getToday()))
+                .orElse(Late.NONE);
+    }
+
     /** The sheet's figures as the store holds them now. */
     @Transactional(readOnly = true)
     public Snapshot snapshot(String sheetId) {
@@ -70,6 +108,7 @@ public class RollupService {
         BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ONE);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Late late = late(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = zero();
         BigDecimal dueTotal = zero();
@@ -81,7 +120,7 @@ public class RollupService {
             boolean noRateToday = today == null || inForce(sheetRates, p.getGrade(), today).isEmpty();
             boolean anyFixed = counted.stream().anyMatch(c -> fixed(c) != null);
             BigDecimal due = noRateToday && !anyFixed ? null
-                    : counted.stream().map(c -> figure(sheetRates, floor, p, c)).filter(Objects::nonNull)
+                    : counted.stream().map(c -> figure(sheetRates, floor, late, p, c)).filter(Objects::nonNull)
                             .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
@@ -105,6 +144,7 @@ public class RollupService {
         BigDecimal floor = sheets.findById(sheetId).map(Sheet::getFloor).orElse(BigDecimal.ONE);
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Late late = late(sheetId);
         BigDecimal total = zero();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = sheetClaims.stream()
@@ -115,7 +155,7 @@ public class RollupService {
             }
             for (Claim c : counted) {
                 if (!c.getDate().isBefore(from) && !c.getDate().isAfter(to)) {
-                    BigDecimal due = figure(sheetRates, floor, p, c);
+                    BigDecimal due = figure(sheetRates, floor, late, p, c);
                     if (due != null) {
                         total = total.add(due);
                     }
@@ -163,18 +203,21 @@ public class RollupService {
         return c.getSettledDue() != null ? c.getSettledDue() : c.isStated() ? c.getStatedDue() : null;
     }
 
-    /** The due figure a claim shows now (none: n/a); a live one is at least the floor. */
-    private static BigDecimal figure(List<Rate> sheetRates, BigDecimal floor, Person p, Claim c) {
+    /**
+     * The due figure a claim shows now (none: n/a): settled, else its bound or live figure (a live one
+     * at least the floor) with its late charge on top.
+     */
+    private static BigDecimal figure(List<Rate> sheetRates, BigDecimal floor, Late late, Person p, Claim c) {
         if (c.getSettledDue() != null) {
             return c.getSettledDue();
         }
         if (c.isStated()) {
-            return c.getStatedDue();
+            return late.withCharge(c, c.getStatedDue());
         }
-        return inForce(sheetRates, p.getGrade(), c.getDate())
+        return late.withCharge(c, inForce(sheetRates, p.getGrade(), c.getDate())
                 .map(r -> c.getAmount().multiply(r.getPct()).divide(BigDecimal.valueOf(100), 2,
                         RoundingMode.HALF_EVEN).max(floor))
-                .orElse(null);
+                .orElse(null));
     }
 
     private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on) {

@@ -85,9 +85,24 @@ public class SheetService {
     public Sheet setTerms(String id, int terms, String by) {
         load(id);
         Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        RollupService.Snapshot before = rollup.snapshot(id);
         sheet.setTerms(terms);
         Sheet saved = sheets.saveAndFlush(sheet);
         audit.change("SETTING_CHANGED", id, by, "key", "terms", "value", Integer.toString(terms));
+        rollup.report(id, by, before);
+        return saved;
+    }
+
+    /** Change the sheet's late percent; late charges (and so the figures) move with it. */
+    @Transactional
+    public Sheet setLatePct(String id, BigDecimal latePct, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setLatePct(latePct);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SETTING_CHANGED", id, by, "key", "late-pct", "value", latePct.toPlainString());
+        rollup.report(id, by, before);
         return saved;
     }
 

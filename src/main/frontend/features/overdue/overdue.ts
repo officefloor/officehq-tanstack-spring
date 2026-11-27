@@ -31,10 +31,11 @@ export function personOverdue(
   floor: string,
   terms: number,
   today: string,
+  latePct: string,
 ): { count: number; total: string } {
   const held = new Set(person.held ? [person.id] : []);
   const overdue = claims.filter(
     (c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today),
   );
-  return { count: overdue.length, total: sumKnown(overdue.map((c) => claimDue(c, person.grade, rates, floor))) };
+  return { count: overdue.length, total: sumKnown(overdue.map((c) => claimDue(c, person.grade, rates, floor, { pct: latePct, terms, today }))) };
 }

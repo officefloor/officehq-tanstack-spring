@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
+import type { Late } from '../sheet/sheet';
 
 /** A grade's rate, applying from its from-date (null: from the beginning of time). */
 export type Rate = { grade: string; pct: string; from: string | null };
@@ -90,20 +91,42 @@ export function dueOn(amount: string, grade: string | undefined, rates: Rate[], 
   return hundredths(due) < hundredths(floor) ? show(hundredths(floor)) : due;
 }
 
-type DueClaim = { amount: string; date: string; settledDue: string | null; stated?: boolean; statedDue?: string | null };
+type DueClaim = { amount: string; date: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null };
 
 /** The figure a claim keeps whatever rates or grades do: settled, else bound by its statement; null when live. */
 export function fixedDue(claim: DueClaim): string | null {
   return claim.settledDue ?? (claim.stated ? (claim.statedDue ?? null) : null);
 }
 
+/** Whole days from one date (yyyy-mm-dd) to another. */
+function daysBetween(from: string, to: string): number {
+  const utc = (d: string) => {
+    const [y, m, day] = d.split('-').map(Number);
+    return Date.UTC(y, m - 1, day);
+  };
+  return Math.round((utc(to) - utc(from)) / 86_400_000);
+}
+
 /**
- * A claim's due figure: the one fixed when it was settled, else the one its person's last statement
- * bound (n/a when it was), else live at the rate on its date, at least the sheet's floor (n/a when
- * no rate).
+ * The late charge on a claim whose figure (bound, else floored live) is `base`: an OPEN claim whose
+ * due-by (its date plus the terms) is before today gains the late percent of its figure for every
+ * full 30 days it is overdue, rounded half to even to two decimals. Never bound by a statement.
  */
-export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string): string {
+export function lateCharge(claim: DueClaim, base: string, late: Late): string {
+  if (base === NA || claim.status !== 'OPEN') return '0.00';
+  const overdueDays = daysBetween(claim.date, late.today) - late.terms;
+  const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
+  if (periods === 0) return '0.00';
+  return applyRate(base, show(hundredths(late.pct) * BigInt(periods)));
+}
+
+/**
+ * A claim's due figure: the one fixed when it was settled (its late charge frozen in), else the one
+ * its person's last statement bound (n/a when it was), else live at the rate on its date, at least
+ * the sheet's floor (n/a when no rate) — with its late charge on top.
+ */
+export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
-  if (claim.stated) return claim.statedDue ?? NA;
-  return dueOn(claim.amount, grade, rates, claim.date, floor);
+  const base = claim.stated ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, floor);
+  return base === NA ? NA : sumKnown([base, lateCharge(claim, base, late)]);
 }

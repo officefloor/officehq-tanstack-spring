@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 
-/** The sheet: its today, its clerk limit (two decimals; null: no limit), its floor (two decimals) and its terms (days). */
-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number };
+/** The sheet: its today, its clerk limit (two decimals; null: no limit), its floor (two decimals), its terms (days) and its late percent (two decimals). */
+export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string };
 
 export const sheetInfoKey = (sheet: string) => ['sheet', sheet, 'info'] as const;
 
@@ -34,4 +34,13 @@ export function useSheetToday(): string {
 /** The active sheet's terms in days (a claim's due-by is its date plus them), or undefined until read. */
 export function useSheetTerms(): number | undefined {
   return useSheetInfo().data?.terms;
+}
+
+/** What a late charge needs: the sheet's late percent (two decimals), its terms (days) and its today. */
+export type Late = { pct: string; terms: number; today: string };
+
+/** The active sheet's late charge settings, or undefined until read. */
+export function useSheetLate(): Late | undefined {
+  const data = useSheetInfo().data;
+  return data ? { pct: data.latePct, terms: data.terms, today: data.today } : undefined;
 }

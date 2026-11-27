@@ -114,8 +114,10 @@ public class ClaimService {
         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.nextClaimNumber(sheetId)) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        // the due the claim has now, while still OPEN (so with its late charge)
+        BigDecimal due = next == ClaimStatus.SETTLED ? dueNow(sheetId, person, claim) : null;
         if (next == ClaimStatus.SETTLED) {
-            requireWithinClerkLimit(sheetId, by, dueNow(sheetId, person, claim));
+            requireWithinClerkLimit(sheetId, by, due);
         }
         claim.setStatus(next);
         claim.setNumber(number);
@@ -124,8 +126,8 @@ public class ClaimService {
         }
         if (next == ClaimStatus.SETTLED) {
             // settling fixes the due the claim has now: the figure its statement bound, else the one at
-            // the rate in force on its date; with no figure then it stays live
-            claim.setSettledDue(dueNow(sheetId, person, claim));
+            // the rate in force on its date, with its late charge frozen in; with no figure it stays live
+            claim.setSettledDue(due);
         }
         Claim saved = claims.saveAndFlush(claim);
         String event = switch (next) {
@@ -135,10 +137,10 @@ public class ClaimService {
             case DRAFT -> throw new IllegalStateException("no move back to DRAFT");
         };
         if (next == ClaimStatus.SETTLED) {
-            String due = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
+            String shown = claim.getSettledDue() == null ? "n/a" : claim.getSettledDue().toPlainString();
             audit.change(event, sheetId, by, "person", person.getName(),
                     "amount", claim.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    "date", claim.getDate(), "number", number, "due", due);
+                    "date", claim.getDate(), "number", number, "due", shown);
         } else {
             auditClaim(event, sheetId, by, person, claim, number);
         }
@@ -148,11 +150,12 @@ public class ClaimService {
 
     /**
      * The due a claim has now: the figure its statement bound, else the one at the rate in force on
-     * its date; none (n/a) when there is no figure.
+     * its date, with its late charge on top; none (n/a) when there is no figure.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
-        return claim.isStated() ? claim.getStatedDue()
+        BigDecimal base = claim.isStated() ? claim.getStatedDue()
                 : rates.dueOn(sheetId, person.getGrade(), claim.getAmount(), claim.getDate());
+        return rollup.late(sheetId).withCharge(claim, base);
     }
 
     /**

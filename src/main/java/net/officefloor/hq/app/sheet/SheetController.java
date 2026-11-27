@@ -25,13 +25,15 @@ public class SheetController {
 
     /**
      * The sheet: its today, its clerk limit (two decimals; null: no limit), its floor (two decimals)
-     * and its terms (days).
+     * its terms (days) and its late percent (two decimals).
      */
-    public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms) {
+    public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
+            String latePct) {
         static SheetView of(Sheet s) {
             return new SheetView(s.getId(), s.getToday(),
                     s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
-                    s.getFloor().setScale(2).toPlainString(), s.getTerms());
+                    s.getFloor().setScale(2).toPlainString(), s.getTerms(),
+                    s.getLatePct().setScale(2).toPlainString());
         }
     }
 
@@ -46,7 +48,7 @@ public class SheetController {
         }
     }
 
-    /** The floor's new value: an amount of 0.00 or more, up to two decimals. */
+    /** The floor's (or late percent's) new value: 0.00 or more, up to two decimals. */
     public record FloorForm(
             @NotNull @Size(max = 30) @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String value,
             @NotBlank @Size(max = 100) String by) {
@@ -111,6 +113,13 @@ public class SheetController {
     public SheetView setFloor(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody FloorForm body) {
         return SheetView.of(service.setFloor(id.trim(), body.floorValue(), body.by().trim()));
+    }
+
+    /** Change the sheet's late percent. */
+    @PutMapping("/{id}/settings/late-pct")
+    public SheetView setLatePct(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody FloorForm body) {
+        return SheetView.of(service.setLatePct(id.trim(), body.floorValue(), body.by().trim()));
     }
 
     /** Change the sheet's terms (days). */
