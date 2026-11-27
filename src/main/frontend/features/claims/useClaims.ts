@@ -39,6 +39,8 @@ export type ClaimView = {
   waived: boolean;
   /** Whether the claim is held: a hold leaves it in every total. */
   held?: boolean;
+  /** The user a steward assigned the claim's review to; null when never assigned. */
+  reviewAssigned?: string | null;
   /** The date the claim was deferred until (YYYY-MM-DD); null if it was never deferred. */
   deferredUntil: string | null;
   /** Whether the claim is deferred now: OPEN, and the sheet's today has not yet reached `deferredUntil`.

@@ -397,6 +397,15 @@ function ClaimRow({
     mutationFn: () => postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/waive`, { user }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
   });
+  // A steward assigns a REVIEW claim's review to a user; a blank user, any other status or anyone else
+  // is refused by the server and shown as the row's error, which goes when the user is changed or the
+  // next action on the row is taken.
+  const [assignTo, setAssignTo] = useState('');
+  const assign = useSingleFlightMutation({
+    mutationFn: (assignee: string) =>
+      postJson<ClaimView>(`/api/sheets/${encodeURIComponent(sheetId)}/claims/${c.id}/assign-review`, { assignee, user }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: claimsKey(sheetId) }),
+  });
   // An OPEN or PENDING claim is held, or released when held; any other status is refused by the server
   // and shown as the row's error, which goes when the next action on the row is taken.
   const hold = useSingleFlightMutation({
@@ -541,6 +550,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     remind.reset();
@@ -560,6 +570,7 @@ function ClaimRow({
     status.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     remind.reset();
@@ -589,6 +600,7 @@ function ClaimRow({
     line.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     defer.mutate(deferTo.trim());
   };
@@ -608,8 +620,29 @@ function ClaimRow({
     share.reset();
     line.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     waive.mutate();
+  };
+  const assignReview = () => {
+    setEditRefused(false);
+    lock.reset();
+    status.reset();
+    move.reset();
+    defer.reset();
+    waive.reset();
+    hold.reset();
+    proof.reset();
+    remind.reset();
+    split.reset();
+    settlePart.reset();
+    redate.reset();
+    inline.reset();
+    comment.reset();
+    share.reset();
+    line.reset();
+    assign.reset();
+    assign.mutate(assignTo);
   };
   const holdClaim = () => {
     setEditRefused(false);
@@ -618,6 +651,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     proof.reset();
     remind.reset();
     split.reset();
@@ -637,6 +671,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     split.reset();
     settlePart.reset();
@@ -656,6 +691,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     split.reset();
@@ -675,6 +711,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     remind.reset();
@@ -695,6 +732,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     remind.reset();
@@ -715,6 +753,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     remind.reset();
@@ -735,6 +774,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     remind.reset();
@@ -755,6 +795,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     remind.reset();
@@ -775,6 +816,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     remind.reset();
@@ -795,6 +837,7 @@ function ClaimRow({
     move.reset();
     defer.reset();
     waive.reset();
+    assign.reset();
     hold.reset();
     proof.reset();
     remind.reset();
@@ -839,6 +882,7 @@ function ClaimRow({
       </span>{' '}
       <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
+      Review by <span data-testid="claim-review-assigned">{c.reviewAssigned ?? ''}</span>{' '}
       <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
       <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
       (receipts <span data-testid="claim-proofs-receipt">{c.proofsReceipt ?? 0}</span>, photos{' '}
@@ -859,6 +903,7 @@ function ClaimRow({
             move.reset();
             defer.reset();
             waive.reset();
+            assign.reset();
             hold.reset();
             proof.reset();
     remind.reset();
@@ -1005,6 +1050,7 @@ function ClaimRow({
           setDeferTo(e.target.value);
           defer.reset();
           waive.reset();
+          assign.reset();
           hold.reset();
         }}
       />{' '}
@@ -1013,6 +1059,18 @@ function ClaimRow({
       </button>{' '}
       <button type="button" data-testid="claim-waive" disabled={waive.isPending} onClick={waiveClaim}>
         Waive late charge
+      </button>{' '}
+      <input
+        data-testid="claim-review-user"
+        aria-label="Assign review to"
+        value={assignTo}
+        onChange={(e) => {
+          setAssignTo(e.target.value);
+          assign.reset();
+        }}
+      />{' '}
+      <button type="button" data-testid="claim-review-assign" disabled={assign.isPending} onClick={assignReview}>
+        Assign review
       </button>{' '}
       <button type="button" data-testid="claim-hold" disabled={hold.isPending} onClick={holdClaim}>
         {c.held ? 'Release' : 'Hold'}
@@ -1257,6 +1315,15 @@ function ClaimRow({
           {c.status !== 'OPEN' && c.status !== 'PENDING'
             ? `Only an OPEN or PENDING claim can be held or released; this one is ${c.status}.`
             : 'The claim could not be held or released.'}
+        </p>
+      )}
+      {assign.isError && (
+        <p role="alert" data-testid="claim-error">
+          {assign.error instanceof HttpError && assign.error.status === 403
+            ? 'Only a steward can assign a review.'
+            : c.status !== 'REVIEW'
+            ? `Only a REVIEW claim's review can be assigned; this one is ${c.status}.`
+            : 'Name the user to assign the review to.'}
         </p>
       )}
       {waive.isError && (

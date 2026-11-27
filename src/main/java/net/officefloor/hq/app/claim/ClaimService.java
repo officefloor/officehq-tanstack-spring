@@ -695,6 +695,30 @@ public class ClaimService {
     }
 
     /**
+     * A steward assigns a REVIEW claim to a user, who is shown on the claim. Refused for a blank user,
+     * a claim of any other status, and a user who is not a steward.
+     */
+    @Transactional
+    public Claim assignReview(String sheetId, Long id, String assignee, String user) {
+        Claim claim = claims.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such claim"));
+        access.requireSteward(sheetId, user, "Only a steward can assign a review");
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "A " + claim.getStatus() + " claim's review cannot be assigned");
+        }
+        if (assignee == null || assignee.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Name the user to assign the review to");
+        }
+        String to = assignee.strip();
+        Person person = person(sheetId, claim);
+        claim.setReviewAssigned(to);
+        Claim saved = claims.save(claim);
+        audit("REVIEW_ASSIGNED", sheetId, user, person, saved, saved.getNumber(), "user=" + to);
+        return saved;
+    }
+
+    /**
      * Hold an OPEN or PENDING claim, or release it when it is held: a hold leaves the claim in every
      * total. Refused for a claim
      * of any other status.

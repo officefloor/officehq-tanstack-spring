@@ -86,6 +86,10 @@ public class ClaimController {
     public record StatusRequest(@NotBlank @Size(max = 200) String user) {
     }
 
+    /** Who assigns a REVIEW claim's review, and to whom (blank: refused). */
+    public record AssignReviewRequest(@Size(max = 200) String assignee, @NotBlank @Size(max = 200) String user) {
+    }
+
     /** Who adds a proof, and its kind: receipt or photo (blank or null: none chosen, a receipt). */
     public record ProofRequest(@NotBlank @Size(max = 200) String user,
             @jakarta.validation.constraints.Pattern(regexp = "\\s*(receipt|photo)?\\s*", message = "must be receipt or photo") String kind) {
@@ -120,7 +124,7 @@ public class ClaimController {
             int proofs, int proofsReceipt, int proofsPhoto, String splitFrom, String lockedBy, boolean lateEntry, LocalDate remindedOn, String ref,
             String tags, String voidReason, List<CommentView> comments, String editedBy, Long settleBatch,
             List<LineView> lines, long addedSeq, LocalDate reviewOn, boolean waived, boolean held,
-            List<ShareView> shares) {
+            List<ShareView> shares, String reviewAssigned) {
         static ClaimView of(Claim c, LocalDate roundsBy, List<ClaimLog> log, LocalDate today,
                 List<ClaimComment> comments, List<ClaimLine> lines, List<ClaimShare> shares) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2).toPlainString(),
@@ -134,7 +138,8 @@ public class ClaimController {
                     c.getTags() == null ? "" : c.getTags().replace(",", ", "), c.getVoidReason(),
                     comments.stream().map(CommentView::of).toList(), c.getEditedBy(), c.getSettleBatch(),
                     lines.stream().map(LineView::of).toList(), c.getAddedSeq(),
-                    c.getReviewOn(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList());
+                    c.getReviewOn(), c.isWaived(), c.isHeld(), shares.stream().map(ShareView::of).toList(),
+                    c.getReviewAssigned());
         }
     }
 
@@ -446,6 +451,14 @@ public class ClaimController {
             @Valid @RequestBody StatusRequest request) {
         access.requireEditor(sheetId, request.user());
         return view(sheetId, service.waive(sheetId, id, request.user()));
+    }
+
+    /** A steward assigns a REVIEW claim's review to a user. */
+    @PostMapping("/claims/{id}/assign-review")
+    public ClaimView assignReview(@PathVariable String sheetId, @PathVariable long id,
+            @Valid @RequestBody AssignReviewRequest request) {
+        access.requireEditor(sheetId, request.user());
+        return view(sheetId, service.assignReview(sheetId, id, request.assignee(), request.user()));
     }
 
     /** Hold an OPEN or PENDING claim, or release it when held. */

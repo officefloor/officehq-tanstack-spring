@@ -101,6 +101,10 @@ public class Claim {
     @Column(name = "held", nullable = false)
     private boolean held;
 
+    /** The user a steward assigned the claim's review to; none when never assigned. */
+    @Column(name = "review_assigned")
+    private String reviewAssigned;
+
     /** The date an OPEN claim is deferred until; none when it was never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -393,6 +397,14 @@ public class Claim {
 
     public void setHeld(boolean held) {
         this.held = held;
+    }
+
+    public String getReviewAssigned() {
+        return reviewAssigned;
+    }
+
+    public void setReviewAssigned(String reviewAssigned) {
+        this.reviewAssigned = reviewAssigned;
     }
 
     public LocalDate getDeferredUntil() {
