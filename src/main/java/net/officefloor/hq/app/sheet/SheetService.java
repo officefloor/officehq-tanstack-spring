@@ -1,6 +1,8 @@
 package net.officefloor.hq.app.sheet;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -11,8 +13,10 @@ public class SheetService {
 
     private final SheetRepository sheets;
     private final RollupService rollup;
+    private final Audit audit;
 
-    public SheetService(SheetRepository sheets, RollupService rollup) {
+    public SheetService(SheetRepository sheets, RollupService rollup, Audit audit) {
+        this.audit = audit;
         this.rollup = rollup;
         this.sheets = sheets;
     }
@@ -38,6 +42,23 @@ public class SheetService {
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
         rollup.report(id, by, before);
+        return saved;
+    }
+
+    /** The sheet's clerk limit; none means no limit. */
+    public BigDecimal clerkLimit(String sheetId) {
+        return load(sheetId).getClerkLimit();
+    }
+
+    /** Change the sheet's clerk limit (none: no limit). */
+    @Transactional
+    public Sheet setClerkLimit(String id, BigDecimal limit, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        sheet.setClerkLimit(limit);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SETTING_CHANGED", id, by, "key", "clerk-limit", "value",
+                limit == null ? "" : limit.toPlainString());
         return saved;
     }
 

@@ -96,7 +96,7 @@ function ClaimActions({
       )}
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it) or voided; a settled or void claim cannot change, nor can a claim dated in a closed period.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it, and by a clerk only when its due is within the clerk limit) or voided; a settled or void claim cannot change, nor can a claim dated in a closed period.
         </span>
       )}
     </>

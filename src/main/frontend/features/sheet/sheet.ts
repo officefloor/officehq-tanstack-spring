@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 
-export type SheetInfo = { id: string; today: string };
+/** The sheet: its today and its clerk limit (two decimals; null: no limit). */
+export type SheetInfo = { id: string; today: string; clerkLimit: string | null };
 
 export const sheetInfoKey = (sheet: string) => ['sheet', sheet, 'info'] as const;
 

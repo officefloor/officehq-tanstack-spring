@@ -9,6 +9,8 @@ import net.officefloor.hq.app.period.PeriodService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.rate.RateService;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.http.HttpStatus;
@@ -26,9 +28,11 @@ public class ClaimService {
     private final Audit audit;
     private final RollupService rollup;
     private final PeriodService periods;
+    private final RoleService roles;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
-            Audit audit, RollupService rollup, PeriodService periods) {
+            Audit audit, RollupService rollup, PeriodService periods, RoleService roles) {
+        this.roles = roles;
         this.periods = periods;
         this.rollup = rollup;
         this.claims = claims;
@@ -110,6 +114,9 @@ public class ClaimService {
         Long number = next == ClaimStatus.OPEN ? Long.valueOf(sheets.nextClaimNumber(sheetId)) : claim.getNumber();
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (next == ClaimStatus.SETTLED) {
+            requireWithinClerkLimit(sheetId, by, dueNow(sheetId, person, claim));
+        }
         claim.setStatus(next);
         claim.setNumber(number);
         if (next == ClaimStatus.OPEN) {
@@ -118,8 +125,7 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             // settling fixes the due the claim has now: the figure its statement bound, else the one at
             // the rate in force on its date; with no figure then it stays live
-            claim.setSettledDue(claim.isStated() ? claim.getStatedDue()
-                    : rates.dueOn(sheetId, person.getGrade(), claim.getAmount(), claim.getDate()));
+            claim.setSettledDue(dueNow(sheetId, person, claim));
         }
         Claim saved = claims.saveAndFlush(claim);
         String event = switch (next) {
@@ -138,6 +144,30 @@ public class ClaimService {
         }
         rollup.report(sheetId, by, before);
         return saved;
+    }
+
+    /**
+     * The due a claim has now: the figure its statement bound, else the one at the rate in force on
+     * its date; none (n/a) when there is no figure.
+     */
+    private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
+        return claim.isStated() ? claim.getStatedDue()
+                : rates.dueOn(sheetId, person.getGrade(), claim.getAmount(), claim.getDate());
+    }
+
+    /**
+     * A clerk settles a claim only when its due is at or below the sheet's clerk limit (409 otherwise);
+     * a due of n/a is within any limit, no limit allows any due, and a steward settles anything.
+     */
+    private void requireWithinClerkLimit(String sheetId, String by, BigDecimal due) {
+        BigDecimal limit = sheets.clerkLimit(sheetId);
+        if (limit == null || due == null || due.compareTo(limit) <= 0) {
+            return;
+        }
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a clerk cannot settle a claim whose due is above the clerk limit of " + limit.toPlainString());
+        }
     }
 
     /** A claim dated after its person's retirement date is refused (409). */

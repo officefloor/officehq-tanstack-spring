@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -25,6 +26,10 @@ public class Sheet {
     /** The last claim number given out on this sheet (0 before the first claim is opened). */
     @Column(name = "last_claim_number", nullable = false)
     private long lastClaimNumber;
+
+    /** The clerk limit: a clerk settles a claim only when its due is at or below it; none: no limit. */
+    @Column(name = "clerk_limit", precision = 19, scale = 2)
+    private BigDecimal clerkLimit;
 
     protected Sheet() {
     }
@@ -54,5 +59,13 @@ public class Sheet {
     /** Give out the next claim number on this sheet. */
     public long takeNextClaimNumber() {
         return ++lastClaimNumber;
+    }
+
+    public BigDecimal getClerkLimit() {
+        return clerkLimit;
+    }
+
+    public void setClerkLimit(BigDecimal clerkLimit) {
+        this.clerkLimit = clerkLimit;
     }
 }
