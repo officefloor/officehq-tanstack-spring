@@ -109,7 +109,7 @@ public class Claim {
     @Column(name = "review_assigned")
     private String reviewAssigned;
 
-    /** The date an OPEN claim is deferred until; none when it was never deferred. */
+    /** The date the claim was deferred until (an OPEN claim, see {@link #isDeferredOn}); none when it was never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
@@ -432,11 +432,15 @@ public class Claim {
     }
 
     /**
-     * Whether the claim is deferred on {@code today}: it is OPEN and deferred until a date the sheet's
-     * today has not yet reached. From that day on it is an OPEN claim like any other.
+     * Whether the claim is deferred on {@code today}: it was deferred until a date the sheet's today has not
+     * yet reached, is OPEN (or, having been settled or put up for settling while a statement bound it, PENDING or
+     * SETTLED), and no statement binds it. While bound it counts, can be overdue and be settled: the deferral
+     * takes effect only once the binding ends (the statement is cancelled, or the next statement leaves it
+     * unbound). From the deferral date on it is a claim like any other.
      */
     public boolean isDeferredOn(LocalDate today) {
-        return status == ClaimStatus.OPEN && deferredUntil != null && today != null && today.isBefore(deferredUntil);
+        return (status == ClaimStatus.OPEN || status == ClaimStatus.PENDING || status == ClaimStatus.SETTLED)
+                && !stated && deferredUntil != null && today != null && today.isBefore(deferredUntil);
     }
 
     public boolean isLateEntry() {

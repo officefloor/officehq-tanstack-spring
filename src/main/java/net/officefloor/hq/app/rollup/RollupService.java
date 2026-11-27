@@ -490,32 +490,33 @@ public class RollupService {
 
     /**
      * Whether a claim counts by the status it had at some past moment ({@code status}; null: it did
-     * not exist yet): SETTLED counts; open (OPEN or PENDING) counts unless deferred now on
-     * {@code today}, or still open now, its person's retirement date reached on {@code today} and not bound
+     * not exist yet), unless deferred now on {@code today} (a deferral takes effect once no statement binds the
+     * claim, whatever its status): SETTLED counts; open (OPEN or PENDING) counts unless still open now, its person's retirement date reached on {@code today} and not bound
      * by a statement (a retirement leaves out only the claims open now). A hold leaves nothing out.
      */
     public static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
-        return status == ClaimStatus.SETTLED
-                || (status != null && status.isOpen() && !c.isDeferredOn(today)
-                        && (c.isBound() || !c.getStatus().isOpen() || !leftOut(p, c, today)));
+        return !c.isDeferredOn(today) && (status == ClaimStatus.SETTLED
+                || (status != null && status.isOpen()
+                        && (c.isBound() || !c.getStatus().isOpen() || !leftOut(p, c, today))));
     }
 
     /**
-     * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or their
+     * No claim deferred on {@code today} counts (see {@link Claim#isDeferredOn}: a statement's binding holds
+     * the deferral off). SETTLED claims count; open (OPEN or PENDING) ones count unless their
      * person's retirement date is reached on {@code today} and they are not bound by a statement. A hold
      * (the person's or the claim's own) leaves nothing out: it only takes the person's pool cuts.
      */
     public static boolean counts(Person p, Claim c, LocalDate today) {
-        return c.getStatus() == ClaimStatus.SETTLED
-                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !leftOut(p, c, today)));
+        return !c.isDeferredOn(today) && (c.getStatus() == ClaimStatus.SETTLED
+                || (c.getStatus().isOpen() && (c.isBound() || !leftOut(p, c, today))));
     }
 
     /**
      * Whether a claim counts toward claimed: as {@link #counts}.
      */
     public static boolean countsClaimed(Person p, Claim c, LocalDate today) {
-        return c.getStatus() == ClaimStatus.SETTLED
-                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.retiredOn(today)));
+        return !c.isDeferredOn(today) && (c.getStatus() == ClaimStatus.SETTLED
+                || (c.getStatus().isOpen() && (c.isBound() || !p.retiredOn(today))));
     }
 
     /**

@@ -43,8 +43,9 @@ export type ClaimView = {
   reviewAssigned?: string | null;
   /** The date the claim was deferred until (YYYY-MM-DD); null if it was never deferred. */
   deferredUntil: string | null;
-  /** Whether the claim is deferred now: OPEN, and the sheet's today has not yet reached `deferredUntil`.
-   *  A deferred claim counts in no total, is not overdue and cannot be settled. */
+  /** Whether the claim is deferred now: OPEN, not bound by a statement, and the sheet's today has not yet reached
+   *  `deferredUntil` (a bound claim's deferral takes effect only once the binding ends — a claim settled while
+   *  bound is then deferred too). A deferred claim counts in no total, is not overdue and cannot be settled. */
   deferred: boolean;
   /** How many proofs the claim carries; one with none cannot be settled or approved while its due is
    *  above the proof threshold in force on its date. */
@@ -140,12 +141,12 @@ export function isBound(c: ClaimView): boolean {
 }
 
 /**
- * Only open (OPEN or PENDING) and SETTLED claims count toward claimed, due-total and every total — and
- * an open claim only while not deferred, and while bound by a statement or its person's retirement date is not reached (`holds`:
+ * Only open (OPEN or PENDING) and SETTLED claims that are not deferred count toward claimed, due-total and
+ * every total (a claim settled while a statement bound it is deferred once the binding ends) — and an open claim only while bound by a statement or its person's retirement date is not reached (`holds`:
  * from `holdsOf`, by person id).
  */
 export function counts(c: ClaimView, holds?: Holds): boolean {
-  return c.status === 'SETTLED' || (isOpen(c) && !c.deferred && (isBound(c) || !leftOut(c, holds)));
+  return !c.deferred && (c.status === 'SETTLED' || (isOpen(c) && (isBound(c) || !leftOut(c, holds))));
 }
 
 /**
@@ -167,6 +168,7 @@ export function statusAsOf(c: ClaimView, end: string): ClaimStatus | undefined {
  */
 export function countsAsOf(c: ClaimView, end: string, holds?: Holds): boolean {
   const status = statusAsOf(c, end);
+  if (c.deferred) return false;
   if (status === 'SETTLED') return true;
   if (status !== 'OPEN' && status !== 'PENDING') return false;
   // A retirement leaves out only the claims open now.
@@ -193,9 +195,9 @@ export function useClaims(sheetId: string) {
   return useQuery(claimsQuery(sheetId));
 }
 
-/** Whether the claim counts toward claimed, before the retirement rule: open (not deferred) or SETTLED. */
+/** Whether the claim counts toward claimed, before the retirement rule: open or SETTLED, and not deferred. */
 export function countsClaimed(c: ClaimView): boolean {
-  return c.status === 'SETTLED' || (isOpen(c) && !c.deferred);
+  return !c.deferred && (c.status === 'SETTLED' || isOpen(c));
 }
 
 /** The sum of the amounts of those of these claims that count toward claimed (open and SETTLED, held

@@ -642,7 +642,9 @@ public class ClaimService {
 
     /**
      * Defer an OPEN claim until a date after the sheet's today: until the sheet's today reaches it, the
-     * claim counts in no total, is not overdue, cannot be settled and is left unbound by a statement.
+     * claim counts in no total, is not overdue, cannot be settled and is left unbound by a statement. A claim a
+     * statement binds is not deferred while bound (it counts, can be overdue and be settled): the deferral takes
+     * effect only once the binding ends — the statement is cancelled, or the next statement leaves it unbound.
      * Refused for a claim that is not OPEN, a date not after today, and a claim in a closed period.
      */
     @Transactional

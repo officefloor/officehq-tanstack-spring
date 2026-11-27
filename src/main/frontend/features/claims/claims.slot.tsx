@@ -5,7 +5,7 @@ import { useSingleFlightMutation } from '../../api/useSingleFlightMutation';
 import { PersonCells, PersonHead } from '../../slots/defs/personRow';
 import { useColumnShown } from '../people/columns';
 import { gradeOn, holdsOf, retiredAround, usePeople, type Grade, type PersonView } from '../people/usePeople';
-import { claimed, claimsKey, isPendingLate, isReviewLate, commentLine, lineLine, logLine, sharesLine, tagsKey, useClaims, type ClaimView } from './useClaims';
+import { claimed, claimsKey, isBound, isPendingLate, isReviewLate, commentLine, lineLine, logLine, sharesLine, tagsKey, useClaims, type ClaimView } from './useClaims';
 import { claimDue, useLate, useRates, type RateView } from '../rates/useRates';
 import { periodOf, usePeriods } from '../periods/usePeriods';
 import { useSheetRealToday, useSheetToday } from '../sheet/useSheet';
@@ -926,9 +926,10 @@ function ClaimRow({
       <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
       <span data-testid="claim-due-by">{dueBy(c)}</span>{' '}
       <span data-testid="claim-overdue">{isOverdue(c, today, grade, settings.data?.history) ? 'yes' : 'no'}</span>{' '}
-      {/* Shown while the deferral date is ahead of the sheet's today, whatever the claim's status since. */}
+      {/* Shown while the deferral date is ahead of the sheet's today, whatever the claim's status since — but not
+          while a statement binds the claim: the deferral takes effect only once the binding ends. */}
       <span data-testid="claim-deferred">
-        {c.deferred || (!!c.deferredUntil && !!today && today < c.deferredUntil) ? 'yes' : 'no'}
+        {!isBound(c) && (c.deferred || (!!c.deferredUntil && !!today && today < c.deferredUntil)) ? 'yes' : 'no'}
       </span>{' '}
       <span data-testid="claim-held">{c.held ? 'yes' : 'no'}</span>{' '}
       <span data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</span>{' '}
@@ -1439,7 +1440,7 @@ function ClaimRow({
             : periodOf(periods.data, c.dueBy)?.closed
             ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : c.status !== 'OPEN' || c.deferred
-            ? `Only an OPEN claim can be split; this one is ${c.deferred ? 'deferred' : c.status}.`
+            ? `Only an OPEN claim can be split; this one is ${c.status === 'OPEN' ? 'deferred' : c.status}.`
             : `The amount split off must be more than 0.00 and less than ${c.amount}.`}
         </p>
       )}
@@ -1452,7 +1453,7 @@ function ClaimRow({
             : periodOf(periods.data, c.dueBy)?.closed
             ? `No claim due inside the closed period ${periodOf(periods.data, c.dueBy)?.name} can change.`
             : c.status !== 'OPEN' || c.deferred
-            ? `Only an OPEN claim can be part-settled; this one is ${c.deferred ? 'deferred' : c.status}.`
+            ? `Only an OPEN claim can be part-settled; this one is ${c.status === 'OPEN' ? 'deferred' : c.status}.`
             : settlePart.error.status === 428
             ? 'This claim needs a proof before any part of it can be settled.'
             : user.trim() === c.openedBy || user.trim() === c.editedBy
@@ -1563,7 +1564,7 @@ function ClaimRow({
             ? 'The user who opened a claim cannot settle it.'
             : status.variables === 'settle' && c.status === 'OPEN' && c.editedBy === user
             ? 'The user who last edited a claim cannot settle it.'
-            : status.variables === 'settle' && c.deferred
+            : status.variables === 'settle' && c.status === 'OPEN' && c.deferred
             ? `A claim deferred until ${c.deferredUntil} cannot be settled.`
             : <>A {c.status} claim cannot be {DONE[status.variables ?? 'open']}.</>}
         </p>
