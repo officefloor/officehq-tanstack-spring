@@ -169,11 +169,17 @@ export function useClaims(sheetId: string) {
   return useQuery(claimsQuery(sheetId));
 }
 
-/** The sum of the amounts of those of these claims that count (open and SETTLED), with two
- *  decimals; added in whole cents, so the sum is exact. A correction (a claim that corrects another)
- *  is left out. */
-export function claimed(claims: ClaimView[], holds?: Holds): string {
-  return format(claims.filter((c) => counts(c, holds) && c.corrects == null).reduce((sum, c) => sum + hundredths(c.amount), 0n));
+/** Whether the claim counts toward claimed: as {@link counts}, but a hold (its person's or its own)
+ *  does not take it out — only the due figures leave the totals while held. */
+export function countsClaimed(c: ClaimView): boolean {
+  return c.status === 'SETTLED' || (isOpen(c) && !c.deferred);
+}
+
+/** The sum of the amounts of those of these claims that count toward claimed (open and SETTLED, held
+ *  ones included), with two decimals; added in whole cents, so the sum is exact. A correction (a claim
+ *  that corrects another) is left out. */
+export function claimed(claims: ClaimView[], _holds?: Holds): string {
+  return format(claims.filter((c) => countsClaimed(c) && c.corrects == null).reduce((sum, c) => sum + hundredths(c.amount), 0n));
 }
 
 export const tagsKey = (sheetId: string) => ['sheet', sheetId, 'tags'] as const;

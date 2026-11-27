@@ -106,7 +106,7 @@ public class Person {
 
     /**
      * The person's holds, earliest first: their open (OPEN or PENDING) claims dated within one, unless
-     * bound by a statement, count in no live total.
+     * bound by a statement, count in no live due figure (they still count in claimed).
      */
     @ElementCollection(fetch = FetchType.EAGER)
     @CollectionTable(name = "person_hold", joinColumns = @JoinColumn(name = "person_id"))

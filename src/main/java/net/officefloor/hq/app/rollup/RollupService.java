@@ -102,12 +102,16 @@ public class RollupService {
             BigDecimal overdue = zero();
             boolean anyFixed = false;
             for (Claim c : all) {
-                if (!c.getPersonId().equals(p.getId()) || !counts(p, c, today)) {
+                if (!c.getPersonId().equals(p.getId())) {
                     continue;
                 }
-                if (c.getCorrects() == null) {
-                    // A correction is left out of claimed; its due still counts.
+                if (c.getCorrects() == null && countsClaimed(p, c, today)) {
+                    // A correction is left out of claimed; its due still counts. A hold does not
+                    // take a claim out of claimed — only its due leaves the totals while held.
                     claimed = claimed.add(c.getAmount());
+                }
+                if (!counts(p, c, today)) {
+                    continue;
                 }
                 BigDecimal figure = due(sheetId, p, c);
                 if (figure != null) {
@@ -337,6 +341,15 @@ public class RollupService {
     public static boolean counts(Person p, Claim c, LocalDate today) {
         return c.getStatus() == ClaimStatus.SETTLED
                 || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !leftOut(p, c, today)));
+    }
+
+    /**
+     * Whether a claim counts toward claimed: as {@link #counts}, but a hold (its person's or its own)
+     * does not take it out.
+     */
+    public static boolean countsClaimed(Person p, Claim c, LocalDate today) {
+        return c.getStatus() == ClaimStatus.SETTLED
+                || (c.getStatus().isOpen() && !c.isDeferredOn(today) && (c.isBound() || !p.retiredOn(today)));
     }
 
     /**
