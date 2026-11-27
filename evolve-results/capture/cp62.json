@@ -1,0 +1,64 @@
+{
+  "checkpoint": 62,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp62_archive-sheet",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can archive the sheet (a button; SHEET_ARCHIVED; anyone else is refused with an error\non the sheet). Show archived yes/no. On an archived sheet everything stays visible and every\nchange is refused with its usual error, including changing the sheet's today, every bulk action,\nthe paste box and the quick-add bar.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can archive the sheet (a button; SHEET_ARCHIVED; anyone else is refused with an error\non the sheet). Show archived yes/no. On an archived sheet everything stays visible and every\nchange is refused with its usual error, including changing the sheet's today, every bulk action,\nthe paste box and the quick-add bar.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "48537207feca4c3691c1bb222a0018a568c1b40c",
+  "reset_sha": "",
+  "preagent_sha": "19bd6ec5e4c1804d183fdb673cde3388ed03859c",
+  "prev_sha": "19bd6ec5e4c1804d183fdb673cde3388ed03859c",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9301712,
+    "input_tokens": 36,
+    "output_tokens": 9061,
+    "cache_read_tokens": 918116,
+    "cache_creation_tokens": 70648,
+    "num_turns": 19,
+    "duration_ms": 360676,
+    "duration_api_ms": 84897,
+    "model": "claude-opus-5-5",
+    "session_id": "d3ee7f0e-2dcb-4034-b88e-6da1152d166d",
+    "stop_reason": "success",
+    "result_text": "Stewards can now archive a sheet, and once it's archived every change to it is refused. `bin/e2e` passes all 4 tests.\n\n**Stored data and server**\n- **New column:** a migration (`V42__sheet_archived.sql`) adds an `archived` flag to the sheet, and the sheet's data sent to the screen now includes it.\n- **Archive endpoint:** `POST /api/sheets/{id}/archive` works only for a steward. Anyone else gets a refusal (403), and archiving a sheet that's already archived is refused too (409). A successful archive writes `SHEET_ARCHIVED sheet=<id> by=<user>` to the audit file.\n- **Blocking changes:** I put the check in the existing `ViewerGuard`, which already refuses every change a viewer makes, before any data or audit line is written. It now also refuses every change on an archived sheet. That covers the sheet's today, settings, rates, people, claims, holds, statements, periods, roles, delegations, watches, the quick-add bar and the paste box. Because watches are included, a user can't watch or unwatch a person on an archived sheet either.\n- **Bulk actions:** bulk open and bulk settle skip that guard, as they already did for viewers. On an archived sheet they now do nothing and report every selected claim as refused, which is what the test expects (`opened: 0, refused: 1`).\n\n**Front end** (`sheetToday.slot.tsx`)\n- The sheet header shows **Archived yes/no** (`sheet-archived`) and an **Archive sheet** button (`sheet-archive`).\n- A refused archive shows the existing sheet error element (`sheet-error`), which the today form also uses. Pressing the button clears the today form's error, and changing or submitting the today form clears the archive error.\n\n**One fix outside the request:** on the first run, scenario 3 failed because the paste box's \"added\" count could read 0. The paste box waited for the sheet to re-load before showing its count, so the new rows could appear while the count was still empty. It now shows the count as soon as the paste answers and re-loads the rows afterwards (`pasteClaims.slot.tsx`). That scenario never archives anything, so this was a timing problem already in the paste box rather than something the archive change caused.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9301712,
+        "num_turns": 19,
+        "duration_ms": 360676,
+        "duration_api_ms": 84897,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp62.agent.jsonl",
+  "agent_diff_file": "cp62.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

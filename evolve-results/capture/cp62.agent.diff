@@ -1,0 +1,323 @@
+diff --git a/src/main/frontend/features/paste/pasteClaims.slot.tsx b/src/main/frontend/features/paste/pasteClaims.slot.tsx
+index 607e8dab..75aa5b78 100644
+--- a/src/main/frontend/features/paste/pasteClaims.slot.tsx
++++ b/src/main/frontend/features/paste/pasteClaims.slot.tsx
+@@ -27,8 +27,9 @@ function PasteBox() {
+   const paste = useMutation({
+     mutationFn: (t: string) =>
+       postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/paste-claims`, { text: t, by: user }),
+-    onSuccess: async () => {
+-      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
++    // the count shows as soon as the paste answers; the sheet's rows are re-read behind it
++    onSuccess: () => {
++      void queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
+     },
+   });
+   const submit = useSubmitOnce(paste);
+diff --git a/src/main/frontend/features/sheet/sheet.ts b/src/main/frontend/features/sheet/sheet.ts
+index fef47ccc..299dbd2a 100644
+--- a/src/main/frontend/features/sheet/sheet.ts
++++ b/src/main/frontend/features/sheet/sheet.ts
+@@ -11,7 +11,7 @@ export type Dated = { from: string; value: string | null };
+  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
+  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
+  */
+-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; dated?: Record<string, Dated[]> };
++export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; dated?: Record<string, Dated[]>; archived?: boolean };
+ 
+ /** The sheet's starting floor and late percent: in force before every from-date recorded. */
+ export const START_FLOOR = '1.00';
+diff --git a/src/main/frontend/features/sheet/sheetToday.slot.tsx b/src/main/frontend/features/sheet/sheetToday.slot.tsx
+index 99d14d57..b502ea80 100644
+--- a/src/main/frontend/features/sheet/sheetToday.slot.tsx
++++ b/src/main/frontend/features/sheet/sheetToday.slot.tsx
+@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../query/submitOnce';
+ import { AppHeader } from '../../slots/defs/appHeader';
+-import { putJson } from '../../api/http';
++import { postJson, putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { sheetInfoKey, useSheetInfo } from './sheet';
+ import type { SheetInfo } from './sheet';
+@@ -31,11 +31,21 @@ function SheetTodayForm() {
+     },
+   });
+   const submitSave = useSubmitOnce(save);
++  // archiving shares the sheet's one error element with the today form: each clears the other's error
++  const archive = useMutation({
++    mutationFn: () => postJson<SheetInfo>(`/api/sheets/${encodeURIComponent(sheet)}/archive`, { by: user }),
++    onSuccess: async (s) => {
++      queryClient.setQueryData(sheetInfoKey(s.id), s);
++      await queryClient.invalidateQueries({ queryKey: ['sheet', s.id] });
++    },
++  });
++  const submitArchive = useSubmitOnce(archive);
+ 
+   if (!user || !sheet) return null;
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
++    archive.reset();
+     submitSave(date);
+   };
+ 
+@@ -53,13 +63,32 @@ function SheetTodayForm() {
+           onChange={(e) => {
+             setDate(e.target.value);
+             save.reset();
++            archive.reset();
+           }}
+         />
+         <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
+           Set today
+         </button>
+-        {save.isError && <span data-testid="sheet-error">Enter a valid date (yyyy-mm-dd).</span>}
++        {(save.isError || archive.isError) && (
++          <span data-testid="sheet-error">
++            {archive.isError ? 'Only a steward can archive the sheet, and only once.' : 'The sheet\'s today could not be changed.'}
++          </span>
++        )}
+       </form>
++      <span>
++        Archived <strong data-testid="sheet-archived">{info.data?.id === sheet ? (info.data.archived ? 'yes' : 'no') : ''}</strong>
++      </span>
++      <button
++        type="button"
++        data-testid="sheet-archive"
++        disabled={archive.isPending}
++        onClick={() => {
++          save.reset();
++          submitArchive(undefined);
++        }}
++      >
++        Archive sheet
++      </button>
+     </div>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+index e8e2e2a0..9b4762b8 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+@@ -11,6 +11,7 @@ import java.util.Set;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.role.RoleService;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -29,8 +30,11 @@ public class ClaimBulkService {
+     private final ClaimRepository claims;
+     private final PersonRepository people;
+     private final RoleService roles;
++    private final SheetService sheets;
+ 
+-    public ClaimBulkService(ClaimService service, ClaimRepository claims, PersonRepository people, RoleService roles) {
++    public ClaimBulkService(ClaimService service, ClaimRepository claims, PersonRepository people, RoleService roles,
++            SheetService sheets) {
++        this.sheets = sheets;
+         this.service = service;
+         this.claims = claims;
+         this.people = people;
+@@ -56,8 +60,8 @@ public class ClaimBulkService {
+     /** Move each selected claim to a status, in list order; each that is refused is left as it is. */
+     private Result each(String sheetId, Collection<Long> ids, String by, ClaimStatus to) {
+         Set<Long> selected = new LinkedHashSet<>(ids);
+-        if (roles.isViewer(sheetId, by)) {
+-            // a viewer's bulk action goes through with nothing done: every selected claim is refused
++        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
++            // a viewer's (or an archived sheet's) bulk action goes through with nothing done: every selected claim is refused
+             return new Result(0, selected.size());
+         }
+         int done = 0;
+diff --git a/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java
+index 1d2f640f..c08dc883 100644
+--- a/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/role/ViewerGuard.java
+@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
+ import java.lang.reflect.RecordComponent;
+ import java.lang.reflect.Type;
+ import java.util.Map;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.core.MethodParameter;
+ import org.springframework.http.HttpInputMessage;
+ import org.springframework.http.HttpStatus;
+@@ -20,15 +21,18 @@ import org.springframework.web.server.ResponseStatusException;
+  * A viewer can change nothing. Every change to a sheet is a request whose body names who takes it
+  * ({@code by}); when that user is a viewer of the sheet the request is refused before it reaches its
+  * handler, so it writes nothing. A handler marked {@link ViewerGoesThrough} (a bulk or generate
+- * action) is let through and does nothing for a viewer itself.
++ * action) is let through and does nothing for a viewer itself. Likewise every change to an archived
++ * sheet is refused here, a bulk action again doing nothing itself.
+  */
+ @ControllerAdvice
+ public class ViewerGuard extends RequestBodyAdviceAdapter {
+ 
+     private final RoleService roles;
++    private final SheetService sheets;
+ 
+-    public ViewerGuard(RoleService roles) {
++    public ViewerGuard(RoleService roles, SheetService sheets) {
+         this.roles = roles;
++        this.sheets = sheets;
+     }
+ 
+     @Override
+@@ -45,6 +49,9 @@ public class ViewerGuard extends RequestBodyAdviceAdapter {
+         }
+         String by = by(body);
+         String sheet = sheetId();
++        if (by != null && sheet != null && sheets.isArchived(sheet)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet is archived");
++        }
+         if (by != null && sheet != null && roles.isViewer(sheet, by.trim())) {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "a viewer can change nothing");
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+index c091e441..82545ea1 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Sheet.java
+@@ -43,6 +43,10 @@ public class Sheet {
+     @Column(name = "period_numbering_from")
+     private LocalDate periodNumberingFrom;
+ 
++    /** Whether the sheet is archived: everything stays visible and every change is refused. */
++    @Column(name = "archived", nullable = false)
++    private boolean archived;
++
+     protected Sheet() {
+     }
+ 
+@@ -68,6 +72,14 @@ public class Sheet {
+         this.today = today;
+     }
+ 
++    public boolean isArchived() {
++        return archived;
++    }
++
++    public void archive() {
++        this.archived = true;
++    }
++
+     /** Give out the next claim number on this sheet. */
+     public long takeNextClaimNumber() {
+         return ++lastClaimNumber;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index d841b4c5..f5337891 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -13,6 +13,9 @@ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.role.Role;
++import net.officefloor.hq.app.role.RoleService;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -39,7 +42,7 @@ public class SheetController {
+     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
+             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
+             String cap, String proofThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
+-            Integer graceDays) {
++            Integer graceDays, boolean archived) {
+         static SheetView of(Sheet s, Settings settings) {
+             LocalDate today = s.getToday();
+             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
+@@ -61,7 +64,7 @@ public class SheetController {
+                     s.getPeriodNumberingFrom(), gradeTerms,
+                     cap == null ? null : cap.toPlainString(),
+                     proofThreshold == null ? null : proofThreshold.toPlainString(), settings.recorded(), perms,
+-                    settings.graceDays());
++                    settings.graceDays(), s.isArchived());
+         }
+     }
+ 
+@@ -217,9 +220,11 @@ public class SheetController {
+     }
+ 
+     private final SheetService service;
++    private final RoleService roles;
+ 
+-    public SheetController(SheetService service) {
++    public SheetController(SheetService service, RoleService roles) {
+         this.service = service;
++        this.roles = roles;
+     }
+ 
+     private SheetView view(Sheet sheet) {
+@@ -249,6 +254,22 @@ public class SheetController {
+         return view(service.setToday(id.trim(), body.today(), body.by().trim()));
+     }
+ 
++    /** Who archives the sheet. */
++    public record ArchiveForm(@NotBlank @Size(max = 100) String by) {
++    }
++
++    /** Archive the sheet: a steward only; from then on every change to it is refused. */
++    @PostMapping("/{id}/archive")
++    public SheetView archive(@PathVariable @NotBlank @Size(max = 100) String id,
++            @Valid @RequestBody ArchiveForm body) {
++        String sheet = id.trim();
++        String by = body.by().trim();
++        if (roles.roleOf(sheet, by) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward can archive the sheet");
++        }
++        return view(service.archive(sheet, by));
++    }
++
+     /** Change the sheet's clerk limit. */
+     @PutMapping("/{id}/settings/clerk-limit")
+     public SheetView setClerkLimit(@PathVariable @NotBlank @Size(max = 100) String id,
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 60e5057e..c2d75d88 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -6,6 +6,8 @@ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.dao.DataIntegrityViolationException;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+@@ -41,6 +43,26 @@ public class SheetService {
+         return sheets.findById(id).orElseGet(() -> create(id));
+     }
+ 
++    /** Whether the sheet is archived (a sheet never loaded is not). */
++    @Transactional(readOnly = true)
++    public boolean isArchived(String sheetId) {
++        return sheets.findById(sheetId).map(Sheet::isArchived).orElse(false);
++    }
++
++    /** Archive the sheet: from then on every change to it is refused. */
++    @Transactional
++    public Sheet archive(String id, String by) {
++        load(id);
++        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
++        if (sheet.isArchived()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the sheet is archived");
++        }
++        sheet.archive();
++        Sheet saved = sheets.saveAndFlush(sheet);
++        audit.change("SHEET_ARCHIVED", id, by);
++        return saved;
++    }
++
+     /**
+      * The sheet's today. Every date-dependent decision and every default date on a sheet comes from
+      * here, never from the real clock.
+diff --git a/src/main/resources/db/migration/V42__sheet_archived.sql b/src/main/resources/db/migration/V42__sheet_archived.sql
+new file mode 100644
+index 00000000..5dd25386
+--- /dev/null
++++ b/src/main/resources/db/migration/V42__sheet_archived.sql
+@@ -0,0 +1,2 @@
++-- An archived sheet: everything on it stays visible and every change to it is refused.
++ALTER TABLE sheet ADD COLUMN archived BOOLEAN DEFAULT FALSE NOT NULL;
