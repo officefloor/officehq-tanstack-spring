@@ -1,0 +1,140 @@
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 79eb8d47..241ced04 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -135,6 +135,24 @@ function ClaimActions({
+     },
+   });
+   const submitRedate = useSubmitOnce(redate);
++  // change a DRAFT's amount in the row: saved through the claim editor's endpoint (same rules, same
++  // CLAIM_EDITED record), keeping the claim's date, note and corrects as they are
++  const [inlineAmount, setInlineAmount] = useState('');
++  const inline = useMutation({
++    mutationFn: (amount: string) =>
++      putJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}`, {
++        amount,
++        date: claim.date,
++        note: claim.note,
++        corrects: claim.corrects ?? '',
++        by: user,
++      }),
++    onSuccess: () => setInlineAmount(''),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
++    },
++  });
++  const submitInline = useSubmitOnce(inline);
+   // open the claim's editor: the server locks the claim for this user, or refuses
+   const lock = useMutation({
+     mutationFn: () => postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/lock`, { by: user }),
+@@ -156,6 +174,7 @@ function ClaimActions({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     submitRedate(newDate.trim());
+   };
+   const splitClaim = () => {
+@@ -167,6 +186,7 @@ function ClaimActions({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     submitSplit(splitAmount.trim());
+   };
+   const addProof = () => {
+@@ -178,6 +198,7 @@ function ClaimActions({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     submitProof(undefined);
+   };
+   const remindClaim = () => {
+@@ -189,6 +210,7 @@ function ClaimActions({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     submitRemind(undefined);
+   };
+   const deferClaim = () => {
+@@ -200,6 +222,7 @@ function ClaimActions({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     submitDefer(deferUntil.trim());
+   };
+   const run = (action: StatusAction) => {
+@@ -210,6 +233,7 @@ function ClaimActions({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     submitAct(action);
+   };
+   const reassign = () => {
+@@ -221,9 +245,22 @@ function ClaimActions({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     const target = Number(moveTo);
+     submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
+   };
++  const saveInline = () => {
++    setEditRefused(false);
++    act.reset();
++    move.reset();
++    defer.reset();
++    proof.reset();
++    remind.reset();
++    split.reset();
++    redate.reset();
++    inline.reset();
++    submitInline(inlineAmount.trim());
++  };
+   const edit = () => {
+     act.reset();
+     move.reset();
+@@ -232,6 +269,7 @@ function ClaimActions({
+     remind.reset();
+     split.reset();
+     redate.reset();
++    inline.reset();
+     setEditRefused(false);
+     // refused at once when the sheet as loaded already shows it cannot be edited (not a DRAFT, or its
+     // due-by in a closed period) or is held by another user
+@@ -276,6 +314,19 @@ function ClaimActions({
+       <button type="button" data-testid="claim-edit" disabled={lock.isPending} onClick={edit}>
+         Edit
+       </button>
++      <input
++        data-testid="claim-inline-amount"
++        placeholder="New amount"
++        inputMode="decimal"
++        value={inlineAmount}
++        onChange={(e) => {
++          setInlineAmount(e.target.value);
++          inline.reset();
++        }}
++      />
++      <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
++        Save amount
++      </button>
+       {editing && (
+         <button type="button" data-testid="claim-cancel" onClick={onCancel}>
+           Cancel
+@@ -342,6 +393,11 @@ function ClaimActions({
+       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
+         Re-date
+       </button>
++      {inline.isError && (
++        <span data-testid="claim-error">
++          Enter an amount (up to two decimals; a negative amount is a correction and must give the number of a settled claim of this person it corrects); only a draft claim whose due-by is outside any closed period can be edited, not by a viewer, and not while another user has its editor open.
++        </span>
++      )}
+       {redate.isError && (
+         <span data-testid="claim-error">
+           Only a steward can re-date a claim, and only an open or pending one, to a date (yyyy-mm-dd) not after its person retired; a claim whose due-by is in a closed period cannot be re-dated.
