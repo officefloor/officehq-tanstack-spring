@@ -144,7 +144,7 @@ function DueTotalHead() {
  * (0.00 with none). When their grade has no rate today it is n/a — unless a settled or stated claim
  * that counts keeps a figure, when it is the sum of the figures there are.
  */
-function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+export function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
   const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
   const noRateToday = person.grade === undefined || !byGrade.has(person.grade);
   if (noRateToday && !mine.some((c) => fixedDue(c) !== null)) return NA;

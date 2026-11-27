@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,11 +26,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class PersonController {
 
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
-            LocalDate retiredFrom, boolean held) {
-        static PersonView of(Person p) {
+            LocalDate retiredFrom, boolean held, List<Long> patronIds) {
+        static PersonView of(Person p, List<Long> patronIds) {
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(), p.isRetired(),
-                    p.getRetiredFrom(), p.isHeld());
+                    p.getRetiredFrom(), p.isHeld(), patronIds);
         }
+    }
+
+    /** The patron form: the id of the person named as patron, and who is acting. */
+    public record PatronForm(@NotNull Long patronId, @NotBlank @Size(max = 100) String by) {
     }
 
     /**
@@ -70,13 +75,16 @@ public class PersonController {
 
     @GetMapping
     public List<PersonView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet.trim()).stream().map(PersonView::of).toList();
+        String id = sheet.trim();
+        List<Person> all = service.list(id);
+        Map<Long, List<Long>> patrons = service.patronIds(all);
+        return all.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping
     public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody PersonForm body) {
-        return PersonView.of(service.add(sheet.trim(), body.name().trim(), body.grade(), body.by().trim()));
+        return view(service.add(sheet.trim(), body.name().trim(), body.grade(), body.by().trim()));
     }
 
     @PutMapping("/{id}")
@@ -85,25 +93,35 @@ public class PersonController {
         if (body.version() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version is required");
         }
-        return PersonView.of(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
+        return view(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
                 body.by().trim()));
     }
 
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody RetireForm body) {
-        return PersonView.of(service.retire(sheet.trim(), id, body.fromValue(), body.by().trim()));
+        return view(service.retire(sheet.trim(), id, body.fromValue(), body.by().trim()));
+    }
+
+    @PostMapping("/{id}/patrons")
+    public PersonView addPatron(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody PatronForm body) {
+        return view(service.addPatron(sheet.trim(), id, body.patronId(), body.by().trim()));
     }
 
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
-        return PersonView.of(service.setHeld(sheet.trim(), id, true, body.by().trim()));
+        return view(service.setHeld(sheet.trim(), id, true, body.by().trim()));
     }
 
     @PostMapping("/{id}/release")
     public PersonView release(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
-        return PersonView.of(service.setHeld(sheet.trim(), id, false, body.by().trim()));
+        return view(service.setHeld(sheet.trim(), id, false, body.by().trim()));
+    }
+
+    private PersonView view(Person p) {
+        return PersonView.of(p, service.patronIds(List.of(p)).getOrDefault(p.getId(), List.of()));
     }
 }

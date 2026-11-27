@@ -1,7 +1,10 @@
 package net.officefloor.hq.app.person;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -19,8 +22,11 @@ public class PersonService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final PersonPatronRepository patrons;
 
-    public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup) {
+    public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
+            PersonPatronRepository patrons) {
+        this.patrons = patrons;
         this.rollup = rollup;
         this.people = people;
         this.sheets = sheets;
@@ -31,6 +37,48 @@ public class PersonService {
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
         return people.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** The ids of the patrons each of these people has named, by person id, in the order named. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<Long>> patronIds(List<Person> of) {
+        Map<Long, List<Long>> byPerson = new HashMap<>();
+        if (of.isEmpty()) {
+            return byPerson;
+        }
+        for (PersonPatron pp : patrons.findByPersonIdIn(of.stream().map(Person::getId).toList())) {
+            byPerson.computeIfAbsent(pp.getPersonId(), k -> new ArrayList<>()).add(pp.getPatronId());
+        }
+        return byPerson;
+    }
+
+    /**
+     * Name another person on the sheet as a patron of this person. Refused (409) for the person
+     * themselves or a patron already named; 404 when either is not on the sheet.
+     */
+    @Transactional
+    public Person addPatron(String sheetId, Long id, Long patronId, String by) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Person patron = people.findByIdAndSheetId(patronId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such patron"));
+        if (person.getId().equals(patron.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a person cannot be their own patron");
+        }
+        if (patrons.existsByPersonIdAndPatronId(person.getId(), patron.getId())) {
+            throw patronTaken();
+        }
+        try {
+            patrons.saveAndFlush(new PersonPatron(person.getId(), patron.getId()));
+        } catch (DataIntegrityViolationException e) {
+            throw patronTaken();
+        }
+        audit.change("PATRON_ADDED", sheetId, by, "name", person.getName(), "patron", patron.getName());
+        return person;
+    }
+
+    private static ResponseStatusException patronTaken() {
+        return new ResponseStatusException(HttpStatus.CONFLICT, "already a patron of this person");
     }
 
     /** Add a person to the sheet. */

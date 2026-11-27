@@ -6,7 +6,8 @@ import { useCurrentSheet } from '../session/session';
 /**
  * A person; `version` is raised on every save (an edit sends the version its editor loaded). A
  * person with a retirement date (`retiredFrom`) is retired, whatever the date. A person on hold
- * (`held`) has their OPEN claims counted in no live total.
+ * (`held`) has their OPEN claims counted in no live total. `patronIds` are the other people on the
+ * sheet the person has named as patrons.
  */
 export type Person = {
   id: number;
@@ -16,6 +17,7 @@ export type Person = {
   retired: boolean;
   retiredFrom: string | null;
   held: boolean;
+  patronIds: number[];
 };
 
 export const GRADES = ['A', 'B', 'C'] as const;
