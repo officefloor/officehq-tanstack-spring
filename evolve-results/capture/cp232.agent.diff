@@ -1,0 +1,68 @@
+diff --git a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+index 52efb854..e2a612ee 100644
+--- a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+@@ -19,7 +19,8 @@ import org.springframework.web.server.ResponseStatusException;
+  * Merges one grade into another: every person whose grade in force on the sheet's today is the merged
+  * grade is given the other from the sheet's today, in list order, each exactly as saving the person form
+  * would ({@link PersonService#regrade}: PERSON_EDITED and the rollup lines), and the merge as a whole is
+- * followed by the rollup lines of the figures it moved. Only a steward may merge; the
++ * followed by the rollup lines of the figures it moved. The merge is retroactive: every grade record of each
++ * person moved that is on the merged grade then becomes the other grade, whatever its date. Only a steward may merge; the
+  * same grade twice, or a grade that is not one, is refused. All in one transaction: a refusal changes
+  * nothing. Writes GRADE_MERGED before the people's lines.
+  */
+@@ -70,6 +71,11 @@ public class GradeMergeService {
+             for (Long id : ids) {
+                 service.regrade(sheetId, id, t, user);
+             }
++            // Retroactive: every grade record of each person moved that is on the merged grade becomes the
++            // other one, so all their claims, whatever their date, take the other grade from now on.
++            for (Long id : ids) {
++                service.replaceGrade(sheetId, id, f, t);
++            }
+             return ids.size();
+         });
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 43fe5b0a..c20c79f3 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -267,6 +267,17 @@ public class Person {
+         return all;
+     }
+ 
++    /**
++     * Every grade record on {@code from} (the first one and the dated ones alike) becomes {@code into}, so the
++     * person has had {@code into} wherever they had {@code from}.
++     */
++    public void replaceGrade(String from, String into) {
++        if (from.equals(grade)) {
++            grade = into;
++        }
++        gradesFrom.replaceAll((day, g) -> from.equals(g) ? into : g);
++    }
++
+     /** Record the grade from the date, replacing the one recorded from that same date. */
+     public void setGradeFrom(LocalDate from, String grade) {
+         gradesFrom.put(from, grade);
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index dfc616b4..86dc2192 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -121,6 +121,15 @@ public class PersonService {
+                 null, true, user, null);
+     }
+ 
++    /** Every grade record of the person on {@code from} becomes {@code into}; writes no audit line itself. */
++    @Transactional
++    public void replaceGrade(String sheetId, Long id, String from, String into) {
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No such person"));
++        person.replaceGrade(from, into);
++        people.saveAndFlush(person);
++    }
++
+     /**
+      * As above, setting the person's tags (a comma separated text; null or blank: none) unless
+      * {@code keepTags}.
