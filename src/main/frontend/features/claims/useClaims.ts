@@ -1,7 +1,7 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { addDays, format, hundredths } from '../rates/useRates';
-import { heldOn, retiredIn, type Holds } from '../people/usePeople';
+import { retiredIn, type Holds } from '../people/usePeople';
 
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
 
@@ -37,7 +37,7 @@ export type ClaimView = {
   log: ClaimLogEntry[];
   /** Whether a steward waived the claim's late charge: a waived claim bears none, whatever its overdue state. */
   waived: boolean;
-  /** Whether the claim is held: while held, an open claim not bound by a statement counts in no total. */
+  /** Whether the claim is held: a hold leaves it in every total. */
   held?: boolean;
   /** The date the claim was deferred until (YYYY-MM-DD); null if it was never deferred. */
   deferredUntil: string | null;
@@ -118,8 +118,8 @@ export function isBound(c: ClaimView): boolean {
 
 /**
  * Only open (OPEN or PENDING) and SETTLED claims count toward claimed, due-total and every total — and
- * an open claim only while not deferred, and while bound by a statement or dated outside every hold of its person (`holds`: each
- * person's holds, by id).
+ * an open claim only while not deferred, and while bound by a statement or its person's retirement date is not reached (`holds`:
+ * from `holdsOf`, by person id).
  */
 export function counts(c: ClaimView, holds?: Holds): boolean {
   return c.status === 'SETTLED' || (isOpen(c) && !c.deferred && (isBound(c) || !leftOut(c, holds)));
@@ -140,20 +140,21 @@ export function statusAsOf(c: ClaimView, end: string): ClaimStatus | undefined {
 /**
  * Whether the claim counts as of the end of the day `end`: by the status it had then (see statusAsOf) —
  * SETTLED counts, open (OPEN or PENDING) counts — and otherwise as the live rules say (not while deferred
- * now, and one still open now only while bound by a statement or dated outside every hold of its person).
+ * now, and one still open now only while bound by a statement or its person is not retired).
  */
 export function countsAsOf(c: ClaimView, end: string, holds?: Holds): boolean {
   const status = statusAsOf(c, end);
   if (status === 'SETTLED') return true;
   if (status !== 'OPEN' && status !== 'PENDING') return false;
-  // A hold leaves out only the claims open now.
+  // A retirement leaves out only the claims open now.
   const openNow = c.status === 'OPEN' || c.status === 'PENDING';
   return !c.deferred && (isBound(c) || !openNow || !leftOut(c, holds));
 }
 
-/** Whether an open claim is left out: held itself, or dated within a hold of its person. */
+/** Whether an open claim is left out: its person's retirement date is reached. A hold (the person's or
+ *  the claim's own) leaves nothing out of any total — it only takes the person's pool cuts. */
 function leftOut(c: ClaimView, holds?: Holds): boolean {
-  return !!c.held || heldOn(holds?.get(c.personId), c.date);
+  return retiredIn(holds?.get(c.personId));
 }
 
 export const claimsKey = (sheetId: string) => ['sheet', sheetId, 'claims'] as const;
@@ -169,8 +170,7 @@ export function useClaims(sheetId: string) {
   return useQuery(claimsQuery(sheetId));
 }
 
-/** Whether the claim counts toward claimed: as {@link counts}, but a hold (its person's or its own)
- *  does not take it out — only the due figures leave the totals while held. */
+/** Whether the claim counts toward claimed, before the retirement rule: open (not deferred) or SETTLED. */
 export function countsClaimed(c: ClaimView): boolean {
   return c.status === 'SETTLED' || (isOpen(c) && !c.deferred);
 }

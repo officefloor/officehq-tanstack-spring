@@ -675,8 +675,8 @@ public class ClaimService {
     }
 
     /**
-     * Hold an OPEN or PENDING claim, or release it when it is held: while held, it counts in the live totals
-     * exactly as a held person's open claims do (left out unless bound by a statement). Refused for a claim
+     * Hold an OPEN or PENDING claim, or release it when it is held: a hold leaves the claim in every
+     * total. Refused for a claim
      * of any other status.
      */
     @Transactional

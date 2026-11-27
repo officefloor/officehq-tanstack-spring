@@ -106,8 +106,8 @@ public class RollupService {
                     continue;
                 }
                 if (c.getCorrects() == null && countsClaimed(p, c, today)) {
-                    // A correction is left out of claimed; its due still counts. A hold does not
-                    // take a claim out of claimed — only its due leaves the totals while held.
+                    // A correction is left out of claimed; its due still counts. A hold leaves
+                    // nothing out of the totals.
                     claimed = claimed.add(c.getAmount());
                 }
                 if (!counts(p, c, today)) {
@@ -323,9 +323,8 @@ public class RollupService {
     /**
      * Whether a claim counts by the status it had at some past moment ({@code status}; null: it did
      * not exist yet): SETTLED counts; open (OPEN or PENDING) counts unless deferred now on
-     * {@code today}, or still open now, dated within a hold of its person (or its person's retirement
-     * date reached on {@code today}) and not bound by a statement (a hold or a retirement leaves out only
-     * the claims open now).
+     * {@code today}, or still open now, its person's retirement date reached on {@code today} and not bound
+     * by a statement (a retirement leaves out only the claims open now). A hold leaves nothing out.
      */
     public static boolean countsAsOf(Person p, Claim c, ClaimStatus status, LocalDate today) {
         return status == ClaimStatus.SETTLED
@@ -334,9 +333,9 @@ public class RollupService {
     }
 
     /**
-     * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or dated
-     * within a hold of their person (or their person's retirement date is reached on {@code today}) and
-     * not bound by a statement.
+     * SETTLED claims count; open (OPEN or PENDING) ones count unless deferred on {@code today}, or their
+     * person's retirement date is reached on {@code today} and they are not bound by a statement. A hold
+     * (the person's or the claim's own) leaves nothing out: it only takes the person's pool cuts.
      */
     public static boolean counts(Person p, Claim c, LocalDate today) {
         return c.getStatus() == ClaimStatus.SETTLED
@@ -344,8 +343,7 @@ public class RollupService {
     }
 
     /**
-     * Whether a claim counts toward claimed: as {@link #counts}, but a hold (its person's or its own)
-     * does not take it out.
+     * Whether a claim counts toward claimed: as {@link #counts}.
      */
     public static boolean countsClaimed(Person p, Claim c, LocalDate today) {
         return c.getStatus() == ClaimStatus.SETTLED
@@ -353,11 +351,10 @@ public class RollupService {
     }
 
     /**
-     * Whether an open claim is left out: it is held itself, or its person leaves it out (it is dated within
-     * a hold, or they are retired on {@code today}).
+     * Whether an open claim is left out: its person is retired on {@code today}. A hold leaves nothing out.
      */
     private static boolean leftOut(Person p, Claim c, LocalDate today) {
-        return c.isHeld() || p.heldOn(c.getDate()) || p.retiredOn(today);
+        return p.retiredOn(today);
     }
 
     /**

@@ -8,7 +8,7 @@ import { useSettings } from '../access/useAccess';
 /**
  * A person's settled-total and open-total: the dues (as each claim shows them — a settled claim's frozen
  * figure, corrections included) of their SETTLED claims, and of their open (OPEN or PENDING) claims that
- * count (not held, deferred or retired-and-excluded), skipping n/a. Together they make the person's
+ * count (not deferred or retired-and-excluded; held ones count), skipping n/a. Together they make the person's
  * due-total before the cap.
  */
 export function settledOpenOf(

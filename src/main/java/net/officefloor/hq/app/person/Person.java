@@ -311,7 +311,7 @@ public class Person {
 
     /**
      * Whether the person's retirement date is reached on {@code today} (on or after it): from then their
-     * open claims leave every live total unless a statement binds them, as a hold's would.
+     * open claims leave every live total unless a statement binds them (a hold leaves them in).
      */
     public boolean retiredOn(LocalDate today) {
         return retiredFrom != null && today != null && !today.isBefore(retiredFrom);

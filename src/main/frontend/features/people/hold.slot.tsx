@@ -14,8 +14,8 @@ function HoldHead() {
 
 // Whether the person has any hold, a line per hold, and the dates and button that add one. A blank
 // from-date takes the sheet's today, decided by the server; a blank to-date leaves the hold open-ended
-// (a hold ends on its to-date, there is no release). Only the person's open (OPEN/PENDING) claims dated
-// within a hold, and not bound by a statement, are left out of the live totals.
+// (a hold ends on its to-date, there is no release). A hold leaves every total as it is; a person with a
+// hold covering today only gets no pool cut.
 function PersonHold({ sheetId, user, person }: { sheetId: string; user: string; person: PersonView }) {
   const showColumn = useColumnShown(user, 'hold');
   const [from, setFrom] = useState('');
