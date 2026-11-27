@@ -36,17 +36,28 @@ function show(h: bigint): string {
   return `${negative ? '-' : ''}${s.slice(0, -2)}.${s.slice(-2)}`;
 }
 
+/** How a figure rounds to two decimals: half up (a half away from zero) or half to even. */
+export type Rounding = 'HALF_UP' | 'HALF_EVEN';
+
 /**
- * An amount times a percent, divided by 100, rounded half to even (banker's rounding) to two
- * decimals — computed exactly. Both are two-decimal strings; rates are never negative, an amount is
- * negative for a correction (rounded the same way, by its size).
+ * How a claim's live figures round: by its roundOn date (its own date; a correction's is the date of
+ * the claim it corrects) — half up when that is before the sheet's policy date, else half to even.
  */
-export function applyRate(amount: string, pct: string): string {
+export function roundingOf(claim: { date: string; roundOn?: string }, late: Late): Rounding {
+  return (claim.roundOn ?? claim.date) < late.policy ? 'HALF_UP' : 'HALF_EVEN';
+}
+
+/**
+ * An amount times a percent, divided by 100, rounded to two decimals the given way (half to even —
+ * banker's rounding — unless told half up) — computed exactly. Both are two-decimal strings; rates
+ * are never negative, an amount is negative for a correction (rounded the same way, by its size).
+ */
+export function applyRate(amount: string, pct: string, rounding: Rounding = 'HALF_EVEN'): string {
   const product = hundredths(amount) * hundredths(pct); // in 1/10000 of a cent
   const size = product < 0n ? -product : product;
   let cents = size / 10000n;
   const rest = size % 10000n;
-  if (rest > 5000n || (rest === 5000n && cents % 2n === 1n)) cents += 1n;
+  if (rest > 5000n || (rest === 5000n && (rounding === 'HALF_UP' || cents % 2n === 1n))) cents += 1n;
   return show(product < 0n ? -cents : cents);
 }
 
@@ -95,15 +106,15 @@ export function useRateByGrade(): Map<string, string> {
  * An amount's due for a grade on a date, raised to the floor (two decimals) when below it (a
  * negative amount, a correction, has no floor): n/a when no rate of the grade applies on that date.
  */
-export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, floor: string): string {
+export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, floor: string, rounding: Rounding = 'HALF_EVEN'): string {
   const pct = rateOn(rates, grade, date);
   if (pct === undefined) return NA;
-  const due = applyRate(amount, pct);
+  const due = applyRate(amount, pct, rounding);
   if (hundredths(amount) < 0n) return due;
   return hundredths(due) < hundredths(floor) ? show(hundredths(floor)) : due;
 }
 
-type DueClaim = { amount: string; date: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null };
+type DueClaim = { amount: string; date: string; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null };
 
 /** The figure a claim keeps whatever rates or grades do: settled, else bound by its statement; null when live. */
 export function fixedDue(claim: DueClaim): string | null {
@@ -122,14 +133,14 @@ function daysBetween(from: string, to: string): number {
 /**
  * The late charge on a claim whose figure (bound, else floored live) is `base`: an OPEN claim whose
  * due-by (its date plus the terms) is before today gains the late percent of its figure for every
- * full 30 days it is overdue, rounded half to even to two decimals. Never bound by a statement.
+ * full 30 days it is overdue, rounded to two decimals by the claim's rounding. Never bound by a statement.
  */
 export function lateCharge(claim: DueClaim, base: string, late: Late): string {
   if (base === NA || claim.status !== 'OPEN' || isCorrection(claim)) return '0.00';
   const overdueDays = daysBetween(claim.date, late.today) - late.terms;
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
   if (periods === 0) return '0.00';
-  return applyRate(base, show(hundredths(late.pct) * BigInt(periods)));
+  return applyRate(base, show(hundredths(late.pct) * BigInt(periods)), roundingOf(claim, late));
 }
 
 /**
@@ -139,6 +150,6 @@ export function lateCharge(claim: DueClaim, base: string, late: Late): string {
  */
 export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
-  const base = claim.stated ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, floor);
+  const base = claim.stated ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, floor, roundingOf(claim, late));
   return base === NA ? NA : sumKnown([base, lateCharge(claim, base, late)]);
 }

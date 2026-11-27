@@ -169,8 +169,9 @@ public class ClaimService {
      * its date, with its late charge on top; none (n/a) when there is no figure.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
+        RoundingMode rounding = rollup.late(sheetId).rounding(rollup.roundOn(sheetId, claim));
         BigDecimal base = claim.isStated() ? claim.getStatedDue()
-                : rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate());
+                : rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate(), rounding);
         if (claim.isCorrection()) {
             return base; // a correction has no late charge
         }

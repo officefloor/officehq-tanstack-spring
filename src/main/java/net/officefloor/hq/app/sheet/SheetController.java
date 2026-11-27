@@ -25,15 +25,15 @@ public class SheetController {
 
     /**
      * The sheet: its today, its clerk limit (two decimals; null: no limit), its floor (two decimals)
-     * its terms (days) and its late percent (two decimals).
+     * its terms (days), its late percent (two decimals) and its policy date (null: the sheet's today).
      */
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
-            String latePct) {
+            String latePct, LocalDate policyDate) {
         static SheetView of(Sheet s) {
             return new SheetView(s.getId(), s.getToday(),
                     s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
                     s.getFloor().setScale(2).toPlainString(), s.getTerms(),
-                    s.getLatePct().setScale(2).toPlainString());
+                    s.getLatePct().setScale(2).toPlainString(), s.getPolicyDate());
         }
     }
 
@@ -70,6 +70,26 @@ public class SheetController {
 
         int termsValue() {
             return Integer.parseInt(value.trim());
+        }
+    }
+
+    /** The policy date's new value: a date (yyyy-mm-dd), or blank: the sheet's today. */
+    public record DateForm(
+            @Size(max = 30) @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String value,
+            @NotBlank @Size(max = 100) String by) {
+
+        @AssertTrue(message = "the policy date must be a date")
+        public boolean isDate() {
+            try {
+                dateValue();
+                return true;
+            } catch (RuntimeException e) {
+                return false;
+            }
+        }
+
+        LocalDate dateValue() {
+            return value == null || value.isBlank() ? null : LocalDate.parse(value.trim());
         }
     }
 
@@ -127,5 +147,12 @@ public class SheetController {
     public SheetView setTerms(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody TermsForm body) {
         return SheetView.of(service.setTerms(id.trim(), body.termsValue(), body.by().trim()));
+    }
+
+    /** Change the sheet's policy date (blank: the sheet's today). */
+    @PutMapping("/{id}/settings/policy-date")
+    public SheetView setPolicyDate(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody DateForm body) {
+        return SheetView.of(service.setPolicyDate(id.trim(), body.dateValue(), body.by().trim()));
     }
 }

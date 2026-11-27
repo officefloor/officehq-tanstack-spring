@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.statement;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
@@ -102,6 +103,7 @@ public class StatementService {
         if (c.isStated()) {
             return c.getStatedDue();
         }
-        return rates.dueOn(sheetId, person.gradeOn(c.getDate()), c.getAmount(), c.getDate());
+        RoundingMode rounding = rollup.late(sheetId).rounding(rollup.roundOn(sheetId, c));
+        return rates.dueOn(sheetId, person.gradeOn(c.getDate()), c.getAmount(), c.getDate(), rounding);
     }
 }

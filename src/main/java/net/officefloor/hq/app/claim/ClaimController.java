@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,15 +30,20 @@ public class ClaimController {
     /** A claim as the screen shows it: the amount always with two decimals. */
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, Long number, String settledDue, String openedBy, boolean stated,
-            String statedDue, Long corrects) {
+            String statedDue, Long corrects, LocalDate roundOn) {
         public static ClaimView of(Claim c) {
+            return of(c, c.getDate());
+        }
+
+        /** The view, with the date its live figures round by (a correction's: its corrected claim's). */
+        public static ClaimView of(Claim c, LocalDate roundOn) {
             return new ClaimView(c.getId(), c.getPersonId(),
                     c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate(), c.getNote(),
                     c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
-                    c.getCorrects());
+                    c.getCorrects(), roundOn);
         }
     }
 
@@ -90,7 +96,8 @@ public class ClaimController {
     /** Every claim on the sheet, newest first. */
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet.trim()).stream().map(ClaimView::of).toList();
+        List<Claim> all = service.list(sheet.trim());
+        return all.stream().map(c -> ClaimView.of(c, RollupService.roundOn(c, all))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")

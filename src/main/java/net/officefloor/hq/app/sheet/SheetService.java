@@ -106,6 +106,20 @@ public class SheetService {
         return saved;
     }
 
+    /** Change the sheet's policy date (none: the sheet's today); live figures' rounding moves with it. */
+    @Transactional
+    public Sheet setPolicyDate(String id, LocalDate policyDate, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setPolicyDate(policyDate);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SETTING_CHANGED", id, by, "key", "policy-date", "value",
+                policyDate == null ? "" : policyDate.toString());
+        rollup.report(id, by, before);
+        return saved;
+    }
+
     /**
      * Give out the next claim number on a sheet: 1, 2, ... with no gaps and never reused. The sheet
      * row is locked until the caller's transaction ends, so users opening claims at the same moment

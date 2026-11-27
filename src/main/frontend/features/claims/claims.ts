@@ -4,7 +4,7 @@ import { useCurrentSheet } from '../session/session';
 
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: number | null };
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: number | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: number | null; roundOn?: string };
 
 /** The ids of the people on hold (from the sheet's people). */
 export function heldIds(people: ReadonlyArray<{ id: number; held: boolean }>): ReadonlySet<number> {

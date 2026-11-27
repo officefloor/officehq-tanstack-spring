@@ -19,7 +19,7 @@ function useOverdueInputs() {
   const terms = useSheetTerms();
   const late = useSheetLate();
   if (!claims.isSuccess || !rates.isSuccess || !today || !floor || terms === undefined || !late) return null;
-  return { claims: claims.data, rates: rates.data, today, floor, terms, latePct: late.pct };
+  return { claims: claims.data, rates: rates.data, today, floor, terms, late };
 }
 
 function OverdueHeads() {
@@ -41,7 +41,7 @@ function OverdueCells({ person }: { person: Person }) {
       </>
     );
   }
-  const o = personOverdue(person, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.latePct);
+  const o = personOverdue(person, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late);
   return (
     <>
       <td data-testid="person-overdue-count">{o.count}</td>
@@ -57,7 +57,7 @@ function OverdueRollup() {
   let total = '';
   if (inputs && people.isSuccess) {
     const each = people.data.map((p) =>
-      personOverdue(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.latePct),
+      personOverdue(p, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late),
     );
     count = String(each.reduce((n, o) => n + o.count, 0));
     total = sumKnown(each.map((o) => o.total));
