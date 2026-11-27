@@ -74,6 +74,19 @@ export function sumKnown(values: string[]): string {
   return show(values.filter((v) => v !== NA).reduce((t, v) => t + hundredths(v), 0n));
 }
 
+/** A due-total held to the cap: at most the cap when there is one; n/a is not capped. */
+export function capTotal(total: string, cap: string | null | undefined): string {
+  if (total === NA || cap == null || cap === '') return total;
+  return hundredths(total) > hundredths(cap) ? show(hundredths(cap)) : total;
+}
+
+/** How far a due-total is above the cap (0.00 when it is not, or there is no cap, or it is n/a). */
+export function excessOver(total: string, cap: string | null | undefined): string {
+  if (total === NA || cap == null || cap === '') return '0.00';
+  const d = hundredths(total) - hundredths(cap);
+  return show(d > 0n ? d : 0n);
+}
+
 /**
  * A grade's rate (two-decimal percent) in force on a date (yyyy-mm-dd): the one whose from-date is
  * the latest on or before it, a rate with no from-date applying from the beginning of time.

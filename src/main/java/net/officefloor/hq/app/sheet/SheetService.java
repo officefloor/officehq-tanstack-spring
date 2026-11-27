@@ -65,6 +65,19 @@ public class SheetService {
         return saved;
     }
 
+    /** Change the sheet's cap (none: no cap); due-totals (and so the figures) move with it. */
+    @Transactional
+    public Sheet setCap(String id, BigDecimal cap, String by) {
+        load(id);
+        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        RollupService.Snapshot before = rollup.snapshot(id);
+        sheet.setCap(cap);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        audit.change("SETTING_CHANGED", id, by, "key", "cap", "value", cap == null ? "" : cap.toPlainString());
+        rollup.report(id, by, before);
+        return saved;
+    }
+
     /** The sheet's floor: a claim's live due is at least it. */
     public BigDecimal floor(String sheetId) {
         return load(sheetId).getFloor();

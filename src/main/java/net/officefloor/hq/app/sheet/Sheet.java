@@ -35,6 +35,10 @@ public class Sheet {
     @Column(name = "due_floor", nullable = false, precision = 19, scale = 2)
     private BigDecimal floor = new BigDecimal("1.00");
 
+    /** The cap: a person's due-total is at most it; none: no cap. */
+    @Column(name = "due_cap", precision = 19, scale = 2)
+    private BigDecimal cap;
+
     /** The terms, in days: a claim's due-by is its date plus them. */
     @Column(name = "terms_days", nullable = false)
     private int terms = 14;
@@ -105,6 +109,14 @@ public class Sheet {
 
     public void setClerkLimit(BigDecimal clerkLimit) {
         this.clerkLimit = clerkLimit;
+    }
+
+    public BigDecimal getCap() {
+        return cap;
+    }
+
+    public void setCap(BigDecimal cap) {
+        this.cap = cap;
     }
 
     public BigDecimal getFloor() {

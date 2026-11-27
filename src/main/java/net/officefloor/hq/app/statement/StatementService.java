@@ -75,6 +75,7 @@ public class StatementService {
                         && figures.get(counted.indexOf(c)) != null));
         BigDecimal dueTotal = noRateToday && !anyFixed ? null
                 : shown.stream().filter(Objects::nonNull).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
+        dueTotal = RollupService.capped(rollup.cap(sheetId), dueTotal);
 
         for (Claim c : mine) {
             if (RollupService.counts(person, c)) {

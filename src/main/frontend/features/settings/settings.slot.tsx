@@ -16,15 +16,15 @@ import type { SheetInfo } from '../sheet/sheet';
 // half up, one dated on or after it half to even) and its period numbering from-date (yyyy-mm-dd; blank:
 // off — while the sheet's today is on or after it, a claim opened is numbered within its period, <period>-<n>,
 // or X-<n> in no period). Saving saves each setting whose field was visited since the last save, each its own
-// change.
+// change. Its cap (two decimals; blank: none): a person's due-total is at most it, the rest their excess.
 
 // A grade (A, B or C) may have its own terms (whole days; blank: the sheet's terms). A claim's due-by is
 // fixed when it is created: its date plus the terms of its person's grade on that date.
 
 const GRADES = ['A', 'B', 'C'] as const;
-type Key = 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from';
-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'];
-const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
+type Key = 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap';
+const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap'];
+const EMPTY: Record<Key, string> = { 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '' };
 
 function Settings() {
   const [sheet] = useCurrentSheet();
@@ -119,13 +119,17 @@ function SettingsPanel() {
           Period numbering from {field('period-numbering-from', 'yyyy-mm-dd (blank: off)', 'text')}
         </label>{' '}
         now <span data-testid="setting-period-numbering-from-current">{info.data?.periodNumberingFrom ?? ''}</span>{' '}
+        <label>
+          Cap {field('cap', 'Amount (blank: no cap)')}
+        </label>{' '}
+        now <span data-testid="setting-cap-current">{info.data?.cap ?? ''}</span>{' '}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error">
             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off.
+            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap.
           </span>
         )}
       </form>

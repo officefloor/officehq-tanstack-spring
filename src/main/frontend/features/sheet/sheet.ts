@@ -3,7 +3,7 @@ import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 
 /** The sheet: its today, its clerk limit (two decimals; null: no limit), its floor (two decimals), its terms (days), its late percent (two decimals) and its policy date (null: the sheet's today) and each grade's own terms (null: the sheet's terms). */
-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null> };
+export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; cap: string | null };
 
 export const sheetInfoKey = (sheet: string) => ['sheet', sheet, 'info'] as const;
 
@@ -39,12 +39,13 @@ export function useSheetTerms(): number | undefined {
 /**
  * What a late charge (and a claim's rounding) needs: the sheet's late percent (two decimals), its
  * terms (days), its today and its policy date in force (yyyy-mm-dd; the sheet's today when none is
- * set) — a claim rounding by a date before it rounds half up, else half to even.
+ * set) — a claim rounding by a date before it rounds half up, else half to even — and the sheet's cap
+ * (two decimals; null: none): a person's due-total is at most it.
  */
-export type Late = { pct: string; terms: number; today: string; policy: string };
+export type Late = { pct: string; terms: number; today: string; policy: string; cap?: string | null };
 
 /** The active sheet's late charge settings, or undefined until read. */
 export function useSheetLate(): Late | undefined {
   const data = useSheetInfo().data;
-  return data ? { pct: data.latePct, terms: data.terms, today: data.today, policy: data.policyDate ?? data.today } : undefined;
+  return data ? { pct: data.latePct, terms: data.terms, today: data.today, policy: data.policyDate ?? data.today, cap: data.cap } : undefined;
 }

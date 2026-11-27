@@ -33,7 +33,8 @@ public class SheetController {
      * its terms (days), its late percent (two decimals) and its policy date (null: the sheet's today).
      */
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
-            String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms) {
+            String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
+            String cap) {
         static SheetView of(Sheet s) {
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
             for (String g : GRADES) {
@@ -43,7 +44,8 @@ public class SheetController {
                     s.getClerkLimit() == null ? null : s.getClerkLimit().setScale(2).toPlainString(),
                     s.getFloor().setScale(2).toPlainString(), s.getTerms(),
                     s.getLatePct().setScale(2).toPlainString(), s.getPolicyDate(),
-                    s.getPeriodNumberingFrom(), gradeTerms);
+                    s.getPeriodNumberingFrom(), gradeTerms,
+                    s.getCap() == null ? null : s.getCap().setScale(2).toPlainString());
         }
     }
 
@@ -151,6 +153,13 @@ public class SheetController {
     public SheetView setClerkLimit(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SettingForm body) {
         return SheetView.of(service.setClerkLimit(id.trim(), body.limitValue(), body.by().trim()));
+    }
+
+    /** Change the sheet's cap (blank: no cap). */
+    @PutMapping("/{id}/settings/cap")
+    public SheetView setCap(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody SettingForm body) {
+        return SheetView.of(service.setCap(id.trim(), body.limitValue(), body.by().trim()));
     }
 
     /** Change the sheet's floor. */

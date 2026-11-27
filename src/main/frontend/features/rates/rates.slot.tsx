@@ -10,7 +10,7 @@ import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { counts, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { NA, claimDue, fixedDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
+import { NA, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, useRateByGrade, useRates } from './rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
@@ -154,8 +154,19 @@ function DueTotalHead() {
  * (0.00 with none), each claim at the grade in force on its date. When the grade in force today has
  * no rate today it is n/a — unless a settled or stated claim that counts keeps a figure, or one made
  * at another grade or dated up to today has a figure, when it is the sum of the figures there are.
+ * It is at most the sheet's cap (when there is one); an n/a is not capped.
  */
 export function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+  return capTotal(personDueSum(person, claims, rates, byGrade, floor, late), late.cap);
+}
+
+/** A person's excess: how far the sum of their figures is above the sheet's cap (0.00 when not). */
+export function personExcess(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+  return excessOver(personDueSum(person, claims, rates, byGrade, floor, late), late.cap);
+}
+
+/** The sum of a person's figures before the cap (n/a as for the due-total). */
+function personDueSum(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
   const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
   const gradeToday = gradeOn(person, late.today);
   const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
@@ -175,6 +186,21 @@ function DueTotal({ person }: { person: Person }) {
   const late = useSheetLate();
   if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <td data-testid="person-due-total" />;
   return <td data-testid="person-due-total">{personDueTotal(person, claims.data, rates.data, byGrade, floor, late)}</td>;
+}
+
+function ExcessHead() {
+  return <th>Excess</th>;
+}
+
+function Excess({ person }: { person: Person }) {
+  const claims = useClaims();
+  const rates = useRates();
+  const byGrade = useRateByGrade();
+  const today = useSheetToday();
+  const floor = useSheetFloor();
+  const late = useSheetLate();
+  if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <td data-testid="person-excess" />;
+  return <td data-testid="person-excess">{personExcess(person, claims.data, rates.data, byGrade, floor, late)}</td>;
 }
 
 /** The sheet's due-total: everyone's due-totals added up (an n/a adds nothing); '' while loading. */
@@ -206,4 +232,6 @@ export const contributions = [
   HomeMain.fill({ order: 25, Component: DueRollup }),
   PersonColumnHeads.fill({ order: 20, Component: DueTotalHead }),
   PersonColumns.fill({ order: 20, Component: DueTotal }),
+  PersonColumnHeads.fill({ order: 21, Component: ExcessHead }),
+  PersonColumns.fill({ order: 21, Component: Excess }),
 ];

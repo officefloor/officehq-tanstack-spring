@@ -113,6 +113,17 @@ public class RollupService {
                 .orElse(Late.NONE);
     }
 
+    /** The sheet's cap as the store holds it now (none: no cap). */
+    @Transactional(readOnly = true)
+    public BigDecimal cap(String sheetId) {
+        return sheets.findById(sheetId).map(Sheet::getCap).orElse(null);
+    }
+
+    /** A due-total held to the cap: at most the cap when there is one; n/a (none) is not capped. */
+    public static BigDecimal capped(BigDecimal cap, BigDecimal due) {
+        return due == null || cap == null || due.compareTo(cap) <= 0 ? due : cap.setScale(2);
+    }
+
     /** The sheet's figures as the store holds them now. */
     @Transactional(readOnly = true)
     public Snapshot snapshot(String sheetId) {
@@ -121,6 +132,7 @@ public class RollupService {
         List<Rate> sheetRates = rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Late late = late(sheetId);
+        BigDecimal cap = cap(sheetId);
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = zero();
         BigDecimal dueTotal = zero();
@@ -134,6 +146,7 @@ public class RollupService {
             BigDecimal due = noRateToday && !anyFigure ? null
                     : counted.stream().map(c -> figure(sheetRates, floor, late, p, c, sheetClaims)).filter(Objects::nonNull)
                             .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
+            due = capped(cap, due);
             claimedTotal = claimedTotal.add(claimed);
             if (due != null) {
                 dueTotal = dueTotal.add(due);
