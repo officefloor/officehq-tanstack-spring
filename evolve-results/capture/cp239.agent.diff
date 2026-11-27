@@ -1,0 +1,73 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 8546c47f..0c80fd04 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -7,7 +7,7 @@ import { usePeople } from '../people/usePeople';
+ import { useClaims } from '../claims/useClaims';
+ import { useLate, useRates } from '../rates/useRates';
+ import { useSettings } from '../access/useAccess';
+-import { periodDueTotal, periodsKey, usePeriods, type PeriodView } from './usePeriods';
++import { periodClaimsCount, periodDueTotal, periodsKey, usePeriods, type PeriodView } from './usePeriods';
+ 
+ type Fields = { name: string; from: string; to: string; cap: string };
+ const EMPTY: Fields = { name: '', from: '', to: '', cap: '' };
+@@ -72,12 +72,14 @@ function Periods({ sheetId, user }: { sheetId: string; user: string }) {
+             <th>Fiscal year</th>
+             <th>Claim cap</th>
+             <th>Locked</th>
++            <th>Claims</th>
+             <th></th>
+           </tr>
+         </thead>
+         <tbody>
+           {(periods.data ?? []).map((p) => (
+-            <PeriodRow key={p.id} sheetId={sheetId} user={user} period={p} dueTotal={dueTotal(p)} />
++            <PeriodRow key={p.id} sheetId={sheetId} user={user} period={p} dueTotal={dueTotal(p)}
++              claimsCount={periodClaimsCount(p, claims.data)} />
+           ))}
+         </tbody>
+       </table>
+@@ -370,7 +372,13 @@ function Rollover({ sheetId, user }: { sheetId: string; user: string }) {
+ // already closed, and soft-closing it when it is closed or soft-closed (a soft-closed period's figures
+ // are fixed, but its claims can still change; closing it fixes them afresh); reopening it when it is not closed or the user is not a steward. The error goes as
+ // soon as the next action on the row is taken.
+-function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; user: string; period: PeriodView; dueTotal: string }) {
++function PeriodRow({
++  sheetId,
++  user,
++  period: p,
++  dueTotal,
++  claimsCount,
++}: { sheetId: string; user: string; period: PeriodView; dueTotal: string; claimsCount: number }) {
+   const queryClient = useQueryClient();
+   const close = useSingleFlightMutation({
+     mutationFn: () =>
+@@ -430,6 +438,7 @@ function PeriodRow({ sheetId, user, period: p, dueTotal }: { sheetId: string; us
+       <td data-testid="period-fy">{p.fy}</td>
+       <td data-testid="period-cap">{p.cap ?? ''}</td>
+       <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
++      <td data-testid="period-claims-count">{claimsCount}</td>
+       <td>
+         <button
+           type="button"
+diff --git a/src/main/frontend/features/periods/usePeriods.ts b/src/main/frontend/features/periods/usePeriods.ts
+index e0f08641..6a423c7c 100644
+--- a/src/main/frontend/features/periods/usePeriods.ts
++++ b/src/main/frontend/features/periods/usePeriods.ts
+@@ -85,6 +85,16 @@ export function periodDueTotal(
+   return sumSkippingNa((people ?? []).map((person) => personPeriodDueTotal(p, person, people, claims, rates, floor, late)));
+ }
+ 
++/**
++ * How many claims belong to a period (a claim belongs to the period of its due-by), leaving out
++ * those whose status now is VOID or DELETED.
++ */
++export function periodClaimsCount(p: PeriodView, claims: ClaimView[] | undefined): number {
++  return (claims ?? []).filter(
++    (c) => c.status !== 'VOID' && c.status !== 'DELETED' && c.dueBy >= p.from && c.dueBy <= p.to,
++  ).length;
++}
++
+ /**
+  * A person's classic due-total for a period: for a closed (or soft-closed) period the one fixed when it was
+  * closed (0.00 for a person added since), else the due (as shown now) of their claims due in it (a claim belongs
