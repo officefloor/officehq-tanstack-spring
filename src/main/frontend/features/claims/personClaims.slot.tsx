@@ -34,7 +34,7 @@ function Claimed({ person }: { person: Person }) {
 type Form = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
 const EMPTY: Form = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore';
 
 // A claim's action buttons: its status buttons and its Edit. Every status button is offered; one the
 // claim's status does not allow is refused by the server and shows the claim's error. Only a DRAFT
@@ -377,6 +377,12 @@ function ClaimActions({
       <button type="button" data-testid="claim-resettle" disabled={act.isPending} onClick={() => run('resettle')}>
         Re-settle
       </button>
+      <button type="button" data-testid="claim-delete" disabled={act.isPending} onClick={() => run('delete')}>
+        Delete
+      </button>
+      <button type="button" data-testid="claim-restore" disabled={act.isPending} onClick={() => run('restore')}>
+        Restore
+      </button>
       <button type="button" data-testid="claim-edit" disabled={lock.isPending} onClick={edit}>
         Edit
       </button>
@@ -518,7 +524,7 @@ function ClaimActions({
       )}
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a void claim cannot change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. While the sheet has void reasons, a claim is voided only with a reason chosen from them. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a draft claim can be deleted, and a deleted claim restored to a draft only on the sheet's today it was deleted; a void or deleted claim cannot otherwise change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. While the sheet has void reasons, a claim is voided only with a reason chosen from them. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty.
         </span>
       )}
     </>

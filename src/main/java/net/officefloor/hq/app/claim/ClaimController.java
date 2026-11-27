@@ -303,6 +303,20 @@ public class ClaimController {
         return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.OPEN, body.by().trim()));
     }
 
+    /** Delete a DRAFT claim: it becomes DELETED. */
+    @PostMapping("/claims/{id}/delete")
+    public ClaimView delete(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return view(sheet, service.delete(sheet.trim(), id, body.by().trim()));
+    }
+
+    /** Restore a DELETED claim to DRAFT, on the sheet-today it was deleted. */
+    @PostMapping("/claims/{id}/restore")
+    public ClaimView restore(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return view(sheet, service.restore(sheet.trim(), id, body.by().trim()));
+    }
+
     /** Settle an OPEN claim (a clerk above the clerk limit makes it PENDING). */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,

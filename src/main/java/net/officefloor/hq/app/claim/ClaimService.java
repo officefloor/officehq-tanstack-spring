@@ -403,7 +403,7 @@ public class ClaimService {
             case OPEN -> claim.getStatus() == ClaimStatus.DRAFT;
             case SETTLED -> claim.getStatus() == ClaimStatus.OPEN;
             case VOID -> claim.getStatus().canMoveTo(ClaimStatus.VOID) || claim.getStatus() == ClaimStatus.SETTLED;
-            case DRAFT, PENDING -> false;
+            case DRAFT, PENDING, DELETED -> false;
         };
         if (!allowed) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -466,7 +466,7 @@ public class ClaimService {
             case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
-            case DRAFT -> throw new IllegalStateException("no move back to DRAFT");
+            case DRAFT, DELETED -> throw new IllegalStateException("no move to " + next + " here");
         };
         logStatus(sheetId, person, saved, by);
         if (next == ClaimStatus.SETTLED) {
@@ -483,6 +483,65 @@ public class ClaimService {
             }
             auditClaim(event, sheetId, by, person, claim, number, extra.toArray());
         }
+        rollup.report(sheetId, by, before);
+        return saved;
+    }
+
+    /**
+     * Delete a DRAFT claim: it becomes DELETED, counts nowhere and cannot be edited, opened or voided;
+     * its log gains a DELETED line and CLAIM_DELETED is written. Refused (409) for a claim in any other
+     * status, one dated (by its due-by) in a closed period, and one whose editor another user holds open.
+     */
+    @Transactional
+    public Claim delete(String sheetId, Long id, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be deleted; only a DRAFT can");
+        }
+        periods.requireOpenOn(sheetId, claim.getPeriodDate());
+        requireNotLockedAgainst(claim, by);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setStatus(ClaimStatus.DELETED);
+        claim.setLockedBy(null);
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, person, saved, by);
+        auditClaim("CLAIM_DELETED", sheetId, by, person, claim, claim.getNumber());
+        rollup.report(sheetId, by, before);
+        return saved;
+    }
+
+    /**
+     * Restore a DELETED claim to DRAFT, on the same sheet-today it was deleted: its log gains a DRAFT
+     * line and CLAIM_RESTORED is written. Refused (409) for a claim that is not DELETED, one deleted on
+     * an earlier sheet-today, and one dated (by its due-by) in a closed period.
+     */
+    @Transactional
+    public Claim restore(String sheetId, Long id, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be restored; only a DELETED one can");
+        }
+        List<ClaimLogEntry> entries = log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId());
+        ClaimLogEntry last = entries.isEmpty() ? null : entries.get(entries.size() - 1);
+        LocalDate today = sheets.today(sheetId);
+        if (last == null || last.getStatus() != ClaimStatus.DELETED || !last.getOn().equals(today)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a claim can be restored only on the day it was deleted");
+        }
+        periods.requireOpenOn(sheetId, claim.getPeriodDate());
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setStatus(ClaimStatus.DRAFT);
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, person, saved, by);
+        auditClaim("CLAIM_RESTORED", sheetId, by, person, claim, claim.getNumber());
         rollup.report(sheetId, by, before);
         return saved;
     }
@@ -546,7 +605,8 @@ public class ClaimService {
     public Claim addProof(String sheetId, Long id, String by) {
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
-        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
+                || claim.getStatus() == ClaimStatus.DELETED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim takes no more proofs");
         }
