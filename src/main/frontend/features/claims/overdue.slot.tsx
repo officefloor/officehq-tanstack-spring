@@ -12,7 +12,7 @@ import { isOverdue } from './overdue';
  * A person's overdue claims that count (open: OPEN or PENDING, person not on hold): how many, and their dues added
  * up (each as the claim shows it, late charge included), skipping those with no due (n/a).
  */
-function overdueOf(
+export function overdueOf(
   person: PersonView,
   mine: ClaimView[],
   rates: RateView[] | undefined,
@@ -25,7 +25,7 @@ function overdueOf(
   return { count: overdue.length, total: sumSkippingNa(overdue.map((c) => claimDue(c, rates, gradeOn(person, c.date), floor, late))) };
 }
 
-function useOverdueInputs(sheetId: string) {
+export function useOverdueInputs(sheetId: string) {
   const claims = useClaims(sheetId);
   const rates = useRates(sheetId);
   const today = useSheetToday(sheetId);
