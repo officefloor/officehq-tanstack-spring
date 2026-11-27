@@ -83,6 +83,10 @@ public class Claim {
     @Column(name = "split_from", length = 120)
     private String splitFrom;
 
+    /** Who holds the claim's editor open (none: unlocked); no other user may open or save it meanwhile. */
+    @Column(name = "locked_by", length = 100)
+    private String lockedBy;
+
     protected Claim() {
     }
 
@@ -251,5 +255,18 @@ public class Claim {
 
     public void setSplitFrom(String splitFrom) {
         this.splitFrom = splitFrom;
+    }
+
+    public String getLockedBy() {
+        return lockedBy;
+    }
+
+    public void setLockedBy(String lockedBy) {
+        this.lockedBy = lockedBy;
+    }
+
+    /** Whether another user than {@code by} holds the claim's editor open. */
+    public boolean isLockedAgainst(String by) {
+        return lockedBy != null && !lockedBy.equals(by);
     }
 }

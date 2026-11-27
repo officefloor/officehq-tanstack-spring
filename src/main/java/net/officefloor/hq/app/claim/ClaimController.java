@@ -37,7 +37,7 @@ public class ClaimController {
     public record ClaimView(Long id, Long personId, String amount, LocalDate date, String note,
             ClaimStatus status, String number, String settledDue, String openedBy, boolean stated,
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
-            LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom) {
+            LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, LocalDate today) {
             return of(c, c.getDate(), log, today);
@@ -57,7 +57,8 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2).toPlainString(),
                     c.getCorrects(), roundOn, c.getDueBy(), log.stream().map(ClaimLogEntry::line).toList(), deferred,
                     c.getDeferredUntil(), c.getProofs(),
-                    log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom());
+                    log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
+                    c.getLockedBy());
         }
     }
 
@@ -218,6 +219,24 @@ public class ClaimController {
         LocalDate date = body.dateValue();
         return view(sheet, service.edit(sheet.trim(), id, body.amountValue(), date, body.noteValue(),
                 body.correctsValue(), body.by().trim()));
+    }
+
+    /**
+     * Open a claim's editor: locks the claim for other users until it is saved or cancelled (or the
+     * sheet's today changes). Refused (409) for a claim that cannot be edited (not a DRAFT, or dated in
+     * a closed period) and for one whose editor another user holds open.
+     */
+    @PostMapping("/claims/{id}/lock")
+    public ClaimView lock(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return view(sheet, service.lock(sheet.trim(), id, body.by().trim()));
+    }
+
+    /** Cancel a claim's editor: releases the lock this user holds on it (if any). */
+    @PostMapping("/claims/{id}/unlock")
+    public ClaimView unlock(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return view(sheet, service.unlock(sheet.trim(), id, body.by().trim()));
     }
 
     /** Open a DRAFT claim. */

@@ -5,6 +5,7 @@ import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -32,4 +33,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The claim, locked for update until the transaction ends. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Claim> findWithLockByIdAndSheetId(Long id, String sheetId);
+
+    /** Release every claim editor held open on a sheet. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Claim c set c.lockedBy = null where c.sheetId = :sheetId and c.lockedBy is not null")
+    int unlockAll(@Param("sheetId") String sheetId);
 }

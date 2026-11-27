@@ -18,6 +18,7 @@ import net.officefloor.hq.app.role.Role;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.rollup.RollupService;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -153,6 +154,58 @@ public class ClaimService {
         return saved;
     }
 
+    /** Refuse a change to a claim whose editor another user holds open. */
+    private static void requireNotLockedAgainst(Claim claim, String by) {
+        if (claim.isLockedAgainst(by)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the claim is being edited by " + claim.getLockedBy());
+        }
+    }
+
+    /**
+     * Open a claim's editor for a user: the claim is locked for every other user until the editor is
+     * saved or cancelled, or the sheet's today changes. Refused (409), taking no lock, for a claim that
+     * cannot be edited (not a DRAFT, or dated in a closed period) and for a claim another user holds
+     * open. Opening it releases any other editor the user holds open on the same person's claims.
+     */
+    @Transactional
+    public Claim lock(String sheetId, Long id, String by) {
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be edited; only a DRAFT can");
+        }
+        periods.requireOpenOn(sheetId, claim.getDate());
+        requireNotLockedAgainst(claim, by);
+        for (Claim other : claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, claim.getPersonId())) {
+            if (!other.getId().equals(claim.getId()) && by.equals(other.getLockedBy())) {
+                other.setLockedBy(null);
+            }
+        }
+        claim.setLockedBy(by);
+        return claims.saveAndFlush(claim);
+    }
+
+    /** Cancel a claim's editor: the lock the user holds on it is released (a lock of another user stays). */
+    @Transactional
+    public Claim unlock(String sheetId, Long id, String by) {
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (by.equals(claim.getLockedBy())) {
+            claim.setLockedBy(null);
+            return claims.saveAndFlush(claim);
+        }
+        return claim;
+    }
+
+    /** A change of the sheet's today releases every claim editor held open on it. */
+    @EventListener
+    @Transactional
+    public void unlockOnTodayChange(SheetService.TodayChanged changed) {
+        claims.unlockAll(changed.sheetId());
+    }
+
     /**
      * Change a DRAFT claim's amount, date and note; a missing date takes the sheet's today. A claim
      * that is no longer a draft cannot be edited (409): to change an open claim, void it and add a new one.
@@ -167,6 +220,7 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot be edited; only a DRAFT can");
         }
+        requireNotLockedAgainst(claim, by);
         LocalDate on = date != null ? date : sheets.today(sheetId);
         periods.requireOpenOn(sheetId, claim.getDate());
         periods.requireOpenOn(sheetId, on);
@@ -177,6 +231,7 @@ public class ClaimService {
         claim.setCorrects(corrects);
         claim.setDate(on);
         claim.setNote(note);
+        claim.setLockedBy(null);
         Claim saved = claims.saveAndFlush(claim);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));

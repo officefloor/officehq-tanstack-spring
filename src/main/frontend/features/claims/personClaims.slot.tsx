@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../query/submitOnce';
@@ -36,17 +36,22 @@ type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettl
 
 // A claim's action buttons: its status buttons and its Edit. Every status button is offered; one the
 // claim's status does not allow is refused by the server and shows the claim's error. Only a DRAFT
-// can be edited: Edit on any other claim is refused with the claim's error and opens no editor (to
-// change an open claim, void it and add a new one). The error goes with the next action on the claim.
+// outside a closed period can be edited: Edit on any other claim is refused with the claim's error and
+// opens no editor (to change an open claim, void it and add a new one). Edit locks the claim on the
+// server for other users until its editor is saved or cancelled (or the sheet's today changes); Edit on
+// a claim another user holds open, or by a viewer, is refused the same way. The error goes with the
+// next action on the claim.
 function ClaimActions({
   claim,
   editing,
   onEdit,
+  onEditRefused,
   onCancel,
 }: {
   claim: Claim;
   editing: boolean;
   onEdit: () => void;
+  onEditRefused: () => void;
   onCancel: () => void;
 }) {
   const [user] = useCurrentUser();
@@ -121,6 +126,18 @@ function ClaimActions({
     },
   });
   const submitRedate = useSubmitOnce(redate);
+  // open the claim's editor: the server locks the claim for this user, or refuses
+  const lock = useMutation({
+    mutationFn: () => postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/lock`, { by: user }),
+    onError: () => {
+      setEditRefused(true);
+      onEditRefused();
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitLock = useSubmitOnce(lock);
   const redateClaim = () => {
     setEditRefused(false);
     act.reset();
@@ -188,12 +205,15 @@ function ClaimActions({
     proof.reset();
     split.reset();
     redate.reset();
-    if (claim.status !== 'DRAFT') {
+    setEditRefused(false);
+    // refused at once when the sheet as loaded already shows it cannot be edited or is held by another user
+    if (claim.status !== 'DRAFT' || (claim.lockedBy != null && claim.lockedBy !== user)) {
       setEditRefused(true);
       return;
     }
-    setEditRefused(false);
+    // the editor opens at once; it closes again if the server refuses the lock
     onEdit();
+    submitLock(undefined);
   };
   return (
     <>
@@ -224,7 +244,7 @@ function ClaimActions({
       <button type="button" data-testid="claim-resettle" disabled={act.isPending} onClick={() => run('resettle')}>
         Re-settle
       </button>
-      <button type="button" data-testid="claim-edit" onClick={edit}>
+      <button type="button" data-testid="claim-edit" disabled={lock.isPending} onClick={edit}>
         Edit
       </button>
       {editing && (
@@ -317,7 +337,7 @@ function ClaimActions({
       )}
       {editRefused && (
         <span data-testid="claim-error">
-          Only a draft claim can be edited; to change an open claim, void it and add a new one.
+          Only a draft claim outside a closed period can be edited (to change an open claim, void it and add a new one), not by a viewer, and not while another user has its editor open.
         </span>
       )}
       {act.isError && (
@@ -378,11 +398,42 @@ function PersonClaims({ person }: { person: Person }) {
     setForm({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects ?? '' });
   };
 
+  // cancel the editor: release this user's lock on the claim
+  const unlock = useMutation({
+    mutationFn: (id: number) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${id}/unlock`, { by: user }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+
   const cancel = () => {
     save.reset();
+    if (editing !== null) unlock.mutate(editing);
     setEditing(null);
     setForm(EMPTY);
   };
+
+  // the server refused to lock a claim whose editor was opened: close that editor (it holds no lock)
+  const closeRefused = (id: number) => {
+    setEditing((e) => {
+      if (e !== id) return e;
+      setForm(EMPTY);
+      return null;
+    });
+  };
+
+  // An editor this user holds open (the claim is locked to them in the store) is shown open again
+  // when the sheet is (re-)loaded.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current || !claims.data) return;
+    restored.current = true;
+    if (editing !== null) return;
+    const held = claims.data.find((c) => c.personId === person.id && c.lockedBy === user && c.status === 'DRAFT');
+    if (held) openEditor(held);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claims.data]);
 
   return (
     <div data-testid="person-claims">
@@ -428,6 +479,7 @@ function PersonClaims({ person }: { person: Person }) {
                   claim={c}
                   editing={editing === c.id}
                   onEdit={() => openEditor(c)}
+                  onEditRefused={() => closeRefused(c.id)}
                   onCancel={cancel}
                 />
               </td>
