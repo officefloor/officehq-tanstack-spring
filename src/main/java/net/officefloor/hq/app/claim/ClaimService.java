@@ -245,8 +245,13 @@ public class ClaimService {
         return saved;
     }
 
-    /** The terms (days) for a person's claim dated on a date: their own in force then, else their grade's then, else the sheet's then. */
-    private int termsFor(String sheetId, Person person, LocalDate on) {
+    /**
+     * The terms (days) for a person's claim created now: those in force on the sheet's today (the day the
+     * claim is created, whatever its date) — the person's own then, else their grade's then (the grade
+     * they had that day), else the sheet's then.
+     */
+    private int termsFor(String sheetId, Person person) {
+        LocalDate on = sheets.today(sheetId);
         Integer own = person.termsOn(on);
         return own != null ? own : sheets.termsFor(sheetId, person.gradeOn(on), on);
     }
@@ -273,10 +278,10 @@ public class ClaimService {
 
     /**
      * The due-by a person's claim dated on a date is fixed with now: the terms-th business day after its
-     * date, skipping weekends and the holidays on the sheet now.
+     * date, with the terms in force on the sheet's today, skipping weekends and the holidays on the sheet now.
      */
     private LocalDate dueByFor(String sheetId, Person person, LocalDate on) {
-        return holidays.businessDaysAfter(sheetId, on, termsFor(sheetId, person, on));
+        return holidays.businessDaysAfter(sheetId, on, termsFor(sheetId, person));
     }
 
     /** Add a claim (not a correction) to a person; a missing date takes the sheet's entry date, else its today. */
@@ -327,7 +332,7 @@ public class ClaimService {
         claim.setRef(ref);
         claim.setTags(claimTags);
         claim.setDueBy(dueBy);
-        claim.setDueTerms(termsFor(sheetId, person, on));
+        claim.setDueTerms(termsFor(sheetId, person));
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
         Claim saved = listNewest(sheetId, claim);
         logStatus(sheetId, person, saved, by);
@@ -740,7 +745,7 @@ public class ClaimService {
         part.setSplitFrom(claim.getNumber());
         part.setTags(claim.getTags());
         part.setDueBy(partDueBy);
-        part.setDueTerms(termsFor(sheetId, person, claim.getDate()));
+        part.setDueTerms(termsFor(sheetId, person));
         // a late entry when a soft-closed period takes it, by its own due-by (the refusals above judge the original alone)
         part.setLateEntry(periods.softClosedOn(sheetId, partDueBy));
         Claim saved = listNewest(sheetId, part);

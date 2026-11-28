@@ -72,7 +72,7 @@ public class Claim {
     @Column(name = "list_rank")
     private Long listRank;
 
-    /** The due-by, fixed when the claim was created: its date plus the terms of its person's grade then. */
+    /** The due-by, fixed when the claim was created: its date plus the terms in force on the day it was created (the sheet's today then). */
     @Column(name = "due_by")
     private LocalDate dueBy;
 
