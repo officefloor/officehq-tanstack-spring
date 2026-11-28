@@ -4,7 +4,7 @@ import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { isOpen, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { NA, sumKnown, useRateByGrade, useRates } from '../rates/rates';
+import { NA, sumKnown, trimmedSum, useRateByGrade, useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
@@ -15,7 +15,8 @@ import { useFig } from '../locale/locale';
 // that count (at their frozen figures, corrections included) and of their OPEN and PENDING claims that
 // count (held, deferred or retired-and-excluded claims are left out as from the due-total). The two
 // add up to the person's due-total before the cap (both 0.00 when it is n/a: it adds nothing). The sheet's are everyone's
-// figures simply added up (an n/a adds nothing; not trimmed).
+// figures added up and trimmed: less the single highest and lowest person's figure when three or more
+// people have one.
 
 export type Split = { settled: string; open: string };
 
@@ -78,8 +79,8 @@ function SplitRollup() {
   let open = '';
   if (i && people.isSuccess) {
     const each = people.data.map((p) => personSplit(p, i.claims, i.rates, i.byGrade, i.floor, i.late));
-    settled = sumKnown(each.map((s) => s.settled));
-    open = sumKnown(each.map((s) => s.open));
+    settled = trimmedSum(each.map((s) => s.settled));
+    open = trimmedSum(each.map((s) => s.open));
   }
   return (
     <section data-testid="rollup-settled-open">

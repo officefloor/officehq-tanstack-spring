@@ -15,6 +15,10 @@ import { personOverdue } from '../overdue/overdue';
 import { lateOf, useSheetFloor, useSheetLate, useSheetTerms } from '../sheet/sheet';
 import type { Late, SheetInfo } from '../sheet/sheet';
 import { useFig } from '../locale/locale';
+import { personSplit } from '../settledOpen/settledOpen.slot';
+import { personCutTotal } from '../pools/cutTotals.slot';
+import { usePools } from '../pools/pools';
+import type { PoolRow } from '../pools/pools';
 
 // Consolidated figures: over the sheet and all its descendants (a sheet's children are the sheets
 // naming it as their parent). The number of people counts each person once across the tree: people
@@ -25,6 +29,8 @@ import { useFig } from '../locale/locale';
 // shows its own figures. While this screen is shown as of a date, they are the figures as
 // of that date too: every sheet of the tree as it stood at the end of that day (the server answers
 // each read so), with that date as the sheet's today.
+// The settled-total, open-total and cut total likewise take every person's figure over the tree and
+// trim once over it.
 // Per grade, the due-totals of the people on that grade (on each sheet's today; retired people left
 // out), as each sheet's summary shows them, added up over the tree; per status, the number of claims
 // in that status over the tree.
@@ -35,6 +41,10 @@ type Figures = {
   /** Each person's due-total and overdue-total, as their sheet shows them. */
   due: string[];
   overdue: string[];
+  /** Each person's settled-total, open-total and cut total, as their sheet shows them. */
+  settled: string[];
+  open: string[];
+  cut: string[];
   /** Each grade's due-total, by grade (a grade no one on the sheet is on is left out: none due). */
   grades: Map<string, string>;
   statuses: number[];
@@ -79,23 +89,32 @@ const sheetPath = (id: string) => `/api/sheets/${encodeURIComponent(id)}`;
  */
 async function figuresOf(id: string, asOf: boolean): Promise<Figures> {
   const get = asOf ? getJson : getJsonLive;
-  const [info, people, claims, rates] = await Promise.all([
+  const [info, people, claims, rates, pools] = await Promise.all([
     get<SheetInfo>(sheetPath(id)),
     get<Person[]>(`${sheetPath(id)}/people`),
     get<Claim[]>(`${sheetPath(id)}/claims`),
     get<Rate[]>(`${sheetPath(id)}/rates`),
+    get<PoolRow[]>(`${sheetPath(id)}/pools`),
   ]);
   const late = lateOf(info);
   const byGrade = ratesOn(rates, info.today);
-  return ownFigures(people, claims, rates, byGrade, info.floor, info.terms, late);
+  return ownFigures(people, claims, rates, pools, byGrade, info.floor, info.terms, late);
+}
+
+/** Each person's settled-total and open-total on one sheet. */
+function splitsOf(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late) {
+  const each = people.map((p) => personSplit(p, claims, rates, byGrade, floor, late));
+  return { settled: each.map((s) => s.settled), open: each.map((s) => s.open) };
 }
 
 /** One sheet's figures from its data as read. */
-function ownFigures(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, terms: number, late: Late): Figures {
+function ownFigures(people: Person[], claims: Claim[], rates: Rate[], pools: PoolRow[], byGrade: Map<string, string>, floor: string, terms: number, late: Late): Figures {
   return {
     people: namesOf(people),
     due: people.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)),
     overdue: people.map((p) => personOverdue(p, claims, rates, floor, terms, late.today, late).total),
+    ...splitsOf(people, claims, rates, byGrade, floor, late),
+    cut: people.map((p) => personCutTotal(p.id, pools)),
     ...breakdownOf(people, claims, rates, byGrade, floor, late),
   };
 }
@@ -131,12 +150,13 @@ function Consolidated() {
   const late = useSheetLate();
   const live = useLiveFigures(asOf);
   const gradeList = useGrades();
+  const pools = usePools();
   if (!user || !sheet) return null;
   // shown as of a date: the sheet's own figures are read as of it, with the descendants'
   const ready = live.isSuccess && (asOf !== '' || (people.isSuccess && claims.isSuccess && rates.isSuccess
-    && floor !== '' && late !== undefined && terms !== undefined));
+    && pools.isSuccess && floor !== '' && late !== undefined && terms !== undefined));
   const all: Figures[] = !ready ? [] : asOf !== '' ? live.data
-    : [ownFigures(people.data!, claims.data!, rates.data!, byGrade, floor, terms!, late!), ...live.data];
+    : [ownFigures(people.data!, claims.data!, rates.data!, pools.data!, byGrade, floor, terms!, late!), ...live.data];
   return (
     <section data-testid="consolidated">
       Consolidated: people{' '}
@@ -144,6 +164,12 @@ function Consolidated() {
       {', '}due <strong data-testid="consolidated-due-total">{fig(ready ? trimmedSum(all.flatMap((f) => f.due)) : '')}</strong>
       {', '}overdue{' '}
       <strong data-testid="consolidated-overdue-total">{fig(ready ? trimmedSum(all.flatMap((f) => f.overdue)) : '')}</strong>
+      {', '}settled{' '}
+      <strong data-testid="consolidated-settled-total">{fig(ready ? trimmedSum(all.flatMap((f) => f.settled)) : '')}</strong>
+      {', '}open{' '}
+      <strong data-testid="consolidated-open-total">{fig(ready ? trimmedSum(all.flatMap((f) => f.open)) : '')}</strong>
+      {', '}cut{' '}
+      <strong data-testid="consolidated-cut-total">{fig(ready ? trimmedSum(all.flatMap((f) => f.cut)) : '')}</strong>
       {gradeList.map((g) => (
         <span key={g}>
           {', '}grade {g} due{' '}
