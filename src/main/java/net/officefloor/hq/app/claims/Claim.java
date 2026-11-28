@@ -51,6 +51,14 @@ public class Claim {
     @Column(name = "opened_by", length = 200)
     private String openedBy;
 
+    /** Whether the person's latest statement bound this claim to the figure it had then. */
+    @Column(name = "stated", nullable = false)
+    private boolean stated;
+
+    /** The figure the claim was bound to by the latest statement; null when unbound, or when that figure was n/a. */
+    @Column(name = "stated_due", precision = 14, scale = 2)
+    private BigDecimal statedDue;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -71,6 +79,8 @@ public class Claim {
     public Integer getNumber() { return number; }
     public BigDecimal getSettledDue() { return settledDue; }
     public String getOpenedBy() { return openedBy; }
+    public boolean isStated() { return stated; }
+    public BigDecimal getStatedDue() { return statedDue; }
 
     public void setAmount(BigDecimal amount) { this.amount = amount; }
     public void setDate(LocalDate date) { this.date = date; }
@@ -79,4 +89,10 @@ public class Claim {
     public void setNumber(Integer number) { this.number = number; }
     public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
+
+    /** Bind the claim to {@code due} (a statement counted it), or unbind it ({@code stated} false: live again). */
+    public void bind(boolean stated, BigDecimal due) {
+        this.stated = stated;
+        this.statedDue = stated ? due : null;
+    }
 }

@@ -102,6 +102,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+            <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             {STATUS_ACTIONS.map(({ action, label }) => (
               <button
                 key={action}

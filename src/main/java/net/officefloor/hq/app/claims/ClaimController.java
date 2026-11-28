@@ -24,14 +24,17 @@ public class ClaimController {
 
     /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status, its number (null when none),
      *  the due fixed when it was settled (null when not settled, or settled while its grade had no rate), and who opened it
-     *  (null when never opened). */
+     *  (null when never opened), whether its person's latest statement bound it and the figure it bound it to
+     *  (null when unbound, or bound while n/a). */
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
-                            Integer number, String settledDue, String openedBy) {
+                            Integer number, String settledDue, String openedBy, boolean stated,
+                            String statedDue) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getOpenedBy());
+                    c.getOpenedBy(), c.isStated(),
+                    c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
         }
     }
 

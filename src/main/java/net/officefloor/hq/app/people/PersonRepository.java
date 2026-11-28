@@ -2,7 +2,9 @@ package net.officefloor.hq.app.people;
 
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -12,6 +14,11 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
     List<Person> findBySheetIdOrderByIdAsc(String sheetId);
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
+
+    /** The person, locked until the caller's transaction ends, so actions on them are taken one at a time. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Person p where p.id = :id and p.sheetId = :sheetId")
+    Optional<Person> lockByIdAndSheetId(@Param("id") Long id, @Param("sheetId") String sheetId);
 
     /** Whether another person on the sheet (not {@code exceptId}) has this name, ignoring case. */
     @Query("select count(p) > 0 from Person p where p.sheetId = :sheetId and lower(p.name) = lower(:name)"

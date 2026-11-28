@@ -7,6 +7,11 @@ package net.officefloor.hq.app.claims;
 public enum ClaimStatus {
     DRAFT, OPEN, SETTLED, VOID;
 
+    /** Whether a claim in this status counts toward the totals (and is bound by a statement). */
+    public boolean counts() {
+        return this == OPEN || this == SETTLED;
+    }
+
     /** Whether a claim in this status may move to {@code next}. */
     public boolean canBecome(ClaimStatus next) {
         return switch (next) {

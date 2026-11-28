@@ -87,10 +87,23 @@ public class ClaimService {
         claim.setStatus(next);
         Person person = personOf(sheetId, claim.getPersonId());
         // settling fixes the due at its figure now; later rate or grade changes do not alter it
-        if (next == ClaimStatus.SETTLED) claim.setSettledDue(dueOn(sheetId, person, claim));
+        if (next == ClaimStatus.SETTLED) claim.setSettledDue(figureOf(sheetId, person, claim));
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved, number));
         return saved;
+    }
+
+    /** The figure a claim shows and totals: the due fixed when it was settled; otherwise the figure its person's latest
+     *  statement bound it to; otherwise its live due. Null when that figure is n/a. */
+    public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
+        if (claim.getSettledDue() != null) return claim.getSettledDue();
+        if (claim.isStated()) return claim.getStatedDue();
+        return dueOn(sheetId, person, claim);
+    }
+
+    /** Whether a claim's figure is fixed — by settling or by a statement — rather than live. */
+    public static boolean fixed(Claim claim) {
+        return claim.getSettledDue() != null || claim.isStated();
     }
 
     /** The claim's due: its amount at the person's grade's rate in force on the claim's date, rounded half to even; null when

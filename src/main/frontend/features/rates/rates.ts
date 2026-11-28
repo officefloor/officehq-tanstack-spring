@@ -61,14 +61,21 @@ export function dueOn(amount: bigint, rate: string): bigint {
   return neg ? -q : q;
 }
 
-/** A claim's due figure in hundredths: the one fixed when it was settled; otherwise live — its amount
- *  at its grade's rate in force on the claim's date — or undefined when no rate of the grade applies then. */
+/** Whether a claim's figure is fixed — by settling, or bound by its person's latest statement — rather than live. */
+export function fixed(claim: { settledDue: string | null; stated: boolean }): boolean {
+  return claim.settledDue !== null || claim.stated;
+}
+
+/** A claim's due figure in hundredths: the one fixed when it was settled; otherwise the one its person's latest
+ *  statement bound it to; otherwise live — its amount at its grade's rate in force on the claim's date — or
+ *  undefined when no rate of the grade applies then (or the bound figure was n/a). */
 export function claimDue(
-  claim: { amount: string; date: string; settledDue: string | null },
+  claim: { amount: string; date: string; settledDue: string | null; stated: boolean; statedDue: string | null },
   grade: Grade | undefined,
   rates: Rate[] | undefined,
 ): bigint | undefined {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
+  if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const rate = grade === undefined ? undefined : rateOn(rates, grade, claim.date);
   return rate === undefined ? undefined : dueOn(hundredths(claim.amount), rate);
 }

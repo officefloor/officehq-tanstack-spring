@@ -1,0 +1,82 @@
+package net.officefloor.hq.app.statements;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.List;
+import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimRepository;
+import net.officefloor.hq.app.claims.ClaimService;
+import net.officefloor.hq.app.people.Person;
+import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class StatementService {
+
+    private final StatementRepository statements;
+    private final PersonRepository people;
+    private final ClaimRepository claims;
+    private final ClaimService claimService;
+    private final RateRepository rates;
+    private final SheetService sheets;
+    private final ApplicationEventPublisher events;
+
+    public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
+                            ClaimService claimService, RateRepository rates, SheetService sheets,
+                            ApplicationEventPublisher events) {
+        this.statements = statements;
+        this.people = people;
+        this.claims = claims;
+        this.claimService = claimService;
+        this.rates = rates;
+        this.sheets = sheets;
+        this.events = events;
+    }
+
+    /** The sheet's statements, oldest first. */
+    @Transactional(readOnly = true)
+    public List<Statement> list(String sheetId) {
+        return statements.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /**
+     * Take a statement for the person: record their due-total now — the sum of their counted claims' figures, n/a when
+     * their grade has no rate on the sheet's today and none of those claims has a fixed figure — and bind every claim
+     * of theirs that counts to the figure it has now; a claim that does not count is unbound (live again).
+     */
+    @Transactional
+    public Statement take(String sheetId, String user, long personId) {
+        sheets.load(sheetId, user);
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        LocalDate today = sheets.today(sheetId);
+        List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
+        List<Claim> counted = mine.stream().filter(c -> c.getStatus().counts()).toList();
+
+        boolean rateToday = rates.inForce(sheetId, person.getGrade(), today).isPresent();
+        boolean anyFixed = counted.stream().anyMatch(ClaimService::fixed);
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        for (Claim c : mine) {
+            if (c.getStatus().counts()) {
+                BigDecimal figure = claimService.figureOf(sheetId, person, c);
+                if (figure != null) total = total.add(figure);
+                c.bind(true, figure);
+            } else {
+                c.bind(false, null);
+            }
+        }
+        BigDecimal dueTotal = rateToday || anyFixed ? total : null;
+        claims.saveAllAndFlush(mine);
+        Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, counted.size(), user));
+        events.publishEvent(new StatementTaken(sheetId, user, person.getName(),
+                dueTotal == null ? "n/a" : dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), counted.size()));
+        return saved;
+    }
+}
