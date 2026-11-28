@@ -1,0 +1,64 @@
+{
+  "checkpoint": 22,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp22_hold",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person can be put on hold, and taken off hold again. While held, their OPEN claims count in no\nlive total: not their own claimed or due-total, not the sheet's totals, not a period's total. Their\nSETTLED claims still count. Show hold yes/no. Holding writes PERSON_HELD name=<name>; releasing\nwrites PERSON_RELEASED name=<name>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person can be put on hold, and taken off hold again. While held, their OPEN claims count in no\nlive total: not their own claimed or due-total, not the sheet's totals, not a period's total. Their\nSETTLED claims still count. Show hold yes/no. Holding writes PERSON_HELD name=<name>; releasing\nwrites PERSON_RELEASED name=<name>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b8b99e05ad4bbafdbc5c28657499f780c440dcc1",
+  "reset_sha": "",
+  "preagent_sha": "0c8b999e8d9a640a24589bdab485edf9df126f55",
+  "prev_sha": "0c8b999e8d9a640a24589bdab485edf9df126f55",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.1678444,
+    "input_tokens": 40,
+    "output_tokens": 10520,
+    "cache_read_tokens": 1312062,
+    "cache_creation_tokens": 86859,
+    "num_turns": 23,
+    "duration_ms": 244103,
+    "duration_api_ms": 94677,
+    "model": "claude-opus-5-5",
+    "session_id": "aa56f8af-ed5f-41f2-b9b6-7ab066285d6a",
+    "stop_reason": "success",
+    "result_text": "I added putting a person on hold and releasing them again. `bin/e2e` passes all 4 tests in the spec: the main hold test and scenarios 1\u20133.\n\n**How it works**\n- **Stored data:** a new `held` column on `person` (migration `V17__person_held.sql`, default false).\n- **Server:** a new endpoint, `POST /api/sheets/{sheet}/people/{id}/hold`, flips the person between held and released. It writes `PERSON_HELD name=<name>` or `PERSON_RELEASED name=<name>` to the audit file. After that it writes `ROLLUP`/`TOTALS` lines only if the figures actually moved, which is what the spec expects.\n- **Which claims count:** a held person's OPEN claims are left out of every live total; their SETTLED claims still count. One rule, `ClaimFigures.countsLive`, applies this to the person's claimed and due-total, the sheet's totals, and the total fixed when a period is closed.\n- **Screen:** each person row has a new Hold column showing yes/no (`person-hold`) and a Hold/Release button (`person-hold-toggle`). If the action is refused, the row's `person-error` appears. The person's claimed and due-total, the sheet's two totals and an open period's due-total all leave out a held person's OPEN claims.\n\n**Decisions for you**\n- **Statements are unchanged.** Taking a statement still includes a held person's OPEN claims. The request lists only the live totals, and the tests never take a statement while a held person has an OPEN claim, so this is untested. Say if you want statements to exclude them too.\n- **Holding counts as an edit.** Like retiring, it bumps the person's version. If someone has that person's editor open when they are held or released, saving it is refused as \"edited by someone else.\"\n\nA full frontend type check (`tsc --noEmit`) reports one error, in `features/statements/statement.slot.tsx`, which I didn't touch: it uses `.at()`, which the TypeScript setting doesn't allow. The build and tests don't run this check, so it doesn't affect them.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.1678444,
+        "num_turns": 23,
+        "duration_ms": 244103,
+        "duration_api_ms": 94677,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp22.agent.jsonl",
+  "agent_diff_file": "cp22.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
