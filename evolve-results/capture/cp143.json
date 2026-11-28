@@ -1,0 +1,64 @@
+{
+  "checkpoint": 143,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp143_fiscal-year",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a fiscal year start month (settings, 1 to 12, 1 unless set, not dated;\nSETTING_CHANGED key=fiscal-start-month value=<month>; anything else is refused). A fiscal year is\nnamed FY<yyyy> by the calendar year its first day falls in; show on each period the fiscal year its\nfrom-date falls in. A year entry and a button generate that fiscal year's twelve monthly periods\nexactly as the period generator does; show how many were made.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a fiscal year start month (settings, 1 to 12, 1 unless set, not dated;\nSETTING_CHANGED key=fiscal-start-month value=<month>; anything else is refused). A fiscal year is\nnamed FY<yyyy> by the calendar year its first day falls in; show on each period the fiscal year its\nfrom-date falls in. A year entry and a button generate that fiscal year's twelve monthly periods\nexactly as the period generator does; show how many were made.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "dde4d8b4843b6b2d95d99eac751f2c28b1fa2812",
+  "reset_sha": "",
+  "preagent_sha": "1ae4884951af5dfc84b984ef3f4a9cb8393164de",
+  "prev_sha": "1ae4884951af5dfc84b984ef3f4a9cb8393164de",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8247326,
+    "input_tokens": 30,
+    "output_tokens": 8604,
+    "cache_read_tokens": 695303,
+    "cache_creation_tokens": 64184,
+    "num_turns": 17,
+    "duration_ms": 241920,
+    "duration_api_ms": 79513,
+    "model": "claude-opus-5-5",
+    "session_id": "f7c65866-8eba-4f17-acae-a490d0ac8010",
+    "stop_reason": "success",
+    "result_text": "I added the fiscal year start month setting, an FY column on each period, and a \"generate fiscal year\" button. `bin/e2e` passes all 4 acceptance tests.\n\n**Setting**\n- `fiscal-start-month` is saved without a date, and the sheet shows the value in force; it's 1 until set. A save writes `SETTING_CHANGED key=fiscal-start-month value=<month>`.\n- The server accepts only a whole number from 1 to 12. Anything else, such as `13`, `x` or a blank, shows the settings error and writes nothing.\n- One small choice: a leading zero is accepted and saved without it, so `04` is stored as `4`.\n\n**FY on each period**\n- The new `period-fy` cell shows `FY<yyyy>` for the fiscal year the period's from-date falls in. The year is the one the fiscal year's first day falls in. For example, with April as the start month, a period starting 2025-12-20 shows FY2025.\n- The browser works this out from the start month the server now sends with the sheet.\n\n**Generate a fiscal year**\n- You type a year in `period-generate-fy-year` and press `period-generate-fy`. The server finds the year's first month from the setting and runs the existing monthly generator over those twelve months. Months whose name is already used or that overlap an existing period are skipped, as before.\n- It shares the \"Made N\" count and error message with the date-range generator. A year that isn't four digits is refused.\n\n**Files changed**\n- Server: `Settings.java`, `SheetController.java`, `PeriodController.java`\n- Front end: `sheet.ts`, `settings.slot.tsx`, `periods.slot.tsx`",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8247326,
+        "num_turns": 17,
+        "duration_ms": 241920,
+        "duration_api_ms": 79513,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp143.agent.jsonl",
+  "agent_diff_file": "cp143.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
