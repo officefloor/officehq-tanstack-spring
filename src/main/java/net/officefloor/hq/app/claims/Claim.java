@@ -65,6 +65,10 @@ public class Claim {
     @Column(name = "opened_by", length = 200)
     private String openedBy;
 
+    /** The signed-in name that last edited the claim; null while it has never been edited. */
+    @Column(name = "edited_by", length = 200)
+    private String editedBy;
+
     /** Whether the person's latest statement bound this claim to the figure it had then. */
     @Column(name = "stated", nullable = false)
     private boolean stated;
@@ -153,6 +157,7 @@ public class Claim {
     public Integer getSheetNumber() { return sheetNumber; }
     public BigDecimal getSettledDue() { return settledDue; }
     public String getOpenedBy() { return openedBy; }
+    public String getEditedBy() { return editedBy; }
     public boolean isStated() { return stated; }
     public BigDecimal getStatedDue() { return statedDue; }
     public String getCorrects() { return corrects; }
@@ -231,6 +236,9 @@ public class Claim {
 
     public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
+    public void setEditedBy(String editedBy) { this.editedBy = editedBy; }
+    /** Whether {@code user} opened or last edited the claim, and so may not settle or approve it (four eyes). */
+    public boolean openedOrEditedBy(String user) { return user.equals(openedBy) || user.equals(editedBy); }
 
     /** Bind the claim to {@code due} (a statement counted it), or unbind it ({@code stated} false: live again). */
     public void bind(boolean stated, BigDecimal due) {

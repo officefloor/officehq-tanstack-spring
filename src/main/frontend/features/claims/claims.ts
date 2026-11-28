@@ -29,6 +29,8 @@ export type Claim = {
   number: string | null;
   settledDue: string | null;
   openedBy: string | null;
+  /** Who last edited the claim; null when never edited. Like its opener, they may not settle or approve it. */
+  editedBy: string | null;
   stated: boolean;
   statedDue: string | null;
   /** A correction (a negative amount): the number of the SETTLED claim of the same person it corrects; else null. */

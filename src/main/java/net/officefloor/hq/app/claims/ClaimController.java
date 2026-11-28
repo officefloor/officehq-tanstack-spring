@@ -33,7 +33,7 @@ public class ClaimController {
 
     /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status, its number (null when none),
      *  the due fixed when it was settled (null when not settled, or settled while its grade had no rate), and who opened it
-     *  (null when never opened), whether its person's latest statement bound it and the figure it bound it to
+     *  (null when never opened), who last edited it (null when never edited), whether its person's latest statement bound it and the figure it bound it to
      *  (null when unbound, or bound while n/a), and the date that decides how its live figures round (its own date, or for a
      *  correction the date of the claim it corrects). */
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
@@ -41,7 +41,7 @@ public class ClaimController {
                             String statedDue, String corrects, String roundDate, String dueBy,
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
-                            List<String> tags, String voidReason, List<String> comments) {
+                            List<String> tags, String voidReason, List<String> comments, String editedBy) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -53,7 +53,7 @@ public class ClaimController {
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
-                    c.getTags(), c.getVoidReason(), comments);
+                    c.getTags(), c.getVoidReason(), comments, c.getEditedBy());
         }
     }
 

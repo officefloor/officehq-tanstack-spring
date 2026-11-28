@@ -150,6 +150,8 @@ public class ClaimService {
         claim.setDate(on);
         claim.setNote(noteOf(note));
         claim.setCorrects(correctsNumber);
+        // four eyes: whoever last edited a claim cannot also settle or approve it
+        claim.setEditedBy(user);
         // saving the editor releases its lock
         claim.unlock();
         Claim saved = claims.saveAndFlush(claim);
@@ -160,7 +162,7 @@ public class ClaimService {
     }
 
     /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it, and
-     *  (403, nothing written) when the user settling it is the one who opened it, and (409) when it is dated inside a
+     *  (403, nothing written) when the user settling it is the one who opened it or last edited it, and (409) when it is dated inside a
      *  closed period. A clerk settling a claim whose due is above the sheet's clerk limit puts it PENDING instead, for a
      *  steward to approve or reject (a due of n/a is within any limit; a steward settles anything). */
     @Transactional
@@ -193,9 +195,9 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && claim.deferredOn(sheets.today(sheetId))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a deferred claim cannot be settled yet");
         }
-        // four eyes: whoever opened a claim cannot also settle it
-        if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
+        // four eyes: whoever opened or last edited a claim cannot also settle it
+        if (next == ClaimStatus.SETTLED && claim.openedOrEditedBy(user)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened or last edited a claim cannot settle it");
         }
         // a claim above the proof threshold needs a proof before it is settled, whatever the clerk limit
         if (next == ClaimStatus.SETTLED) requireProof(sheetId, claim);
@@ -346,13 +348,13 @@ public class ClaimService {
     }
 
     /** A steward approves a PENDING claim: it becomes SETTLED, its due fixed at its (live) figure now. Refused (403,
-     *  nothing written) when the user is not a steward or opened the claim; (409) when it is not PENDING or is dated
+     *  nothing written) when the user is not a steward or opened or last edited the claim; (409) when it is not PENDING or is dated
      *  inside a closed period. */
     @Transactional
     public Claim approve(String sheetId, String user, long id) {
         Claim claim = pendingFor(sheetId, user, id);
-        if (user.equals(claim.getOpenedBy())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot approve it");
+        if (claim.openedOrEditedBy(user)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened or last edited a claim cannot approve it");
         }
         requireProof(sheetId, claim);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
