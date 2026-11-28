@@ -34,6 +34,8 @@ public class SheetTables {
     private static final List<Table> TABLES = List.of(
             new Table("period_person_total", BY_PERIOD),
             new Table("period_person_carried", BY_PERIOD),
+            new Table("crew_member", BY_SHEET),
+            new Table("crew", BY_SHEET),
             new Table("pool_member", BY_SHEET),
             new Table("person_patron", BY_PERSON),
             new Table("person_grade", BY_PERSON),

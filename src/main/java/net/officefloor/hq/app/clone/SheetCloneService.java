@@ -26,6 +26,10 @@ import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonPatron;
 import net.officefloor.hq.app.person.PersonPatronRepository;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewMember;
+import net.officefloor.hq.app.crew.CrewMemberRepository;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.pool.Pool;
 import net.officefloor.hq.app.pool.PoolMember;
 import net.officefloor.hq.app.pool.PoolMemberRepository;
@@ -53,7 +57,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A steward clones a sheet to another id never used: the clone starts with this sheet's today,
- * settings, roles, rates, holidays, void reasons, templates, people, pools, periods (all open) and
+ * settings, roles, rates, holidays, void reasons, templates, people, pools, crews, periods (all open) and
  * claims; statements are not copied.
  */
 @Service
@@ -73,6 +77,8 @@ public class SheetCloneService {
     private final PersonPatronRepository patrons;
     private final PoolRepository pools;
     private final PoolMemberRepository poolMembers;
+    private final CrewRepository crews;
+    private final CrewMemberRepository crewMembers;
     private final PeriodRepository periods;
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
@@ -85,7 +91,8 @@ public class SheetCloneService {
             SheetRoleRepository sheetRoles, RateRepository rates, RateVersionRepository rateVersions, HolidayRepository holidays,
             VoidReasonRepository voidReasons, ClaimTemplateRepository templates, SheetTagRepository tags,
             PersonRepository people, PersonPatronRepository patrons, PoolRepository pools,
-            PoolMemberRepository poolMembers, PeriodRepository periods, ClaimRepository claims,
+            PoolMemberRepository poolMembers, CrewRepository crews, CrewMemberRepository crewMembers,
+            PeriodRepository periods, ClaimRepository claims,
             ClaimLogRepository logs, ClaimLineRepository lines, ClaimService claimService, RollupService rollup,
             Audit audit) {
         this.sheets = sheets;
@@ -102,6 +109,8 @@ public class SheetCloneService {
         this.patrons = patrons;
         this.pools = pools;
         this.poolMembers = poolMembers;
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.periods = periods;
         this.claims = claims;
         this.logs = logs;
@@ -209,6 +218,22 @@ public class SheetCloneService {
             poolMembers.save(copy);
         }
 
+        // crews (with their leads), then their members
+        Map<Long, Long> crewOf = new HashMap<>();
+        for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+            Long lead = personOf.get(c.getLeadId());
+            if (lead != null) {
+                crewOf.put(c.getId(), crews.saveAndFlush(new Crew(to, c.getName(), lead)).getId());
+            }
+        }
+        for (CrewMember m : crewMembers.findBySheetIdOrderByIdAsc(sheetId)) {
+            Long crew = crewOf.get(m.getCrewId());
+            Long person = personOf.get(m.getPersonId());
+            if (crew != null && person != null) {
+                crewMembers.save(new CrewMember(to, crew, person));
+            }
+        }
+
         // periods, all open
         for (Period p : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
             Period copy = new Period(to, p.getName(), p.getFromDate(), p.getToDate());
@@ -224,6 +249,7 @@ public class SheetCloneService {
         tags.flush();
         patrons.flush();
         poolMembers.flush();
+        crewMembers.flush();
         periods.flush();
 
         // claims, person by person, each one's claims in their listed order (oldest first), with their logs

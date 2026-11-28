@@ -12,6 +12,10 @@ import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodRepository;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewMember;
+import net.officefloor.hq.app.crew.CrewMemberRepository;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.pool.PoolMember;
 import net.officefloor.hq.app.pool.PoolMemberRepository;
 import net.officefloor.hq.app.role.Role;
@@ -37,6 +41,8 @@ public class PersonMergeService {
     private final ClaimRepository claims;
     private final StatementRepository statements;
     private final PoolMemberRepository poolMembers;
+    private final CrewRepository crews;
+    private final CrewMemberRepository crewMembers;
     private final PeriodRepository periods;
     private final RoleService roles;
     private final RollupService rollup;
@@ -44,7 +50,7 @@ public class PersonMergeService {
 
     public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots,
             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
-            PeriodRepository periods, RoleService roles, RollupService rollup, Audit audit) {
+            CrewRepository crews, CrewMemberRepository crewMembers, PeriodRepository periods, RoleService roles, RollupService rollup, Audit audit) {
         this.people = people;
         this.patrons = patrons;
         this.watches = watches;
@@ -52,6 +58,8 @@ public class PersonMergeService {
         this.claims = claims;
         this.statements = statements;
         this.poolMembers = poolMembers;
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.periods = periods;
         this.roles = roles;
         this.rollup = rollup;
@@ -140,6 +148,24 @@ public class PersonMergeService {
             }
         }
         poolMembers.flush();
+
+        // crews: the crews they lead are led by the other (who leaves those crews' members), and their
+        // memberships move to the other (dropped where the other already leads or is in the crew)
+        for (Crew c : crews.findByLeadId(from.getId())) {
+            c.setLeadId(into.getId());
+            crewMembers.findByCrewIdAndPersonId(c.getId(), into.getId()).ifPresent(crewMembers::delete);
+        }
+        crews.flush();
+        crewMembers.flush();
+        for (CrewMember m : crewMembers.findByPersonIdOrderByIdAsc(from.getId())) {
+            boolean leads = crews.findById(m.getCrewId()).map(c -> c.getLeadId().equals(into.getId())).orElse(false);
+            if (leads || crewMembers.existsByCrewIdAndPersonId(m.getCrewId(), into.getId())) {
+                crewMembers.delete(m);
+            } else {
+                m.setPersonId(into.getId());
+            }
+        }
+        crewMembers.flush();
 
         // a closed period's figure for the merged person goes to the other's
         for (Period p : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
