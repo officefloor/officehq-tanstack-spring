@@ -1,0 +1,85 @@
+diff --git a/src/main/frontend/features/export/exportPeople.slot.tsx b/src/main/frontend/features/export/exportPeople.slot.tsx
+index 997c95bb..5c385d86 100644
+--- a/src/main/frontend/features/export/exportPeople.slot.tsx
++++ b/src/main/frontend/features/export/exportPeople.slot.tsx
+@@ -12,7 +12,9 @@ import { claimDue } from '../rates/rates';
+ import { claimPeriodDate, periodOf } from '../periods/periods';
+ import { personPeriodCarried, personPeriodDue } from '../periods/periods.slot';
+ import type { Period } from '../periods/periods';
+-import { lateOf } from '../sheet/sheet';
++import { lateOf, policyVersionOn } from '../sheet/sheet';
++import { counts, heldIds } from '../claims/claims';
++import { sumKnown } from '../rates/rates';
+ import type { SheetInfo } from '../sheet/sheet';
+ import type { PoolRow } from '../pools/pools';
+ 
+@@ -122,6 +124,34 @@ export function treeCsv(sheets: { id: string; info: SheetInfo; people: Person[];
+   return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+ }
+ 
++/** A policy version as the server lists it: from null is in force from the start; claims is how many claims it is the policy version of. */
++export type PolicyVersionLine = { version: number; from: string | null; key: string; value: string | null; claims: number };
++
++/**
++ * The policy versions as CSV: a header line, then one line per version, oldest first, with its from-date
++ * (empty: from the start), key, value (empty: cleared), the count of claims whose policy version it is
++ * (the version in force on the claim's date) and the due figures of those of them that count, added up
++ * (each as the claims list shows it; an n/a adds nothing).
++ */
++export function policyCsv(info: SheetInfo, versions: PolicyVersionLine[], people: Person[], claims: Claim[], rates: Rate[]): string {
++  const late = lateOf(info);
++  const held = heldIds(people);
++  const byId = new Map(people.map((p) => [p.id, p]));
++  const froms = versions.map((v) => v.from);
++  const dues: string[][] = versions.map(() => []);
++  for (const c of claims) {
++    const n = policyVersionOn(froms, c.date);
++    if (n === 0 || !counts(c, held)) continue;
++    const person = byId.get(c.personId);
++    dues[n - 1].push(claimDue(c, person ? gradeOn(person, c.date) : undefined, rates, info.floor, late));
++  }
++  const lines = [['version', 'from', 'key', 'value', 'claims', 'due-total']];
++  versions.forEach((v, i) => {
++    lines.push([String(v.version), v.from ?? '', v.key, v.value ?? '', String(v.claims), sumKnown(dues[i])]);
++  });
++  return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
++}
++
+ export function saveFile(name: string, text: string) {
+   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+   const a = document.createElement('a');
+@@ -198,6 +228,19 @@ function ExportPeople() {
+       saveFile(`tree-${sheet}.csv`, treeCsv(sheets));
+     },
+   });
++  const exportPolicy = useMutation({
++    mutationFn: async () => {
++      const base = `/api/sheets/${encodeURIComponent(sheet)}`;
++      const [info, versions, people, claims, rates] = await Promise.all([
++        getJson<SheetInfo>(base),
++        getJson<PolicyVersionLine[]>(`${base}/policy-versions`),
++        getJson<Person[]>(`${base}/people`),
++        getJson<Claim[]>(`${base}/claims`),
++        getJson<Rate[]>(`${base}/rates`),
++      ]);
++      saveFile(`policy-${sheet}.csv`, policyCsv(info, versions, people, claims, rates));
++    },
++  });
+   if (!user || !sheet) return null;
+ 
+   return (
+@@ -242,6 +285,14 @@ function ExportPeople() {
+       >
+         Export tree people (CSV)
+       </button>
++      <button
++        type="button"
++        data-testid="export-policy"
++        disabled={exportPolicy.isPending}
++        onClick={() => exportPolicy.mutate()}
++      >
++        Export policy versions (CSV)
++      </button>
+     </section>
+   );
+ }
