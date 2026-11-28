@@ -1,0 +1,71 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 197babef..ee43c665 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -42,7 +42,7 @@ import { useFig } from '../locale/locale';
+ // The review threshold (two decimals; blank: none) is dated too, in force on a claim's date: a claim whose due is
+ // above it goes to REVIEW when opened (no number yet, counted in no total) until a steward reviews it (then OPEN).
+ 
+-// The permission matrix: for each of open, settle, void, reassign, close and reopen, the roles that may do it
++// The permission matrix: for each of open, settle, void, reassign, close, reopen and today (changing the sheet's today), the roles that may do it
+ // (a comma separated list of roles: clerk, steward; not dated). Blank keeps the standing rule: open, settle,
+ // void and close by clerk and steward; reassign and reopen by steward.
+ 
+@@ -88,7 +88,7 @@ import { useFig } from '../locale/locale';
+ // loaded, not this sheet, and not one that has this sheet as an ancestor.
+ 
+ const GRADES = ['A', 'B', 'C'] as const;
+-const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
++const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
+ type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
+ const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
+ type Key = PermKey | 'clerk-limit' | 'clerk-limit-A' | 'clerk-limit-B' | 'clerk-limit-C' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'escalate-after' | 'review-sla' | 'pending-sla' | 'max-open' | 'entry-date' | 'pot' | 'alert-threshold' | 'proof-kinds' | 'parent' | 'fiscal-start-month' | 'rounding' | 'default-grade' | 'score-mid' | 'score-high' | 'score-log';
+diff --git a/src/main/java/net/officefloor/hq/app/role/RoleService.java b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+index 8be7b42d..02bd0284 100644
+--- a/src/main/java/net/officefloor/hq/app/role/RoleService.java
++++ b/src/main/java/net/officefloor/hq/app/role/RoleService.java
+@@ -50,8 +50,8 @@ public class RoleService {
+ 
+     /**
+      * Whether a user may take an action of the permission matrix (open, settle, void, reassign, close,
+-     * reopen): their role is among those the sheet's matrix gives it, or, with none given, the standing
+-     * rule — open, settle, void and close by clerk and steward; reassign and reopen by steward. A
++     * reopen, today): their role is among those the sheet's matrix gives it, or, with none given, the standing
++     * rule — open, settle, void and close and changing the sheet's today by clerk and steward; reassign and reopen by steward. A
+      * restricted user acts as a clerk.
+      */
+     @Transactional(readOnly = true)
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Settings.java b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+index d859f030..09c10442 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Settings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+@@ -62,7 +62,7 @@ public final class Settings {
+     public static final String HALF_EVEN = "half-even";
+ 
+     /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
+-    public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
++    public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
+     public static final String PERM_PREFIX = "perm-";
+ 
+     /** The from-date an undated setting is recorded at: in force on every date. */
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index cba773cc..d3b4c72d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -367,6 +367,7 @@ public class SheetController {
+     @PutMapping("/{id}/today")
+     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
+             @Valid @RequestBody SetToday body) {
++        roles.require(id.trim(), body.by().trim(), "today", HttpStatus.FORBIDDEN, "your role may not change the sheet's today");
+         return view(service.setToday(id.trim(), body.today(), body.by().trim()));
+     }
+ 
+@@ -502,7 +503,7 @@ public class SheetController {
+     }
+ 
+     /** Give an action of the permission matrix to a comma separated list of roles (blank: its standing rule). */
+-    @PutMapping("/{id}/settings/perm-{action:open|settle|void|reassign|close|reopen}")
++    @PutMapping("/{id}/settings/perm-{action:open|settle|void|reassign|close|reopen|today}")
+     public SheetView setPerm(@PathVariable @NotBlank @Size(max = 100) String id,
+             @PathVariable String action, @Valid @RequestBody PermForm body) {
+         return view(service.setUndated(id.trim(), Settings.PERM_PREFIX + action, body.rolesValue(), body.by().trim()));
