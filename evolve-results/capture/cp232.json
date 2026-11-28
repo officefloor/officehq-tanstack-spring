@@ -1,0 +1,68 @@
+{
+  "checkpoint": 232,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp232_grade-merge-retroactive",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    225
+  ],
+  "replaced_tests": [
+    "cp225_grade-merge.spec.ts::grade merge"
+  ],
+  "request": {
+    "spec": "A grade merge is now retroactive: for every person it moves, every grade record of theirs on the\nmerged grade becomes the other grade, so all their claims, whatever their date, use the other\ngrade's rates (and its terms and thresholds) from then on. Frozen figures and figures bound by a\nstatement are unchanged.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA grade merge is now retroactive: for every person it moves, every grade record of theirs on the\nmerged grade becomes the other grade, so all their claims, whatever their date, use the other\ngrade's rates (and its terms and thresholds) from then on. Frozen figures and figures bound by a\nstatement are unchanged.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "bafe43185ab8181a19ba368db11cd9f27f831275",
+  "reset_sha": "",
+  "preagent_sha": "de8075ca4a3ef48ebb52b1fe02b311a0cc542672",
+  "prev_sha": "de8075ca4a3ef48ebb52b1fe02b311a0cc542672",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.3493808,
+    "input_tokens": 24,
+    "output_tokens": 3937,
+    "cache_read_tokens": 316524,
+    "cache_creation_tokens": 25905,
+    "num_turns": 12,
+    "duration_ms": 258599,
+    "duration_api_ms": 40810,
+    "model": "claude-opus-5-5",
+    "session_id": "50843abd-80dc-4cd1-b3c5-3992fde032b7",
+    "stop_reason": "success",
+    "result_text": "A grade merge now applies to all past dates, and all 4 acceptance scenarios pass under `bin/e2e`.\n\n**What changed:**\n- **The merge step** (`GradeMergeService.merge`): each person on the merged grade is first moved from the sheet's today, as before. That still writes their `PERSON_EDITED` and rollup audit lines. Then every grade record they have on the merged grade is switched to the other grade, whatever its from-date, so all their claims use the other grade's rates, terms and thresholds. After everyone is moved, the merge's own rollup lines are written, comparing the sheet before and after.\n- **New helpers:**\n  - `PersonService.regrade` does the rewrite in its own transaction and writes no audit record of its own.\n  - `Person.regrade` changes the stored grade records.\n- **Frozen figures and statements:** I made no change for these. The existing due calculations already keep them as they were, and the test's statement scenarios confirm it.\n- **Database and front end:** no schema migration or UI change was needed, because the existing grade records are updated where they are.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.3493808,
+        "num_turns": 12,
+        "duration_ms": 258599,
+        "duration_api_ms": 40810,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp232.agent.jsonl",
+  "agent_diff_file": "cp232.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

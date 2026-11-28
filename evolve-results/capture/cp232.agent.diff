@@ -1,0 +1,73 @@
+diff --git a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+index ded68c3e..467166f9 100644
+--- a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+@@ -14,7 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
+ /**
+  * Merge a grade into another: every person whose grade in force on the sheet's today is the merged
+  * grade is given the other from the sheet's today, in list order, each exactly as saving the person
+- * form would (its own PERSON_EDITED and rollup lines, in its own transaction); then the rollup lines
++ * form would (its own PERSON_EDITED and rollup lines, in its own transaction), and then every grade
++ * record of theirs on the merged grade, whatever its from-date, becomes the other; then the rollup lines
+  * of the merge as a whole.
+  */
+ @Service
+@@ -66,6 +67,8 @@ public class GradeMergeService {
+             }
+             try {
+                 service.grade(sheetId, p.getId(), p.getVersion(), into, by);
++                // retroactive: every grade record of theirs on the merged grade becomes the other
++                service.regrade(sheetId, p.getId(), from, into);
+                 changed++;
+             } catch (ResponseStatusException refused) {
+                 // left as it is
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 57399b4c..ef3470ec 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -174,6 +174,21 @@ public class Person {
+         grades.add(new PersonGrade(grade, from));
+     }
+ 
++    /**
++     * Rewrite every grade record of {@code from} to {@code into}, whatever its from-date; returns
++     * whether any changed.
++     */
++    public boolean regrade(String from, String into) {
++        boolean changed = false;
++        for (PersonGrade g : grades) {
++            if (from.equals(g.getGrade())) {
++                g.setGrade(into);
++                changed = true;
++            }
++        }
++        return changed;
++    }
++
+     private static final Comparator<PersonGrade> BY_FROM = Comparator.comparing(PersonGrade::getFromDate,
+             Comparator.nullsFirst(Comparator.naturalOrder()));
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 651b863b..167de6e1 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -281,6 +281,19 @@ public class PersonService {
+                 person.getTags(), by);
+     }
+ 
++    /**
++     * Retroactively give a person {@code into} in place of every grade record of {@code from} they
++     * have (a grade merge); writes no audit of its own.
++     */
++    @Transactional
++    public void regrade(String sheetId, Long id, String from, String into) {
++        people.findByIdAndSheetId(id, sheetId).ifPresent(person -> {
++            if (person.regrade(from, into)) {
++                save(person);
++            }
++        });
++    }
++
+     /**
+      * Give a person an alias (already trimmed). Refused (400) when blank; refused (409) when it equals,
+      * without regard to case, any name or alias on the sheet (the person's own included) or on any other
