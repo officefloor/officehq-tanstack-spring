@@ -39,7 +39,7 @@ public class ClaimController {
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason, List<String> comments,
-            Long settleBatch, List<String> lines, Long addedSeq) {
+            Long settleBatch, List<String> lines, Long addedSeq, boolean waived) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
             return of(c, c.getDate(), log, comments, List.of(), today);
@@ -72,7 +72,7 @@ public class ClaimController {
                     log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason(),
                     comments.stream().map(ClaimComment::line).toList(), c.getSettleBatch(),
-                    lines.stream().map(ClaimLine::line).toList(), c.getAddedSeq());
+                    lines.stream().map(ClaimLine::line).toList(), c.getAddedSeq(), c.isWaived());
         }
     }
 
@@ -410,6 +410,13 @@ public class ClaimController {
     public ClaimView remind(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
         return view(sheet, service.remind(sheet.trim(), id, body.by().trim()));
+    }
+
+    /** Waive an OPEN or PENDING claim's late charge (a steward), once. */
+    @PostMapping("/claims/{id}/waive")
+    public ClaimView waive(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return view(sheet, service.waive(sheet.trim(), id, body.by().trim()));
     }
 
     /** Defer an OPEN claim until a date after the sheet's today. */

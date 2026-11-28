@@ -133,6 +133,14 @@ function ClaimActions({
     },
   });
   const submitRemind = useSubmitOnce(remind);
+  // waive an OPEN or PENDING claim's late charge (a steward), once
+  const waive = useMutation({
+    mutationFn: () => postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/waive`, { by: user }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitWaive = useSubmitOnce(waive);
   // comment the claim: kept with who wrote it and the sheet's today (an empty comment is refused)
   const [commentText, setCommentText] = useState('');
   const comment = useMutation({
@@ -222,6 +230,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -236,6 +245,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -250,6 +260,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -264,6 +275,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -278,12 +290,28 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
     submitRemind(undefined);
+  };
+  const waiveClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    waive.reset();
+    comment.reset();
+    split.reset();
+    redate.reset();
+    inline.reset();
+    lineAdd.reset();
+    submitWaive(undefined);
   };
   const deferClaim = () => {
     setEditRefused(false);
@@ -292,6 +320,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -305,6 +334,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -319,6 +349,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -334,6 +365,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -348,6 +380,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -361,6 +394,7 @@ function ClaimActions({
     defer.reset();
     proof.reset();
     remind.reset();
+    waive.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -489,6 +523,9 @@ function ClaimActions({
       <button type="button" data-testid="claim-remind" disabled={remind.isPending} onClick={remindClaim}>
         Remind
       </button>
+      <button type="button" data-testid="claim-waive" disabled={waive.isPending} onClick={waiveClaim}>
+        Waive late charge
+      </button>
       <input
         data-testid="claim-comment-text"
         placeholder="Comment"
@@ -591,6 +628,11 @@ function ClaimActions({
       {remind.isError && (
         <span data-testid="claim-error">
           Only an open or pending claim can be reminded, and only once a day (the sheet's today), not by a viewer.
+        </span>
+      )}
+      {waive.isError && (
+        <span data-testid="claim-error">
+          Only a steward can waive a late charge, only on an open or pending claim, and only once.
         </span>
       )}
       {defer.isError && (
@@ -756,6 +798,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-status">{c.status}</td>
               <td data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</td>
               <td data-testid="claim-batch">{c.settleBatch ?? ''}</td>
+              <td data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</td>

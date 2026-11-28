@@ -804,6 +804,35 @@ public class ClaimService {
     }
 
     /**
+     * A steward waives an OPEN or PENDING claim's late charge: it bears none from then on, whatever its
+     * overdue state (CLAIM_WAIVED). Refused (409) for a user who is not a steward, a claim in any other
+     * status and a claim already waived.
+     */
+    @Transactional
+    public Claim waive(String sheetId, Long id, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward waives a claim's late charge");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be waived; only an OPEN or PENDING one can");
+        }
+        if (claim.isWaived()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim's late charge is already waived");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setWaived(true);
+        Claim saved = claims.saveAndFlush(claim);
+        auditClaim("CLAIM_WAIVED", sheetId, by, person, claim, claim.getNumber());
+        rollup.report(sheetId, by, before);
+        return saved;
+    }
+
+    /**
      * A claim whose due is above the proof threshold in force on its date (its person's grade's own when
      * set, else the sheet's) cannot be settled or approved
      * while it has no proofs (409); a due of n/a and no threshold need none.

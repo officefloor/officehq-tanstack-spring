@@ -108,6 +108,10 @@ public class Claim {
     @Column(name = "escalated", nullable = false)
     private boolean escalated;
 
+    /** Whether a steward waived the claim's late charge (CLAIM_WAIVED written): it bears none from then on. */
+    @Column(name = "waived", nullable = false)
+    private boolean waived;
+
     /** The claim's external reference (none: no reference); unique on the sheet, without regard to case. */
     @Column(name = "ref", length = 120)
     private String ref;
@@ -172,6 +176,7 @@ public class Claim {
         c.lateEntry = lateEntry;
         c.remindedOn = remindedOn;
         c.escalated = escalated;
+        c.waived = waived;
         c.voidReason = voidReason;
         c.tags = tags;
         return c;
@@ -362,6 +367,14 @@ public class Claim {
 
     public void setSplitFrom(String splitFrom) {
         this.splitFrom = splitFrom;
+    }
+
+    public boolean isWaived() {
+        return waived;
+    }
+
+    public void setWaived(boolean waived) {
+        this.waived = waived;
     }
 
     public boolean isEscalated() {

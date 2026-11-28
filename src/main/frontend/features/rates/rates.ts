@@ -242,7 +242,7 @@ export function dueOn(amount: string, grade: string | undefined, rates: Rate[], 
   return applyRate(amount, pct, rounding);
 }
 
-type DueClaim = { amount: string; date: string; addedSeq?: number | null; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null; dueBy?: string | null; deferred?: boolean };
+type DueClaim = { amount: string; date: string; addedSeq?: number | null; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null; dueBy?: string | null; deferred?: boolean; waived?: boolean };
 
 /** The figure a claim keeps whatever rates or grades do: settled, else bound by its statement; null when live. */
 export function fixedDue(claim: DueClaim): string | null {
@@ -280,7 +280,7 @@ function addDays(date: string, days: number): string {
  */
 export function lateCharge(claim: DueClaim, base: string, late: Late, grade?: string): string {
   // a claim deferred on today is not overdue: it gains no charge until its deferral ends
-  if (base === NA || (claim.status !== 'OPEN' && claim.status !== 'PENDING') || isCorrection(claim) || claim.deferred) return '0.00';
+  if (base === NA || (claim.status !== 'OPEN' && claim.status !== 'PENDING') || isCorrection(claim) || claim.deferred || claim.waived) return '0.00';
   const dueBy = addDays(claim.dueBy ?? addDays(claim.date, late.terms), graceOn(late, grade, claim.date));
   const overdueDays = daysBetween(dueBy, late.today);
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;

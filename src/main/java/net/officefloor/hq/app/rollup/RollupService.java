@@ -128,7 +128,8 @@ public class RollupService {
          * 30, 60, 90 ... days) of its figure plus the charges of the boundaries before it (compounding), each rounded like the claim, added up; a boundary at 0.00 adds nothing.
          */
         public BigDecimal chargeAsOpen(Claim c, String grade, BigDecimal base) {
-            if (base == null || today == null || c.isCorrection()) {
+            // a waived claim bears no late charge, whatever its overdue state
+            if (base == null || today == null || c.isCorrection() || c.isWaived()) {
                 return zero();
             }
             LocalDate dueBy = graceDueBy(c, grade);
