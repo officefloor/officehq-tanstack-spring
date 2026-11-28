@@ -287,6 +287,12 @@ public class SheetController {
         return service.descendants(id.trim());
     }
 
+    /** The ids of the other sheets of the sheet's tree (its ancestors and descendants), by sheet id. */
+    @GetMapping("/{id}/tree")
+    public java.util.List<String> tree(@PathVariable @NotBlank @Size(max = 100) String id) {
+        return service.tree(id.trim()).stream().sorted().toList();
+    }
+
     /** Change the sheet's today. */
     @PutMapping("/{id}/today")
     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
