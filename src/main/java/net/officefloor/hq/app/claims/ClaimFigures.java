@@ -60,6 +60,15 @@ public class ClaimFigures {
         return Integer.parseInt(v == null ? Setting.DEFAULT_TERMS : v);
     }
 
+    /** The terms in days of a grade: its own terms when set, otherwise the sheet's terms. */
+    public int terms(String sheetId, net.officefloor.hq.app.people.Grade grade) {
+        if (grade != null) {
+            String v = settings.findById(new Setting.Key(sheetId, Setting.termsOf(grade))).map(Setting::getValue).orElse(null);
+            if (v != null && !v.isBlank()) return Integer.parseInt(v);
+        }
+        return terms(sheetId);
+    }
+
     /** The sheet's floor: the least live due a claim has (1.00 until set). */
     public BigDecimal floor(String sheetId) {
         String v = settings.findById(new Setting.Key(sheetId, Setting.FLOOR)).map(Setting::getValue).orElse(null);
@@ -90,14 +99,14 @@ public class ClaimFigures {
         return dueOn(sheetId, person, claim);
     }
 
-    /** An OPEN (or PENDING) claim's late charge: the sheet's late percent of {@code figure} for every full 30 days its due-by (its date
-     *  plus the terms) is before the sheet's today, rounded by the claim's {@link #rounding}; never bound by a statement, it follows the
+    /** An OPEN (or PENDING) claim's late charge: the sheet's late percent of {@code figure} for every full 30 days its due-by (fixed
+     *  when it was created) is before the sheet's today, rounded by the claim's {@link #rounding}; never bound by a statement, it follows the
      *  sheet's today. Zero when not overdue. */
     private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (!claim.getStatus().isOpen() || claim.isCorrection()) return zero;
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
-        LocalDate dueBy = claim.getDate().plusDays(terms(sheetId));
+        LocalDate dueBy = claim.getDueBy();
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
         if (periods <= 0) return zero;
         return figure.multiply(latePct(sheetId)).multiply(BigDecimal.valueOf(periods))

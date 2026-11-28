@@ -97,13 +97,13 @@ function daysBetween(from: string, to: string): number {
   return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
 
-/** An OPEN (or PENDING) claim's late charge in hundredths: the late percent of its figure for every full 30 days its due-by (its
- *  date plus the terms) is before the sheet's today, rounded by the claim's policy rounding. Never bound by a statement: it follows the
+/** An OPEN (or PENDING) claim's late charge in hundredths: the late percent of its figure for every full 30 days its due-by (fixed
+ *  when it was created; else its date plus the terms) is before the sheet's today, rounded by the claim's policy rounding. Never bound by a statement: it follows the
  *  sheet's today; 0 when not overdue. */
-export function lateCharge(claim: { date: string; roundDate?: string; status?: string; amount?: string }, figure: bigint, late: Late | undefined): bigint {
+export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: string; status?: string; amount?: string }, figure: bigint, late: Late | undefined): bigint {
   if (late === undefined || late.today === undefined || !(claim.status === 'OPEN' || claim.status === 'PENDING')) return 0n;
   if (claim.amount !== undefined && hundredths(claim.amount) < 0n) return 0n; // a correction has no late charge
-  const overdueDays = daysBetween(claim.date, late.today) - late.terms;
+  const overdueDays = claim.dueBy !== undefined ? daysBetween(claim.dueBy, late.today) : daysBetween(claim.date, late.today) - late.terms;
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
   return periods === 0 ? 0n : dueOn(figure * BigInt(periods), late.pct, roundsHalfUp(claim, late));
 }
@@ -113,7 +113,7 @@ export function lateCharge(claim: { date: string; roundDate?: string; status?: s
  *  claim's date, raised to the sheet's floor (a two-decimal value) — plus its late charge (when `late` is given); or
  *  undefined when no rate of the grade applies then (or the bound figure was n/a). */
 export function claimDue(
-  claim: { amount: string; date: string; roundDate?: string; status?: string; settledDue: string | null; stated: boolean; statedDue: string | null },
+  claim: { amount: string; date: string; dueBy?: string; roundDate?: string; status?: string; settledDue: string | null; stated: boolean; statedDue: string | null },
   grade: GradeOn | undefined,
   rates: Rate[] | undefined,
   floor: string,

@@ -37,14 +37,14 @@ public class ClaimController {
      *  correction the date of the claim it corrects). */
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
                             String number, String settledDue, String openedBy, boolean stated,
-                            String statedDue, String corrects, String roundDate) {
+                            String statedDue, String corrects, String roundDate, String dueBy) {
         static ClaimView of(Claim c, LocalDate roundDate) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getCorrects(), roundDate.toString());
+                    c.getCorrects(), roundDate.toString(), c.getDueBy().toString());
         }
     }
 

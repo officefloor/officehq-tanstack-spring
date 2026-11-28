@@ -82,9 +82,14 @@ public class Claim {
     @Column(name = "listed", insertable = false)
     private Long listed;
 
+    /** The date the claim is due by: fixed when it was created (its date plus the terms of its person's grade then). */
+    @Column(name = "due_by", nullable = false)
+    private LocalDate dueBy;
+
     protected Claim() {}
 
-    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
+    public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
+        this.dueBy = dueBy;
         this.sheetId = sheetId;
         this.personId = personId;
         this.amount = amount;
@@ -97,6 +102,7 @@ public class Claim {
     public Long getPersonId() { return personId; }
     public BigDecimal getAmount() { return amount; }
     public LocalDate getDate() { return date; }
+    public LocalDate getDueBy() { return dueBy; }
     public String getNote() { return note; }
     public ClaimStatus getStatus() { return status; }
     public String getNumber() { return number; }

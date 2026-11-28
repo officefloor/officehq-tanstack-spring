@@ -59,6 +59,9 @@ public class SettingController {
         values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
         values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
         values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
+        for (net.officefloor.hq.app.people.Grade g : net.officefloor.hq.app.people.Grade.values()) {
+            values.put(Setting.termsOf(g), service.value(sheet, Setting.termsOf(g)).orElse(null));
+        }
         values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
         values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
@@ -71,7 +74,7 @@ public class SettingController {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
-                && !Setting.PERIOD_NUMBERING_FROM.equals(key)) {
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.isGradeTerms(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -79,6 +82,14 @@ public class SettingController {
         if (Setting.TERMS.equals(key)) {
             if (!raw.matches(DAYS)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
             service.set(sheet, user, key, String.valueOf(Integer.parseInt(raw)));
+            return settings(sheet, session);
+        }
+        // a grade's terms are a whole number of days, or blank (the sheet's terms)
+        if (Setting.isGradeTerms(key)) {
+            if (!raw.isEmpty() && !raw.matches(DAYS)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
+            }
+            service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)));
             return settings(sheet, session);
         }
         // the policy date is a date, or blank (the sheet's today); period numbering from is a date, or blank (off)

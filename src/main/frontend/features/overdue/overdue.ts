@@ -8,8 +8,9 @@ export function addDays(date: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-/** A claim's due-by: its date plus the sheet's terms (days). */
-export const dueBy = (claim: { date: string }, terms: number): string => addDays(claim.date, terms);
+/** A claim's due-by: fixed when it was created (from the terms of its person's grade then); without one, its date plus
+ *  the sheet's terms (days). */
+export const dueBy = (claim: { date: string; dueBy?: string }, terms: number): string => claim.dueBy ?? addDays(claim.date, terms);
 
 /** Whether a claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
 export function isOverdue(claim: Claim, terms: number, today: string | undefined): boolean {

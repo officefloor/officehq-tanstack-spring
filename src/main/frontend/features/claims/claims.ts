@@ -34,6 +34,8 @@ export type Claim = {
   corrects: string | null;
   /** The date that decides how its live figures round: its own date, or for a correction that of the claim it corrects. */
   roundDate: string;
+  /** The date it is due by: fixed when it was created, from the terms of its person's grade in force on its date. */
+  dueBy: string;
 };
 
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do — except the

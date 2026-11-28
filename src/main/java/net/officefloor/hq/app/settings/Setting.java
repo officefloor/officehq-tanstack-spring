@@ -26,6 +26,16 @@ public class Setting {
     /** The terms: the number of days after a claim's date by which it is due; never set: {@link #DEFAULT_TERMS}. */
     public static final String TERMS = "terms";
 
+    /** A grade's own terms ({@code terms-<grade>}), in days; blank: the grade uses the sheet's {@link #TERMS}. */
+    public static String termsOf(net.officefloor.hq.app.people.Grade grade) {
+        return TERMS + "-" + grade.name();
+    }
+
+    /** Whether a key is a grade's own terms. */
+    public static boolean isGradeTerms(String key) {
+        return java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).anyMatch(g -> termsOf(g).equals(key));
+    }
+
     /** The late percent (two decimals): charged on an overdue claim's figure for every full 30 days it is overdue;
      *  never set: {@link #DEFAULT_LATE_PCT}. */
     public static final String LATE_PCT = "late-pct";

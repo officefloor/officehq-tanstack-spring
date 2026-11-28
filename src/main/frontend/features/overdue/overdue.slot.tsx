@@ -8,14 +8,14 @@ import { useFloor, useLate, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { dueBy, isOverdue, personOverdue } from './overdue';
 
-// A claim's due-by (its date plus the sheet's terms) and whether it is overdue (OPEN, and due-by before the sheet's today).
+// A claim's due-by (fixed when it was created) and whether it is overdue (OPEN, and due-by before the sheet's today).
 function ClaimOverdue({ sheet, claimId, date }: { sheet: string; claimId: number; date: string }) {
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
   const claim = useClaims(sheet).data?.find((c) => c.id === claimId);
   return (
     <>
-      due by <span data-testid="claim-due-by">{dueBy({ date }, terms)}</span>{' '}
+      due by <span data-testid="claim-due-by">{dueBy(claim ?? { date }, terms)}</span>{' '}
       overdue <span data-testid="claim-overdue">{claim && isOverdue(claim, terms, today) ? 'yes' : 'no'}</span>
     </>
   );

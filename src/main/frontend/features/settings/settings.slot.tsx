@@ -15,6 +15,7 @@ import {
   ROLES,
   SETTING_KEYS,
   TERMS,
+  GRADE_TERMS,
   rolesKey,
   settingsKey,
   useRoles,
@@ -25,19 +26,22 @@ import {
 
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
-const EMPTY: Fields = { 'clerk-limit': '', floor: '', terms: '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, floor: FLOOR, terms: TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM };
+const EMPTY: Fields = { 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
+const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM };
 const DEFAULTS: Record<Key, string | null> = {
   'clerk-limit': null,
   floor: DEFAULT_FLOOR,
   terms: DEFAULT_TERMS,
+  'terms-A': null,
+  'terms-B': null,
+  'terms-C': null,
   'late-pct': DEFAULT_LATE_PCT,
   'policy-date': null,
   'period-numbering-from': null,
 };
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit) and the floor (the
-// least live due a claim has) and the terms (the days after its date by which a claim is due) and the late percent (charged on an overdue claim's
+// least live due a claim has) and the terms (the days after its date by which a claim is due; a grade may have its own, fixed into a claim's due-by when it is created) and the late percent (charged on an overdue claim's
 // figure for every full 30 days it is overdue) and the policy date (a claim dated before it
 // rounds half up, on or after it half to even; blank: the sheet's today) and period numbering from (while the sheet's
 // today is on or after it, a claim opened is numbered within its period; blank: off). Save saves the settings whose field was visited, each recorded even when unchanged.
@@ -107,6 +111,9 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         {field('clerk-limit', 'Clerk limit', '0.00 (blank: no limit)')}
         {field('floor', 'Floor', '0.00')}
         {field('terms', 'Terms (days)', '14')}
+        {field('terms-A', 'Terms grade A (days)', 'blank: sheet terms')}
+        {field('terms-B', 'Terms grade B (days)', 'blank: sheet terms')}
+        {field('terms-C', 'Terms grade C (days)', 'blank: sheet terms')}
         {field('late-pct', 'Late percent', '0.00')}
         {field('policy-date', 'Policy date', 'YYYY-MM-DD (blank: today)')}
         {field('period-numbering-from', 'Period numbering from', 'YYYY-MM-DD (blank: off)')}
@@ -115,7 +122,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a floor with up to two decimals, terms as a whole number of days, a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), and a period-numbering-from date as YYYY-MM-DD (blank: off).
+            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), and a period-numbering-from date as YYYY-MM-DD (blank: off).
           </span>
         )}
       </form>

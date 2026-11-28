@@ -9,7 +9,7 @@ export type Settings = { values: Record<string, string | null> };
 /** A role the sheet gives a user name; a name with none is a clerk. */
 export type RoleRow = { user: string; role: string };
 
-export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
+export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
 
 /** The floor a sheet starts with. */
 export const DEFAULT_FLOOR = '1.00';
@@ -57,6 +57,9 @@ export const TERMS = /^\d{1,4}$/;
 export function useTerms(sheet: string): number {
   return Number(useSettings(sheet).data?.values['terms'] ?? DEFAULT_TERMS);
 }
+
+/** A grade's own terms the form accepts: blank (the sheet's terms) or a whole number of days. */
+export const GRADE_TERMS = /^(\d{1,4})?$/;
 
 /** A late percent the form accepts: a percent with up to two decimals. */
 export const LATE_PCT = /^\d{1,5}(\.\d{1,2})?$/;
