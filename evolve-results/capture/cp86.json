@@ -1,0 +1,64 @@
+{
+  "checkpoint": 86,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp86_inline-amount",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A DRAFT claim's amount can be changed in the row itself: an amount entry and a save button on\nthe claim, beside the edit button. It follows exactly the claim form's rules (the amount's form,\na claim that cannot be edited, a locked claim, a closed period, the viewer) and writes CLAIM_EDITED\nas the form does; a refusal shows the claim's error.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA DRAFT claim's amount can be changed in the row itself: an amount entry and a save button on\nthe claim, beside the edit button. It follows exactly the claim form's rules (the amount's form,\na claim that cannot be edited, a locked claim, a closed period, the viewer) and writes CLAIM_EDITED\nas the form does; a refusal shows the claim's error.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "059822a3125eabe5681dcee5b40e31b580cb74d1",
+  "reset_sha": "",
+  "preagent_sha": "4bf862b8a6737b2271215b3a718957111a75dc6f",
+  "prev_sha": "4bf862b8a6737b2271215b3a718957111a75dc6f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5344717999999999,
+    "input_tokens": 24,
+    "output_tokens": 4747,
+    "cache_read_tokens": 420179,
+    "cache_creation_tokens": 44425,
+    "num_turns": 13,
+    "duration_ms": 271494,
+    "duration_api_ms": 47695,
+    "model": "claude-opus-5-5",
+    "session_id": "6d290196-62c1-4dbf-85fc-a99560015465",
+    "stop_reason": "success",
+    "result_text": "Each claim row now has an amount entry and a \"Save amount\" button beside Edit, and all 4 acceptance tests pass with `bin/e2e`.\n\nI only changed the front end, in `src/main/frontend/features/claims/list.slot.tsx`. The server's existing claim-update endpoint already enforces every rule the request lists \u2014 DRAFT only, closed period, someone else holding the claim open, the viewer role, and the negative-amount (correction) rule \u2014 and already writes `CLAIM_EDITED`. So the row's save sends the new amount to that same endpoint and keeps the claim's date, note and corrects number as they are.\n\n- **Checks before sending:** the row runs the same checks as the Edit button (the amount's form, not a DRAFT, the viewer, a closed period, someone else editing). A refusal shows the claim's error (`claim-error`), and the server's own refusals show there too.\n- **Clearing the error:** typing in the amount entry, or taking any other action on that claim, removes it. After a successful save the entry empties.\n- **Where it shows:** the entry and button appear on every claim, not just DRAFTs, because the test expects saving on an OPEN claim to be refused with an error.\n- **One side effect:** if you save the amount in the row while you have that claim's editor open yourself, the save releases your hold on the claim and the editor closes. The form's own save does the same.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5344717999999999,
+        "num_turns": 13,
+        "duration_ms": 271494,
+        "duration_api_ms": 47695,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp86.agent.jsonl",
+  "agent_diff_file": "cp86.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
