@@ -63,6 +63,9 @@ import { useFig } from '../locale/locale';
 // The review SLA (a whole number of days; blank: none; not dated): a REVIEW claim whose review day (the
 // sheet's today when it went to REVIEW) plus that many days is before the sheet's today is review-late.
 
+// The pending SLA (a whole number of days; blank: none; not dated): a PENDING claim whose pending day (the
+// sheet's today when it last went to PENDING) plus that many days is before the sheet's today is pending-late.
+
 // The pot (two decimals; blank: none; not dated): each member of a balanced pool shows their cut of it.
 
 // The alert threshold (two decimals; blank: off; not dated): after a change's rollup lines, each person whose
@@ -88,9 +91,9 @@ const GRADES = ['A', 'B', 'C'] as const;
 const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
 type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
 const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
-type Key = PermKey | 'clerk-limit' | 'clerk-limit-A' | 'clerk-limit-B' | 'clerk-limit-C' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'escalate-after' | 'review-sla' | 'max-open' | 'entry-date' | 'pot' | 'alert-threshold' | 'proof-kinds' | 'parent' | 'fiscal-start-month' | 'rounding' | 'default-grade' | 'score-mid' | 'score-high' | 'score-log';
-const KEYS: Key[] = ['clerk-limit', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'grace-days', 'escalate-after', 'review-sla', 'max-open', 'entry-date', 'pot', 'alert-threshold', 'proof-kinds', 'parent', 'fiscal-start-month', 'rounding', 'default-grade', 'score-mid', 'score-high', 'score-log', ...PERM_KEYS];
-const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'review-threshold': '', 'grace-days': '', 'escalate-after': '', 'review-sla': '', 'max-open': '', 'entry-date': '', pot: '', 'alert-threshold': '', 'proof-kinds': '', parent: '', 'fiscal-start-month': '', rounding: '', 'default-grade': '', 'score-mid': '', 'score-high': '', 'score-log': '' };
+type Key = PermKey | 'clerk-limit' | 'clerk-limit-A' | 'clerk-limit-B' | 'clerk-limit-C' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'escalate-after' | 'review-sla' | 'pending-sla' | 'max-open' | 'entry-date' | 'pot' | 'alert-threshold' | 'proof-kinds' | 'parent' | 'fiscal-start-month' | 'rounding' | 'default-grade' | 'score-mid' | 'score-high' | 'score-log';
+const KEYS: Key[] = ['clerk-limit', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'grace-days', 'escalate-after', 'review-sla', 'pending-sla', 'max-open', 'entry-date', 'pot', 'alert-threshold', 'proof-kinds', 'parent', 'fiscal-start-month', 'rounding', 'default-grade', 'score-mid', 'score-high', 'score-log', ...PERM_KEYS];
+const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'review-threshold': '', 'grace-days': '', 'escalate-after': '', 'review-sla': '', 'pending-sla': '', 'max-open': '', 'entry-date': '', pot: '', 'alert-threshold': '', 'proof-kinds': '', parent: '', 'fiscal-start-month': '', rounding: '', 'default-grade': '', 'score-mid': '', 'score-high': '', 'score-log': '' };
 /** The settings saved from a from-date; the policy date, the period numbering from-date and the permission matrix are not dated. */
 const DATED = new Set<Key>(['clerk-limit', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'rounding']);
 type Change = { key: Key; value: string; from?: string };
@@ -277,6 +280,10 @@ function SettingsPanel() {
           Review SLA {field('review-sla', 'Days (blank: none)', 'numeric')}
         </label>{' '}
         now <span data-testid="setting-review-sla-current">{fig(info.data?.reviewSla ?? '')}</span>{' '}
+        <label>
+          Pending SLA {field('pending-sla', 'Days (blank: none)', 'numeric')}
+        </label>{' '}
+        now <span data-testid="setting-pending-sla-current">{fig(info.data?.pendingSla ?? '')}</span>{' '}
         <label>
           Max open claims per person {field('max-open', 'Number (blank: none)', 'numeric')}
         </label>{' '}

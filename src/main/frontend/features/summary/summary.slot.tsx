@@ -4,7 +4,7 @@ import type { Person } from '../people/people';
 import type { Claim } from '../claims/claims';
 import type { Rate } from '../rates/rates';
 import type { Late } from '../sheet/sheet';
-import { heldIds, isActive, isReviewLate, useClaims } from '../claims/claims';
+import { heldIds, isActive, isReviewLate, isPendingLate, useClaims } from '../claims/claims';
 import { difference, sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import { personDueTotal, sheetDueTotalClassicOf } from '../rates/rates.slot';
 import { periodDueTotal, periodDueTotalClassic } from '../periods/periods.slot';
@@ -44,6 +44,7 @@ function Summary() {
   const floor = useSheetFloor();
   const late = useSheetLate();
   const reviewSla = useSheetInfo().data?.reviewSla;
+  const pendingSla = useSheetInfo().data?.pendingSla;
   const ready =
     people.isSuccess && claims.isSuccess && rates.isSuccess && periods.isSuccess && today !== '' && floor !== '' && late !== undefined;
   if (!ready) return <section data-testid="summary" />;
@@ -126,6 +127,12 @@ function Summary() {
         Review-late claims:{' '}
         <span data-testid="summary-review-late-count">
           {claims.data.filter((c) => isReviewLate(c, reviewSla, today)).length}
+        </span>
+      </p>
+      <p>
+        Pending-late claims:{' '}
+        <span data-testid="summary-pending-late-count">
+          {claims.data.filter((c) => isPendingLate(c, pendingSla, today)).length}
         </span>
       </p>
       <table data-testid="summary-void-reasons">

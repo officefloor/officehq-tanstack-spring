@@ -7,7 +7,7 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import type { Person } from '../people/people';
-import { claimsKey, retiredIds, isReviewLate, sumAmounts, tagsOf, useClaims } from './claims';
+import { claimsKey, retiredIds, isReviewLate, isPendingLate, sumAmounts, tagsOf, useClaims } from './claims';
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
 import { claimPeriodDate, periodOf, usePeriods } from '../periods/periods';
@@ -947,6 +947,7 @@ function PersonClaims({ person }: { person: Person }) {
   const terms = useSheetTerms();
   const today = useSheetToday();
   const reviewSla = useSheetInfo().data?.reviewSla;
+  const pendingSla = useSheetInfo().data?.pendingSla;
   const late = useSheetLate();
   const periods = usePeriods();
   const queryClient = useQueryClient();
@@ -1076,6 +1077,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-status">{c.status}</td>
               <td data-testid="claim-review-assigned">{c.reviewAssigned ?? ''}</td>
               <td data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</td>
+              <td data-testid="claim-pending-late">{isPendingLate(c, pendingSla, today) ? 'yes' : 'no'}</td>
               <td data-testid="claim-batch">{c.settleBatch ?? ''}</td>
               <td data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</td>
               <td data-testid="claim-held">{c.held ? 'yes' : 'no'}</td>

@@ -45,7 +45,7 @@ public class SheetController {
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
             String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen) {
+            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -93,7 +93,7 @@ public class SheetController {
                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
                     settings.reviewSla(), String.join(",", settings.proofKinds()),
                     settings.defaultGradeRecorded(), gradeClerkLimit,
-                    settings.scoreMid(), settings.scoreHigh(), settings.scoreLog() ? Settings.ON : null, settings.maxOpen());
+                    settings.scoreMid(), settings.scoreHigh(), settings.scoreLog() ? Settings.ON : null, settings.maxOpen(), settings.pendingSla());
         }
     }
 
@@ -527,6 +527,14 @@ public class SheetController {
     public SheetView setReviewSla(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody GradeTermsForm body) {
         return view(service.setUndated(id.trim(), Settings.REVIEW_SLA,
+                body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
+    }
+
+    /** Change the sheet's pending SLA (a whole number of days, 0 to 36500; blank: none); not dated. */
+    @PutMapping("/{id}/settings/pending-sla")
+    public SheetView setPendingSla(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody GradeTermsForm body) {
+        return view(service.setUndated(id.trim(), Settings.PENDING_SLA,
                 body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
     }
 

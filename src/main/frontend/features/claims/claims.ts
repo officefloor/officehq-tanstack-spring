@@ -81,6 +81,21 @@ export function isReviewLate(c: Claim, sla: number | null | undefined, today: st
 }
 
 /**
+ * Whether a claim is pending-late: it is PENDING, the sheet has a pending SLA (days), and its pending day
+ * (the sheet's today when it last went to PENDING, from its status log) plus the SLA is before today.
+ */
+export function isPendingLate(c: Claim, sla: number | null | undefined, today: string): boolean {
+  if (c.status !== 'PENDING' || sla === null || sla === undefined || !today) return false;
+  const history = c.history ?? [];
+  let pendingDay: string | undefined;
+  for (const h of history) if (h.status === 'PENDING') pendingDay = h.on;
+  if (pendingDay === undefined) return false;
+  const d = new Date(`${pendingDay}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + sla);
+  return d.toISOString().slice(0, 10) < today;
+}
+
+/**
  * The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it: the last
  * status it took on or before that day; undefined when it was added after it. A claim with no log is
  * taken as it is now.
