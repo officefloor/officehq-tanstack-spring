@@ -1,0 +1,380 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 0ca0e5d6..3b916523 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ import { useCurrentSheet } from '../session/session';
+ 
+-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED';
++export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID' | 'DELETED' | 'REVIEW';
+ 
+ /** Whether a claim is open: OPEN, or PENDING a steward's approval (handled like OPEN). */
+ export function isOpen(status: string): boolean {
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 927ddfa2..3138587a 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -34,7 +34,7 @@ function Claimed({ person }: { person: Person }) {
+ type Form = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
+ const EMPTY: Form = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
+ 
+-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore';
++type StatusAction = 'open' | 'review' | 'settle' | 'void' | 'approve' | 'reject' | 'resettle' | 'delete' | 'restore';
+ 
+ // A claim's action buttons: its status buttons and its Edit. Every status button is offered; one the
+ // claim's status does not allow is refused by the server and shows the claim's error. Only a DRAFT
+@@ -379,6 +379,9 @@ function ClaimActions({
+       <button type="button" data-testid="claim-open" disabled={act.isPending} onClick={() => run('open')}>
+         Open
+       </button>
++      <button type="button" data-testid="claim-review" disabled={act.isPending} onClick={() => run('review')}>
++        Review
++      </button>
+       <button type="button" data-testid="claim-settle" disabled={act.isPending} onClick={() => run('settle')}>
+         Settle
+       </button>
+@@ -603,7 +606,7 @@ function ClaimActions({
+       )}
+       {act.isError && (
+         <span data-testid="claim-error">
+-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a draft claim can be deleted, and a deleted claim restored to a draft only on the sheet's today it was deleted; a void or deleted claim cannot otherwise change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. While the sheet has void reasons, a claim is voided only with a reason chosen from them. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty.
++          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a draft claim can be deleted, and a deleted claim restored to a draft only on the sheet's today it was deleted; a void or deleted claim cannot otherwise change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. While the sheet has void reasons, a claim is voided only with a reason chosen from them. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty. A claim whose due is above the review threshold goes to review when opened: only a steward can review it, which opens it; while in review it cannot be edited, settled or split, but it can be voided.
+         </span>
+       )}
+     </>
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 67919d5a..6714849b 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -35,6 +35,9 @@ import type { SheetInfo } from '../sheet/sheet';
+ // The note threshold (two decimals; blank: none) is dated too, in force on a claim's date: a claim whose due is
+ // above it cannot be opened (alone or in bulk) while its note is empty.
+ 
++// The review threshold (two decimals; blank: none) is dated too, in force on a claim's date: a claim whose due is
++// above it goes to REVIEW when opened (no number yet, counted in no total) until a steward reviews it (then OPEN).
++
+ // The permission matrix: for each of open, settle, void, reassign, close and reopen, the roles that may do it
+ // (a comma separated list of roles: clerk, steward; not dated). Blank keeps the standing rule: open, settle,
+ // void and close by clerk and steward; reassign and reopen by steward.
+@@ -69,11 +72,11 @@ const GRADES = ['A', 'B', 'C'] as const;
+ const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+ type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
+ const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
+-type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'grace-days' | 'entry-date' | 'pot' | 'alert-threshold' | 'parent' | 'fiscal-start-month' | 'rounding';
+-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'grace-days', 'entry-date', 'pot', 'alert-threshold', 'parent', 'fiscal-start-month', 'rounding', ...PERM_KEYS];
+-const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'grace-days': '', 'entry-date': '', pot: '', 'alert-threshold': '', parent: '', 'fiscal-start-month': '', rounding: '' };
++type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'entry-date' | 'pot' | 'alert-threshold' | 'parent' | 'fiscal-start-month' | 'rounding';
++const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'grace-days', 'entry-date', 'pot', 'alert-threshold', 'parent', 'fiscal-start-month', 'rounding', ...PERM_KEYS];
++const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'review-threshold': '', 'grace-days': '', 'entry-date': '', pot: '', 'alert-threshold': '', parent: '', 'fiscal-start-month': '', rounding: '' };
+ /** The settings saved from a from-date; the policy date, the period numbering from-date and the permission matrix are not dated. */
+-const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'rounding']);
++const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'rounding']);
+ type Change = { key: Key; value: string; from?: string };
+ 
+ function Settings() {
+@@ -233,6 +236,10 @@ function SettingsPanel() {
+           Note threshold {field('note-threshold', 'Amount (blank: none)')}
+          {from('note-threshold')}</label>{' '}
+         now <span data-testid="setting-note-threshold-current">{info.data?.noteThreshold ?? ''}</span>{' '}
++        <label>
++          Review threshold {field('review-threshold', 'Amount (blank: none)')}
++         {from('review-threshold')}</label>{' '}
++        now <span data-testid="setting-review-threshold-current">{info.data?.reviewThreshold ?? ''}</span>{' '}
+         <label>
+           Grace days {field('grace-days', 'Days (blank: off)', 'numeric')}
+         </label>{' '}
+@@ -274,7 +281,7 @@ function SettingsPanel() {
+         {save.isError && (
+           <span data-testid="settings-error">
+             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
+-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none, an alert threshold of 0.00 or more (up to two decimals), or blank for off, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor, or blank for none, a fiscal year start month of 1 to 12, a rounding mode of half-up or half-even, or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
++            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, a review threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none, an alert threshold of 0.00 or more (up to two decimals), or blank for off, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor, or blank for none, a fiscal year start month of 1 to 12, a rounding mode of half-up or half-even, or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/sheet/sheet.ts b/src/main/frontend/features/sheet/sheet.ts
+index a8987604..5e6ebd3c 100644
+--- a/src/main/frontend/features/sheet/sheet.ts
++++ b/src/main/frontend/features/sheet/sheet.ts
+@@ -11,7 +11,7 @@ export type Dated = { from: string; value: string | null };
+  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
+  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
+  */
+-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; noteThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null };
++export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; noteThreshold?: string | null; reviewThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; rounding?: string | null };
+ 
+ /** The sheet's starting floor and late percent: in force before every from-date recorded. */
+ export const START_FLOOR = '1.00';
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 1a70bb94..f6a6fd37 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -15,7 +15,7 @@ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+ // one's; the earliest period shows nothing); per status, how many of the sheet's claims have it; per reason on the sheet's list
+ // of void reasons, how many VOID claims were voided with it.
+ 
+-export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
++export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
+ 
+ function Summary() {
+   const people = usePeople();
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index d1461e20..bba3b1ed 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -333,6 +333,13 @@ public class ClaimController {
+         return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.OPEN, body.by().trim()));
+     }
+ 
++    /** Review a REVIEW claim (a steward): it becomes OPEN, with its number. */
++    @PostMapping("/claims/{id}/review")
++    public ClaimView review(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @Valid @RequestBody ByForm body) {
++        return view(sheet, service.review(sheet.trim(), id, body.by().trim()));
++    }
++
+     /** Delete a DRAFT claim: it becomes DELETED. */
+     @PostMapping("/claims/{id}/delete")
+     public ClaimView delete(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 3c78495f..526c9efc 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -510,7 +510,7 @@ public class ClaimService {
+             case OPEN -> claim.getStatus() == ClaimStatus.DRAFT;
+             case SETTLED -> claim.getStatus() == ClaimStatus.OPEN;
+             case VOID -> claim.getStatus().canMoveTo(ClaimStatus.VOID) || claim.getStatus() == ClaimStatus.SETTLED;
+-            case DRAFT, PENDING, DELETED -> false;
++            case DRAFT, PENDING, DELETED, REVIEW -> false;
+         };
+         if (!allowed) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+@@ -537,9 +537,6 @@ public class ClaimService {
+         if (next == ClaimStatus.SETTLED && by.equals(claim.getEditedBy())) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot settle it");
+         }
+-        // the number the claim has: given when it is opened, and kept when it is voided (never reused)
+-        // (within its period, by its due-by, when period numbering is in force)
+-        String number = next == ClaimStatus.OPEN ? nextNumber(sheetId, claim.getPeriodDate()) : claim.getNumber();
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         // the due the claim has now, while still OPEN (so with its late charge)
+@@ -548,16 +545,25 @@ public class ClaimService {
+             requireProofs(sheetId, person, claim, due);
+         }
+         if (next == ClaimStatus.OPEN) {
+-            requireNote(sheetId, claim, dueNow(sheetId, person, claim));
++            BigDecimal openDue = dueNow(sheetId, person, claim);
++            requireNote(sheetId, claim, openDue);
+             requireUnderCap(sheetId, claim);
++            // a due above the review threshold in force on the claim's date: a steward reviews it first
++            BigDecimal threshold = sheets.reviewThreshold(sheetId, claim.getDate());
++            if (threshold != null && openDue != null && openDue.compareTo(threshold) > 0) {
++                next = ClaimStatus.REVIEW;
++            }
+         }
++        // the number the claim has: given when it is opened (not while it waits for review), and kept
++        // when it is voided (never reused) (within its period, by its due-by, when period numbering is in force)
++        String number = next == ClaimStatus.OPEN ? nextNumber(sheetId, claim.getPeriodDate()) : claim.getNumber();
+         if (next == ClaimStatus.SETTLED && !withinClerkLimit(sheetId, by, due)) {
+             // above the clerk limit: the claim waits for a steward's approval, its figure live meanwhile
+             next = ClaimStatus.PENDING;
+         }
+         claim.setStatus(next);
+         claim.setNumber(number);
+-        if (next == ClaimStatus.OPEN) {
++        if (next == ClaimStatus.OPEN || next == ClaimStatus.REVIEW) {
+             claim.setOpenedBy(by);
+         }
+         if (next == ClaimStatus.VOID) {
+@@ -571,6 +577,7 @@ public class ClaimService {
+         Claim saved = claims.saveAndFlush(claim);
+         String event = switch (next) {
+             case OPEN -> "CLAIM_OPENED";
++            case REVIEW -> "CLAIM_REVIEW";
+             case PENDING -> "CLAIM_PENDING";
+             case SETTLED -> "CLAIM_SETTLED";
+             case VOID -> "CLAIM_VOIDED";
+@@ -595,6 +602,38 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /**
++     * A steward reviews a REVIEW claim: it becomes OPEN and takes its number (CLAIM_REVIEWED, then
++     * CLAIM_OPENED with the number). Refused (409) for a claim that is not REVIEW, a user who is not a
++     * steward, a claim dated in a closed period, and a claim the period's cap leaves no room for.
++     */
++    @Transactional
++    public Claim review(String sheetId, Long id, String by) {
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (claim.getStatus() != ClaimStatus.REVIEW) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim is not waiting for review");
++        }
++        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward reviews a claim");
++        }
++        periods.requireOpenOn(sheetId, claim.getPeriodDate());
++        requireUnderCap(sheetId, claim);
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        String number = nextNumber(sheetId, claim.getPeriodDate());
++        claim.setStatus(ClaimStatus.OPEN);
++        claim.setNumber(number);
++        Claim saved = claims.saveAndFlush(claim);
++        logStatus(sheetId, person, saved, by);
++        auditClaim("CLAIM_REVIEWED", sheetId, by, person, claim, null);
++        auditClaim("CLAIM_OPENED", sheetId, by, person, claim, number);
++        rollup.report(sheetId, by, before);
++        return saved;
++    }
++
+     /**
+      * Delete a DRAFT claim: it becomes DELETED, counts nowhere and cannot be edited, opened or voided;
+      * its log gains a DELETED line and CLAIM_DELETED is written. Refused (409) for a claim in any other
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+index 7c8e9db2..da03e651 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimStatus.java
+@@ -5,15 +5,19 @@ import java.util.Set;
+ /**
+  * Where a claim is in its life: DRAFT, then OPEN, then SETTLED; a DRAFT, OPEN or PENDING claim may be
+  * VOID. A DRAFT may be DELETED, and restored to DRAFT on the same sheet-today. An OPEN claim a clerk settles above the clerk limit is PENDING a steward's approval: approved it
+- * becomes SETTLED, rejected it goes back to OPEN.
++ * becomes SETTLED, rejected it goes back to OPEN. A DRAFT opened with a due above the review threshold
++ * goes to REVIEW instead: a steward's review makes it OPEN; it may also be VOID.
+  */
+ public enum ClaimStatus {
+-    DRAFT, OPEN, PENDING, SETTLED, VOID, DELETED;
++    DRAFT, OPEN, PENDING, SETTLED, VOID, DELETED,
++    /** Opened with a due above the review threshold: waits for a steward's review to become OPEN; counts nowhere. */
++    REVIEW;
+ 
+     /** Whether a claim in this status may move to the given one. */
+     public boolean canMoveTo(ClaimStatus next) {
+         return switch (this) {
+-            case DRAFT -> next == OPEN || next == VOID || next == DELETED;
++            case DRAFT -> next == OPEN || next == REVIEW || next == VOID || next == DELETED;
++            case REVIEW -> next == OPEN || next == VOID;
+             case OPEN -> next == SETTLED || next == PENDING || next == VOID;
+             case PENDING -> next == SETTLED || next == OPEN || next == VOID;
+             case DELETED -> next == DRAFT;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Settings.java b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+index 3c4c9145..3f1625fd 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Settings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+@@ -21,6 +21,8 @@ public final class Settings {
+     public static final String CAP = "cap";
+     public static final String PROOF_THRESHOLD = "proof-threshold";
+     public static final String NOTE_THRESHOLD = "note-threshold";
++    /** The review threshold: an amount (two decimals), dated like the floor; none: no review. */
++    public static final String REVIEW_THRESHOLD = "review-threshold";
+     /** Grace days: a whole number, not dated; none: off. */
+     public static final String GRACE_DAYS = "grace-days";
+     /** A grade's grace days: grace-&lt;grade&gt;, a whole number, dated; none: no grace. */
+@@ -174,6 +176,12 @@ public final class Settings {
+         return v == null ? null : new BigDecimal(v).setScale(2);
+     }
+ 
++    /** The review threshold in force on a date; none: no threshold. */
++    public BigDecimal reviewThresholdOn(LocalDate on) {
++        String v = valueOn(REVIEW_THRESHOLD, on);
++        return v == null ? null : new BigDecimal(v).setScale(2);
++    }
++
+     /** The sheet's grace days (not dated); none: off. */
+     public Integer graceDays() {
+         String v = valueOn(GRACE_DAYS, null);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 450bffa3..7a1a3024 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -41,7 +41,7 @@ public class SheetController {
+      */
+     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
+             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
+-            Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
++            Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, String reviewThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
+             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
+             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
+             String rounding) {
+@@ -69,6 +69,7 @@ public class SheetController {
+             BigDecimal cap = settings.capOn(today);
+             BigDecimal proofThreshold = settings.proofThresholdOn(today);
+             BigDecimal noteThreshold = settings.noteThresholdOn(today);
++            BigDecimal reviewThreshold = settings.reviewThresholdOn(today);
+             return new SheetView(s.getId(), today,
+                     limit == null ? null : limit.toPlainString(),
+                     settings.floorOn(today).toPlainString(), settings.termsOn(today),
+@@ -76,7 +77,8 @@ public class SheetController {
+                     s.getPeriodNumberingFrom(), gradeTerms, gradeGrace,
+                     cap == null ? null : cap.toPlainString(),
+                     proofThreshold == null ? null : proofThreshold.toPlainString(),
+-                    noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
++                    noteThreshold == null ? null : noteThreshold.toPlainString(),
++                    reviewThreshold == null ? null : reviewThreshold.toPlainString(), settings.recorded(), perms,
+                     settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold,
+                     s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch(),
+                     settings.pot() == null ? null : settings.pot().toPlainString(), s.getParent(),
+@@ -354,6 +356,13 @@ public class SheetController {
+         return view(service.setDated(id.trim(), Settings.NOTE_THRESHOLD, plain(body.limitValue()), body.fromDate(), body.by().trim()));
+     }
+ 
++    /** Change the sheet's review threshold (blank: none); dated like the floor. */
++    @PutMapping("/{id}/settings/review-threshold")
++    public SheetView setReviewThreshold(@PathVariable @NotBlank @Size(max = 100) String id,
++            @Valid @RequestBody SettingForm body) {
++        return view(service.setDated(id.trim(), Settings.REVIEW_THRESHOLD, plain(body.limitValue()), body.fromDate(), body.by().trim()));
++    }
++
+     /** Change the sheet's floor. */
+     @PutMapping("/{id}/settings/floor")
+     public SheetView setFloor(@PathVariable @NotBlank @Size(max = 100) String id,
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 6a137461..17b16296 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -232,6 +232,12 @@ public class SheetService {
+         return settings(sheetId).noteThresholdOn(on);
+     }
+ 
++    /** The sheet's review threshold in force on a date (none: no review). */
++    @Transactional(readOnly = true)
++    public BigDecimal reviewThreshold(String sheetId, LocalDate on) {
++        return settings(sheetId).reviewThresholdOn(on);
++    }
++
+     /** The sheet's floor in force on a date: a claim's live due is at least it. */
+     @Transactional(readOnly = true)
+     public BigDecimal floor(String sheetId, LocalDate on) {
+@@ -248,14 +254,14 @@ public class SheetService {
+      * Record a dated setting's value (none: the setting's none — no clerk limit, no cap, a grade on the
+      * sheet's terms) from a from-date (none given: the sheet's today), keeping the values already
+      * recorded; a from-date already recorded has its value replaced. Figures move with it, except for
+-     * the clerk limit and the proof and note thresholds, which move none.
++     * the clerk limit and the proof, note and review thresholds, which move none.
+      */
+     @Transactional
+     public Sheet setDated(String id, String key, String value, LocalDate from, String by) {
+         load(id);
+         Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+         boolean figures = !Settings.CLERK_LIMIT.equals(key) && !Settings.PROOF_THRESHOLD.equals(key)
+-                && !Settings.NOTE_THRESHOLD.equals(key) && !key.startsWith(Settings.PROOF_THRESHOLD + "-");
++                && !Settings.NOTE_THRESHOLD.equals(key) && !Settings.REVIEW_THRESHOLD.equals(key) && !key.startsWith(Settings.PROOF_THRESHOLD + "-");
+         RollupService.Snapshot before = figures ? rollup.snapshot(id) : null;
+         LocalDate on = from != null ? from : sheet.getToday();
+         SheetSetting setting = settings.findBySheetIdAndKeyAndFrom(id, key, on)
+diff --git a/src/main/resources/db/migration/V77__claim_review.sql b/src/main/resources/db/migration/V77__claim_review.sql
+new file mode 100644
+index 00000000..7091580c
+--- /dev/null
++++ b/src/main/resources/db/migration/V77__claim_review.sql
+@@ -0,0 +1,5 @@
++-- A claim opened with a due above the review threshold in force on its date goes to REVIEW (no number
++-- yet, counted nowhere): a steward's review makes it OPEN. A REVIEW claim may also be VOID.
++ALTER TABLE claim DROP CONSTRAINT claim_status_known;
++ALTER TABLE claim ADD CONSTRAINT claim_status_known
++    CHECK (status IN ('DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'DELETED', 'REVIEW'));
