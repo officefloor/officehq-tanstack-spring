@@ -7,6 +7,7 @@ import { periodDueTotal, periodDueTotalClassic } from '../periods/periods.slot';
 import { usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidReasons/voidReasons';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+import { useFig } from '../locale/locale';
 
 // The sheet's summary, computed from the very figures the lists show so every figure agrees with
 // them: per grade, the people on it today (retired people excluded), their due-totals added up
@@ -18,6 +19,7 @@ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 function Summary() {
+  const fig = useFig();
   const people = usePeople();
   const claims = useClaims();
   const rates = useRates();
@@ -60,7 +62,7 @@ function Summary() {
               <tr key={g} data-testid={`summary-grade-${g}`}>
                 <td>{g}</td>
                 <td data-testid={`summary-grade-${g}-count`}>{onGrade.length}</td>
-                <td data-testid={`summary-grade-${g}-due-total`}>{due}</td>
+                <td data-testid={`summary-grade-${g}-due-total`}>{fig(due)}</td>
                 <td data-testid={`summary-grade-${g}-active`}>
                   {onGrade.filter((p) => isActive(p.id, claims.data, held, today)).length}
                 </td>
@@ -82,9 +84,9 @@ function Summary() {
             <tr key={p.id} data-testid={`summary-period-${p.name}`}>
               <td>{p.name}</td>
               <td data-testid={`summary-period-${p.name}-due-total`}>
-                {periodDue.get(p.id)}
+                {fig(periodDue.get(p.id))}
               </td>
-              <td data-testid={`summary-period-${p.name}-change`}>{periodChange.get(p.id)}</td>
+              <td data-testid={`summary-period-${p.name}-change`}>{fig(periodChange.get(p.id))}</td>
             </tr>
           ))}
         </tbody>
@@ -131,6 +133,7 @@ function Summary() {
 // its status now (OPEN, PENDING and SETTLED count; a closed period shows the figure fixed when it
 // closed), and the sheet's due-total with no trimming (everyone's due-total added up).
 function ClassicSummary() {
+  const fig = useFig();
   const people = usePeople();
   const claims = useClaims();
   const rates = useRates();
@@ -148,7 +151,7 @@ function ClassicSummary() {
       <p>
         Due total{' '}
         <strong data-testid="classic-due-total">
-          {sheetDueTotalClassicOf(people.data, claims.data, rates.data, byGrade, floor, late)}
+          {fig(sheetDueTotalClassicOf(people.data, claims.data, rates.data, byGrade, floor, late))}
         </strong>
       </p>
       <table data-testid="classic-periods">
@@ -163,7 +166,7 @@ function ClassicSummary() {
             <tr key={p.id} data-testid={`classic-period-${p.name}`}>
               <td>{p.name}</td>
               <td data-testid={`classic-period-${p.name}-due-total`}>
-                {periodDueTotalClassic(p, people.data, claims.data, rates.data, byGrade, floor, late)}
+                {fig(periodDueTotalClassic(p, people.data, claims.data, rates.data, byGrade, floor, late))}
               </td>
             </tr>
           ))}

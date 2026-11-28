@@ -16,6 +16,7 @@ import { gradeOn, usePeople } from '../people/people';
 import { useSelectedClaims } from './selection';
 import { useVoidReasons } from '../voidReasons/voidReasons';
 import { useTemplates } from '../templates/templates';
+import { useFig } from '../locale/locale';
 
 // A person's claims: their claimed total as a column on the row, and under the row the list of
 // their claims (newest first) with one form that adds a claim or, once a claim's editor is
@@ -26,9 +27,10 @@ function ClaimedHead() {
 }
 
 function Claimed({ person }: { person: Person }) {
+  const fig = useFig();
   const claims = useClaims();
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  return <td data-testid="person-claimed">{sumAmounts(mine, heldIds([person]))}</td>;
+  return <td data-testid="person-claimed">{fig(sumAmounts(mine, heldIds([person])))}</td>;
 }
 
 type Form = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -614,6 +616,7 @@ function ClaimActions({
 }
 
 function PersonClaims({ person }: { person: Person }) {
+  const fig = useFig();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const claims = useClaims();
@@ -737,12 +740,12 @@ function PersonClaims({ person }: { person: Person }) {
                 />
               </td>
               <td data-testid="claim-number">{c.number ?? ''}</td>
-              <td data-testid="claim-amount">{c.amount}</td>
+              <td data-testid="claim-amount">{fig(c.amount)}</td>
               <td data-testid="claim-date">{c.date}</td>
               <td data-testid="claim-note">{c.note}</td>
               <td data-testid="claim-ref">{c.ref ?? ''}</td>
               <td data-testid="claim-tags">{tagsOf(c).join(', ')}</td>
-              <td data-testid="claim-due">{rates.isSuccess && floor && late ? claimDue(c, gradeOn(person, c.date), rates.data, floor, late) : (c.settledDue ?? '')}</td>
+              <td data-testid="claim-due">{fig(rates.isSuccess && floor && late ? claimDue(c, gradeOn(person, c.date), rates.data, floor, late) : (c.settledDue ?? ''))}</td>
               <td data-testid="claim-corrects">{c.corrects ?? ''}</td>
               <td data-testid="claim-split-from">{c.splitFrom ?? ''}</td>
               <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>

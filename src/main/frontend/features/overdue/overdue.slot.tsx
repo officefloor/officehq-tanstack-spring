@@ -9,6 +9,7 @@ import type { Late } from '../sheet/sheet';
 import { trimmedSum, useRates } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { personOverdue } from './overdue';
+import { useFig } from '../locale/locale';
 
 // Overdue: a claim is overdue when it is OPEN and its due-by (its date plus the sheet's terms) is
 // before the sheet's today. Each person shows how many of their claims that count are overdue and
@@ -35,6 +36,7 @@ function OverdueHeads() {
 }
 
 function OverdueCells({ person }: { person: Person }) {
+  const fig = useFig();
   const inputs = useOverdueInputs();
   if (!inputs) {
     return (
@@ -48,7 +50,7 @@ function OverdueCells({ person }: { person: Person }) {
   return (
     <>
       <td data-testid="person-overdue-count">{o.count}</td>
-      <td data-testid="person-overdue-total">{o.total}</td>
+      <td data-testid="person-overdue-total">{fig(o.total)}</td>
     </>
   );
 }
@@ -83,11 +85,12 @@ export function sheetOverdueOf(
 }
 
 function OverdueRollup() {
+  const fig = useFig();
   const { count, total } = useSheetOverdue();
   return (
     <section data-testid="rollup-overdue">
       Overdue <strong data-testid="rollup-overdue-count">{count}</strong>{' '}
-      totalling <strong data-testid="rollup-overdue-total">{total}</strong>
+      totalling <strong data-testid="rollup-overdue-total">{fig(total)}</strong>
     </section>
   );
 }

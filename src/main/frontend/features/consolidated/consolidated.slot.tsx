@@ -12,6 +12,7 @@ import { sheetDueTotalOf, useSheetDueTotal } from '../rates/rates.slot';
 import { sheetOverdueOf, useSheetOverdue } from '../overdue/overdue.slot';
 import { lateOf } from '../sheet/sheet';
 import type { SheetInfo } from '../sheet/sheet';
+import { useFig } from '../locale/locale';
 
 // Consolidated figures: over the sheet and all its descendants (a sheet's children are the sheets
 // naming it as their parent) — the number of people, and the due-total and overdue-total, each
@@ -56,6 +57,7 @@ function useLiveFigures(asOf: string) {
 }
 
 function Consolidated() {
+  const fig = useFig();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const [asOf] = useSearchParam('asof', asString);
@@ -72,9 +74,9 @@ function Consolidated() {
     <section data-testid="consolidated">
       Consolidated: people{' '}
       <strong data-testid="consolidated-people-count">{ready ? String(all.reduce((n, f) => n + f.people, 0)) : ''}</strong>
-      {', '}due <strong data-testid="consolidated-due-total">{ready ? sumKnown(all.map((f) => f.due)) : ''}</strong>
+      {', '}due <strong data-testid="consolidated-due-total">{fig(ready ? sumKnown(all.map((f) => f.due)) : '')}</strong>
       {', '}overdue{' '}
-      <strong data-testid="consolidated-overdue-total">{ready ? sumKnown(all.map((f) => f.overdue)) : ''}</strong>
+      <strong data-testid="consolidated-overdue-total">{fig(ready ? sumKnown(all.map((f) => f.overdue)) : '')}</strong>
     </section>
   );
 }

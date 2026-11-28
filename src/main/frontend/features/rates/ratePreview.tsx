@@ -5,6 +5,7 @@ import { isOpen, useClaims } from '../claims/claims';
 import { lateOf, useSheetInfo } from '../sheet/sheet';
 import { NA, claimDue, isBound, useRates } from './rates';
 import type { Rate } from './rates';
+import { useFig } from '../locale/locale';
 
 type Result = { count: number; diff: string };
 
@@ -33,6 +34,7 @@ const PCT = /^\s*\d{1,7}(\.\d{1,2})?\s*$/;
  * a statement keeps its figure; a settled one is not counted. Nothing is saved.
  */
 export function RatePreview() {
+  const fig = useFig();
   const claims = useClaims();
   const people = usePeople();
   const rates = useRates();
@@ -118,7 +120,7 @@ export function RatePreview() {
       {result && (
         <span>
           {' '}Claims changed <strong data-testid="rate-preview-count">{result.count}</strong>, difference{' '}
-          <strong data-testid="rate-preview-diff">{result.diff}</strong>
+          <strong data-testid="rate-preview-diff">{fig(result.diff)}</strong>
         </span>
       )}
       {error && <span data-testid="rate-preview-error">Enter a percent of 0.00 or more (up to two decimals).</span>}

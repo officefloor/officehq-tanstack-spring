@@ -16,6 +16,7 @@ import type { Late } from '../sheet/sheet';
 import { claimPeriodDate, periodsKey, usePeriods } from './periods';
 import type { Period } from './periods';
 import { gradeOn } from '../people/people';
+import { useFig } from '../locale/locale';
 
 // The sheet's periods, added here: a name (unique on the sheet) and a from and to date, inclusive,
 // no two overlapping. Each shows its due-total: the due figures of the claims whose due-by falls in it
@@ -214,6 +215,7 @@ function GeneratePeriods() {
 }
 
 function PeriodsPanel() {
+  const fig = useFig();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const periods = usePeriods();
@@ -297,15 +299,17 @@ function PeriodsPanel() {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">
-                {p.closed && p.closedTotal !== null
-                  ? p.closedTotal
-                  : ready
-                    ? periodDueTotal(p, people.data, claims.data, rates.data, byGrade, floor, late)
-                    : ''}
+                {fig(
+                  p.closed && p.closedTotal !== null
+                    ? p.closedTotal
+                    : ready
+                      ? periodDueTotal(p, people.data, claims.data, rates.data, byGrade, floor, late)
+                      : '',
+                )}
               </td>
               <td data-testid="period-closed">{p.soft ? 'soft' : p.closed ? 'yes' : 'no'}</td>
               <td data-testid="period-fy">{fiscalStart === undefined ? '' : fiscalYearOf(p.from, fiscalStart)}</td>
-              <td data-testid="period-cap">{p.cap ?? ''}</td>
+              <td data-testid="period-cap">{fig(p.cap ?? '')}</td>
               <td>
                 <PeriodActions period={p} />
               </td>

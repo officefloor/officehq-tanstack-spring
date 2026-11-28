@@ -16,6 +16,7 @@ import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
 import { gradeOn } from '../people/people';
 import { RatePreview } from './ratePreview';
+import { useFig } from '../locale/locale';
 
 // The sheet's rates for each grade, each from a from-date (or from the start), set here; and the due
 // they give: each person's due-total (their counted claims' rounded due figures added up; n/a when
@@ -32,6 +33,7 @@ type Form = { grade: string; pct: string; from: string; to: string };
 const EMPTY: Form = { grade: 'A', pct: '', from: '', to: '' };
 
 function RatesPanel() {
+  const fig = useFig();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const rates = useRates();
@@ -118,7 +120,7 @@ function RatesPanel() {
           {GRADES.map((g) => (
             <tr key={g} data-testid={`rate-current-row-${g}`}>
               <td>{g}</td>
-              <td data-testid={`rate-current-${g}`}>{rates.isSuccess && today ? (byGrade.get(g) ?? NA) : ''}</td>
+              <td data-testid={`rate-current-${g}`}>{fig(rates.isSuccess && today ? (byGrade.get(g) ?? NA) : '')}</td>
             </tr>
           ))}
         </tbody>
@@ -139,7 +141,7 @@ function RatesPanel() {
               <td data-testid="rate-grade">{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'start'}</td>
               <td data-testid="rate-to">{r.to ?? ''}</td>
-              <td data-testid="rate-pct">{r.pct}</td>
+              <td data-testid="rate-pct">{fig(r.pct)}</td>
               <td data-testid="rate-version">{r.version ?? 1}</td>
             </tr>
           ))}
@@ -239,6 +241,7 @@ export function personDueSum(person: Person, claims: Claim[], rates: Rate[], byG
 }
 
 function DueTotal({ person }: { person: Person }) {
+  const fig = useFig();
   const claims = useClaims();
   const rates = useRates();
   const byGrade = useRateByGrade();
@@ -246,7 +249,7 @@ function DueTotal({ person }: { person: Person }) {
   const floor = useSheetFloor();
   const late = useSheetLate();
   if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <td data-testid="person-due-total" />;
-  return <td data-testid="person-due-total">{personDueTotal(person, claims.data, rates.data, byGrade, floor, late)}</td>;
+  return <td data-testid="person-due-total">{fig(personDueTotal(person, claims.data, rates.data, byGrade, floor, late))}</td>;
 }
 
 function ExcessHead() {
@@ -254,6 +257,7 @@ function ExcessHead() {
 }
 
 function Excess({ person }: { person: Person }) {
+  const fig = useFig();
   const claims = useClaims();
   const rates = useRates();
   const byGrade = useRateByGrade();
@@ -261,7 +265,7 @@ function Excess({ person }: { person: Person }) {
   const floor = useSheetFloor();
   const late = useSheetLate();
   if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <td data-testid="person-excess" />;
-  return <td data-testid="person-excess">{personExcess(person, claims.data, rates.data, byGrade, floor, late)}</td>;
+  return <td data-testid="person-excess">{fig(personExcess(person, claims.data, rates.data, byGrade, floor, late))}</td>;
 }
 
 /**
@@ -303,10 +307,11 @@ export function sheetDueTotalClassicOf(people: Person[], claims: Claim[], rates:
 }
 
 function DueRollup() {
+  const fig = useFig();
   const total = useSheetDueTotal();
   return (
     <section data-testid="rollup-due">
-      Due total <strong data-testid="rollup-due-total">{total}</strong>
+      Due total <strong data-testid="rollup-due-total">{fig(total)}</strong>
     </section>
   );
 }

@@ -3,12 +3,14 @@ import { gradeOn, usePeople } from '../people/people';
 import { counts, heldIds, useClaims } from '../claims/claims';
 import { claimDue, sumKnown, useRates } from '../rates/rates';
 import { useSheetFloor, useSheetLate } from '../sheet/sheet';
+import { useFig } from '../locale/locale';
 
 // The sheet's due-total per calendar month, for every month (yyyy-mm) any claim on the sheet is
 // dated in, whatever its status, oldest first: the due figures (as each claim's row shows it) of
 // the claims dated in that month that count, added up (an n/a adds nothing; 0.00 with none).
 
 function MonthTotals() {
+  const fig = useFig();
   const people = usePeople();
   const claims = useClaims();
   const rates = useRates();
@@ -35,7 +37,7 @@ function MonthTotals() {
             return (
               <tr key={month} data-testid={`month-${month}`}>
                 <td>{month}</td>
-                <td data-testid={`month-${month}-due-total`}>{due}</td>
+                <td data-testid={`month-${month}-due-total`}>{fig(due)}</td>
               </tr>
             );
           })}

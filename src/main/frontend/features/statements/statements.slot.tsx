@@ -8,6 +8,7 @@ import type { Person } from '../people/people';
 import { claimsKey } from '../claims/claims';
 import { statementsKey, useStatements } from './statements';
 import type { Statement } from './statements';
+import { useFig } from '../locale/locale';
 
 // Statements: a person's statement button, which records their due-total now and binds each of
 // their counting claims to the figure it has now — or, with a date entered beside it (on or before
@@ -28,6 +29,7 @@ function StatementHeads() {
 }
 
 function PersonStatements({ person }: { person: Person }) {
+  const fig = useFig();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const statements = useStatements();
@@ -68,7 +70,7 @@ function PersonStatements({ person }: { person: Person }) {
   return (
     <>
       <td data-testid="person-statement-count">{statements.isSuccess ? mine.length : ''}</td>
-      <td data-testid="person-stated-total">{last?.dueTotal ?? ''}</td>
+      <td data-testid="person-stated-total">{fig(last?.dueTotal ?? '')}</td>
       <td data-testid="person-statement-date">{last?.date ?? ''}</td>
       <td>
         <input

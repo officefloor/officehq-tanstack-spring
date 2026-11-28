@@ -9,6 +9,7 @@ import type { Person } from '../people/people';
 import { useClaims } from '../claims/claims';
 import { equalShares, sumKnown, weightedSum } from '../rates/rates';
 import { useSheetToday } from '../sheet/sheet';
+import { useFig } from '../locale/locale';
 
 // Patrons: a person may name other people on the sheet as their patrons, one at a time from their
 // row (not themselves, not the same person twice). Patrons carry shares: 100.00 split equally among
@@ -42,6 +43,7 @@ function PatronHeads() {
 }
 
 function Backing({ patrons }: { patrons: Patron[] }) {
+  const fig = useFig();
   const claims = useClaims();
   const today = useSheetToday();
   if (!claims.isSuccess || !today) return <td data-testid="person-backing" />;
@@ -53,7 +55,7 @@ function Backing({ patrons }: { patrons: Patron[] }) {
     value: sumKnown(counted.filter((c) => c.personId === person.id).map((c) => c.settledDue as string)),
     pct: share,
   }));
-  return <td data-testid="person-backing">{weightedSum(parts)}</td>;
+  return <td data-testid="person-backing">{fig(weightedSum(parts))}</td>;
 }
 
 function PersonPatrons({ person }: { person: Person }) {

@@ -8,6 +8,7 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
 import { poolsKey, usePools } from './pools';
 import type { PoolRow } from './pools';
+import { useFig } from '../locale/locale';
 
 // Pools: a named pool (unique, trimmed, not blank) of people, each with a share percent (two
 // decimals, more than 0.00, at most 100.00). Each pool shows its total share (a retired member's
@@ -75,6 +76,7 @@ function PoolsPanel() {
 }
 
 function PoolItem({ pool }: { pool: PoolRow }) {
+  const fig = useFig();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
@@ -113,7 +115,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
   return (
     <li data-testid={`pool-row-${pool.name}`}>
       <strong data-testid="pool-name">{pool.name}</strong> — total{' '}
-      <span data-testid="pool-total-share">{pool.totalShare}</span>%, balanced{' '}
+      <span data-testid="pool-total-share">{fig(pool.totalShare)}</span>%, balanced{' '}
       <span data-testid="pool-balanced">{pool.balanced ? 'yes' : 'no'}</span>
       <ul>
         {pool.members.map((m) => (
@@ -122,7 +124,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
             data-testid={m.poolId != null ? `pool-member-${pool.name}-pool-${m.name}` : `pool-member-${pool.name}-${m.personId}`}
           >
             <span data-testid="pool-member-name">{m.poolId != null ? `pool:${m.name}` : m.name}</span>{' '}
-            <span data-testid="pool-share">{m.share}</span>%{m.retired ? ' (retired)' : ''}
+            <span data-testid="pool-share">{fig(m.share)}</span>%{m.retired ? ' (retired)' : ''}
             {m.from != null || m.to != null ? (
               <span data-testid="pool-member-dates">
                 {' '}
@@ -130,7 +132,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
               </span>
             ) : null}{' '}
             cut{' '}
-            <span data-testid="pool-cut">{m.cut ?? ''}</span>
+            <span data-testid="pool-cut">{fig(m.cut ?? '')}</span>
           </li>
         ))}
       </ul>

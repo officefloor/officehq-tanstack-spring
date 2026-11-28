@@ -6,6 +6,7 @@ import { STATUSES } from '../summary/summary.slot';
 import { usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
 import { usePersonOverdueTotal, useSheetOverdue } from '../overdue/overdue.slot';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
+import { useFig } from '../locale/locale';
 
 // The header's counters, shown at all times: the sheet's people (retired included), its claims per
 // status (as the summary counts them), and its due-total and overdue-total (as the rollups show them).
@@ -20,6 +21,7 @@ function findByName(people: Person[], user: string): Person | undefined {
 }
 
 function HeaderCounters() {
+  const fig = useFig();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const people = usePeople();
@@ -46,19 +48,19 @@ function HeaderCounters() {
       ))}
       <span>
         {' '}
-        Due <strong data-testid="header-due-total">{due}</strong>
+        Due <strong data-testid="header-due-total">{fig(due)}</strong>
       </span>
       <span>
         {' '}
-        Overdue <strong data-testid="header-overdue-total">{overdue.total}</strong>
+        Overdue <strong data-testid="header-overdue-total">{fig(overdue.total)}</strong>
       </span>
       <span>
         {' '}
-        My due <strong data-testid="my-due-total">{myDue}</strong>
+        My due <strong data-testid="my-due-total">{fig(myDue)}</strong>
       </span>
       <span>
         {' '}
-        My overdue <strong data-testid="my-overdue-total">{myOverdue}</strong>
+        My overdue <strong data-testid="my-overdue-total">{fig(myOverdue)}</strong>
       </span>
     </div>
   );

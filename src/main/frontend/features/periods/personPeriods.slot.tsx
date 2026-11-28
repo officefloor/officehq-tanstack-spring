@@ -5,6 +5,7 @@ import { useRateByGrade, useRates } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import { usePeriods } from './periods';
 import { personPeriodDue } from './periods.slot';
+import { useFig } from '../locale/locale';
 
 // Each person's due-total for every period on the sheet: the due of their claims that count dated
 // in it — live while the period is open, fixed when it was closed (0.00 for a person added since).
@@ -21,6 +22,7 @@ function PersonPeriodHeads() {
 }
 
 function PersonPeriodCells({ person }: { person: Person }) {
+  const fig = useFig();
   const periods = usePeriods();
   const claims = useClaims();
   const rates = useRates();
@@ -33,7 +35,7 @@ function PersonPeriodCells({ person }: { person: Person }) {
     <>
       {(periods.data ?? []).map((p) => (
         <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
-          {p.closed || ready ? personPeriodDue(p, person, claims.data ?? [], rates.data ?? [], byGrade, floor, late!) : ''}
+          {fig(p.closed || ready ? personPeriodDue(p, person, claims.data ?? [], rates.data ?? [], byGrade, floor, late!) : '')}
         </td>
       ))}
     </>

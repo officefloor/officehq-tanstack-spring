@@ -7,6 +7,7 @@ import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { templatesKey, useTemplates } from './templates';
 import type { TemplateRow } from './templates';
+import { useFig } from '../locale/locale';
 
 // Claim templates: a name, an amount and a note, saved from a form. Saving a name again replaces
 // that template. A blank name, or an amount the claim form would refuse, is refused.
@@ -21,6 +22,7 @@ function Templates() {
 }
 
 function TemplatesPanel() {
+  const fig = useFig();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
@@ -79,7 +81,7 @@ function TemplatesPanel() {
           {(templates.data ?? []).map((t) => (
             <tr key={t.id} data-testid={`template-row-${t.name}`}>
               <td data-testid="template-name">{t.name}</td>
-              <td data-testid="template-amount">{t.amount}</td>
+              <td data-testid="template-amount">{fig(t.amount)}</td>
               <td data-testid="template-note">{t.note}</td>
             </tr>
           ))}

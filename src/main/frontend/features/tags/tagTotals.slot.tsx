@@ -3,6 +3,7 @@ import { gradeOn, usePeople } from '../people/people';
 import { counts, heldIds, tagsOf, useClaims, useSheetTags } from '../claims/claims';
 import { claimDue, sumKnown, useRates } from '../rates/rates';
 import { useSheetFloor, useSheetLate } from '../sheet/sheet';
+import { useFig } from '../locale/locale';
 
 // The sheet's due-total per tag, for every tag ever used on the sheet: the due figures (as each
 // claim's row shows it) of the claims that count which carry the tag, added up (an n/a adds
@@ -12,6 +13,7 @@ import { useSheetFloor, useSheetLate } from '../sheet/sheet';
 const personTags = (p: { tags: string | null }) => (p.tags ? p.tags.split(',') : []);
 
 function TagTotals() {
+  const fig = useFig();
   const tags = useSheetTags();
   const people = usePeople();
   const claims = useClaims();
@@ -38,7 +40,7 @@ function TagTotals() {
             return (
               <tr key={tag} data-testid={`tag-${tag}`}>
                 <td>{tag}</td>
-                <td data-testid={`tag-${tag}-due-total`}>{due}</td>
+                <td data-testid={`tag-${tag}-due-total`}>{fig(due)}</td>
               </tr>
             );
           })}

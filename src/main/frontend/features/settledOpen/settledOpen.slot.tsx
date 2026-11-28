@@ -9,6 +9,7 @@ import type { Rate } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import { personDueSum } from '../rates/rates.slot';
+import { useFig } from '../locale/locale';
 
 // Settled and open totals: each person's due-total split by status — the due of their SETTLED claims
 // that count (at their frozen figures, corrections included) and of their OPEN and PENDING claims that
@@ -50,17 +51,19 @@ function SplitHeads() {
 }
 
 function SplitCells({ person }: { person: Person }) {
+  const fig = useFig();
   const i = useSplitInputs();
   const s = i ? personSplit(person, i.claims, i.rates, i.byGrade, i.floor, i.late) : { settled: '', open: '' };
   return (
     <>
-      <td data-testid="person-settled-total">{s.settled}</td>
-      <td data-testid="person-open-total">{s.open}</td>
+      <td data-testid="person-settled-total">{fig(s.settled)}</td>
+      <td data-testid="person-open-total">{fig(s.open)}</td>
     </>
   );
 }
 
 function SplitRollup() {
+  const fig = useFig();
   const i = useSplitInputs();
   const people = usePeople();
   let settled = '';
@@ -72,8 +75,8 @@ function SplitRollup() {
   }
   return (
     <section data-testid="rollup-settled-open">
-      Settled total <strong data-testid="rollup-settled-total">{settled}</strong>{' '}
-      Open total <strong data-testid="rollup-open-total">{open}</strong>
+      Settled total <strong data-testid="rollup-settled-total">{fig(settled)}</strong>{' '}
+      Open total <strong data-testid="rollup-open-total">{fig(open)}</strong>
     </section>
   );
 }

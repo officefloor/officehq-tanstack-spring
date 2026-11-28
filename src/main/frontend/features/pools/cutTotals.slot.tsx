@@ -5,6 +5,7 @@ import { usePeople } from '../people/people';
 import { sumKnown } from '../rates/rates';
 import { usePools } from './pools';
 import type { PoolRow } from './pools';
+import { useFig } from '../locale/locale';
 
 // Cut totals: a person's cuts across every pool they are a member of, added up (a pool that shows
 // no cuts adds nothing), and the sheet's: everyone's added up. The cuts are the server's, as the
@@ -22,18 +23,20 @@ function CutHead() {
 }
 
 function CutCell({ person }: { person: Person }) {
+  const fig = useFig();
   const pools = usePools();
-  return <td data-testid="person-cut-total">{pools.isSuccess ? personCutTotal(person.id, pools.data) : ''}</td>;
+  return <td data-testid="person-cut-total">{fig(pools.isSuccess ? personCutTotal(person.id, pools.data) : '')}</td>;
 }
 
 function CutRollup() {
+  const fig = useFig();
   const pools = usePools();
   const people = usePeople();
   const total =
     pools.isSuccess && people.isSuccess ? sumKnown(people.data.map((p) => personCutTotal(p.id, pools.data))) : '';
   return (
     <section data-testid="rollup-cut">
-      Cut total <strong data-testid="rollup-cut-total">{total}</strong>
+      Cut total <strong data-testid="rollup-cut-total">{fig(total)}</strong>
     </section>
   );
 }

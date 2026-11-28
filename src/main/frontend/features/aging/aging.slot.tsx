@@ -4,6 +4,7 @@ import { useClaims } from '../claims/claims';
 import { useRates } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import { personAging } from './aging';
+import { useFig } from '../locale/locale';
 
 // Age buckets: each person shows the due of their OPEN and PENDING claims that count, split by the
 // claim's age on the sheet's today — 0 to 30 days (a claim dated after today too), 31 to 60, 61+.
@@ -19,6 +20,7 @@ function AgingHeads() {
 }
 
 function AgingCells({ person }: { person: Person }) {
+  const fig = useFig();
   const claims = useClaims();
   const rates = useRates();
   const today = useSheetToday();
@@ -30,9 +32,9 @@ function AgingCells({ person }: { person: Person }) {
       : personAging(person, claims.data, rates.data, floor, late);
   return (
     <>
-      <td data-testid="person-aged-0-30">{a}</td>
-      <td data-testid="person-aged-31-60">{b}</td>
-      <td data-testid="person-aged-61">{c}</td>
+      <td data-testid="person-aged-0-30">{fig(a)}</td>
+      <td data-testid="person-aged-31-60">{fig(b)}</td>
+      <td data-testid="person-aged-61">{fig(c)}</td>
     </>
   );
 }
