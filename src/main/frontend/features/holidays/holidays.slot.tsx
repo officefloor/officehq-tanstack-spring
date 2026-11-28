@@ -13,7 +13,8 @@ const holidaysKey = (sheet: string) => ['sheet', sheet, 'holidays'] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The sheet's holidays, by date, and the entry that adds one. A claim's due-by, fixed when it is created, counts its
-// terms in business days, skipping weekends and the holidays on the sheet then; adding a holiday later leaves it as it is.
+// terms in business days, skipping weekends and the sheet's holidays; adding a holiday re-fixes the due-by of every claim
+// not SETTLED or VOID due on or after it, so the whole sheet is re-read.
 function Holidays({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const holidays = useQuery({
@@ -30,6 +31,12 @@ function Holidays({ sheet }: { sheet: string }) {
     },
     onSuccess: async () => {
       setDate('');
+      // the rest of the sheet first (claims' due-bys may have moved), then the list, so the new holiday shows once
+      // the sheet is read again
+      await qc.invalidateQueries({
+        queryKey: ['sheet', sheet],
+        predicate: (q) => q.queryKey[2] !== holidaysKey(sheet)[2],
+      });
       await qc.invalidateQueries({ queryKey: holidaysKey(sheet) });
     },
   });

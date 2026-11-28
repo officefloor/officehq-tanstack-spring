@@ -64,7 +64,12 @@ public class ClaimService {
     /** The due-by a claim of the person dated {@code on} is fixed with when it is created: the terms-th business day
      *  after its date, skipping Saturdays, Sundays and the sheet's holidays as they are now. */
     private LocalDate dueByOf(String sheetId, Person person, LocalDate on) {
-        return holidays.businessDaysAfter(sheetId, on, figures.terms(sheetId, person, on));
+        return holidays.businessDaysAfter(sheetId, on, termsOf(sheetId, person, on));
+    }
+
+    /** The terms a claim of the person dated {@code on} is fixed with when it is created. */
+    private int termsOf(String sheetId, Person person, LocalDate on) {
+        return figures.terms(sheetId, person, on);
     }
 
     /** Every claim on the sheet, newest first. */
@@ -102,6 +107,7 @@ public class ClaimService {
         String reference = refOf(ref);
         requireRefFree(sheetId, reference, null);
         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note), dueBy);
+        claim.fixDueBy(dueBy, termsOf(sheetId, person, on));
         claim.setCorrects(correctsNumber);
         claim.setRef(reference);
         claim.setTags(tagsOf(tags));
@@ -331,6 +337,7 @@ public class ClaimService {
         Claim kept = claims.saveAndFlush(claim);
         Claim part = new Claim(sheetId, person.getId(), amount, on, claim.getNote(),
                 dueByOf(sheetId, person, on));
+        part.fixDueBy(part.getDueBy(), termsOf(sheetId, person, on));
         // a late entry when the period of the due-by it is fixed with is soft-closed
         part.setLateEntry(periods.softClosedOn(sheetId, part.getDueBy()));
         number(sheetId, part);

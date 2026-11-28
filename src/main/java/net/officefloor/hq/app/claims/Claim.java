@@ -90,6 +90,10 @@ public class Claim {
     @Column(name = "due_by", nullable = false)
     private LocalDate dueBy;
 
+    /** The terms the due-by was fixed with: the business days after the claim's date. */
+    @Column(name = "terms", nullable = false)
+    private int terms;
+
     /** The date the claim is deferred until (set while OPEN); null when never deferred. */
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
@@ -151,6 +155,13 @@ public class Claim {
     public BigDecimal getAmount() { return amount; }
     public LocalDate getDate() { return date; }
     public LocalDate getDueBy() { return dueBy; }
+    public int getTerms() { return terms; }
+
+    /** Fix the claim's due-by with {@code terms} business days after its date. */
+    public void fixDueBy(LocalDate dueBy, int terms) {
+        this.dueBy = dueBy;
+        this.terms = terms;
+    }
     public String getNote() { return note; }
     public ClaimStatus getStatus() { return status; }
     public String getNumber() { return number; }
