@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson } from '../../api/http';
+import { HttpError, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { AppBar } from '../../slots/defs/appBar';
 import { useSession } from '../session/session';
@@ -10,7 +10,8 @@ import { sheetViewKey, useSheetView, type SheetView } from './today';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // The sheet's "today": shown, and changeable. Changing it re-reads the whole sheet, since every
-// date decision on it depends on it.
+// date decision on it depends on it. Beside it, whether the sheet is archived, and the button a
+// steward archives it with. Both actions share the sheet's one error element.
 function SheetToday() {
   const qc = useQueryClient();
   const session = useSession();
@@ -35,7 +36,15 @@ function SheetToday() {
     },
   });
 
+  const archive = useMutation({
+    mutationFn: () => postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/archive`, {}),
+    onSuccess: (s) => qc.setQueryData(sheetViewKey(s.id), s),
+  });
+
   if (!session.data?.user || sheet === '') return null;
+
+  const error = save.error ?? archive.error;
+  const status = error instanceof HttpError ? error.status : 0;
 
   return (
     <form
@@ -44,6 +53,7 @@ function SheetToday() {
         e.preventDefault();
         submitOnce(() => {
           save.reset();
+          archive.reset();
           return save.mutateAsync(date.trim());
         });
       }}
@@ -56,14 +66,36 @@ function SheetToday() {
         onChange={(e) => {
           setDate(e.target.value);
           save.reset();
+          archive.reset();
         }}
       />
       <button type="submit" data-testid="sheet-today-save" disabled={save.isPending}>
         Set today
       </button>
-      {save.isError && (
+      {' '}Archived: <strong data-testid="sheet-archived">{view.data ? (view.data.archived ? 'yes' : 'no') : ''}</strong>{' '}
+      <button
+        type="button"
+        data-testid="sheet-archive"
+        disabled={archive.isPending}
+        onClick={() =>
+          submitOnce(() => {
+            save.reset();
+            archive.reset();
+            return archive.mutateAsync();
+          })
+        }
+      >
+        Archive sheet
+      </button>
+      {error && (
         <span data-testid="sheet-error" role="alert">
-          Enter a real date as YYYY-MM-DD.
+          {status === 409
+            ? ' The sheet is archived: nothing on it can be changed.'
+            : status === 403
+              ? archive.isError
+                ? ' Only a steward may archive the sheet.'
+                : ' You may not change this sheet.'
+              : ' Enter a real date as YYYY-MM-DD.'}
         </span>
       )}
     </form>

@@ -25,6 +25,10 @@ public class Sheet {
     @Column(name = "today", nullable = false)
     private LocalDate today;
 
+    /** An archived sheet is still shown in full, and every change to it is refused. */
+    @Column(name = "archived", nullable = false)
+    private boolean archived;
+
     protected Sheet() {}
 
     public Sheet(String id, String createdBy, Instant createdAt, LocalDate today) {
@@ -39,5 +43,8 @@ public class Sheet {
     public Instant getCreatedAt() { return createdAt; }
     public LocalDate getToday() { return today; }
 
+    public boolean isArchived() { return archived; }
+
     public void setToday(LocalDate today) { this.today = today; }
+    public void archive() { this.archived = true; }
 }

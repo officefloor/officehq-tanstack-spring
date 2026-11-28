@@ -18,8 +18,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets")
 public class SheetController {
 
-    public record SheetView(String id, LocalDate today) {
-        static SheetView of(Sheet s) { return new SheetView(s.getId(), s.getToday()); }
+    public record SheetView(String id, LocalDate today, boolean archived) {
+        static SheetView of(Sheet s) { return new SheetView(s.getId(), s.getToday(), s.isArchived()); }
     }
 
     public record SetToday(@NotNull LocalDate today) {}
@@ -27,9 +27,11 @@ public class SheetController {
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
     private final SheetService service;
+    private final SheetArchiveService archives;
 
-    public SheetController(SheetService service) {
+    public SheetController(SheetService service, SheetArchiveService archives) {
         this.service = service;
+        this.archives = archives;
     }
 
     @PostMapping("/{id}/load")
@@ -50,5 +52,12 @@ public class SheetController {
                               @Valid @RequestBody SetToday body, HttpSession session) {
         String user = CurrentUser.require(session);
         return SheetView.of(service.setToday(id, user, body.today()));
+    }
+
+    /** Archive the sheet: a steward only, and only once. */
+    @PostMapping("/{id}/archive")
+    public SheetView archive(@PathVariable @Pattern(regexp = ID) String id, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return SheetView.of(archives.archive(id, user));
     }
 }

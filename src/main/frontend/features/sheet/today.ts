@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useSession } from '../session/session';
 
-export type SheetView = { id: string; today: string };
+export type SheetView = { id: string; today: string; archived: boolean };
 
 export const sheetViewKey = (sheet: string) => ['sheet', sheet, 'view'] as const;
 
