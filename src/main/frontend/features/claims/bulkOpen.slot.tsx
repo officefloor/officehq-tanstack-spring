@@ -21,7 +21,7 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-function useSelection(sheet: string): Set<number> {
+export function useSelection(sheet: string): Set<number> {
   useSyncExternalStore(subscribe, () => version);
   return selected.get(sheet) ?? new Set<number>();
 }
@@ -34,7 +34,7 @@ function setSelected(sheet: string, id: number, on: boolean) {
   changed();
 }
 
-function clearSelection(sheet: string) {
+export function clearSelection(sheet: string) {
   selected.delete(sheet);
   changed();
 }

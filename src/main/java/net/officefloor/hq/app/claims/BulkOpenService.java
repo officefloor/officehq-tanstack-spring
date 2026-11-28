@@ -35,16 +35,8 @@ public class BulkOpenService {
 
     public Result open(String sheetId, String user, Collection<Long> ids) {
         Set<Long> selected = Set.copyOf(ids);
-        Map<Long, Integer> personOrder = new HashMap<>();
-        List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
-        for (int i = 0; i < listed.size(); i++) personOrder.put(listed.get(i).getId(), i);
-        // claims come newest first; a stable sort by person keeps that order within each person
-        List<Claim> ordered = new ArrayList<>(claims.findBySheetIdOrderByListedDesc(sheetId).stream()
-                .filter(c -> selected.contains(c.getId())).toList());
-        ordered.sort((a, b) -> Integer.compare(personOrder.getOrDefault(a.getPersonId(), Integer.MAX_VALUE),
-                personOrder.getOrDefault(b.getPersonId(), Integer.MAX_VALUE)));
         int opened = 0;
-        for (Claim c : ordered) {
+        for (Claim c : inListOrder(sheetId, selected)) {
             try {
                 claimService.changeStatus(sheetId, user, c.getId(), ClaimStatus.OPEN);
                 opened++;
@@ -53,5 +45,18 @@ public class BulkOpenService {
             }
         }
         return new Result(opened, selected.size() - opened);
+    }
+
+    /** The selected claims on the sheet in list order: people as listed, a person's claims newest first. */
+    List<Claim> inListOrder(String sheetId, Set<Long> selected) {
+        Map<Long, Integer> personOrder = new HashMap<>();
+        List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
+        for (int i = 0; i < listed.size(); i++) personOrder.put(listed.get(i).getId(), i);
+        // claims come newest first; a stable sort by person keeps that order within each person
+        List<Claim> ordered = new ArrayList<>(claims.findBySheetIdOrderByListedDesc(sheetId).stream()
+                .filter(c -> selected.contains(c.getId())).toList());
+        ordered.sort((a, b) -> Integer.compare(personOrder.getOrDefault(a.getPersonId(), Integer.MAX_VALUE),
+                personOrder.getOrDefault(b.getPersonId(), Integer.MAX_VALUE)));
+        return ordered;
     }
 }

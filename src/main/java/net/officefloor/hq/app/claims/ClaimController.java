@@ -73,11 +73,13 @@ public class ClaimController {
     private final ClaimService service;
     private final QuickAddService quickAdd;
     private final BulkOpenService bulkOpen;
+    private final BulkSettleService bulkSettle;
 
     private final ClaimFigures figures;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
-                           ClaimFigures figures) {
+                           BulkSettleService bulkSettle, ClaimFigures figures) {
+        this.bulkSettle = bulkSettle;
         this.service = service;
         this.bulkOpen = bulkOpen;
         this.quickAdd = quickAdd;
@@ -138,6 +140,14 @@ public class ClaimController {
     public BulkOpenService.Result bulkOpen(@PathVariable @Pattern(regexp = ID) String sheet,
                                            @Valid @RequestBody BulkOpenForm body, HttpSession session) {
         return bulkOpen.open(sheet, CurrentUser.require(session), body.ids());
+    }
+
+    /** Settle the selected claims together, in list order, each by the rules of settling one claim; each that
+     *  cannot be settled is left as it is (one that goes to PENDING counts as settled). */
+    @PostMapping("/claims/bulk-settle")
+    public BulkSettleService.Result bulkSettle(@PathVariable @Pattern(regexp = ID) String sheet,
+                                               @Valid @RequestBody BulkOpenForm body, HttpSession session) {
+        return bulkSettle.settle(sheet, CurrentUser.require(session), body.ids());
     }
 
     /** Settle an OPEN claim (PENDING instead when a clerk settles it above the clerk limit). */
