@@ -1206,10 +1206,13 @@ public class ClaimService {
     /**
      * A steward rejects a PENDING claim with a reason: it goes back to OPEN, bound again by its
      * person's last statement if that statement included it. Refused (409) for a claim that is not
-     * PENDING or a user who is not a steward.
+     * PENDING or a user who is not a steward; refused (400) for a blank reason.
      */
     @Transactional
     public Claim reject(String sheetId, Long id, String reason, String by) {
+        if (reason == null || reason.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a reason is required to reject a claim");
+        }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = pending(sheetId, id, by);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
