@@ -1,0 +1,308 @@
+diff --git a/src/main/frontend/features/importPeople/importPeople.slot.tsx b/src/main/frontend/features/importPeople/importPeople.slot.tsx
+index 576a9398..bfc27fe0 100644
+--- a/src/main/frontend/features/importPeople/importPeople.slot.tsx
++++ b/src/main/frontend/features/importPeople/importPeople.slot.tsx
+@@ -9,7 +9,7 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ type Result = { added: number; updated: number };
+ 
+ // The people import box: lines of name,grade,terms,contact (terms and contact may be absent or
+-// blank) are applied in order, as the person form would: a line naming a person on the sheet (by name
++// blank; a blank grade is the sheet's default grade) are applied in order, as the person form would: a line naming a person on the sheet (by name
+ // or alias) updates them (grade from the sheet's today; terms and contact when given), any other adds. Every line is checked with the person
+ // form's rules first (a name or contact repeated within the paste is refused too); if any line fails
+ // nothing is added and the box shows an error. Shows how many were added and updated; the count is gone while the
+@@ -67,7 +67,7 @@ function ImportBox() {
+       {importing.isError && (
+         <span data-testid="import-error">
+           {' '}Each line needs a name and contact not in use (nor repeated in the paste), a grade of A, B
+-          or C, and terms of 0 to 36500 days or blank; nothing was imported.
++          or C (or blank for the sheet's default grade), and terms of 0 to 36500 days or blank; nothing was imported.
+         </span>
+       )}
+     </form>
+diff --git a/src/main/frontend/features/quickAdd/quickAdd.slot.tsx b/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
+index 66a9c6f1..d82548af 100644
+--- a/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
++++ b/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
+@@ -10,7 +10,7 @@ import { claimsKey } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ 
+ // The quick-add bar over the people list: a name and an amount make a DRAFT claim dated the
+-// sheet's entry date (else its today) with an empty note; a name not on the sheet adds that person first (grade A).
++// sheet's entry date (else its today) with an empty note; a name not on the sheet adds that person first (the sheet's default grade, A unless set).
+ function QuickAdd() {
+   const [sheet] = useCurrentSheet();
+   // a fresh bar (nothing typed, no old error) for each sheet loaded
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 509d347c..9595b784 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -74,6 +74,9 @@ import { useFig } from '../locale/locale';
+ // The rounding mode (half-up or half-even; blank: none; dated like the floor): a claim whose date has one in
+ // force rounds every live figure by it; with none in force, by the policy date.
+ 
++// The default grade (A, B or C; blank: none — A; not dated): the grade a person added by the quick-add bar
++// gets, and that of an import line with a blank grade. Changing it changes no one.
++
+ // The parent sheet (a sheet id; blank: none; not dated): a grade with no rate in force on a date on this sheet
+ // takes the parent's then, else the parent's parent's, up to three sheets up. It must be a sheet that has been
+ // loaded, not this sheet, and not one that has this sheet as an ancestor.
+@@ -82,9 +85,9 @@ const GRADES = ['A', 'B', 'C'] as const;
+ const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+ type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
+ const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
+-type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'escalate-after' | 'review-sla' | 'entry-date' | 'pot' | 'alert-threshold' | 'proof-kinds' | 'parent' | 'fiscal-start-month' | 'rounding';
+-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'grace-days', 'escalate-after', 'review-sla', 'entry-date', 'pot', 'alert-threshold', 'proof-kinds', 'parent', 'fiscal-start-month', 'rounding', ...PERM_KEYS];
+-const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'review-threshold': '', 'grace-days': '', 'escalate-after': '', 'review-sla': '', 'entry-date': '', pot: '', 'alert-threshold': '', 'proof-kinds': '', parent: '', 'fiscal-start-month': '', rounding: '' };
++type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'escalate-after' | 'review-sla' | 'entry-date' | 'pot' | 'alert-threshold' | 'proof-kinds' | 'parent' | 'fiscal-start-month' | 'rounding' | 'default-grade';
++const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'grace-days', 'escalate-after', 'review-sla', 'entry-date', 'pot', 'alert-threshold', 'proof-kinds', 'parent', 'fiscal-start-month', 'rounding', 'default-grade', ...PERM_KEYS];
++const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'review-threshold': '', 'grace-days': '', 'escalate-after': '', 'review-sla': '', 'entry-date': '', pot: '', 'alert-threshold': '', 'proof-kinds': '', parent: '', 'fiscal-start-month': '', rounding: '', 'default-grade': '' };
+ /** The settings saved from a from-date; the policy date, the period numbering from-date and the permission matrix are not dated. */
+ const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'rounding']);
+ type Change = { key: Key; value: string; from?: string };
+@@ -287,6 +290,10 @@ function SettingsPanel() {
+           Fiscal year start month {field('fiscal-start-month', 'Month 1 to 12', 'numeric')}
+         </label>{' '}
+         now <span data-testid="setting-fiscal-start-month-current">{fig(info.data?.fiscalStartMonth ?? '')}</span>{' '}
++        <label>
++          Default grade {field('default-grade', 'A, B or C (blank: A)', 'text')}
++        </label>{' '}
++        now <span data-testid="setting-default-grade-current">{info.data?.defaultGrade ?? ''}</span>{' '}
+         <fieldset data-testid="permission-matrix">
+           <legend>Permission matrix (roles, comma separated; blank: standing rule)</legend>
+           {PERM_ACTIONS.map((a) => (
+@@ -304,7 +311,7 @@ function SettingsPanel() {
+         {save.isError && (
+           <span data-testid="settings-error">
+             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
+-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, a review threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an escalation gap of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none, an alert threshold of 0.00 or more (up to two decimals), or blank for off, proof kinds as a comma separated list of receipt and photo, or blank for none, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor, or blank for none, a fiscal year start month of 1 to 12, a rounding mode of half-up or half-even, or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
++            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, a review threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an escalation gap of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none, an alert threshold of 0.00 or more (up to two decimals), or blank for off, proof kinds as a comma separated list of receipt and photo, or blank for none, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor, or blank for none, a fiscal year start month of 1 to 12, a rounding mode of half-up or half-even, or blank for none, a default grade of A, B or C, or blank for A; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/sheet/sheet.ts b/src/main/frontend/features/sheet/sheet.ts
+index e49c9d5f..8a6a616a 100644
+--- a/src/main/frontend/features/sheet/sheet.ts
++++ b/src/main/frontend/features/sheet/sheet.ts
+@@ -11,7 +11,7 @@ export type Dated = { from: string; value: string | null };
+  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
+  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
+  */
+-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; noteThreshold?: string | null; reviewThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; proofKinds?: string | null; rounding?: string | null };
++export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; noteThreshold?: string | null; reviewThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; proofKinds?: string | null; rounding?: string | null; defaultGrade?: string | null };
+ 
+ /** The sheet's starting floor and late percent: in force before every from-date recorded. */
+ export const START_FLOOR = '1.00';
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+index 61dd5804..e1d7cc49 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonImportService.java
+@@ -5,6 +5,7 @@ import java.util.HashSet;
+ import java.util.List;
+ import java.util.Locale;
+ import java.util.Set;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+@@ -12,7 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
+ 
+ /**
+  * The people import box: each line {@code name,grade,terms,contact} (terms and contact may be absent or
+- * blank; blank lines are skipped) is applied in order. A line whose name matches a person on the sheet
++ * blank; a blank grade is the sheet's default grade; blank lines are skipped) is applied in order. A line whose name matches a person on the sheet
+  * (by name or alias, as names are compared) updates that person as the person form would: their grade
+  * is recorded from the sheet's today, and their terms and contact are set when the line gives them (kept
+  * otherwise). Any other line adds a person, as the person form would. Every line is checked with the
+@@ -30,8 +31,10 @@ public class PersonImportService {
+ 
+     private final PersonService people;
+     private final PersonRepository repository;
++    private final SheetService sheets;
+ 
+-    public PersonImportService(PersonService people, PersonRepository repository) {
++    public PersonImportService(PersonService people, PersonRepository repository, SheetService sheets) {
++        this.sheets = sheets;
+         this.people = people;
+         this.repository = repository;
+     }
+@@ -47,12 +50,19 @@ public class PersonImportService {
+         Set<String> names = new HashSet<>();
+         Set<String> contacts = new HashSet<>();
+         int n = 0;
++        String defaultGrade = null;
+         for (String raw : text.split("\\r?\\n")) {
+             n++;
+             if (raw.isBlank()) {
+                 continue;
+             }
+             Line l = parse(raw, n);
++            if (l.grade() == null) {
++                if (defaultGrade == null) {
++                    defaultGrade = sheets.defaultGrade(sheetId);
++                }
++                l = new Line(l.name(), defaultGrade, l.terms(), l.contact());
++            }
+             if (!names.add(PersonService.key(l.name()))) {
+                 throw refused(n, l.name() + " is repeated in the paste");
+             }
+@@ -107,8 +117,10 @@ public class PersonImportService {
+             throw refused(n, "a name is required, up to " + MAX_NAME + " characters");
+         }
+         String grade = f[1].trim();
+-        if (!grade.matches("[ABC]")) {
+-            throw refused(n, "the grade must be A, B or C");
++        if (grade.isEmpty()) {
++            grade = null;
++        } else if (!grade.matches("[ABC]")) {
++            throw refused(n, "the grade must be A, B or C, or blank for the sheet's default grade");
+         }
+         Integer terms = null;
+         if (f.length > 2 && !f[2].isBlank()) {
+diff --git a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+index 8aeb962e..d2bcaf67 100644
+--- a/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
++++ b/src/main/java/net/officefloor/hq/app/quickadd/QuickAddService.java
+@@ -6,24 +6,26 @@ import net.officefloor.hq.app.claim.ClaimService;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.person.PersonService;
++import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ /**
+  * The quick-add bar: a DRAFT claim for a person named by typing, dated the sheet's entry date (else its today) with an
+- * empty note. A name not on the sheet adds that person first, with grade A. The whole quick-add is
++ * empty note. A name not on the sheet adds that person first, with the sheet's default grade (A unless set). The whole quick-add is
+  * one change: a refused claim leaves no new person behind and writes nothing.
+  */
+ @Service
+ public class QuickAddService {
+ 
+-    public static final String NEW_PERSON_GRADE = "A";
+-
+     private final PersonRepository people;
+     private final PersonService personService;
+     private final ClaimService claimService;
++    private final SheetService sheets;
+ 
+-    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService) {
++    public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService,
++            SheetService sheets) {
++        this.sheets = sheets;
+         this.people = people;
+         this.personService = personService;
+         this.claimService = claimService;
+@@ -32,7 +34,7 @@ public class QuickAddService {
+     @Transactional
+     public Claim add(String sheetId, String name, BigDecimal amount, String by) {
+         Person person = people.findBySheetIdAndNameOrAlias(sheetId, name)
+-                .orElseGet(() -> personService.add(sheetId, name, NEW_PERSON_GRADE, null, null, by));
++                .orElseGet(() -> personService.add(sheetId, name, sheets.defaultGrade(sheetId), null, null, by));
+         return claimService.add(sheetId, person.getId(), amount, null, "", by);
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Settings.java b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+index 158e30e5..c8ef98d9 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Settings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+@@ -42,6 +42,9 @@ public final class Settings {
+     /** The fiscal year start month: 1 to 12, not dated; none: 1 (January). */
+     public static final String FISCAL_START_MONTH = "fiscal-start-month";
+     public static final int START_FISCAL_START_MONTH = 1;
++    /** The default grade: A, B or C, not dated; none: A. A person added by the quick-add bar, or by an import line with a blank grade, gets it. */
++    public static final String DEFAULT_GRADE = "default-grade";
++    public static final String START_DEFAULT_GRADE = "A";
+     /** The rounding mode: half-up or half-even, dated like the floor; none: the policy date decides. */
+     public static final String ROUNDING = "rounding";
+     public static final String HALF_UP = "half-up";
+@@ -237,6 +240,17 @@ public final class Settings {
+         return v == null ? START_FISCAL_START_MONTH : Integer.parseInt(v);
+     }
+ 
++    /** The sheet's default grade as recorded (not dated); none: blank (A in force). */
++    public String defaultGradeRecorded() {
++        return valueOn(DEFAULT_GRADE, null);
++    }
++
++    /** The sheet's default grade in force (not dated): the recorded one, else A. */
++    public String defaultGrade() {
++        String v = defaultGradeRecorded();
++        return v == null ? START_DEFAULT_GRADE : v;
++    }
++
+     /** The calendar year in which the first day of the fiscal year containing this date falls. */
+     public int fiscalYearOf(LocalDate on) {
+         return on.getMonthValue() >= fiscalStartMonth() ? on.getYear() : on.getYear() - 1;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 107fe5be..4ee51034 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -44,7 +44,7 @@ public class SheetController {
+             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, String reviewThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
+             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
+             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
+-            String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds) {
++            String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade) {
+         static SheetView of(Sheet s, Settings settings) {
+             LocalDate today = s.getToday();
+             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
+@@ -85,7 +85,8 @@ public class SheetController {
+                     settings.fiscalStartMonth(),
+                     settings.alertThreshold() == null ? null : settings.alertThreshold().toPlainString(),
+                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
+-                    settings.reviewSla(), String.join(",", settings.proofKinds()));
++                    settings.reviewSla(), String.join(",", settings.proofKinds()),
++                    settings.defaultGradeRecorded());
+         }
+     }
+ 
+@@ -245,6 +246,16 @@ public class SheetController {
+         }
+     }
+ 
++    /** The default grade's new value: A, B or C, or blank: none (A). */
++    public record GradeForm(
++            @Size(max = 30) @Pattern(regexp = "\\s*([ABC])?\\s*") String value,
++            @NotBlank @Size(max = 100) String by) {
++
++        String gradeValue() {
++            return value == null || value.isBlank() ? null : value.trim();
++        }
++    }
++
+     private static boolean isDateOrBlank(String value) {
+         try {
+             dateOrNone(value);
+@@ -509,6 +520,13 @@ public class SheetController {
+                 Integer.toString(body.monthValue()), body.by().trim()));
+     }
+ 
++    /** Change the sheet's default grade (A, B or C; blank: none — A); not dated, it changes no one. */
++    @PutMapping("/{id}/settings/default-grade")
++    public SheetView setDefaultGrade(@PathVariable @NotBlank @Size(max = 100) String id,
++            @Valid @RequestBody GradeForm body) {
++        return view(service.setUndated(id.trim(), Settings.DEFAULT_GRADE, body.gradeValue(), body.by().trim()));
++    }
++
+     /** Change the sheet's entry date (blank: off — a new claim defaults to the sheet's today); not dated. */
+     @PutMapping("/{id}/settings/entry-date")
+     public SheetView setEntryDate(@PathVariable @NotBlank @Size(max = 100) String id,
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 0ab837eb..87397bb0 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -202,6 +202,12 @@ public class SheetService {
+         return entry != null ? entry : today(sheetId);
+     }
+ 
++    /** The sheet's default grade (not dated): the grade a new person gets from the quick-add bar or a blank-grade import line; none set: A. */
++    @Transactional(readOnly = true)
++    public String defaultGrade(String sheetId) {
++        return settings(sheetId).defaultGrade();
++    }
++
+     /** The sheet's dated settings as the store holds them now. */
+     @Transactional(readOnly = true)
+     public Settings settings(String sheetId) {

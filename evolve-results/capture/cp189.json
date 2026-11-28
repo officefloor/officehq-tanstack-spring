@@ -1,0 +1,64 @@
+{
+  "checkpoint": 189,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp189_default-grade",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a default grade (settings, one of the grades, blank means A, not dated;\nSETTING_CHANGED key=default-grade value=<grade>; anything else is refused). The quick-add bar gives\na new person that grade, and an import line with a blank grade uses it. Changing it changes no\none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a default grade (settings, one of the grades, blank means A, not dated;\nSETTING_CHANGED key=default-grade value=<grade>; anything else is refused). The quick-add bar gives\na new person that grade, and an import line with a blank grade uses it. Changing it changes no\none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "240b6af2d4d235d5599062e30e830df20068dd61",
+  "reset_sha": "",
+  "preagent_sha": "4b029dd73452d226a40d8fa0712bda3f541a48c3",
+  "prev_sha": "4b029dd73452d226a40d8fa0712bda3f541a48c3",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8667596000000001,
+    "input_tokens": 48,
+    "output_tokens": 8416,
+    "cache_read_tokens": 1056358,
+    "cache_creation_tokens": 60872,
+    "num_turns": 23,
+    "duration_ms": 241150,
+    "duration_api_ms": 83594,
+    "model": "claude-opus-5-5",
+    "session_id": "7af7bdc5-64d5-43ef-b7c8-aa8a1ba9ad2d",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a default grade setting, and `bin/e2e` passes all 4 acceptance tests.\n\n**How it behaves**\n- **Saving it:** the value must be A, B or C, or blank. Anything else, such as `D`, shows `settings-error` and writes nothing. It isn't dated. A save writes `SETTING_CHANGED sheet=<id> by=<user> key=default-grade value=<grade>` to the audit file, with an empty value when blank.\n- **What it shows:** `setting-default-grade-current` shows the stored value. When the setting is blank it shows blank, but grade A applies.\n- **Quick-add:** a new person added from the quick-add bar gets the default grade instead of always A.\n- **Import:** a line with a blank grade (`Ben,`) gets the default grade. Before, a blank grade was refused. A grade typed on the line is still used.\n- **Existing people:** changing the setting regrades no one and moves no figures.\n\n**One thing to confirm:** an import line with a blank grade that names someone already on the sheet also uses the default grade, so it can change that person's grade. I read \"an import line with a blank grade uses it\" as covering both new and existing people. The other reading is that it should keep the person's current grade. The tests only check new people, so this is easy to change if you meant the other.\n\n**Changes by area**\n- **Server:**\n  - `Settings.java` and `SheetService.java`: the setting and how its value is read.\n  - `SheetController.java`: a new `PUT /api/sheets/{id}/settings/default-grade` endpoint, and the sheet info now returns `defaultGrade`.\n  - `QuickAddService.java`: uses the default grade.\n  - `PersonImportService.java`: accepts a blank grade.\n- **Front end:**\n  - `settings.slot.tsx`: a \"Default grade\" field and its current value.\n  - `sheet.ts`: the type now includes the new field.\n  - `importPeople.slot.tsx` and `quickAdd.slot.tsx`: updated comments and error wording.\n\nNo database migration was needed because the setting is stored with the sheet's other settings.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8667596000000001,
+        "num_turns": 23,
+        "duration_ms": 241150,
+        "duration_api_ms": 83594,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp189.agent.jsonl",
+  "agent_diff_file": "cp189.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
