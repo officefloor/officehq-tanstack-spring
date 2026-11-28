@@ -1,0 +1,15 @@
+diff --git a/src/main/frontend/features/export/exportPeople.slot.tsx b/src/main/frontend/features/export/exportPeople.slot.tsx
+index a71c3bb2..8033c9db 100644
+--- a/src/main/frontend/features/export/exportPeople.slot.tsx
++++ b/src/main/frontend/features/export/exportPeople.slot.tsx
+@@ -19,7 +19,9 @@ import type { PoolRow } from '../pools/pools';
+ // and due-total as shown — one line per person in list order, retired people included. The sheet
+ // is re-read from the store when the button is pressed, so the file holds what it holds now — or,
+ // while the screen's as-of date is set, what it held then: the reads go through getJson, which
+-// carries the as-of date, so every figure (grade, retired-from, due, cut) is the as-of one.
++// carries the as-of date, so every figure (grade, retired-from, due, cut) is the as-of one. Likewise,
++// while the screen's preview date is set, getJson carries it, so the file holds the preview figures
++// (the sheet's today is the preview date, over its current records).
+ 
+ /** A CSV value: wrapped in double quotes (any quote inside doubled) when it holds a comma, a quote or a line break. */
+ export function csvValue(v: string): string {
