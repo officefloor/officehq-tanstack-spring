@@ -34,6 +34,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const editing = mine.find((c) => c.id === editingId);
+  // Only a DRAFT can be edited: pressing Edit on any other claim is refused with that claim's
+  // error, until the next action on it. (An OPEN claim is changed by voiding it and adding anew.)
+  const [editRefusedId, setEditRefusedId] = useState<number | undefined>(undefined);
   // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate in
   // force on the claim's date, n/a when no rate of the grade applies on that date.
   const people = usePeople(sheet);
@@ -69,6 +72,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const changeStatus = (id: number, action: StatusAction) => {
     actOnce(() => {
       act.reset();
+      if (editRefusedId === id) setEditRefusedId(undefined);
       return act.mutateAsync({ id, action });
     });
   };
@@ -80,6 +84,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const open = (c: Claim) => {
     save.reset();
     if (act.variables?.id === c.id) act.reset();
+    if (c.status !== 'DRAFT') {
+      setEditRefusedId(c.id);
+      if (editingId !== undefined) close();
+      return;
+    }
+    setEditRefusedId(undefined);
     setEditingId(c.id);
     setFields({ amount: c.amount, date: c.date, note: c.note });
   };
@@ -124,7 +134,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 Cancel
               </button>
             )}
-            {act.isError && act.variables?.id === c.id && (
+            {editRefusedId === c.id ? (
+              <span data-testid="claim-error" role="alert">
+                {' '}Only a DRAFT claim can be edited; void this {c.status} claim and add a new one instead.
+              </span>
+            ) : act.isError && act.variables?.id === c.id && (
               <span data-testid="claim-error" role="alert">
                 {' '}{act.error instanceof HttpError && act.error.status === 403
                   ? 'You opened this claim, so someone else must settle it.'
@@ -154,7 +168,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
             {save.error instanceof HttpError && save.error.status === 409
-              ? 'A claim dated inside a closed period cannot be added or changed.'
+              ? 'A claim dated inside a closed period, or one no longer a DRAFT, cannot be added or changed.'
               : 'Enter an amount of 0.00 or more with up to two decimals, and a real date as YYYY-MM-DD.'}
           </span>
         )}

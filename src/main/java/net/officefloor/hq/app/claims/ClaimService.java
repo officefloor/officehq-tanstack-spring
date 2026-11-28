@@ -58,12 +58,16 @@ public class ClaimService {
         return saved;
     }
 
-    /** Change a claim's amount, date and note; a blank date takes the sheet's today. Refused (409, nothing written)
-     *  when the claim is dated, or would be moved, inside a closed period. */
+    /** Change a DRAFT claim's amount, date and note; a blank date takes the sheet's today. Refused (409, nothing
+     *  written) when the claim is not a DRAFT — an open claim is changed by voiding it and adding a new one — or is
+     *  dated, or would be moved, inside a closed period. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be edited");
+        }
         LocalDate on = dateOr(sheetId, date);
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, on);
@@ -94,19 +98,17 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
         }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        // the audit line carries the number the claim had, even when voiding clears it
-        Integer number = claim.getNumber();
+        // a claim keeps its number once opened, voided too; a number is never given out again
         if (next == ClaimStatus.OPEN) {
-            number = sheets.nextClaimNumber(sheetId);
+            claim.setNumber(sheets.nextClaimNumber(sheetId));
             claim.setOpenedBy(user);
         }
-        claim.setNumber(next == ClaimStatus.VOID ? null : number);
         claim.setStatus(next);
         Person person = personOf(sheetId, claim.getPersonId());
         // settling fixes the due at its figure now; later rate or grade changes do not alter it
         if (next == ClaimStatus.SETTLED) claim.setSettledDue(figureOf(sheetId, person, claim));
         Claim saved = claims.saveAndFlush(claim);
-        events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved, number));
+        events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
     }

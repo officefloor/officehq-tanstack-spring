@@ -22,9 +22,10 @@ public record ClaimChanged(String event, String sheetId, String user, String per
 
     /**
      * A claim moved to {@code status}: CLAIM_OPENED, CLAIM_SETTLED or CLAIM_VOIDED, carrying
-     * {@code number}, the number the claim had (a voided claim's is cleared once voided).
+     * the claim's number (a voided claim keeps the number it had).
      */
-    static ClaimChanged statusChanged(String user, String person, Claim c, Integer number) {
+    static ClaimChanged statusChanged(String user, String person, Claim c) {
+        Integer number = c.getNumber();
         String event = switch (c.getStatus()) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";

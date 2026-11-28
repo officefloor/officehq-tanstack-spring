@@ -6,7 +6,7 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
 /**
  * A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, its status,
- * its number on the sheet — given when opened, null while DRAFT and once VOID — and the due fixed
+ * its number on the sheet — given when opened, null while DRAFT, kept once VOID — and the due fixed
  * when it was settled (null when not settled, or settled while its grade had no rate: then it stays live),
  * and who opened it (null while never opened) — that user may not settle it; whether its person's latest
  * statement bound it (`stated`) and the figure it bound it to (`statedDue`; null when unbound, or bound while n/a).
