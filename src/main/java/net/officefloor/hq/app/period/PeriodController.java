@@ -104,6 +104,7 @@ public class PeriodController {
 
     /** Generate one period per calendar month between two dates. */
     @PostMapping("/generate")
+    @net.officefloor.hq.app.role.ViewerGoesThrough
     public Generated generate(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody GenerateForm body) {
         String id = sheet.trim();
@@ -142,6 +143,14 @@ public class PeriodController {
     public Generated rollover(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody RolloverForm body) {
         return new Generated(service.rollover(sheet.trim(), Integer.parseInt(body.year().trim()), body.by().trim()));
+    }
+
+    /** Undo the sheet's last rollover (the steward who made it, the same sheet-today). */
+    @PostMapping("/rollover/undo")
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NO_CONTENT)
+    public void undoRollover(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody ByForm body) {
+        service.undoRollover(sheet.trim(), body.by().trim());
     }
 
     /** The generate-quarters form: a year (yyyy). */

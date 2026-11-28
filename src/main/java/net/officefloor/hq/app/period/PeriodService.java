@@ -27,10 +27,15 @@ public class PeriodService {
     private final RoleService roles;
     private final net.officefloor.hq.app.person.PersonRepository people;
     private final net.officefloor.hq.app.pool.PoolHistoryService poolCuts;
+    private final RolloverRepository rollovers;
+    private final net.officefloor.hq.app.claim.ClaimRepository claims;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit,
             RollupService rollup, RoleService roles, net.officefloor.hq.app.person.PersonRepository people,
-            net.officefloor.hq.app.pool.PoolHistoryService poolCuts) {
+            net.officefloor.hq.app.pool.PoolHistoryService poolCuts, RolloverRepository rollovers,
+            net.officefloor.hq.app.claim.ClaimRepository claims) {
+        this.rollovers = rollovers;
+        this.claims = claims;
         this.poolCuts = poolCuts;
         this.people = people;
         this.rollup = rollup;
@@ -100,6 +105,9 @@ public class PeriodService {
         }
         sheets.load(sheetId);
         sheetRows.findForUpdate(sheetId).orElseThrow();
+        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
+            return 0; // a viewer's (or an archived sheet's) generate goes through and makes nothing
+        }
         List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromDateAsc(sheetId));
         int made = 0;
         for (java.time.YearMonth m = java.time.YearMonth.from(from); !m.isAfter(java.time.YearMonth.from(to)); m = m.plusMonths(1)) {
@@ -122,7 +130,7 @@ public class PeriodService {
      * the fiscal year generator does, then add each person's open figure at the end of the old year's
      * last period (the due of their claims that count, belonging to a period of the old year, OPEN or
      * PENDING at that period's end) to their opening balance for the new year's first period, each
-     * that is not 0.00 written as OPENING_SET, then ROLLOVER. Only a steward may roll over (403); refused when the old
+     * that is not 0.00 written as OPENING_SET (none when the year was already rolled over and not undone), then ROLLOVER. Only a steward may roll over (403); refused when the old
      * year has no periods (409). Returns how many periods were made.
      */
     @Transactional
@@ -149,13 +157,22 @@ public class PeriodService {
         java.time.YearMonth newFirst = oldFirst.plusYears(1);
         LocalDate newFrom = newFirst.atDay(1);
         LocalDate newTo = newFirst.plusMonths(11).atEndOfMonth();
+        java.util.Set<Long> before = new java.util.HashSet<>();
+        periods.findBySheetIdOrderByFromDateAsc(sheetId).forEach(p -> before.add(p.getId()));
         int made = generate(sheetId, newFrom, newTo, by);
 
         List<Period> all = periods.findBySheetIdOrderByFromDateAsc(sheetId);
+        // kept as the sheet's last rollover, so whoever made it may undo it the same sheet-today
+        Rollover record = rollovers.findById(sheetId).orElseGet(() -> new Rollover(sheetId));
+        // a year already rolled over has carried its open figures once: rolled over again, it carries none
+        boolean again = record.getRolledYears().contains(year);
+        record.reset(year, by, sheets.today(sheetId));
+        record.getRolledYears().add(year);
+        all.stream().map(Period::getId).filter(id -> !before.contains(id)).forEach(record.getPeriodIds()::add);
         java.util.Optional<Period> first = all.stream().filter(p -> p.contains(newFrom)).findFirst()
                 .or(() -> all.stream().filter(p -> !p.getFromDate().isBefore(newFrom) && !p.getFromDate().isAfter(newTo))
                         .findFirst());
-        if (first.isPresent()) {
+        if (first.isPresent() && !again) {
             Period target = first.get();
             Map<Long, String> names = new java.util.HashMap<>();
             people.findBySheetIdOrderByPositionAscIdAsc(sheetId).forEach(p -> names.put(p.getId(), p.getName()));
@@ -165,13 +182,59 @@ public class PeriodService {
                     continue; // nothing carried: the opening balance is unchanged, so nothing is written
                 }
                 target.addOpening(e.getKey(), amount);
+                record.getOpenings().merge(e.getKey(), amount, java.math.BigDecimal::add);
+                record.setOpeningPeriodId(target.getId());
                 audit.change("OPENING_SET", sheetId, by, "name", names.get(e.getKey()), "period", target.getName(),
                         "amount", amount.toPlainString());
             }
             periods.saveAndFlush(target);
         }
+        rollovers.saveAndFlush(record);
         audit.change("ROLLOVER", sheetId, by, "fy", "FY" + year, "periods", made);
         return made;
+    }
+
+    /**
+     * Undo the sheet's last rollover: the periods it generated are removed and the opening balances it
+     * set are taken back, written as ROLLOVER_UNDONE. Refused (409) when there is no rollover to undo,
+     * when the sheet's today is no longer the day it was made, when anyone but the steward who made it
+     * asks, or when a claim now belongs to one of the periods it generated (its period date falls in
+     * one, whatever its status).
+     */
+    @Transactional
+    public void undoRollover(String sheetId, String by) {
+        sheets.load(sheetId);
+        sheetRows.findForUpdate(sheetId).orElseThrow();
+        Rollover record = rollovers.findById(sheetId).filter(r -> !r.isUndone())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no rollover to undo"));
+        if (!record.getMadeBy().equals(by) || roles.roleOf(sheetId, by) != net.officefloor.hq.app.role.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only the steward who rolled over may undo it");
+        }
+        if (!record.getMadeOn().equals(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a rollover may be undone only the day it was made");
+        }
+        List<Period> generated = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
+                .filter(p -> record.getPeriodIds().contains(p.getId()))
+                .toList();
+        boolean used = claims.findBySheetIdOrderByIdDesc(sheetId).stream()
+                .map(net.officefloor.hq.app.claim.Claim::getPeriodDate)
+                .filter(java.util.Objects::nonNull)
+                .anyMatch(d -> generated.stream().anyMatch(p -> p.contains(d)));
+        if (used) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim belongs to a period the rollover made");
+        }
+        Long target = record.getOpeningPeriodId();
+        if (target != null && !record.getPeriodIds().contains(target)) {
+            periods.findById(target).ifPresent(p -> {
+                record.getOpenings().forEach(p::takeOpening);
+                periods.saveAndFlush(p);
+            });
+        }
+        periods.deleteAll(generated);
+        periods.flush();
+        record.markUndone();
+        rollovers.saveAndFlush(record);
+        audit.change("ROLLOVER_UNDONE", sheetId, by, "fy", "FY" + record.getFy());
     }
 
     /**

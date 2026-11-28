@@ -177,6 +177,16 @@ public class Period {
         personOpenings.merge(personId, amount, BigDecimal::add);
     }
 
+    /** Take an amount back off a person's opening balance for the period (back to none at 0.00). */
+    public void takeOpening(Long personId, BigDecimal amount) {
+        BigDecimal left = personOpenings.getOrDefault(personId, BigDecimal.ZERO).subtract(amount);
+        if (left.signum() == 0) {
+            personOpenings.remove(personId);
+        } else {
+            personOpenings.put(personId, left);
+        }
+    }
+
     /** Each person's fixed due-total for the period, by person id (empty while open). */
     public Map<Long, BigDecimal> getPersonTotals() {
         return personTotals;
