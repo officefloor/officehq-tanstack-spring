@@ -1,0 +1,39 @@
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 328176d7..f185fb54 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -130,7 +130,8 @@ public class PeriodService {
+      * the fiscal year generator does, then add each person's open figure at the end of the old year's
+      * last period (the due of their claims that count, belonging to a period of the old year, OPEN or
+      * PENDING at that period's end) to their opening balance for the new year's first period, each
+-     * that is not 0.00 written as OPENING_SET (none when the year was already rolled over and not undone), then ROLLOVER. Only a steward may roll over (403); refused when the old
++     * that is not 0.00 written as OPENING_SET (none when the year was already rolled over and not undone), then ROLLOVER,
++     * then soft-close each period of the old year still open, in start-date order, as a soft close would. Only a steward may roll over (403); refused when the old
+      * year has no periods (409). Returns how many periods were made.
+      */
+     @Transactional
+@@ -191,6 +192,12 @@ public class PeriodService {
+         }
+         rollovers.saveAndFlush(record);
+         audit.change("ROLLOVER", sheetId, by, "fy", "FY" + year, "periods", made);
++        // every period of the old year still open is soft-closed, in start-date order
++        for (Period period : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
++            if (!period.isClosed() && !period.getFromDate().isBefore(oldFrom) && !period.getFromDate().isAfter(oldTo)) {
++                doSoftClose(period, by);
++            }
++        }
+         return made;
+     }
+ 
+@@ -299,6 +306,11 @@ public class PeriodService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     period.isSoft() ? "the period is already soft-closed" : "the period is already closed");
+         }
++        return doSoftClose(period, by);
++    }
++
++    private Period doSoftClose(Period period, String by) {
++        String sheetId = period.getSheetId();
+         period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()),
+                 carried(period), true);
+         period.fixCuts(poolCuts.cutsNow(sheetId));
