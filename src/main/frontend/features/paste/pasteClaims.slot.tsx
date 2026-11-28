@@ -9,9 +9,11 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
 type Result = { added: number };
 
 // The paste box: lines of name,amount,date,note (the note may hold commas; a blank date takes the
-// sheet's entry date (else its today); the note may be absent; a note ending in " #<reference>" gives the claim that reference) each add a DRAFT claim for the named person, in order. If
-// any line breaks the claim form's rules nothing is added and the box shows an error. Shows how many
-// were added; the count is gone while the next paste runs.
+// sheet's entry date (else its today); the note may be absent; a note ending in " #<reference>" gives the claim that reference) each add a claim for the named person and open it, in order;
+// a line matching (person, date, note) a DRAFT the person had before the paste updates and opens that
+// DRAFT instead. If any line is refused (the claim form's rules, or anything the open button would
+// refuse) nothing changes and the box shows an error. Shows how many lines went through; the count is
+// gone while the next paste runs.
 function PasteClaims() {
   const [sheet] = useCurrentSheet();
   // a fresh box (nothing typed, no old count or error) for each sheet loaded
@@ -58,13 +60,14 @@ function PasteBox() {
       </button>
       {paste.isSuccess && (
         <span>
-          {' '}Added <strong data-testid="paste-added">{paste.data.added}</strong>
+          {' '}Went through: <strong data-testid="paste-added">{paste.data.added}</strong>
         </span>
       )}
       {paste.isError && (
         <span data-testid="paste-error">
           {' '}Each line needs a name on the sheet and an amount (up to two decimals), and must pass the
-          claim form's rules; nothing was added.
+          claim form's rules and be openable; a line matching an existing claim needs a DRAFT to update;
+          nothing was changed.
         </span>
       )}
     </form>
