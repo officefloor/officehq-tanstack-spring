@@ -126,6 +126,10 @@ public class Claim {
     @Column(name = "tags", nullable = false, length = 1000)
     private String tags = "";
 
+    /** The reason it was voided with, from the sheet's list; null when none was given. */
+    @Column(name = "void_reason", length = 200)
+    private String voidReason;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -163,6 +167,8 @@ public class Claim {
     public String getSplitFrom() { return splitFrom; }
     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
     public String getRef() { return ref; }
+    public String getVoidReason() { return voidReason; }
+    public void setVoidReason(String voidReason) { this.voidReason = voidReason; }
 
     /** The claim's tags, sorted; empty when none. */
     public java.util.List<String> getTags() {

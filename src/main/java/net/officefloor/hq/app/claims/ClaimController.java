@@ -41,7 +41,7 @@ public class ClaimController {
                             String statedDue, String corrects, String roundDate, String dueBy,
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
-                            List<String> tags) {
+                            List<String> tags, String voidReason) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -53,7 +53,7 @@ public class ClaimController {
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
-                    c.getTags());
+                    c.getTags(), c.getVoidReason());
         }
     }
 
@@ -299,9 +299,13 @@ public class ClaimController {
         return view(service.split(sheet, CurrentUser.require(session), id, body.amountValue()));
     }
 
-    /** Void a DRAFT, OPEN or PENDING claim. */
+    /** A void's reason, chosen from the sheet's void reasons (blank or absent: none). */
+    public record VoidForm(@Size(max = 200) String reason) {}
+
+    /** Void a DRAFT, OPEN or PENDING claim; while the sheet has void reasons, with one of them. */
     @PostMapping("/claims/{id}/void")
-    public ClaimView voidClaim(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
-        return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.VOID));
+    public ClaimView voidClaim(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                               @Valid @RequestBody(required = false) VoidForm body, HttpSession session) {
+        return view(service.voidClaim(sheet, CurrentUser.require(session), id, body == null ? null : body.reason()));
     }
 }

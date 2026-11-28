@@ -1,6 +1,6 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { isActive } from '../active/active';
-import { useClaims } from '../claims/claims';
+import { useClaims, useVoidReasons } from '../claims/claims';
 import { GRADES, gradeOn, isRetired, usePeople } from '../people/people';
 import { periodDueTotal, usePeriods } from '../periods/periods';
 import { format, useRates } from '../rates/rates';
@@ -13,7 +13,7 @@ export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const
 
 // The sheet's summary, worked from the same figures the lists show: per grade, the people on it on the sheet's today
 // (retired people left out), their due-totals added up (an n/a one adding nothing) and how many of them are active; per period, its due-total; per
-// status, how many claims have it.
+// status, how many claims have it; per void reason on the sheet's list, how many VOID claims were voided with it.
 function Summary({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
@@ -23,6 +23,7 @@ function Summary({ sheet }: { sheet: string }) {
   const floor = useFloor(sheet);
   const late = useLate(sheet);
   const cap = useCap(sheet);
+  const voidReasons = useVoidReasons(sheet).data ?? [];
   const allClaims = claims.data ?? [];
   const unretired = (people.data ?? []).filter((p) => !isRetired(p));
 
@@ -88,6 +89,24 @@ function Summary({ sheet }: { sheet: string }) {
             <tr key={s}>
               <td>{s}</td>
               <td data-testid={`summary-status-${s}-count`}>{allClaims.filter((c) => c.status === s).length}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="summary-void-reasons">
+        <thead>
+          <tr>
+            <th>Void reason</th>
+            <th>Claims</th>
+          </tr>
+        </thead>
+        <tbody>
+          {voidReasons.map((r) => (
+            <tr key={r}>
+              <td>{r}</td>
+              <td data-testid={`summary-void-${r}-count`}>
+                {allClaims.filter((c) => c.status === 'VOID' && c.voidReason === r).length}
+              </td>
             </tr>
           ))}
         </tbody>

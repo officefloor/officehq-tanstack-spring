@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { ClaimCells } from '../../slots/defs/claimRow';
-import { CLAIM_AMOUNT, claimsKey, tagsKey, useClaims, type Claim } from './claims';
+import { CLAIM_AMOUNT, claimsKey, tagsKey, useClaims, useVoidReasons, type Claim } from './claims';
 import { gradesOf, usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
@@ -49,6 +49,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [editRefused, setEditRefused] = useState<{ id: number; message: string } | undefined>(undefined);
   // The reason typed for rejecting each PENDING claim, by claim id.
   const [reasons, setReasons] = useState<Record<number, string>>({});
+  // The void reason chosen for each claim, by claim id ('' while none is chosen).
+  const [voidWhy, setVoidWhy] = useState<Record<number, string>>({});
+  const voidReasons = useVoidReasons(sheet);
   // The person chosen to move each claim to, by claim id (a person's id, '' while none is chosen).
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
   // The date typed for deferring each claim, by claim id.
@@ -123,7 +126,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const act = useMutation({
     mutationFn: ({ id, action, reason, personId, until, amount, date }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string }) =>
       postJson<Claim>(`${base}/claims/${id}/${action}`,
-        action === 'reject' ? { reason: reason ?? '' }
+        action === 'reject' || action === 'void' ? { reason: reason ?? '' }
           : action === 'reassign' ? { personId: personId ? Number(personId) : null }
             : action === 'defer' ? { until: until ?? '' }
               : action === 'split' ? { amount: amount ?? '' }
@@ -131,6 +134,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                   : {}),
     onSuccess: async (_c, { id, action }) => {
       if (action === 'reject') setReasons((r) => ({ ...r, [id]: '' }));
+      if (action === 'void') setVoidWhy((r) => ({ ...r, [id]: '' }));
       if (action === 'reassign') setMoveTo((m) => ({ ...m, [id]: '' }));
       if (action === 'defer') setDeferTo((d) => ({ ...d, [id]: '' }));
       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
@@ -145,7 +149,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       return act.mutateAsync({
         id,
         action,
-        reason: action === 'reject' ? reasons[id] ?? '' : undefined,
+        reason: action === 'reject' ? reasons[id] ?? '' : action === 'void' ? voidWhy[id] ?? '' : undefined,
         personId: action === 'reassign' ? moveTo[id] ?? '' : undefined,
         until: action === 'defer' ? deferTo[id] ?? '' : undefined,
         amount: action === 'split' ? splitOff[id] ?? '' : undefined,
@@ -323,6 +327,20 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 {label}
               </button>
             ))}{' '}
+            <select
+              data-testid="claim-void-reason"
+              value={voidWhy[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setVoidWhy((r) => ({ ...r, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            >
+              <option value="">Void reason…</option>
+              {(voidReasons.data ?? []).map((r) => (
+                <option key={r} value={r}>{r}</option>
+              ))}
+            </select>{' '}
             <input
               data-testid="claim-reject-reason"
               placeholder="Reason"
@@ -493,6 +511,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                       : <>A {c.status} claim, or one due inside a closed period or after the chosen person&apos;s retirement, cannot be moved.</>
                   : act.variables.action === 'resettle' && act.error instanceof HttpError && act.error.status === 403
                   ? 'Only a steward can re-settle a claim.'
+                  : act.variables.action === 'void' && act.error instanceof HttpError && act.error.status === 400
+                  ? 'Choose a reason from the sheet\'s void reasons to void this claim.'
                   : act.variables.action === 'void' && c.status === 'SETTLED'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Only a steward can void a settled claim.'

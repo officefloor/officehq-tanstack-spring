@@ -47,16 +47,22 @@ public record ClaimChanged(String event, String sheetId, String user, String per
             case DRAFT -> throw new IllegalArgumentException("a claim never returns to DRAFT");
         };
         ClaimChanged change = of(event, user, person, c, number);
+        if (c.getStatus() == ClaimStatus.VOID && c.getVoidReason() != null) {
+            return new ClaimChanged(change.event(), change.sheetId(), user, person, change.amount(), change.date(),
+                    number, "reason=" + c.getVoidReason());
+        }
         if (c.getStatus() != ClaimStatus.SETTLED) return change;
         // a settled claim's line ends with the due it was settled at; n/a when its grade had no rate
         return new ClaimChanged(change.event(), change.sheetId(), user, person, change.amount(), change.date(), number,
                 "due=" + settledDueOf(c));
     }
 
-    /** A SETTLED claim a steward voided: its line ends with the frozen figure it reversed (n/a when none). */
+    /** A SETTLED claim a steward voided: its line ends with the frozen figure it reversed (n/a when none), then
+     *  reason=<the void reason> when one was given. */
     static ClaimChanged voidedSettled(String user, String person, Claim c) {
         return new ClaimChanged("CLAIM_VOIDED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
-                c.getNumber(), "reversed=" + settledDueOf(c));
+                c.getNumber(), "reversed=" + settledDueOf(c)
+                + (c.getVoidReason() == null ? "" : " reason=" + c.getVoidReason()));
     }
 
     /** An OPEN claim deferred: its line ends with the date it is deferred until. */

@@ -59,6 +59,8 @@ export type Claim = {
   ref: string | null;
   /** Its tags: trimmed, lower-cased, repeats dropped, sorted. */
   tags: string[];
+  /** The reason it was voided with, from the sheet's void reasons; null when none was given. */
+  voidReason: string | null;
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
@@ -114,4 +116,15 @@ export const CLAIM_AMOUNT = /^-?\d{1,10}(\.\d{1,2})?$/;
 export function total(claims: Claim[], held?: Held): string {
   const cents = claims.filter((c) => counts(c, held)).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
+}
+
+/** Under ['sheet', id], so loading the sheet re-reads it from the store. */
+export const voidReasonsKey = (sheet: string) => ['sheet', sheet, 'void-reasons'] as const;
+
+/** The sheet's void reasons, in the order they were added. While there are any, a void needs one of them. */
+export function useVoidReasons(sheet: string) {
+  return useQuery({
+    queryKey: voidReasonsKey(sheet),
+    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/void-reasons`),
+  });
 }
