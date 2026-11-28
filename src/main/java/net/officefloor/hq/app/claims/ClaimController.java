@@ -2,6 +2,7 @@ package net.officefloor.hq.app.claims;
 
 import jakarta.servlet.http.HttpSession;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -9,6 +10,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.List;
 import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,10 +52,32 @@ public class ClaimController {
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
-    private final ClaimService service;
+    /** The quick-add bar: a person's name (added with grade A when not on the sheet) and an amount. */
+    public record QuickAddForm(@NotBlank @Size(max = 200) String name,
+                               @NotNull @Pattern(regexp = "\\s*\\d{1,10}(\\.\\d{1,2})?\\s*") String amount) {
+        BigDecimal amountValue() { return new BigDecimal(amount.trim()); }
+    }
 
-    public ClaimController(ClaimService service) {
+    private final ClaimService service;
+    private final QuickAddService quickAdd;
+
+    public ClaimController(ClaimService service, QuickAddService quickAdd) {
         this.service = service;
+        this.quickAdd = quickAdd;
+    }
+
+    /** Quick-add a DRAFT claim, dated the sheet's today with an empty note, for the named person. */
+    @PostMapping("/quick-add")
+    public ClaimView quickAdd(@PathVariable @Pattern(regexp = ID) String sheet,
+                              @Valid @RequestBody QuickAddForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return ClaimView.of(quickAdd.quickAdd(sheet, user, body.name(), body.amountValue()));
+    }
+
+    /** A quick-add that raced another to add the same new name is caught by the store's unique key: refused. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Void> nameInUse(DataIntegrityViolationException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).build();
     }
 
     @GetMapping("/claims")
