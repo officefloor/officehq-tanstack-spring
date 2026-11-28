@@ -1,0 +1,205 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 84708392..7d7f8aee 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -1,9 +1,9 @@
+ import { useRef, useState } from 'react';
+ import type { FormEvent } from 'react';
+-import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+ import { useSubmitOnce } from '../../query/submitOnce';
+ import { HomeMain } from '../../slots/defs/homeMain';
+-import { putJson } from '../../api/http';
++import { getJson, putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { sheetInfoKey, useSheetInfo } from '../sheet/sheet';
+ import { poolsKey } from '../pools/pools';
+@@ -200,6 +200,7 @@ function SettingsPanel() {
+       <p>
+         Policy version <strong data-testid="policy-version">{info.data?.id === sheet ? (info.data.policyVersion ?? '') : ''}</strong>
+       </p>
++      <PolicyVersions sheet={sheet} />
+       <form onSubmit={submit} data-testid="settings-form">
+         <label>
+           Clerk limit {field('clerk-limit', 'Amount (blank: no limit)')}
+@@ -363,3 +364,36 @@ function SettingsPanel() {
+ }
+ 
+ export const contribution = HomeMain.fill({ order: 7, Component: Settings });
++
++/** A policy version as the server lists it: from null is in force from the start. */
++type PolicyVersionLine = { version: number; from: string | null; key: string; value: string | null; claims: number };
++
++/**
++ * The sheet's policy versions, shown on demand: one line per version, oldest first, as
++ * <version> <from or start> <key>=<value> <count of claims whose policy version it is>. Each press of
++ * Show re-reads them from the store.
++ */
++function PolicyVersions({ sheet }: { sheet: string }) {
++  const [press, setPress] = useState(0);
++  const versions = useQuery({
++    queryKey: ['sheet', sheet, 'policy-versions', press],
++    queryFn: () => getJson<PolicyVersionLine[]>(`/api/sheets/${encodeURIComponent(sheet)}/policy-versions`),
++    enabled: sheet !== '' && press > 0,
++  });
++  return (
++    <div data-testid="policy-versions">
++      <button type="button" data-testid="policy-show" onClick={() => setPress((n) => n + 1)}>
++        Show policy versions
++      </button>
++      {press > 0 && versions.data && (
++        <ul>
++          {versions.data.map((v) => (
++            <li key={v.version} data-testid="policy-line">
++              {`${v.version} ${v.from ?? 'start'} ${v.key}=${v.value ?? ''} ${v.claims}`}
++            </li>
++          ))}
++        </ul>
++      )}
++    </div>
++  );
++}
+diff --git a/src/main/java/net/officefloor/hq/app/clone/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/clone/SheetCloneService.java
+index 17b55ece..4f67fb90 100644
+--- a/src/main/java/net/officefloor/hq/app/clone/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/clone/SheetCloneService.java
+@@ -155,7 +155,7 @@ public class SheetCloneService {
+             settings.save(copy);
+         }
+         for (net.officefloor.hq.app.sheet.PolicyVersion v : policyVersions.findBySheetIdOrderByNumberAsc(sheetId)) {
+-            policyVersions.save(new net.officefloor.hq.app.sheet.PolicyVersion(to, v.getNumber(), v.getKey(), v.getFrom()));
++            policyVersions.save(new net.officefloor.hq.app.sheet.PolicyVersion(to, v.getNumber(), v.getKey(), v.getFrom(), v.getValue()));
+         }
+         for (SheetRole r : sheetRoles.findBySheetIdOrderByUserNameAsc(sheetId)) {
+             sheetRoles.save(new SheetRole(to, r.getUserName(), r.getRole()));
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersion.java b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersion.java
+index 472d2726..f91efac0 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersion.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersion.java
+@@ -32,14 +32,18 @@ public class PolicyVersion {
+     @Column(name = "from_date")
+     private LocalDate from;
+ 
++    @Column(name = "setting_value")
++    private String value;
++
+     protected PolicyVersion() {
+     }
+ 
+-    public PolicyVersion(String sheetId, int number, String key, LocalDate from) {
++    public PolicyVersion(String sheetId, int number, String key, LocalDate from, String value) {
+         this.sheetId = sheetId;
+         this.number = number;
+         this.key = key;
+         this.from = from;
++        this.value = value;
+     }
+ 
+     public String getSheetId() {
+@@ -57,4 +61,9 @@ public class PolicyVersion {
+     public LocalDate getFrom() {
+         return from;
+     }
++
++    /** The value this version set (none: the setting cleared). */
++    public String getValue() {
++        return value;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionRepository.java b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionRepository.java
+index c1ff35ad..298514f7 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionRepository.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/PolicyVersionRepository.java
+@@ -1,11 +1,18 @@
+ package net.officefloor.hq.app.sheet;
+ 
++import java.time.LocalDate;
+ import java.util.List;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
++import org.springframework.data.repository.query.Param;
+ 
+ public interface PolicyVersionRepository extends JpaRepository<PolicyVersion, Long> {
+ 
+     List<PolicyVersion> findBySheetIdOrderByNumberAsc(String sheetId);
+ 
+     long countBySheetId(String sheetId);
++
++    /** The dates of all the sheet's claims: each claim's policy version is the one in force on its date. */
++    @Query("select c.date from Claim c where c.sheetId = :sheetId")
++    List<LocalDate> claimDates(@Param("sheetId") String sheetId);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index d9c0995b..a5cea21d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -338,6 +338,12 @@ public class SheetController {
+         return view(service.load(id.trim()));
+     }
+ 
++    /** The sheet's policy versions, oldest first, each with the count of claims whose policy version it is. */
++    @GetMapping("/{id}/policy-versions")
++    public List<SheetService.PolicyVersionLine> policyVersions(@PathVariable @NotBlank @Size(max = 100) String id) {
++        return service.policyVersionLines(id.trim());
++    }
++
+     /** Whether a sheet with this id exists (was ever loaded or written to); never starts one. */
+     @GetMapping("/{id}/exists")
+     public boolean exists(@PathVariable @NotBlank @Size(max = 100) String id) {
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 0b1742d9..c06b04e7 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -230,6 +230,30 @@ public class SheetService {
+         return policyVersions.findBySheetIdOrderByNumberAsc(sheetId).stream().map(PolicyVersion::getFrom).toList();
+     }
+ 
++    /** A policy version as shown: its number, from-date (none: from the start), key, value and claim count. */
++    public record PolicyVersionLine(int version, LocalDate from, String key, String value, int claims) {
++    }
++
++    /**
++     * The sheet's policy versions, oldest first, each with how many of the sheet's claims it is the policy
++     * version of (the version in force on the claim's date).
++     */
++    @Transactional(readOnly = true)
++    public java.util.List<PolicyVersionLine> policyVersionLines(String sheetId) {
++        java.util.List<PolicyVersion> versions = policyVersions.findBySheetIdOrderByNumberAsc(sheetId);
++        java.util.List<LocalDate> froms = versions.stream().map(PolicyVersion::getFrom).toList();
++        int[] counts = new int[versions.size() + 1];
++        for (LocalDate d : policyVersions.claimDates(sheetId)) {
++            counts[Settings.policyVersionOn(froms, d)]++;
++        }
++        java.util.List<PolicyVersionLine> lines = new java.util.ArrayList<>();
++        for (int i = 0; i < versions.size(); i++) {
++            PolicyVersion v = versions.get(i);
++            lines.add(new PolicyVersionLine(v.getNumber(), v.getFrom(), v.getKey(), v.getValue(), counts[i + 1]));
++        }
++        return lines;
++    }
++
+     /** The clerk limit for a grade in force on a date (a claim's date): the grade's own when set, else the sheet's; none means no limit. */
+     @Transactional(readOnly = true)
+     public BigDecimal clerkLimitOn(String sheetId, String grade, LocalDate on) {
+@@ -312,7 +336,7 @@ public class SheetService {
+         if (Settings.POLICY_KEYS.contains(key)) {
+             // the sheet row is locked: versions are numbered one after another
+             int number = (int) policyVersions.countBySheetId(id) + 1;
+-            policyVersions.saveAndFlush(new PolicyVersion(id, number, key, on));
++            policyVersions.saveAndFlush(new PolicyVersion(id, number, key, on, value));
+         }
+         if (from != null) {
+             audit.change("SETTING_CHANGED", id, by, "key", key, "value", value == null ? "" : value, "from", from);
+diff --git a/src/main/resources/db/migration/V109__policy_version_value.sql b/src/main/resources/db/migration/V109__policy_version_value.sql
+new file mode 100644
+index 00000000..b0327ef1
+--- /dev/null
++++ b/src/main/resources/db/migration/V109__policy_version_value.sql
+@@ -0,0 +1,7 @@
++-- Each policy version keeps the value it set (none: the setting cleared), so the versions can be shown.
++-- Versions recorded before carry the value the store holds for their key and from-date now.
++ALTER TABLE policy_version ADD COLUMN setting_value VARCHAR(255);
++
++UPDATE policy_version pv SET setting_value = (
++    SELECT s.setting_value FROM sheet_setting s
++    WHERE s.sheet_id = pv.sheet_id AND s.setting_key = pv.setting_key AND s.from_date = pv.from_date);
