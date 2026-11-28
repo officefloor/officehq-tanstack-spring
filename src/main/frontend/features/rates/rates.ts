@@ -11,7 +11,26 @@ import type { Late } from '../sheet/sheet';
  * parent chain it is inherited from (1 to 3). Its version is how many versions it has; it shows the
  * newest, the one in force.
  */
-export type Rate = { grade: string; pct: string; from: string | null; to: string | null; level?: number; version?: number };
+export type Rate = { grade: string; pct: string; from: string | null; to: string | null; level?: number; version?: number; forward?: number | null; earlier?: EarlierRate[] };
+
+/**
+ * A forward-only rate (one saved with a from-date on or after the sheet's today) applies only to claims
+ * added after it was saved: those whose added number is above its `forward`. Claims added before keep
+ * the value that applied to them — the first of its `earlier` values (newest first) that applies to
+ * them — else an earlier-starting rate.
+ */
+export type EarlierRate = { pct: string; forward: number | null };
+
+/** Whether a value forward-only from `forward` (none: for every claim) applies to a claim added at `added`. */
+function appliesTo(forward: number | null | undefined, added: number | null | undefined): boolean {
+  return forward == null || added == null || added > forward;
+}
+
+/** The percent of a rate that applies to a claim added at `added` (none: a claim not added yet); undefined when none does. */
+function pctFor(r: Rate, added: number | null | undefined): string | undefined {
+  if (appliesTo(r.forward, added)) return r.pct;
+  return (r.earlier ?? []).find((e) => appliesTo(e.forward, added))?.pct;
+}
 
 /** How many sheets up the parent chain a grade's rate is looked for. */
 const PARENT_LEVELS = 3;
@@ -161,21 +180,39 @@ export function excessOver(total: string, cap: string | null | undefined): strin
  * the sheet's own, the parent's in force then, and so on up to three sheets up the chain.
  */
 export function rateOn(rates: Rate[], grade: string | undefined, date: string): string | undefined {
+  return rateFor(rates, grade, date, false, undefined);
+}
+
+/**
+ * The grade's rate that applies to a claim dated `date` added at `added` (none: a claim not added yet):
+ * as `rateOn`, but a forward-only rate saved after the claim was added does not apply to it.
+ */
+export function claimRateOn(rates: Rate[], grade: string | undefined, date: string, added: number | null | undefined): string | undefined {
+  return rateFor(rates, grade, date, true, added);
+}
+
+function rateFor(rates: Rate[], grade: string | undefined, date: string, forClaim: boolean, added: number | null | undefined): string | undefined {
   for (let level = 0; level <= PARENT_LEVELS; level++) {
-    const pct = rateAt(rates, grade, date, level);
+    const pct = rateAt(rates, grade, date, level, forClaim, added);
     if (pct !== undefined) return pct;
   }
   return undefined;
 }
 
-function rateAt(rates: Rate[], grade: string | undefined, date: string, level: number): string | undefined {
+function rateAt(rates: Rate[], grade: string | undefined, date: string, level: number, forClaim: boolean, added: number | null | undefined): string | undefined {
   let best: Rate | undefined;
+  let bestPct: string | undefined;
   for (const r of rates) {
     if ((r.level ?? 0) !== level || r.grade !== grade || (r.from !== null && r.from > date)) continue;
-    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+    const pct = forClaim ? pctFor(r, added) : r.pct;
+    if (pct === undefined) continue;
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) {
+      best = r;
+      bestPct = pct;
+    }
   }
   if (best?.to != null && best.to < date) return undefined;
-  return best?.pct;
+  return bestPct;
 }
 
 /** Each grade's rate (two-decimal percent) in force on a date, for grades that have one then. */
@@ -199,13 +236,13 @@ export function useRateByGrade(): Map<string, string> {
  * An amount's due for a grade on a date at the rate alone (two decimals; the floor is applied last,
  * after the late charge — see `claimDue`): n/a when no rate of the grade applies on that date.
  */
-export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, rounding: Rounding = 'HALF_EVEN'): string {
-  const pct = rateOn(rates, grade, date);
+export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, rounding: Rounding = 'HALF_EVEN', added?: number | null): string {
+  const pct = claimRateOn(rates, grade, date, added);
   if (pct === undefined) return NA;
   return applyRate(amount, pct, rounding);
 }
 
-type DueClaim = { amount: string; date: string; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null; dueBy?: string | null; deferred?: boolean };
+type DueClaim = { amount: string; date: string; addedSeq?: number | null; roundOn?: string; status: string; settledDue: string | null; stated?: boolean; statedDue?: string | null; dueBy?: string | null; deferred?: boolean };
 
 /** The figure a claim keeps whatever rates or grades do: settled, else bound by its statement; null when live. */
 export function fixedDue(claim: DueClaim): string | null {
@@ -275,7 +312,7 @@ function floorOn(claim: DueClaim, late: Late, floor: string): string {
  */
 export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
-  const base = isBound(claim) ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, roundingOf(claim, late));
+  const base = isBound(claim) ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, roundingOf(claim, late), claim.addedSeq);
   if (base === NA) return NA;
   const due = sumKnown([base, lateCharge(claim, base, late, grade)]);
   if (isCorrection(claim)) return due;

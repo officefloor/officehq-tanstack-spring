@@ -30,13 +30,22 @@ public class RateController {
      * A grade's rate as the screen shows it: the percent always with two decimals, and its from-date
      * (none: from the beginning of time); its level is 0 for the sheet's own rate, else how many sheets
      * up its parent chain it is inherited from; its version is how many versions it has (the newest in force).
+     * A forward-only rate carries the added number beyond which claims take it (none: every claim does),
+     * and the earlier values claims added before it keep, newest first.
      */
     public record RateView(String grade, String pct, LocalDate from, LocalDate to, int level,
-            int version) {
+            int version, Long forward, List<EarlierView> earlier) {
         static RateView of(Rate r) {
             return new RateView(r.getGrade(), r.getPct().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    r.getFromDate(), r.getToDate(), r.getLevel(), r.getVersion());
+                    r.getFromDate(), r.getToDate(), r.getLevel(), r.getVersion(), r.getForwardSeq(),
+                    r.earlierSteps().stream().map(s -> new EarlierView(
+                            new BigDecimal(s[0]).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                            s[1] == null ? null : Long.valueOf(s[1]))).toList());
         }
+    }
+
+    /** An earlier value of a forward-only rate: its percent, for claims added after {@code forward} (none: any). */
+    public record EarlierView(String pct, Long forward) {
     }
 
     /**

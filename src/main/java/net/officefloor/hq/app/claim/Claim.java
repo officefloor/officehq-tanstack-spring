@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.Generated;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
@@ -119,6 +120,15 @@ public class Claim {
     @Column(name = "settle_batch")
     private Long settleBatch;
 
+    /**
+     * When the claim was added: a number that only grows across all sheets, given by the store as the
+     * claim is first saved (a cloned claim is given its original's afterwards). A forward-only rate
+     * applies to a claim only when this is above the rate's.
+     */
+    @Column(name = "added_seq", insertable = false, updatable = false)
+    @Generated
+    private Long addedSeq;
+
     protected Claim() {
     }
 
@@ -132,6 +142,11 @@ public class Claim {
 
     public Long getId() {
         return id;
+    }
+
+    /** When the claim was added (see the field); none until it is first saved. */
+    public Long getAddedSeq() {
+        return addedSeq;
     }
 
     /**

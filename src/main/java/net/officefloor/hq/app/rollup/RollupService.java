@@ -288,7 +288,7 @@ public class RollupService {
         List<Rate> sheetRates = chainRates(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Late late = late(sheetId);
-        BigDecimal base = inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
+        BigDecimal base = inForce(sheetRates, p.gradeOn(c.getDate()), c)
                 .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))
                 .orElse(null);
         return late.dueAsOpen(c, p.gradeOn(c.getDate()), base);
@@ -322,7 +322,7 @@ public class RollupService {
         for (Claim c : counted) {
             figures.add(c.getSettledDue() != null ? c.getSettledDue()
                     : c.isBound() ? c.getStatedDue()
-                    : inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
+                    : inForce(sheetRates, p.gradeOn(c.getDate()), c)
                             .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))
                             .orElse(null));
         }
@@ -508,7 +508,7 @@ public class RollupService {
         if (c.isBound()) {
             return late.due(c, p.gradeOn(c.getDate()), c.getStatedDue());
         }
-        return late.due(c, p.gradeOn(c.getDate()), inForce(sheetRates, p.gradeOn(c.getDate()), c.getDate())
+        return late.due(c, p.gradeOn(c.getDate()), inForce(sheetRates, p.gradeOn(c.getDate()), c)
                 .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))
                 .orElse(null));
     }
@@ -615,8 +615,27 @@ public class RollupService {
      * in force then, else its parent's, and so on up the chain; none when no level has one.
      */
     public static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on) {
+        return inForce(sheetRates, grade, on, null, false);
+    }
+
+    /**
+     * The grade's rate that applies to a claim (on its date): as {@link #inForce(List, String, LocalDate)},
+     * but a forward-only rate saved after the claim was added does not apply to it (it keeps the value
+     * that applied to it before, else an earlier-starting rate does).
+     */
+    public static Optional<Rate> inForce(List<Rate> sheetRates, String grade, Claim c) {
+        return inForce(sheetRates, grade, c.getDate(), c.getAddedSeq(), true);
+    }
+
+    /** As {@link #inForce(List, String, Claim)}, for a claim added at {@code addedSeq} dated {@code on}. */
+    public static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on, Long addedSeq) {
+        return inForce(sheetRates, grade, on, addedSeq, true);
+    }
+
+    private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on, Long addedSeq,
+            boolean forClaim) {
         for (int level = 0; level <= PARENT_LEVELS; level++) {
-            Optional<Rate> found = inForceAt(sheetRates, grade, on, level);
+            Optional<Rate> found = inForceAt(sheetRates, grade, on, level, addedSeq, forClaim);
             if (found.isPresent()) {
                 return found;
             }
@@ -624,11 +643,16 @@ public class RollupService {
         return Optional.empty();
     }
 
-    private static Optional<Rate> inForceAt(List<Rate> sheetRates, String grade, LocalDate on, int level) {
+    private static Optional<Rate> inForceAt(List<Rate> sheetRates, String grade, LocalDate on, int level,
+            Long addedSeq, boolean forClaim) {
         List<Rate> mine = new ArrayList<>();
         for (Rate r : sheetRates) {
             if (r.getLevel() == level && r.getGrade().equals(grade) && r.appliesOn(on)) {
-                mine.add(r);
+                if (forClaim) {
+                    r.seenBy(addedSeq).ifPresent(mine::add);
+                } else {
+                    mine.add(r);
+                }
             }
         }
         // the latest-starting rate is the one that would apply; past its to-date, none does

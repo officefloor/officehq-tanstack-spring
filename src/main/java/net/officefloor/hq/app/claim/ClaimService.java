@@ -1040,7 +1040,8 @@ public class ClaimService {
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
         RoundingMode rounding = rollup.late(sheetId).rounding(rollup.roundOn(sheetId, claim));
         BigDecimal base = claim.isBound() ? claim.getStatedDue()
-                : rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate(), rounding);
+                : rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate(),
+                        claim.getAddedSeq(), rounding);
         // the late charge on the figure, then the floor (a correction has neither)
         return rollup.late(sheetId).due(claim, person.gradeOn(claim.getDate()), base);
     }

@@ -144,6 +144,7 @@ public class SheetCloneService {
         for (Rate r : rates.findBySheetIdOrderByGradeAscFromDateAsc(sheetId)) {
             Rate copy = new Rate(to, r.getGrade(), r.getPct(), r.getFromDate());
             copy.setToDate(r.getToDate());
+            copy.setForward(r.getForwardSeq(), r.getEarlier());
             copy.setVersion(r.getVersion());
             Rate saved = rates.saveAndFlush(copy);
             for (RateVersion v : rateVersions.findByRateIdOrderByVersionAsc(r.getId())) {
@@ -277,6 +278,10 @@ public class SheetCloneService {
             }
         }
         claims.saveAllAndFlush(copyOf.values());
+        // a cloned claim was added when its original was (so forward-only rates treat it alike)
+        for (Map.Entry<Claim, Claim> e : copyOf.entrySet()) {
+            claims.setAddedSeq(e.getValue().getId(), e.getKey().getAddedSeq());
+        }
 
         audit.change("SHEET_CLONE_MADE", sheetId, by, "to", to);
         audit.change("SHEET_CLONED", to, by, "from", sheetId);

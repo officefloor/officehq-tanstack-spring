@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,9 +29,11 @@ public class RateService {
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
+    private final ClaimRepository claims;
 
     public RateService(RateRepository rates, RateVersionRepository versions, SheetService sheets, Audit audit,
-            RollupService rollup) {
+            RollupService rollup, ClaimRepository claims) {
+        this.claims = claims;
         this.versions = versions;
         this.rollup = rollup;
         this.rates = rates;
@@ -67,7 +70,17 @@ public class RateService {
      */
     @Transactional(readOnly = true)
     public BigDecimal dueOn(String sheetId, String grade, BigDecimal amount, LocalDate on, RoundingMode rounding) {
-        return inForce(sheetId, grade, on)
+        return dueOn(sheetId, grade, amount, on, null, rounding);
+    }
+
+    /**
+     * As above, for a claim added at {@code addedSeq} (none: one not added yet): a forward-only rate
+     * saved after it was added does not apply to it.
+     */
+    @Transactional(readOnly = true)
+    public BigDecimal dueOn(String sheetId, String grade, BigDecimal amount, LocalDate on, Long addedSeq,
+            RoundingMode rounding) {
+        return RollupService.inForce(rollup.chainRates(sheetId), grade, on, addedSeq)
                 .map(r -> RollupService.applyRate(amount, r.getPct(), rounding))
                 .orElse(null);
     }
@@ -83,15 +96,18 @@ public class RateService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date is before the from-date");
         }
         RollupService.Snapshot before = rollup.snapshot(sheetId);
-        sheets.load(sheetId);
+        LocalDate today = sheets.load(sheetId).getToday();
+        // a rate from today on or later is forward-only: it applies to claims added from now on
+        Long forwardSeq = from != null && today != null && !from.isBefore(today) ? claims.nextAddedSeq() : null;
         Rate rate = (from == null
                 ? rates.findBySheetIdAndGradeAndFromDateIsNull(sheetId, grade)
                 : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from)).orElse(null);
         if (rate == null) {
             rate = new Rate(sheetId, grade, pct, from);
+            rate.setForward(forwardSeq, null);
         } else {
             versions.save(RateVersion.of(rate));
-            rate.setPct(pct);
+            rate.replace(pct, forwardSeq);
             rate.setVersion(rate.getVersion() + 1);
         }
         rate.setToDate(to);

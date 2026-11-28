@@ -43,4 +43,13 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update Claim c set c.lockedBy = null where c.sheetId = :sheetId and c.lockedBy is not null")
     int unlockAll(@Param("sheetId") String sheetId);
+
+    /** Give a claim the added number of another (a cloned claim keeps its original's). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "UPDATE claim SET added_seq = :seq WHERE id = :id", nativeQuery = true)
+    void setAddedSeq(@Param("id") Long id, @Param("seq") Long seq);
+
+    /** The next number a claim added now would be beyond: every claim added so far has one at most this. */
+    @Query(value = "SELECT NEXT VALUE FOR claim_added_seq", nativeQuery = true)
+    Long nextAddedSeq();
 }

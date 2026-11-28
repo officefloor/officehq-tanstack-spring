@@ -9,6 +9,9 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 /**
  * A sheet's rate for a grade: a percent with two decimals, applying from its from-date (none: from the
@@ -50,6 +53,23 @@ public class Rate {
     @Transient
     private int level;
 
+    /**
+     * Set when the rate is forward-only (saved with a from-date on or after the sheet's today): it applies
+     * only to claims added after it was saved, those whose added number is above this. None: it applies
+     * to every claim.
+     */
+    @Column(name = "forward_seq")
+    private Long forwardSeq;
+
+    /**
+     * For a forward-only rate that replaced another at its grade and from-date, the values that applied
+     * to claims added before it, newest first: each {@code pct} (applying to every claim) or
+     * {@code pct@seq} (only to claims added after seq), separated by {@code ;}. None or empty: nothing
+     * earlier (the claims it does not apply to take an earlier-starting rate).
+     */
+    @Column(name = "earlier", length = 4000)
+    private String earlier;
+
     protected Rate() {
     }
 
@@ -60,7 +80,79 @@ public class Rate {
         copy.toDate = toDate;
         copy.version = version;
         copy.level = level;
+        copy.forwardSeq = forwardSeq;
+        copy.earlier = earlier;
         return copy;
+    }
+
+    /**
+     * This rate as a claim added at {@code addedSeq} sees it (none: a claim not added yet, which sees
+     * the rate as it is now): a copy, not stored, with the percent that applies to that claim and
+     * applying to it alike; none when the rate does not apply to the claim at all (it is forward-only and
+     * nothing it replaced applied to the claim).
+     */
+    public Optional<Rate> seenBy(Long addedSeq) {
+        if (appliesTo(forwardSeq, addedSeq)) {
+            return Optional.of(this);
+        }
+        for (String[] step : earlierSteps()) {
+            if (appliesTo(step[1] == null ? null : Long.valueOf(step[1]), addedSeq)) {
+                Rate copy = inherited(level);
+                copy.pct = new BigDecimal(step[0]);
+                return Optional.of(copy);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean appliesTo(Long forwardSeq, Long addedSeq) {
+        return forwardSeq == null || addedSeq == null || addedSeq > forwardSeq;
+    }
+
+    public Long getForwardSeq() {
+        return forwardSeq;
+    }
+
+    public String getEarlier() {
+        return earlier;
+    }
+
+    /** Set the rate's forward-only number (none: it applies to every claim) and what it replaced. */
+    public void setForward(Long forwardSeq, String earlier) {
+        this.forwardSeq = forwardSeq;
+        this.earlier = earlier;
+    }
+
+    /**
+     * Give the rate a new percent. For every claim when {@code forwardSeq} is none; else only for claims
+     * added after it, those added before keeping what applied to them (this rate's value till now, and
+     * what it had kept, when it applied to them).
+     */
+    public void replace(BigDecimal newPct, Long newForwardSeq) {
+        if (newForwardSeq == null) {
+            earlier = null;
+        } else {
+            String kept = pct.toPlainString() + (forwardSeq == null ? "" : "@" + forwardSeq);
+            if (forwardSeq != null && earlier != null && !earlier.isBlank()) {
+                kept += ";" + earlier;
+            }
+            earlier = kept;
+        }
+        forwardSeq = newForwardSeq;
+        pct = newPct;
+    }
+
+    /** Each earlier value of a forward-only rate (see the field), newest first: its percent and number. */
+    public List<String[]> earlierSteps() {
+        List<String[]> steps = new ArrayList<>();
+        if (earlier != null && !earlier.isBlank()) {
+            for (String step : earlier.split(";")) {
+                int at = step.indexOf('@');
+                steps.add(at < 0 ? new String[] {step, null}
+                        : new String[] {step.substring(0, at), step.substring(at + 1)});
+            }
+        }
+        return steps;
     }
 
     public int getLevel() {
