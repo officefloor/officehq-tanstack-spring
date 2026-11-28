@@ -138,13 +138,29 @@ public class ClaimController {
         return bulkOpen.open(sheet, CurrentUser.require(session), body.ids());
     }
 
-    /** Settle an OPEN claim. */
+    /** Settle an OPEN claim (PENDING instead when a clerk settles it above the clerk limit). */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.SETTLED));
     }
 
-    /** Void a DRAFT or OPEN claim. */
+    /** A steward's rejection of a PENDING claim: the reason it is sent back. */
+    public record RejectForm(@NotBlank @Size(max = 500) String reason) {}
+
+    /** A steward approves a PENDING claim: it is SETTLED. */
+    @PostMapping("/claims/{id}/approve")
+    public ClaimView approve(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.approve(sheet, CurrentUser.require(session), id));
+    }
+
+    /** A steward rejects a PENDING claim with a reason: it is OPEN again. */
+    @PostMapping("/claims/{id}/reject")
+    public ClaimView reject(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                            @Valid @RequestBody RejectForm body, HttpSession session) {
+        return view(service.reject(sheet, CurrentUser.require(session), id, body.reason()));
+    }
+
+    /** Void a DRAFT, OPEN or PENDING claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.VOID));

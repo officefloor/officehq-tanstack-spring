@@ -10,12 +10,16 @@ import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
 import { useFloor, useLate } from '../settings/settings';
 
-type StatusAction = 'open' | 'settle' | 'void';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
+  { action: 'approve', label: 'Approve' },
 ];
+const DONE: Record<StatusAction, string> = {
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected',
+};
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
 const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
@@ -39,6 +43,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // Only a DRAFT can be edited: pressing Edit on any other claim is refused with that claim's
   // error, until the next action on it. (An OPEN claim is changed by voiding it and adding anew.)
   const [editRefusedId, setEditRefusedId] = useState<number | undefined>(undefined);
+  // The reason typed for rejecting each PENDING claim, by claim id.
+  const [reasons, setReasons] = useState<Record<number, string>>({});
   // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate in
   // force on the claim's date, n/a when no rate of the grade applies on that date.
   const people = usePeople(sheet);
@@ -68,9 +74,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // A status change on one of the claims: refused by the store when the claim's status does not
   // allow it, shown as that claim's error until the next action on it.
   const act = useMutation({
-    mutationFn: ({ id, action }: { id: number; action: StatusAction }) =>
-      postJson<Claim>(`${base}/claims/${id}/${action}`, {}),
-    onSuccess: async () => {
+    mutationFn: ({ id, action, reason }: { id: number; action: StatusAction; reason?: string }) =>
+      postJson<Claim>(`${base}/claims/${id}/${action}`, action === 'reject' ? { reason: reason ?? '' } : {}),
+    onSuccess: async (_c, { id, action }) => {
+      if (action === 'reject') setReasons((r) => ({ ...r, [id]: '' }));
       await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
   });
@@ -78,7 +85,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     actOnce(() => {
       act.reset();
       if (editRefusedId === id) setEditRefusedId(undefined);
-      return act.mutateAsync({ id, action });
+      return act.mutateAsync({ id, action, reason: action === 'reject' ? reasons[id] ?? '' : undefined });
     });
   };
 
@@ -132,6 +139,24 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 {label}
               </button>
             ))}{' '}
+            <input
+              data-testid="claim-reject-reason"
+              placeholder="Reason"
+              value={reasons[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setReasons((r) => ({ ...r, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-reject"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'reject')}
+            >
+              Reject
+            </button>{' '}
             <button type="button" data-testid="claim-edit" onClick={() => open(c)}>
               Edit
             </button>
@@ -148,9 +173,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               <span data-testid="claim-error" role="alert">
                 {' '}{act.error instanceof HttpError && act.error.status === 403
                   ? c.openedBy === me
-                    ? 'You opened this claim, so someone else must settle it.'
-                    : 'Its due is above the clerk limit, so only a steward can settle it.'
-                  : <>A {c.status} claim, or one dated inside a closed period, cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.</>}
+                    ? `You opened this claim, so someone else must ${act.variables.action === 'approve' ? 'approve' : 'settle'} it.`
+                    : 'Only a steward can approve or reject a pending claim.'
+                  : act.error instanceof HttpError && act.error.status === 400
+                    ? 'Give a reason for rejecting this claim.'
+                    : <>A {c.status} claim, or one dated inside a closed period, cannot be {DONE[act.variables.action]}.</>}
               </span>
             )}
           </li>

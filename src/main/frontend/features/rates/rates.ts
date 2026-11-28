@@ -66,13 +66,13 @@ export function dueOn(amount: bigint, rate: string, halfUp = false): bigint {
 }
 
 /** Whether a claim's figure is fixed — by settling, or bound by its person's latest statement — rather than live. */
-export function fixed(claim: { settledDue: string | null; stated: boolean }): boolean {
-  return claim.settledDue !== null || claim.stated;
+export function fixed(claim: { settledDue: string | null; stated: boolean; status?: string }): boolean {
+  return claim.settledDue !== null || (claim.stated && claim.status !== 'PENDING');
 }
 
 /** Whether a claim keeps a fixed figure that is not n/a: settled at one, or bound to one by its person's statement. */
-export function keepsFigure(claim: { settledDue: string | null; stated: boolean; statedDue: string | null }): boolean {
-  return claim.settledDue !== null || (claim.stated && claim.statedDue !== null);
+export function keepsFigure(claim: { settledDue: string | null; stated: boolean; statedDue: string | null; status?: string }): boolean {
+  return claim.settledDue !== null || (claim.stated && claim.status !== 'PENDING' && claim.statedDue !== null);
 }
 
 /** What a claim's live figures are worked from: the sheet's late percent (two decimals), its terms (days) and its today
@@ -97,11 +97,11 @@ function daysBetween(from: string, to: string): number {
   return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
 
-/** An OPEN claim's late charge in hundredths: the late percent of its figure for every full 30 days its due-by (its
+/** An OPEN (or PENDING) claim's late charge in hundredths: the late percent of its figure for every full 30 days its due-by (its
  *  date plus the terms) is before the sheet's today, rounded by the claim's policy rounding. Never bound by a statement: it follows the
  *  sheet's today; 0 when not overdue. */
 export function lateCharge(claim: { date: string; roundDate?: string; status?: string; amount?: string }, figure: bigint, late: Late | undefined): bigint {
-  if (late === undefined || late.today === undefined || claim.status !== 'OPEN') return 0n;
+  if (late === undefined || late.today === undefined || !(claim.status === 'OPEN' || claim.status === 'PENDING')) return 0n;
   if (claim.amount !== undefined && hundredths(claim.amount) < 0n) return 0n; // a correction has no late charge
   const overdueDays = daysBetween(claim.date, late.today) - late.terms;
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
@@ -124,15 +124,17 @@ export function claimDue(
   return figure === undefined ? undefined : figure + lateCharge(claim, figure, late);
 }
 
-/** The figure under a claim's due (which a statement binds): bound by its person's latest statement, else live. */
+/** The figure under a claim's due (which a statement binds): bound by its person's latest statement (not while PENDING),
+ *  else live. */
 function boundFigure(
-  claim: { amount: string; date: string; stated: boolean; statedDue: string | null },
+  claim: { amount: string; date: string; status?: string; stated: boolean; statedDue: string | null },
   grade: GradeOn | undefined,
   rates: Rate[] | undefined,
   floor: string,
   halfUp: boolean,
 ): bigint | undefined {
-  if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
+  // a PENDING claim is not bound by a statement: it shows its live figure until approved or rejected
+  if (claim.stated && claim.status !== 'PENDING') return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const rate = grade === undefined ? undefined : rateOn(rates, grade(claim.date), claim.date);
   if (rate === undefined) return undefined;
   const amount = hundredths(claim.amount);

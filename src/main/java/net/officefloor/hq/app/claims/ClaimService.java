@@ -98,14 +98,14 @@ public class ClaimService {
 
     /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it, and
      *  (403, nothing written) when the user settling it is the one who opened it, and (409) when it is dated inside a
-     *  closed period, and (403, nothing written) when a clerk settles a claim whose due is above the sheet's clerk
-     *  limit (a due of n/a is within any limit; a steward settles anything). */
+     *  closed period. A clerk settling a claim whose due is above the sheet's clerk limit puts it PENDING instead, for a
+     *  steward to approve or reject (a due of n/a is within any limit; a steward settles anything). */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         periods.requireOpen(sheetId, claim.getDate());
-        if (!claim.getStatus().canBecome(next)) {
+        if (next == ClaimStatus.PENDING || !claim.getStatus().canBecome(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
@@ -113,7 +113,7 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
         }
-        if (next == ClaimStatus.SETTLED) requireWithinLimit(sheetId, user, claim);
+        if (next == ClaimStatus.SETTLED && aboveLimit(sheetId, user, claim)) next = ClaimStatus.PENDING;
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         // a claim keeps its number once opened, voided too; a number is never given out again
         if (next == ClaimStatus.OPEN) {
@@ -130,6 +130,57 @@ public class ClaimService {
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /** A steward approves a PENDING claim: it becomes SETTLED, its due fixed at its (live) figure now. Refused (403,
+     *  nothing written) when the user is not a steward or opened the claim; (409) when it is not PENDING or is dated
+     *  inside a closed period. */
+    @Transactional
+    public Claim approve(String sheetId, String user, long id) {
+        Claim claim = pendingFor(sheetId, user, id);
+        if (user.equals(claim.getOpenedBy())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot approve it");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        BigDecimal settledDue = figureOf(sheetId, person, claim);
+        claim.setStatus(ClaimStatus.SETTLED);
+        claim.setSettledDue(settledDue);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.approved(user, person.getName(), saved));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** A steward rejects a PENDING claim with a reason: it is OPEN again, bound again by its person's latest statement if
+     *  that statement included it. Refused (403, nothing written) when the user is not a steward; (409) when it is not
+     *  PENDING or is dated inside a closed period; (400) without a reason. */
+    @Transactional
+    public Claim reject(String sheetId, String user, long id, String reason) {
+        String why = reason == null ? "" : reason.trim().replaceAll("\\s+", " ");
+        if (why.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a rejection needs a reason");
+        Claim claim = pendingFor(sheetId, user, id);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        claim.setStatus(ClaimStatus.OPEN);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.rejected(user, person.getName(), saved, why));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** The PENDING claim a steward decides on; refused otherwise. */
+    private Claim pendingFor(String sheetId, String user, long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        periods.requireOpen(sheetId, claim.getDate());
+        if (claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim is not pending");
+        }
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward approves or rejects a claim");
+        }
+        return claim;
     }
 
     /** Give a claim being opened its number: within its period (or the X sequence when it is dated in no period)
@@ -161,25 +212,24 @@ public class ClaimService {
         return figures.boundFigureOf(sheetId, person, claim);
     }
 
-    /** Refused (403) when a clerk would settle a claim whose due is above the sheet's clerk limit. */
-    private void requireWithinLimit(String sheetId, String user, Claim claim) {
-        if (settings.roleOf(sheetId, user) == Role.STEWARD) return;
+    /** Whether a clerk settling the claim goes above the sheet's clerk limit (a steward settles anything). */
+    private boolean aboveLimit(String sheetId, String user, Claim claim) {
+        if (settings.roleOf(sheetId, user) == Role.STEWARD) return false;
         BigDecimal limit = settings.clerkLimit(sheetId).orElse(null);
-        if (limit == null) return;
+        if (limit == null) return false;
         BigDecimal due = figureOf(sheetId, personOf(sheetId, claim.getPersonId()), claim);
-        if (due != null && due.compareTo(limit) > 0) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the claim's due is above the clerk limit");
-        }
+        return due != null && due.compareTo(limit) > 0;
     }
 
     /** Whether a claim's figure is fixed — by settling or by a statement — rather than live. */
     public static boolean fixed(Claim claim) {
-        return claim.getSettledDue() != null || claim.isStated();
+        return claim.getSettledDue() != null || (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING);
     }
 
     /** Whether a claim keeps a fixed figure that is not n/a — settled at one, or bound to one by a statement. */
     public static boolean keepsFigure(Claim claim) {
-        return claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null);
+        return claim.getSettledDue() != null
+                || (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING && claim.getStatedDue() != null);
     }
 
     /** The number a claim of {@code amount} corrects: for a correction (a negative amount), {@code corrects}, which must

@@ -1,8 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 
-/** Where a claim is in its life: DRAFT → OPEN → SETTLED, and DRAFT or OPEN → VOID. */
-export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+/** Where a claim is in its life: DRAFT → OPEN → SETTLED, and DRAFT, OPEN or PENDING → VOID. A clerk settling a claim
+ *  above the clerk limit puts it PENDING: a steward approves it (SETTLED) or rejects it (back to OPEN). */
+export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+
+/** Whether a claim is open: OPEN, or PENDING (open while it waits for a steward). */
+export function isOpen(c: { status?: string }): boolean {
+  return c.status === 'OPEN' || c.status === 'PENDING';
+}
 
 /**
  * A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, its status,
@@ -30,11 +36,11 @@ export type Claim = {
   roundDate: string;
 };
 
-/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do — except the OPEN
- *  claims of a person on hold (`held`: the ids of the people on hold). */
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do — except the
+ *  OPEN and PENDING claims of a person on hold (`held`: the ids of the people on hold). */
 export function counts(c: Claim, held?: Set<number>): boolean {
   if (c.status === 'SETTLED') return true;
-  return c.status === 'OPEN' && !(held?.has(c.personId) ?? false);
+  return isOpen(c) && !(held?.has(c.personId) ?? false);
 }
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */

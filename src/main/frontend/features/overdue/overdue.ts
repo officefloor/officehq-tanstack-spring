@@ -1,4 +1,4 @@
-import { counts, type Claim } from '../claims/claims';
+import { counts, isOpen, type Claim } from '../claims/claims';
 import { gradesOf, type Person } from '../people/people';
 import { claimDue, type Rate } from '../rates/rates';
 
@@ -11,9 +11,9 @@ export function addDays(date: string, days: number): string {
 /** A claim's due-by: its date plus the sheet's terms (days). */
 export const dueBy = (claim: { date: string }, terms: number): string => addDays(claim.date, terms);
 
-/** Whether a claim is overdue: OPEN, and its due-by is before the sheet's today. */
+/** Whether a claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
 export function isOverdue(claim: Claim, terms: number, today: string | undefined): boolean {
-  return today !== undefined && claim.status === 'OPEN' && dueBy(claim, terms) < today;
+  return today !== undefined && isOpen(claim) && dueBy(claim, terms) < today;
 }
 
 /** A person's overdue claims that count (an OPEN claim of a person on hold does not), their number and the sum of

@@ -1,23 +1,30 @@
 package net.officefloor.hq.app.claims;
 
 /**
- * Where a claim is in its life: added as DRAFT, opened, then settled; a DRAFT or OPEN claim may be
- * voided. SETTLED and VOID are final. Only OPEN and SETTLED claims count toward the totals.
+ * Where a claim is in its life: added as DRAFT, opened, then settled; a clerk settling one whose due is above the clerk
+ * limit puts it PENDING instead, until a steward approves it (SETTLED) or rejects it (back to OPEN). A DRAFT, OPEN or
+ * PENDING claim may be voided. SETTLED and VOID are final. Only OPEN, PENDING and SETTLED claims count toward the totals.
  */
 public enum ClaimStatus {
-    DRAFT, OPEN, SETTLED, VOID;
+    DRAFT, OPEN, PENDING, SETTLED, VOID;
 
     /** Whether a claim in this status counts toward the totals (and is bound by a statement). */
     public boolean counts() {
-        return this == OPEN || this == SETTLED;
+        return this == OPEN || this == PENDING || this == SETTLED;
+    }
+
+    /** Whether a claim in this status is open: OPEN, or PENDING (open while it waits for approval). */
+    public boolean isOpen() {
+        return this == OPEN || this == PENDING;
     }
 
     /** Whether a claim in this status may move to {@code next}. */
     public boolean canBecome(ClaimStatus next) {
         return switch (next) {
             case OPEN -> this == DRAFT;
+            case PENDING -> this == OPEN;
             case SETTLED -> this == OPEN;
-            case VOID -> this == DRAFT || this == OPEN;
+            case VOID -> this == DRAFT || this == OPEN || this == PENDING;
             case DRAFT -> false;
         };
     }

@@ -6,10 +6,10 @@ import net.officefloor.hq.app.audit.SheetChange;
 /**
  * A claim added to, edited on, or changing status on a sheet: the person's name, the amount as shown
  * (two decimals), the date, and — when the claim has one — its number; a settled claim also carries the
- * due it was settled at.
+ * due it was settled at, a rejected one the reason ({@code tail}: the closing field, written as is).
  */
 public record ClaimChanged(String event, String sheetId, String user, String person, String amount, String date,
-                           String number, String due)
+                           String number, String tail)
         implements SheetChange {
 
     static ClaimChanged added(String user, String person, Claim c) {
@@ -28,6 +28,7 @@ public record ClaimChanged(String event, String sheetId, String user, String per
         String number = c.getNumber();
         String event = switch (c.getStatus()) {
             case OPEN -> "CLAIM_OPENED";
+            case PENDING -> "CLAIM_PENDING";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalArgumentException("a claim never returns to DRAFT");
@@ -35,19 +36,40 @@ public record ClaimChanged(String event, String sheetId, String user, String per
         ClaimChanged change = of(event, user, person, c, number);
         if (c.getStatus() != ClaimStatus.SETTLED) return change;
         // a settled claim's line ends with the due it was settled at; n/a when its grade had no rate
-        String due = c.getSettledDue() == null ? "n/a" : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
-        return new ClaimChanged(change.event(), change.sheetId(), user, person, change.amount(), change.date(), number, due);
+        return new ClaimChanged(change.event(), change.sheetId(), user, person, change.amount(), change.date(), number,
+                "due=" + settledDueOf(c));
+    }
+
+    /** A PENDING claim a steward approved: it is SETTLED, its line ending with the due it was settled at. */
+    static ClaimChanged approved(String user, String person, Claim c) {
+        return new ClaimChanged("CLAIM_APPROVED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "due=" + settledDueOf(c));
+    }
+
+    /** A PENDING claim a steward rejected, back to OPEN: its line ends with the reason given. */
+    static ClaimChanged rejected(String user, String person, Claim c, String reason) {
+        return new ClaimChanged("CLAIM_REJECTED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "reason=" + reason);
+    }
+
+    // a settled claim's due; n/a when its grade had no rate
+    private static String settledDueOf(Claim c) {
+        return c.getSettledDue() == null ? "n/a" : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+    }
+
+    private static String amountOf(Claim c) {
+        return c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }
 
     private static ClaimChanged of(String event, String user, String person, Claim c, String number) {
         return new ClaimChanged(event, c.getSheetId(), user, person,
-                c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate().toString(), number, null);
+                amountOf(c), c.getDate().toString(), number, null);
     }
 
     @Override
     public String fields() {
         return "person=" + person + " amount=" + amount + " date=" + date
                 + (number == null ? "" : " number=" + number)
-                + (due == null ? "" : " due=" + due);
+                + (tail == null ? "" : " " + tail);
     }
 }

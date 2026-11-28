@@ -67,10 +67,10 @@ public class ClaimFigures {
     }
 
     /** Whether the claim counts in the live totals (claimed, due-totals, the sheet's totals, a period's total): an OPEN or
-     *  SETTLED claim, except an OPEN one of a person on hold. */
+     *  PENDING or SETTLED claim, except an OPEN or PENDING one of a person on hold. */
     public static boolean countsLive(Person person, Claim claim) {
         if (!claim.getStatus().counts()) return false;
-        return !(person.isHeld() && claim.getStatus() == ClaimStatus.OPEN);
+        return !(person.isHeld() && claim.getStatus().isOpen());
     }
 
     /** The claim's due: the due fixed when it was settled (its late charge frozen in); otherwise its {@link #boundFigureOf
@@ -85,16 +85,17 @@ public class ClaimFigures {
      *  otherwise its live due, raised to the sheet's floor. Null when that figure is n/a. (A settled claim: its settled due.) */
     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) return claim.getSettledDue();
-        if (claim.isStated()) return claim.getStatedDue();
+        // a PENDING claim is not bound by a statement: it shows its live figure until approved or rejected
+        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) return claim.getStatedDue();
         return dueOn(sheetId, person, claim);
     }
 
-    /** An OPEN claim's late charge: the sheet's late percent of {@code figure} for every full 30 days its due-by (its date
+    /** An OPEN (or PENDING) claim's late charge: the sheet's late percent of {@code figure} for every full 30 days its due-by (its date
      *  plus the terms) is before the sheet's today, rounded by the claim's {@link #rounding}; never bound by a statement, it follows the
      *  sheet's today. Zero when not overdue. */
     private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()) return zero;
+        if (!claim.getStatus().isOpen() || claim.isCorrection()) return zero;
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
         LocalDate dueBy = claim.getDate().plusDays(terms(sheetId));
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;

@@ -6,7 +6,7 @@ import { useSheetToday } from '../sheet/today';
 import { useFloor, useLate } from '../settings/settings';
 import { NA, claimDue, type Late, format, rateOn, useRates, type Rate } from './rates';
 
-/** A person's due-total in hundredths: the sum of their counted (OPEN and SETTLED; SETTLED only while held) claims' already-rounded due
+/** A person's due-total in hundredths: the sum of their counted (OPEN, PENDING and SETTLED; SETTLED only while held) claims' already-rounded due
  *  figures — a settled claim's fixed figure, else the figure a statement bound it to, otherwise its live due — 0.00
  *  with nothing that counts. It is undefined (n/a) when the grade in force on the sheet's today has no rate then, unless
  *  a counted claim has a figure (a fixed one, or a live one at a grade dated before):
