@@ -3,36 +3,44 @@ package net.officefloor.hq.app.claims;
 import java.math.RoundingMode;
 import net.officefloor.hq.app.audit.SheetChange;
 
-/** A claim added to, edited on, or changing status on a sheet: the person's name, the amount as shown (two decimals), the date. */
-public record ClaimChanged(String event, String sheetId, String user, String person, String amount, String date)
+/**
+ * A claim added to, edited on, or changing status on a sheet: the person's name, the amount as shown
+ * (two decimals), the date, and — when the claim has one — its number.
+ */
+public record ClaimChanged(String event, String sheetId, String user, String person, String amount, String date,
+                           Integer number)
         implements SheetChange {
 
     static ClaimChanged added(String user, String person, Claim c) {
-        return of("CLAIM_ADDED", user, person, c);
+        return of("CLAIM_ADDED", user, person, c, c.getNumber());
     }
 
     static ClaimChanged edited(String user, String person, Claim c) {
-        return of("CLAIM_EDITED", user, person, c);
+        return of("CLAIM_EDITED", user, person, c, c.getNumber());
     }
 
-    /** A claim moved to {@code status}: CLAIM_OPENED, CLAIM_SETTLED or CLAIM_VOIDED. */
-    static ClaimChanged statusChanged(String user, String person, Claim c) {
+    /**
+     * A claim moved to {@code status}: CLAIM_OPENED, CLAIM_SETTLED or CLAIM_VOIDED, carrying
+     * {@code number}, the number the claim had (a voided claim's is cleared once voided).
+     */
+    static ClaimChanged statusChanged(String user, String person, Claim c, Integer number) {
         String event = switch (c.getStatus()) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalArgumentException("a claim never returns to DRAFT");
         };
-        return of(event, user, person, c);
+        return of(event, user, person, c, number);
     }
 
-    private static ClaimChanged of(String event, String user, String person, Claim c) {
+    private static ClaimChanged of(String event, String user, String person, Claim c, Integer number) {
         return new ClaimChanged(event, c.getSheetId(), user, person,
-                c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate().toString());
+                c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate().toString(), number);
     }
 
     @Override
     public String fields() {
-        return "person=" + person + " amount=" + amount + " date=" + date;
+        return "person=" + person + " amount=" + amount + " date=" + date
+                + (number == null ? "" : " number=" + number);
     }
 }

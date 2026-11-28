@@ -22,11 +22,12 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheet}")
 public class ClaimController {
 
-    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status. */
-    public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status) {
+    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status, its number (null when none). */
+    public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
+                            Integer number) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getDate().toString(), c.getNote(), c.getStatus());
+                    c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber());
         }
     }
 

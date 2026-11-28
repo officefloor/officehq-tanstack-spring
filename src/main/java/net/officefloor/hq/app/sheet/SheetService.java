@@ -44,4 +44,15 @@ public class SheetService {
         sheet.setToday(today);
         return sheets.saveAndFlush(sheet);
     }
+
+    /**
+     * Give out the sheet's next claim number: 1 for the first, then 2, and so on. The increment
+     * holds the sheet row's lock until the caller's transaction commits, so concurrent callers are
+     * serialised and no number is given twice or skipped.
+     */
+    @Transactional
+    public int nextClaimNumber(String id) {
+        if (sheets.incrementClaimNumber(id) != 1) throw new IllegalStateException("no sheet " + id);
+        return sheets.lastClaimNumber(id);
+    }
 }

@@ -4,8 +4,19 @@ import { getJson } from '../../api/http';
 /** Where a claim is in its life: DRAFT → OPEN → SETTLED, and DRAFT or OPEN → VOID. */
 export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
-/** A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, its status. */
-export type Claim = { id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus };
+/**
+ * A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, its status,
+ * and its number on the sheet — given when opened, null while DRAFT and once VOID.
+ */
+export type Claim = {
+  id: number;
+  personId: number;
+  amount: string;
+  date: string;
+  note: string;
+  status: ClaimStatus;
+  number: number | null;
+};
 
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
 export function counts(c: Claim): boolean {

@@ -68,9 +68,13 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        // the audit line carries the number the claim had, even when voiding clears it
+        Integer number = claim.getNumber();
+        if (next == ClaimStatus.OPEN) number = sheets.nextClaimNumber(sheetId);
+        claim.setNumber(next == ClaimStatus.VOID ? null : number);
         claim.setStatus(next);
         Claim saved = claims.saveAndFlush(claim);
-        events.publishEvent(ClaimChanged.statusChanged(user, personOf(sheetId, saved.getPersonId()).getName(), saved));
+        events.publishEvent(ClaimChanged.statusChanged(user, personOf(sheetId, saved.getPersonId()).getName(), saved, number));
         return saved;
     }
 
