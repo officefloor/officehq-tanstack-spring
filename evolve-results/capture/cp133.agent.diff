@@ -1,0 +1,362 @@
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 1b8cee5e..d120fe0a 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -8,6 +8,7 @@ import { useSubmitOnce } from '../../query/submitOnce';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { GRADES, gradeOn, peopleKey, usePeople, useShowRetired } from './people';
+ import { useSheetToday } from '../sheet/sheet';
++import { tagsKey } from '../claims/claims';
+ import type { Person } from './people';
+ 
+ // The people on the sheet: one form that adds a person, or — once a person's editor is opened —
+@@ -37,12 +38,16 @@ function People() {
+ // the grade's from-date: blank takes the sheet's today (an add's grade applies from the beginning of time)
+ // terms: the person's own terms (days), blank for none
+ // contact: the person's contact, blank for none
+-type Form = { name: string; grade: string; gradeFrom: string; terms: string; contact: string };
+-const EMPTY: Form = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
++// tags: comma separated (trimmed, lower-cased, repeats dropped by the server), blank for none
++type Form = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string };
++const EMPTY: Form = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
+ 
+ /** The person's own terms as shown and edited: blank for none. */
+ const termsText = (p: Person) => (p.terms === null || p.terms === undefined ? '' : String(p.terms));
+ 
++/** The person's tags as shown: sorted, comma and space separated; blank for none. */
++const tagsText = (p: Person) => (p.tags ? p.tags.split(',').join(', ') : '');
++
+ function PeoplePanel() {
+   const [user] = useCurrentUser();
+   const [sheet] = useCurrentSheet();
+@@ -57,7 +62,7 @@ function PeoplePanel() {
+   const save = useMutation({
+     mutationFn: async (v: { editing: { id: number; version: number } | null } & Form) => {
+       const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
+-      const body = { name: v.name.trim(), grade: v.grade, terms: v.terms.trim(), contact: v.contact.trim(), by: user };
++      const body = { name: v.name.trim(), grade: v.grade, terms: v.terms.trim(), contact: v.contact.trim(), tags: v.tags, by: user };
+       if (v.editing === null) return postJson<Person>(base, body);
+       try {
+         return await putJson<Person>(`${base}/${v.editing.id}`, {
+@@ -74,7 +79,7 @@ function PeoplePanel() {
+           const current = now.find((p) => p.id === v.editing!.id);
+           if (current) {
+             setEditing({ id: current.id, version: current.version });
+-            setForm({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current), contact: current.contact ?? '' });
++            setForm({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current), contact: current.contact ?? '', tags: tagsText(current) });
+           }
+         }
+         throw e;
+@@ -91,7 +96,10 @@ function PeoplePanel() {
+     onSuccess: async () => {
+       setForm(EMPTY);
+       setEditing(null);
+-      await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
++      await Promise.all([
++        queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
++        queryClient.invalidateQueries({ queryKey: tagsKey(sheet) }),
++      ]);
+     },
+   });
+   const submitSave = useSubmitOnce(save);
+@@ -111,7 +119,7 @@ function PeoplePanel() {
+   const openEditor = (p: Person) => {
+     save.reset();
+     setEditing({ id: p.id, version: p.version });
+-    setForm({ name: p.name, grade: gradeOn(p, today) ?? p.grade, gradeFrom: '', terms: termsText(p), contact: p.contact ?? '' });
++    setForm({ name: p.name, grade: gradeOn(p, today) ?? p.grade, gradeFrom: '', terms: termsText(p), contact: p.contact ?? '', tags: tagsText(p) });
+   };
+ 
+   const cancel = () => {
+@@ -159,6 +167,12 @@ function PeoplePanel() {
+           value={form.contact}
+           onChange={(e) => change({ contact: e.target.value })}
+         />
++        <input
++          data-testid="person-form-tags"
++          placeholder="Tags (comma separated)"
++          value={form.tags}
++          onChange={(e) => change({ tags: e.target.value })}
++        />
+         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
+           {editing === null ? 'Add person' : 'Save'}
+         </button>
+@@ -184,6 +198,7 @@ function PeoplePanel() {
+             <th>Grade</th>
+             <th>Terms</th>
+             <th>Contact</th>
++            <th>Tags</th>
+             <PersonColumnHeads.Slot />
+             <th />
+           </tr>
+@@ -197,6 +212,7 @@ function PeoplePanel() {
+               <td data-testid="person-grade">{gradeOn(p, today)}</td>
+               <td data-testid="person-terms">{termsText(p)}</td>
+               <td data-testid="person-contact">{p.contact ?? ''}</td>
++              <td data-testid="person-tags">{tagsText(p)}</td>
+               <PersonColumns.Slot person={p} />
+               <td>
+                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index e7edab48..a257ee90 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -29,6 +29,8 @@ export type Person = {
+   terms: number | null;
+   /** The person's contact (trimmed, lower-cased); null: none. */
+   contact: string | null;
++  /** The person's tags: lower-case, sorted, comma separated; null: none. */
++  tags: string | null;
+   /** The person's aliases (other names they go by), sorted as names are compared. */
+   aliases: string[];
+   /** Whether the person's name or an alias is used on another sheet of the sheet's tree. */
+diff --git a/src/main/frontend/features/tags/tagTotals.slot.tsx b/src/main/frontend/features/tags/tagTotals.slot.tsx
+index 00451562..4e0961b4 100644
+--- a/src/main/frontend/features/tags/tagTotals.slot.tsx
++++ b/src/main/frontend/features/tags/tagTotals.slot.tsx
+@@ -6,7 +6,10 @@ import { useSheetFloor, useSheetLate } from '../sheet/sheet';
+ 
+ // The sheet's due-total per tag, for every tag ever used on the sheet: the due figures (as each
+ // claim's row shows it) of the claims that count which carry the tag, added up (an n/a adds
+-// nothing; 0.00 with none). A claim with several tags counts toward each of them.
++// nothing; 0.00 with none). A claim with several tags counts toward each of them. A claim carries a
++// tag when it or its person does, and counts toward that tag once.
++
++const personTags = (p: { tags: string | null }) => (p.tags ? p.tags.split(',') : []);
+ 
+ function TagTotals() {
+   const tags = useSheetTags();
+@@ -29,7 +32,7 @@ function TagTotals() {
+           {tags.data.map((tag) => {
+             const due = sumKnown(
+               counted
+-                .filter((c) => tagsOf(c).includes(tag))
++                .filter((c) => tagsOf(c).includes(tag) || personTags(byId.get(c.personId)!).includes(tag))
+                 .map((c) => claimDue(c, gradeOn(byId.get(c.personId)!, c.date), rates.data, floor, late)),
+             );
+             return (
+diff --git a/src/main/java/net/officefloor/hq/app/person/Person.java b/src/main/java/net/officefloor/hq/app/person/Person.java
+index 70d480f6..605f5b34 100644
+--- a/src/main/java/net/officefloor/hq/app/person/Person.java
++++ b/src/main/java/net/officefloor/hq/app/person/Person.java
+@@ -50,6 +50,10 @@ public class Person {
+     @Column(name = "contact")
+     private String contact;
+ 
++    /** The person's tags: lower-case, sorted, comma separated (none: no tags). */
++    @Column(name = "tags", length = 1000)
++    private String tags;
++
+     /** The date the person is retired from; set means retired, whatever the date. */
+     @Column(name = "retired_from")
+     private LocalDate retiredFrom;
+@@ -158,6 +162,14 @@ public class Person {
+         this.terms = terms;
+     }
+ 
++    public String getTags() {
++        return tags;
++    }
++
++    public void setTags(String tags) {
++        this.tags = tags;
++    }
++
+     public String getContact() {
+         return contact;
+     }
+@@ -241,6 +253,7 @@ public class Person {
+         }
+         p.terms = terms;
+         p.contact = contact;
++        p.tags = tags;
+         for (PersonAlias a : aliases) {
+             p.aliases.add(new PersonAlias(a.getAlias()));
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index b39b454c..7816898e 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -47,7 +47,7 @@ public class PersonController {
+     public record PersonView(Long id, String name, String grade, long version, boolean retired,
+             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
+             List<GradeView> grades, Integer terms, String contact, List<String> aliases, boolean clashing,
+-            String origin, List<RetirementView> pastRetirements) {
++            String origin, List<RetirementView> pastRetirements, String tags) {
+         static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing) {
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
+@@ -55,7 +55,7 @@ public class PersonController {
+                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
+                     p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
+                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFromDate(), r.getToDate()))
+-                            .toList());
++                            .toList(), p.getTags());
+         }
+     }
+ 
+@@ -76,6 +76,7 @@ public class PersonController {
+             @Size(max = 20) String gradeFrom,
+             @Size(max = 20) String terms,
+             @Size(max = 200) String contact,
++            @Size(max = 1000) String tags,
+             @NotBlank @Size(max = 100) String by,
+             Long version) {
+ 
+@@ -94,6 +95,19 @@ public class PersonController {
+             return contact == null || contact.isBlank() ? null : contact.trim().toLowerCase(java.util.Locale.ROOT);
+         }
+ 
++        /** The tags: each trimmed and lower-cased, blanks and repeats dropped, sorted, comma separated; none: null. */
++        String tagsValue() {
++            if (tags == null) {
++                return null;
++            }
++            List<String> each = java.util.Arrays.stream(tags.split(",")).map(t -> t.trim().toLowerCase(java.util.Locale.ROOT))
++                    .filter(t -> !t.isEmpty()).distinct().sorted().toList();
++            if (each.stream().anyMatch(t -> t.length() > 200)) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a tag is at most 200 characters");
++            }
++            return each.isEmpty() ? null : String.join(",", each);
++        }
++
+         LocalDate gradeFromValue() {
+             if (gradeFrom == null || gradeFrom.isBlank()) {
+                 return null;
+@@ -235,7 +249,7 @@ public class PersonController {
+     public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
+             @Valid @RequestBody PersonForm body) {
+         return view(service.add(sheet.trim(), body.name().trim(), body.grade(), body.termsValue(),
+-                body.contactValue(), body.by().trim()));
++                body.contactValue(), body.tagsValue(), body.by().trim()));
+     }
+ 
+     @PutMapping("/{id}")
+@@ -246,7 +260,7 @@ public class PersonController {
+         }
+         LocalDate gradeFrom = body.gradeFromValue();
+         return view(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
+-                gradeFrom, body.termsValue(), body.contactValue(), body.by().trim()));
++                gradeFrom, body.termsValue(), body.contactValue(), body.tagsValue(), body.by().trim()));
+     }
+ 
+     @PostMapping("/{id}/retire")
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index f4358d2a..bd0a25e7 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -1,5 +1,7 @@
+ package net.officefloor.hq.app.person;
+ 
++import net.officefloor.hq.app.claim.SheetTag;
++import net.officefloor.hq.app.claim.SheetTagRepository;
+ import java.time.LocalDate;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+@@ -25,10 +27,12 @@ public class PersonService {
+     private final Audit audit;
+     private final RollupService rollup;
+     private final PersonPatronRepository patrons;
++    private final SheetTagRepository sheetTags;
+ 
+     public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
+-            PersonPatronRepository patrons) {
++            PersonPatronRepository patrons, SheetTagRepository sheetTags) {
+         this.patrons = patrons;
++        this.sheetTags = sheetTags;
+         this.rollup = rollup;
+         this.people = people;
+         this.sheets = sheets;
+@@ -91,6 +95,16 @@ public class PersonService {
+     /** Add a person to the sheet. */
+     @Transactional
+     public Person add(String sheetId, String name, String grade, Integer terms, String contact, String by) {
++        return add(sheetId, name, grade, terms, contact, null, by);
++    }
++
++    /**
++     * Add a person to the sheet, with tags (lower-case, sorted, comma separated; none: no tags); each
++     * tag is kept as used on the sheet.
++     */
++    @Transactional
++    public Person add(String sheetId, String name, String grade, Integer terms, String contact, String personTags,
++            String by) {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         sheets.load(sheetId);
+         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name) || people.aliasInUse(sheetId, name, null)
+@@ -103,8 +117,10 @@ public class PersonService {
+         Person person = new Person(sheetId, name, grade);
+         person.setTerms(terms);
+         person.setContact(contact);
++        person.setTags(personTags);
+         person.setPosition(people.nextPosition(sheetId));
+         Person saved = save(person);
++        useTags(sheetId, personTags);
+         List<Object> fields = new ArrayList<>(List.of("name", name, "grade", grade));
+         if (terms != null) {
+             fields.addAll(List.of("terms", terms));
+@@ -127,6 +143,15 @@ public class PersonService {
+     @Transactional
+     public Person edit(String sheetId, Long id, long version, String name, String grade, LocalDate gradeFrom,
+             Integer terms, String contact, String by) {
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        return edit(sheetId, id, version, name, grade, gradeFrom, terms, contact, person.getTags(), by);
++    }
++
++    /** Edit a person, as above, setting their tags (lower-case, sorted, comma separated; none: cleared). */
++    @Transactional
++    public Person edit(String sheetId, Long id, long version, String name, String grade, LocalDate gradeFrom,
++            Integer terms, String contact, String personTags, String by) {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+@@ -154,7 +179,9 @@ public class PersonService {
+         boolean contactChanged = !java.util.Objects.equals(contact, person.getContact());
+         person.setTerms(terms);
+         person.setContact(contact);
++        person.setTags(personTags);
+         Person saved = save(person);
++        useTags(sheetId, personTags);
+         List<Object> fields = new ArrayList<>(List.of("name", name, "grade", saved.gradeOn(today)));
+         if (termsChanged) {
+             fields.addAll(List.of("terms", terms == null ? "" : terms));
+@@ -328,6 +355,18 @@ public class PersonService {
+                 "someone else saved this person since it was loaded");
+     }
+ 
++    /** Keep each of a person's tags (comma separated; none: no tags) as used on the sheet. */
++    public void useTags(String sheetId, String personTags) {
++        if (personTags == null) {
++            return;
++        }
++        for (String tag : personTags.split(",")) {
++            if (!sheetTags.existsBySheetIdAndTag(sheetId, tag)) {
++                sheetTags.saveAndFlush(new SheetTag(sheetId, tag));
++            }
++        }
++    }
++
+     private static ResponseStatusException contactInUse() {
+         return new ResponseStatusException(HttpStatus.CONFLICT, "contact already in use on this sheet");
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index 3abe7fde..aafdee89 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -161,6 +161,7 @@ public class PersonTransferService {
+             Person newcomer = from.copyTo(to);
+             newcomer.setPosition(people.nextPosition(to));
+             arrived = people.saveAndFlush(newcomer);
++            claimService.useTags(to, arrived.getTags());
+         } else {
+             arrived = into;
+         }
+diff --git a/src/main/resources/db/migration/V70__person_tags.sql b/src/main/resources/db/migration/V70__person_tags.sql
+new file mode 100644
+index 00000000..49ba1219
+--- /dev/null
++++ b/src/main/resources/db/migration/V70__person_tags.sql
+@@ -0,0 +1,2 @@
++-- A person's tags: lower-case, sorted, comma separated (none: no tags).
++ALTER TABLE person ADD COLUMN tags VARCHAR(1000);
