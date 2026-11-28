@@ -42,6 +42,9 @@ public final class Settings {
     /** The fiscal year start month: 1 to 12, not dated; none: 1 (January). */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";
     public static final int START_FISCAL_START_MONTH = 1;
+    /** The default grade: A, B or C, not dated; none: A. A person added by the quick-add bar, or by an import line with a blank grade, gets it. */
+    public static final String DEFAULT_GRADE = "default-grade";
+    public static final String START_DEFAULT_GRADE = "A";
     /** The rounding mode: half-up or half-even, dated like the floor; none: the policy date decides. */
     public static final String ROUNDING = "rounding";
     public static final String HALF_UP = "half-up";
@@ -235,6 +238,17 @@ public final class Settings {
     public int fiscalStartMonth() {
         String v = valueOn(FISCAL_START_MONTH, null);
         return v == null ? START_FISCAL_START_MONTH : Integer.parseInt(v);
+    }
+
+    /** The sheet's default grade as recorded (not dated); none: blank (A in force). */
+    public String defaultGradeRecorded() {
+        return valueOn(DEFAULT_GRADE, null);
+    }
+
+    /** The sheet's default grade in force (not dated): the recorded one, else A. */
+    public String defaultGrade() {
+        String v = defaultGradeRecorded();
+        return v == null ? START_DEFAULT_GRADE : v;
     }
 
     /** The calendar year in which the first day of the fiscal year containing this date falls. */

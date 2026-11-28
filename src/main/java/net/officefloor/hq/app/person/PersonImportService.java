@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,7 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * The people import box: each line {@code name,grade,terms,contact} (terms and contact may be absent or
- * blank; blank lines are skipped) is applied in order. A line whose name matches a person on the sheet
+ * blank; a blank grade is the sheet's default grade; blank lines are skipped) is applied in order. A line whose name matches a person on the sheet
  * (by name or alias, as names are compared) updates that person as the person form would: their grade
  * is recorded from the sheet's today, and their terms and contact are set when the line gives them (kept
  * otherwise). Any other line adds a person, as the person form would. Every line is checked with the
@@ -30,8 +31,10 @@ public class PersonImportService {
 
     private final PersonService people;
     private final PersonRepository repository;
+    private final SheetService sheets;
 
-    public PersonImportService(PersonService people, PersonRepository repository) {
+    public PersonImportService(PersonService people, PersonRepository repository, SheetService sheets) {
+        this.sheets = sheets;
         this.people = people;
         this.repository = repository;
     }
@@ -47,12 +50,19 @@ public class PersonImportService {
         Set<String> names = new HashSet<>();
         Set<String> contacts = new HashSet<>();
         int n = 0;
+        String defaultGrade = null;
         for (String raw : text.split("\\r?\\n")) {
             n++;
             if (raw.isBlank()) {
                 continue;
             }
             Line l = parse(raw, n);
+            if (l.grade() == null) {
+                if (defaultGrade == null) {
+                    defaultGrade = sheets.defaultGrade(sheetId);
+                }
+                l = new Line(l.name(), defaultGrade, l.terms(), l.contact());
+            }
             if (!names.add(PersonService.key(l.name()))) {
                 throw refused(n, l.name() + " is repeated in the paste");
             }
@@ -107,8 +117,10 @@ public class PersonImportService {
             throw refused(n, "a name is required, up to " + MAX_NAME + " characters");
         }
         String grade = f[1].trim();
-        if (!grade.matches("[ABC]")) {
-            throw refused(n, "the grade must be A, B or C");
+        if (grade.isEmpty()) {
+            grade = null;
+        } else if (!grade.matches("[ABC]")) {
+            throw refused(n, "the grade must be A, B or C, or blank for the sheet's default grade");
         }
         Integer terms = null;
         if (f.length > 2 && !f[2].isBlank()) {

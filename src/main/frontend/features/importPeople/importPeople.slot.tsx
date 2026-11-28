@@ -9,7 +9,7 @@ import { useCurrentSheet, useCurrentUser } from '../session/session';
 type Result = { added: number; updated: number };
 
 // The people import box: lines of name,grade,terms,contact (terms and contact may be absent or
-// blank) are applied in order, as the person form would: a line naming a person on the sheet (by name
+// blank; a blank grade is the sheet's default grade) are applied in order, as the person form would: a line naming a person on the sheet (by name
 // or alias) updates them (grade from the sheet's today; terms and contact when given), any other adds. Every line is checked with the person
 // form's rules first (a name or contact repeated within the paste is refused too); if any line fails
 // nothing is added and the box shows an error. Shows how many were added and updated; the count is gone while the
@@ -67,7 +67,7 @@ function ImportBox() {
       {importing.isError && (
         <span data-testid="import-error">
           {' '}Each line needs a name and contact not in use (nor repeated in the paste), a grade of A, B
-          or C, and terms of 0 to 36500 days or blank; nothing was imported.
+          or C (or blank for the sheet's default grade), and terms of 0 to 36500 days or blank; nothing was imported.
         </span>
       )}
     </form>

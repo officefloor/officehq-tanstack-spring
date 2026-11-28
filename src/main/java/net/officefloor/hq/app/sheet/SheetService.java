@@ -202,6 +202,12 @@ public class SheetService {
         return entry != null ? entry : today(sheetId);
     }
 
+    /** The sheet's default grade (not dated): the grade a new person gets from the quick-add bar or a blank-grade import line; none set: A. */
+    @Transactional(readOnly = true)
+    public String defaultGrade(String sheetId) {
+        return settings(sheetId).defaultGrade();
+    }
+
     /** The sheet's dated settings as the store holds them now. */
     @Transactional(readOnly = true)
     public Settings settings(String sheetId) {

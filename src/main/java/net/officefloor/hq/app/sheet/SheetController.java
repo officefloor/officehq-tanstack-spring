@@ -44,7 +44,7 @@ public class SheetController {
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, String reviewThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
-            String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds) {
+            String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -85,7 +85,8 @@ public class SheetController {
                     settings.fiscalStartMonth(),
                     settings.alertThreshold() == null ? null : settings.alertThreshold().toPlainString(),
                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
-                    settings.reviewSla(), String.join(",", settings.proofKinds()));
+                    settings.reviewSla(), String.join(",", settings.proofKinds()),
+                    settings.defaultGradeRecorded());
         }
     }
 
@@ -242,6 +243,16 @@ public class SheetController {
             }
             return String.join(",", java.util.Arrays.stream(value.trim().split(","))
                     .map(k -> k.trim().toLowerCase()).distinct().toList());
+        }
+    }
+
+    /** The default grade's new value: A, B or C, or blank: none (A). */
+    public record GradeForm(
+            @Size(max = 30) @Pattern(regexp = "\\s*([ABC])?\\s*") String value,
+            @NotBlank @Size(max = 100) String by) {
+
+        String gradeValue() {
+            return value == null || value.isBlank() ? null : value.trim();
         }
     }
 
@@ -507,6 +518,13 @@ public class SheetController {
             @Valid @RequestBody MonthForm body) {
         return view(service.setUndated(id.trim(), Settings.FISCAL_START_MONTH,
                 Integer.toString(body.monthValue()), body.by().trim()));
+    }
+
+    /** Change the sheet's default grade (A, B or C; blank: none — A); not dated, it changes no one. */
+    @PutMapping("/{id}/settings/default-grade")
+    public SheetView setDefaultGrade(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody GradeForm body) {
+        return view(service.setUndated(id.trim(), Settings.DEFAULT_GRADE, body.gradeValue(), body.by().trim()));
     }
 
     /** Change the sheet's entry date (blank: off — a new claim defaults to the sheet's today); not dated. */
