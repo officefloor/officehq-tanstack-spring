@@ -43,11 +43,13 @@ public class ClaimService {
     private final SheetTagRepository tags;
     private final VoidReasonService voidReasons;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, RateService rates, SheetService sheets,
             Audit audit, RollupService rollup, PeriodService periods, RoleService roles, ClaimLogRepository log,
             WatchService watches, HolidayService holidays, SheetTagRepository tags,
-            VoidReasonService voidReasons, ClaimCommentRepository comments) {
+            VoidReasonService voidReasons, ClaimCommentRepository comments, ClaimLineRepository lines) {
+        this.lines = lines;
         this.comments = comments;
         this.voidReasons = voidReasons;
         this.tags = tags;
@@ -113,6 +115,71 @@ public class ClaimService {
         comments.save(new ClaimComment(sheetId, claim.getId(), by, sheets.today(sheetId), t));
         auditClaim("COMMENT_ADDED", sheetId, by, person, claim, claim.getNumber(), "text", t);
         return claim;
+    }
+
+    /** Every claim's lines on a sheet: each claim's lines, in the order added, by claim id. */
+    @Transactional(readOnly = true)
+    public Map<Long, List<ClaimLine>> lines(String sheetId) {
+        Map<Long, List<ClaimLine>> byClaim = new HashMap<>();
+        for (ClaimLine l : lines.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(l.getClaimId(), k -> new ArrayList<>()).add(l);
+        }
+        return byClaim;
+    }
+
+    /** A claim's lines, in the order added. */
+    @Transactional(readOnly = true)
+    public List<ClaimLine> lines(String sheetId, Long claimId) {
+        return lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+    }
+
+    /**
+     * Add a line to a DRAFT claim: a label (not blank), a quantity (at least 1) and a unit amount (two
+     * decimals, not negative). The claim's amount becomes its lines' quantities times unit amounts added
+     * up, and the user counts as having edited it; written as CLAIM_LINE_ADDED with the new amount, ending
+     * label= qty= unit=. Refused (400) for a blank label or a quantity below 1, and (409) for a claim that
+     * is not a DRAFT, dated (by its due-by) in a closed period, or whose editor another user holds open.
+     */
+    @Transactional
+    public Claim addLine(String sheetId, Long id, String label, int qty, BigDecimal unit, String by) {
+        String l = label == null ? "" : label.trim();
+        if (l.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a line needs a label");
+        }
+        if (qty < 1) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a line's quantity is at least 1");
+        }
+        if (unit == null || unit.signum() < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a line's unit amount cannot be negative");
+        }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.DRAFT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim takes no lines; only a DRAFT does");
+        }
+        periods.requireOpenOn(sheetId, claim.getPeriodDate());
+        requireNotLockedAgainst(claim, by);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        lines.saveAndFlush(new ClaimLine(sheetId, claim.getId(), l, qty, unit.setScale(2)));
+        claim.setAmount(linesTotal(sheetId, claim.getId()));
+        claim.setEditedBy(by);
+        Claim saved = claims.saveAndFlush(claim);
+        auditClaim("CLAIM_LINE_ADDED", sheetId, by, person, claim, claim.getNumber(),
+                "label", l, "qty", qty, "unit", unit.setScale(2).toPlainString());
+        rollup.report(sheetId, by, before);
+        return saved;
+    }
+
+    /** A claim's lines' quantities times unit amounts added up; null when it has no lines. */
+    private BigDecimal linesTotal(String sheetId, Long claimId) {
+        List<ClaimLine> of = lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId);
+        if (of.isEmpty()) {
+            return null;
+        }
+        return of.stream().map(ClaimLine::total).reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
 
     /** Log the status a claim has just taken: by whom, on the sheet's today, with its due as computed now. */
@@ -241,7 +308,7 @@ public class ClaimService {
         claim.setDueBy(dueBy);
         claim.setDueTerms(termsFor(sheetId, person, on));
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
-        Claim saved = claims.saveAndFlush(claim);
+        Claim saved = listNewest(sheetId, claim);
         logStatus(sheetId, person, saved, by);
         String shown = amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
         useTags(sheetId, claimTags);
@@ -257,6 +324,20 @@ public class ClaimService {
             audit.change("LATE_ENTRY", sheetId, by, "person", person.getName(), "amount", shown, "date", on);
         }
         rollup.report(sheetId, by, before);
+        return saved;
+    }
+
+    /**
+     * Save a new claim listed as the sheet's newest: a claim moved by a merge or a move may rank above
+     * the ids given so far, so a new claim that would rank at or below it takes the next rank.
+     */
+    private Claim listNewest(String sheetId, Claim claim) {
+        Long top = claims.maxListRank(sheetId);
+        Claim saved = claims.saveAndFlush(claim);
+        if (top != null && top >= saved.getId()) {
+            saved.moveTo(saved.getPersonId(), top + 1);
+            saved = claims.saveAndFlush(saved);
+        }
         return saved;
     }
 
@@ -359,6 +440,12 @@ public class ClaimService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person")), on);
         requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
         requireRefUnused(sheetId, ref, claim.getId());
+        // a claim with lines takes its amount from them: another amount is refused
+        BigDecimal fromLines = linesTotal(sheetId, claim.getId());
+        if (fromLines != null && fromLines.compareTo(amount) != 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the claim's amount is its lines' total, " + fromLines.toPlainString());
+        }
         claim.setAmount(amount);
         claim.setCorrects(corrects);
         claim.setRef(ref);
@@ -589,7 +676,7 @@ public class ClaimService {
         part.setDueTerms(termsFor(sheetId, person, claim.getDate()));
         // a late entry when a soft-closed period takes it, by its own due-by (the refusals above judge the original alone)
         part.setLateEntry(periods.softClosedOn(sheetId, partDueBy));
-        Claim saved = claims.saveAndFlush(part);
+        Claim saved = listNewest(sheetId, part);
         logStatus(sheetId, person, saved, by);
         auditClaim("CLAIM_SPLIT", sheetId, by, person, claim, claim.getNumber(), "into", number);
         auditClaim("CLAIM_OPENED", sheetId, by, person, saved, number);

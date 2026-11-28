@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimLine;
+import net.officefloor.hq.app.claim.ClaimLineRepository;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
@@ -71,6 +73,7 @@ public class SheetCloneService {
     private final PeriodRepository periods;
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
+    private final ClaimLineRepository lines;
     private final ClaimService claimService;
     private final RollupService rollup;
     private final Audit audit;
@@ -80,7 +83,8 @@ public class SheetCloneService {
             VoidReasonRepository voidReasons, ClaimTemplateRepository templates, SheetTagRepository tags,
             PersonRepository people, PersonPatronRepository patrons, PoolRepository pools,
             PoolMemberRepository poolMembers, PeriodRepository periods, ClaimRepository claims,
-            ClaimLogRepository logs, ClaimService claimService, RollupService rollup, Audit audit) {
+            ClaimLogRepository logs, ClaimLineRepository lines, ClaimService claimService, RollupService rollup,
+            Audit audit) {
         this.sheets = sheets;
         this.roles = roles;
         this.settings = settings;
@@ -97,6 +101,7 @@ public class SheetCloneService {
         this.periods = periods;
         this.claims = claims;
         this.logs = logs;
+        this.lines = lines;
         this.claimService = claimService;
         this.rollup = rollup;
         this.audit = audit;
@@ -215,6 +220,10 @@ public class SheetCloneService {
         for (ClaimLogEntry e : logs.findBySheetIdOrderByIdAsc(sheetId)) {
             logOf.computeIfAbsent(e.getClaimId(), k -> new ArrayList<>()).add(e);
         }
+        Map<Long, List<ClaimLine>> lineOf = new HashMap<>();
+        for (ClaimLine l : lines.findBySheetIdOrderByIdAsc(sheetId)) {
+            lineOf.computeIfAbsent(l.getClaimId(), k -> new ArrayList<>()).add(l);
+        }
         Map<Long, List<Claim>> claimsOf = new HashMap<>();
         for (Claim c : claims.findListedBySheetId(sheetId)) {
             claimsOf.computeIfAbsent(c.getPersonId(), k -> new ArrayList<>()).add(c);
@@ -229,9 +238,13 @@ public class SheetCloneService {
                 for (ClaimLogEntry e : logOf.getOrDefault(c.getId(), List.of())) {
                     logs.save(e.copyTo(to, copy.getId()));
                 }
+                for (ClaimLine l : lineOf.getOrDefault(c.getId(), List.of())) {
+                    lines.save(l.copyTo(to, copy.getId()));
+                }
             }
         }
         logs.flush();
+        lines.flush();
 
         // numbered claims are numbered afresh, in the order they were opened
         Map<String, String> renumbered = new HashMap<>();

@@ -182,6 +182,23 @@ function ClaimActions({
     },
   });
   const submitInline = useSubmitOnce(inline);
+  // add a line to a DRAFT claim: its amount becomes its lines' total (counts as editing the claim)
+  const [lineLabel, setLineLabel] = useState('');
+  const [lineQty, setLineQty] = useState('');
+  const [lineUnit, setLineUnit] = useState('');
+  const lineAdd = useMutation({
+    mutationFn: (f: { label: string; qty: string; unit: string }) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/lines`, { by: user, ...f }),
+    onSuccess: () => {
+      setLineLabel('');
+      setLineQty('');
+      setLineUnit('');
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitLine = useSubmitOnce(lineAdd);
   // open the claim's editor: the server locks the claim for this user, or refuses
   const lock = useMutation({
     mutationFn: () => postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/lock`, { by: user }),
@@ -205,6 +222,7 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     submitRedate(newDate.trim());
   };
   const splitClaim = () => {
@@ -218,6 +236,7 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     submitSplit(splitAmount.trim());
   };
   const addProof = () => {
@@ -231,6 +250,7 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     submitProof(undefined);
   };
   const commentClaim = () => {
@@ -244,6 +264,7 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     submitComment(commentText);
   };
   const remindClaim = () => {
@@ -257,6 +278,7 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     submitRemind(undefined);
   };
   const deferClaim = () => {
@@ -270,6 +292,7 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     submitDefer(deferUntil.trim());
   };
   const run = (action: StatusAction) => {
@@ -282,6 +305,7 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     submitAct(action);
   };
   const reassign = () => {
@@ -295,8 +319,23 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     const target = Number(moveTo);
     submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
+  };
+  const addLine = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    comment.reset();
+    split.reset();
+    redate.reset();
+    inline.reset();
+    lineAdd.reset();
+    submitLine({ label: lineLabel.trim(), qty: lineQty.trim(), unit: lineUnit.trim() });
   };
   const saveInline = () => {
     setEditRefused(false);
@@ -309,6 +348,7 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     submitInline(inlineAmount.trim());
   };
   const edit = () => {
@@ -321,6 +361,7 @@ function ClaimActions({
     split.reset();
     redate.reset();
     inline.reset();
+    lineAdd.reset();
     setEditRefused(false);
     // refused at once when the sheet as loaded already shows it cannot be edited (not a DRAFT, or its
     // due-by in a closed period) or is held by another user
@@ -394,6 +435,7 @@ function ClaimActions({
         onChange={(e) => {
           setInlineAmount(e.target.value);
           inline.reset();
+    lineAdd.reset();
         }}
       />
       <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
@@ -453,6 +495,38 @@ function ClaimActions({
         Comment
       </button>
       <input
+        data-testid="claim-line-label"
+        placeholder="Line label"
+        value={lineLabel}
+        onChange={(e) => {
+          setLineLabel(e.target.value);
+          lineAdd.reset();
+        }}
+      />
+      <input
+        data-testid="claim-line-qty"
+        placeholder="Qty"
+        inputMode="numeric"
+        value={lineQty}
+        onChange={(e) => {
+          setLineQty(e.target.value);
+          lineAdd.reset();
+        }}
+      />
+      <input
+        data-testid="claim-line-unit"
+        placeholder="Unit amount"
+        inputMode="decimal"
+        value={lineUnit}
+        onChange={(e) => {
+          setLineUnit(e.target.value);
+          lineAdd.reset();
+        }}
+      />
+      <button type="button" data-testid="claim-line-add" disabled={lineAdd.isPending} onClick={addLine}>
+        Add line
+      </button>
+      <input
         data-testid="claim-split-amount"
         placeholder="Split off amount"
         inputMode="decimal"
@@ -480,6 +554,11 @@ function ClaimActions({
       {inline.isError && (
         <span data-testid="claim-error">
           Enter an amount (up to two decimals; a negative amount is a correction and must give the number of a settled claim of this person it corrects); only a draft claim whose due-by is outside any closed period can be edited, not by a viewer, and not while another user has its editor open.
+        </span>
+      )}
+      {lineAdd.isError && (
+        <span data-testid="claim-error">
+          A line needs a label, a quantity (a whole number, at least 1) and a unit amount (up to two decimals); only a draft claim whose due-by is outside any closed period takes lines, not by a viewer, and not while another user has its editor open.
         </span>
       )}
       {redate.isError && (
@@ -679,6 +758,15 @@ function PersonClaims({ person }: { person: Person }) {
                 <ul data-testid="claim-log">
                   {(c.log ?? []).map((line, i) => (
                     <li key={i} data-testid="claim-log-line">
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              </td>
+              <td>
+                <ul data-testid="claim-lines">
+                  {(c.lines ?? []).map((line, i) => (
+                    <li key={i} data-testid="claim-lines-line">
                       {line}
                     </li>
                   ))}

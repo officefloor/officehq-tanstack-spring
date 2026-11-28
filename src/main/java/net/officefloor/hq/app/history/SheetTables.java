@@ -44,6 +44,7 @@ public class SheetTables {
             new Table("plan", BY_SHEET),
             new Table("claim_log", BY_SHEET),
             new Table("claim_comment", BY_SHEET),
+            new Table("claim_line", BY_SHEET),
             new Table("statement", BY_SHEET),
             new Table("claim", BY_SHEET),
             new Table("sheet_tag", BY_SHEET),

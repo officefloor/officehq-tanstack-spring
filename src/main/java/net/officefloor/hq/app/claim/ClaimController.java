@@ -39,10 +39,16 @@ public class ClaimController {
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason, List<String> comments,
-            Long settleBatch) {
+            Long settleBatch, List<String> lines) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
-            return of(c, c.getDate(), log, comments, today);
+            return of(c, c.getDate(), log, comments, List.of(), today);
+        }
+
+        /** As above, with the claim's lines (in the order added). */
+        public static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments,
+                List<ClaimLine> lines, LocalDate today) {
+            return of(c, c.getDate(), log, comments, lines, today);
         }
 
         /**
@@ -50,7 +56,7 @@ public class ClaimController {
          * the claim's status log (oldest first).
          */
         public static ClaimView of(Claim c, LocalDate roundOn, List<ClaimLogEntry> log, List<ClaimComment> comments,
-                LocalDate today) {
+                List<ClaimLine> lines, LocalDate today) {
             // a voided claim keeps showing the deferral it had while its date is still ahead (it counts
             // in no total either way)
             boolean deferred = c.isDeferredOn(today) || (c.getStatus() == ClaimStatus.VOID
@@ -65,7 +71,8 @@ public class ClaimController {
                     c.getDeferredUntil(), c.getProofs(),
                     log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason(),
-                    comments.stream().map(ClaimComment::line).toList(), c.getSettleBatch());
+                    comments.stream().map(ClaimComment::line).toList(), c.getSettleBatch(),
+                    lines.stream().map(ClaimLine::line).toList());
         }
     }
 
@@ -242,10 +249,11 @@ public class ClaimController {
         List<Claim> all = service.list(sheet.trim());
         Map<Long, List<ClaimLogEntry>> logs = service.logs(sheet.trim());
         Map<Long, List<ClaimComment>> comments = service.comments(sheet.trim());
+        Map<Long, List<ClaimLine>> lines = service.lines(sheet.trim());
         LocalDate today = service.todayOf(sheet.trim());
         return all.stream()
                 .map(c -> ClaimView.of(c, RollupService.roundOn(c, all), logs.getOrDefault(c.getId(), List.of()),
-                        comments.getOrDefault(c.getId(), List.of()), today))
+                        comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()), today))
                 .toList();
     }
 
@@ -258,7 +266,7 @@ public class ClaimController {
     /** The view of a claim just changed, with its status log. */
     private ClaimView view(String sheet, Claim c) {
         return ClaimView.of(c, service.log(sheet.trim(), c.getId()), service.comments(sheet.trim(), c.getId()),
-                service.todayOf(sheet.trim()));
+                service.lines(sheet.trim(), c.getId()), service.todayOf(sheet.trim()));
     }
 
     @PostMapping("/people/{personId}/claims")
@@ -340,6 +348,32 @@ public class ClaimController {
     public ClaimView comment(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody CommentForm body) {
         return view(sheet, service.comment(sheet.trim(), id, body.text(), body.by().trim()));
+    }
+
+    /**
+     * A line of a claim: a label (blank is refused), a quantity (a whole number, at least 1) and a unit
+     * amount (up to two decimals), and who adds it.
+     */
+    public record LineForm(@Size(max = 200) String label,
+            @NotNull @Pattern(regexp = "\\s*\\d{1,9}\\s*") String qty,
+            @NotNull @Pattern(regexp = "\\s*\\d{1,15}(\\.\\d{1,2})?\\s*") String unit,
+            @NotBlank @Size(max = 100) String by) {
+
+        int qtyValue() {
+            return Integer.parseInt(qty.trim());
+        }
+
+        BigDecimal unitValue() {
+            return new BigDecimal(unit.trim()).setScale(2, RoundingMode.UNNECESSARY);
+        }
+    }
+
+    /** Add a line to a DRAFT claim: its amount becomes its lines' total. */
+    @PostMapping("/claims/{id}/lines")
+    public ClaimView addLine(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody LineForm body) {
+        return view(sheet, service.addLine(sheet.trim(), id, body.label(), body.qtyValue(), body.unitValue(),
+                body.by().trim()));
     }
 
     /** Remind an OPEN or PENDING claim, once per sheet-today. */

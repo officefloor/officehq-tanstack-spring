@@ -9,6 +9,8 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.Claim;
 import net.officefloor.hq.app.claim.ClaimCommentRepository;
+import net.officefloor.hq.app.claim.ClaimLine;
+import net.officefloor.hq.app.claim.ClaimLineRepository;
 import net.officefloor.hq.app.claim.ClaimLogEntry;
 import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
@@ -41,6 +43,7 @@ public class PersonTransferService {
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
+    private final ClaimLineRepository lines;
     private final ClaimService claimService;
     private final StatementRepository statements;
     private final PoolMemberRepository poolMembers;
@@ -52,7 +55,7 @@ public class PersonTransferService {
 
     public PersonTransferService(PersonRepository people, PersonPatronRepository patrons,
             PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository logs,
-            ClaimCommentRepository comments, ClaimService claimService, StatementRepository statements,
+            ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, StatementRepository statements,
             PoolMemberRepository poolMembers, PeriodRepository periods, SheetService sheets, RoleService roles,
             RollupService rollup, Audit audit) {
         this.people = people;
@@ -61,6 +64,7 @@ public class PersonTransferService {
         this.claims = claims;
         this.logs = logs;
         this.comments = comments;
+        this.lines = lines;
         this.claimService = claimService;
         this.statements = statements;
         this.poolMembers = poolMembers;
@@ -192,9 +196,14 @@ public class PersonTransferService {
             for (ClaimLogEntry e : logOf.get(c.getId())) {
                 logs.save(e.copyTo(to, copy.getId()));
             }
+            // its lines go with it: its amount is their total
+            for (ClaimLine l : lines.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, c.getId())) {
+                lines.save(l.copyTo(to, copy.getId()));
+            }
             claimService.useTags(to, copy.getTags());
         }
         logs.flush();
+        lines.flush();
 
         // numbered claims take the other sheet's next numbers, in the order they were opened
         Map<String, String> renumbered = new HashMap<>();
@@ -226,6 +235,8 @@ public class PersonTransferService {
         List<Long> movedIds = moving.stream().map(Claim::getId).toList();
         comments.deleteAll(comments.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .filter(cm -> movedIds.contains(cm.getClaimId())).toList());
+        lines.deleteAll(lines.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .filter(l -> movedIds.contains(l.getClaimId())).toList());
         logs.deleteAll(logOf.values().stream().flatMap(List::stream).toList());
         claims.deleteAll(moving);
         patrons.deleteAll(patrons.findByPersonIdOrderByIdAsc(from.getId()));
