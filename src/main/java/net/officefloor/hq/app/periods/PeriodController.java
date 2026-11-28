@@ -27,10 +27,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/sheets/{sheet}/periods")
 public class PeriodController {
 
-    /** A period as the screen shows it, its dates as YYYY-MM-DD. */
-    public record PeriodView(long id, String name, String from, String to) {
+    /** A period as the screen shows it, its dates as YYYY-MM-DD; when closed, its due-total fixed then. */
+    public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal) {
         static PeriodView of(Period p) {
-            return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString());
+            return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(), p.isClosed(),
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
         }
     }
 
@@ -69,6 +70,13 @@ public class PeriodController {
                           HttpSession session) {
         String user = CurrentUser.require(session);
         return PeriodView.of(service.add(sheet, user, body.name().trim(), body.fromValue(), body.toValue()));
+    }
+
+    /** Close a period, fixing its due-total; refused (409) when already closed. */
+    @PostMapping("/{id}/close")
+    public PeriodView close(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return PeriodView.of(service.close(sheet, user, id));
     }
 
     /** An add that raced another to the same name (or broke a rule the store checks): refused, nothing written. */

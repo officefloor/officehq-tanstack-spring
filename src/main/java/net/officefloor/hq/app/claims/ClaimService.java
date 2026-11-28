@@ -6,6 +6,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.periods.PeriodService;
 import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
@@ -22,10 +23,12 @@ public class ClaimService {
     private final SheetService sheets;
     private final ClaimFigures figures;
     private final Rollup rollup;
+    private final PeriodService periods;
     private final ApplicationEventPublisher events;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
-                        ClaimFigures figures, Rollup rollup, ApplicationEventPublisher events) {
+                        ClaimFigures figures, Rollup rollup, PeriodService periods, ApplicationEventPublisher events) {
+        this.periods = periods;
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
@@ -40,25 +43,31 @@ public class ClaimService {
         return claims.findBySheetIdOrderByIdDesc(sheetId);
     }
 
-    /** Add a claim to a person on the sheet; a blank date takes the sheet's today. */
+    /** Add a claim to a person on the sheet; a blank date takes the sheet's today. Refused (409, nothing written) when
+     *  dated inside a closed period. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note) {
         sheets.load(sheetId, user);
+        LocalDate on = dateOr(sheetId, date);
+        periods.requireOpen(sheetId, on);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = personOf(sheetId, personId);
-        Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, dateOr(sheetId, date), noteOf(note)));
+        Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, on, noteOf(note)));
         events.publishEvent(ClaimChanged.added(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
     }
 
-    /** Change a claim's amount, date and note; a blank date takes the sheet's today. */
+    /** Change a claim's amount, date and note; a blank date takes the sheet's today. Refused (409, nothing written)
+     *  when the claim is dated, or would be moved, inside a closed period. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
-        Rollup.Snapshot before = rollup.snapshot(sheetId);
         LocalDate on = dateOr(sheetId, date);
+        periods.requireOpen(sheetId, claim.getDate());
+        periods.requireOpen(sheetId, on);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setAmount(amount);
         claim.setDate(on);
         claim.setNote(noteOf(note));
@@ -69,11 +78,13 @@ public class ClaimService {
     }
 
     /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it, and
-     *  (403, nothing written) when the user settling it is the one who opened it. */
+     *  (403, nothing written) when the user settling it is the one who opened it, and (409) when it is dated inside a
+     *  closed period. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        periods.requireOpen(sheetId, claim.getDate());
         if (!claim.getStatus().canBecome(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);

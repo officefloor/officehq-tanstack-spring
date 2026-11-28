@@ -128,7 +128,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               <span data-testid="claim-error" role="alert">
                 {' '}{act.error instanceof HttpError && act.error.status === 403
                   ? 'You opened this claim, so someone else must settle it.'
-                  : <>A {c.status} claim cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.</>}
+                  : <>A {c.status} claim, or one dated inside a closed period, cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.</>}
               </span>
             )}
           </li>
@@ -153,7 +153,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         </button>
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
-            Enter an amount of 0.00 or more with up to two decimals, and a real date as YYYY-MM-DD.
+            {save.error instanceof HttpError && save.error.status === 409
+              ? 'A claim dated inside a closed period cannot be added or changed.'
+              : 'Enter an amount of 0.00 or more with up to two decimals, and a real date as YYYY-MM-DD.'}
           </span>
         )}
       </form>

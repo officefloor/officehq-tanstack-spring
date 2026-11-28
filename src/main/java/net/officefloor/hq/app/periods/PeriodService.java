@@ -1,11 +1,21 @@
 package net.officefloor.hq.app.periods;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimFigures;
+import net.officefloor.hq.app.claims.ClaimRepository;
+import net.officefloor.hq.app.people.Person;
+import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -14,11 +24,18 @@ public class PeriodService {
 
     private final PeriodRepository periods;
     private final SheetService sheets;
+    private final ClaimRepository claims;
+    private final PersonRepository people;
+    private final ClaimFigures figures;
     private final ApplicationEventPublisher events;
 
-    public PeriodService(PeriodRepository periods, SheetService sheets, ApplicationEventPublisher events) {
+    public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims, PersonRepository people,
+                         ClaimFigures figures, ApplicationEventPublisher events) {
         this.periods = periods;
         this.sheets = sheets;
+        this.claims = claims;
+        this.people = people;
+        this.figures = figures;
         this.events = events;
     }
 
@@ -48,5 +65,42 @@ public class PeriodService {
         Period saved = periods.saveAndFlush(new Period(sheetId, name, start, to));
         events.publishEvent(PeriodChanged.added(user, saved));
         return saved;
+    }
+
+    /** Close a period, fixing its due-total now: the figures of the counted claims dated inside it (an n/a figure adding
+     *  nothing). Refused (409, nothing written) when it is already closed. */
+    @Transactional
+    public Period close(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        // under the sheet row's lock, so no claim of the period changes while its total is fixed
+        sheets.lock(sheetId);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        if (period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
+        }
+        Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.toMap(Person::getId, Function.identity()));
+        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
+            Person person = byId.get(c.getPersonId());
+            if (person == null || !c.getStatus().counts() || !period.contains(c.getDate())) continue;
+            BigDecimal f = figures.figureOf(sheetId, person, c);
+            if (f != null) total = total.add(f);
+        }
+        period.close(total.setScale(2));
+        Period saved = periods.saveAndFlush(period);
+        events.publishEvent(PeriodChanged.closed(user, saved));
+        return saved;
+    }
+
+    /** Refuse (409) a change to a claim dated {@code date} when that falls inside a closed period of the sheet. Takes
+     *  the sheet row's lock so a period cannot close while the change is made. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireOpen(String sheetId, LocalDate date) {
+        sheets.lock(sheetId);
+        if (periods.closedOn(sheetId, date)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is dated inside a closed period");
+        }
     }
 }

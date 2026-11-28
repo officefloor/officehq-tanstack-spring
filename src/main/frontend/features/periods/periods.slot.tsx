@@ -15,7 +15,8 @@ type Fields = { name: string; from: string; to: string };
 const EMPTY: Fields = { name: '', from: '', to: '' };
 
 // The sheet's periods, each with its due-total — the due figures of the counted claims whose date
-// falls in it — and the form that adds one (a blank from-date takes the sheet's today).
+// falls in it, or once closed the total fixed then — whether it is closed, the button that closes
+// it, and the form that adds one (a blank from-date takes the sheet's today).
 function Periods({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const periods = usePeriods(sheet);
@@ -25,12 +26,22 @@ function Periods({ sheet }: { sheet: string }) {
   const [fields, setFields] = useState<Fields>(EMPTY);
 
   const dueTotal = (p: Period): string => {
+    if (p.closed && p.closedTotal !== null) return p.closedTotal;
     const grades = new Map((people.data ?? []).map((x) => [x.id, x.grade]));
     const sum = (claims.data ?? [])
       .filter((c) => counts(c) && p.from <= c.date && c.date <= p.to)
       .reduce((s, c) => s + (claimDue(c, grades.get(c.personId), rates.data) ?? 0n), 0n);
     return format(sum);
   };
+
+  // Closing a period: a refusal is shown as that period's error until the next close is pressed.
+  const close = useMutation({
+    mutationFn: (p: Period) =>
+      postJson<Period>(`/api/sheets/${encodeURIComponent(sheet)}/periods/${p.id}/close`, {}),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: periodsKey(sheet) });
+    },
+  });
 
   const submitOnce = useSubmitOnce();
   const save = useMutation({
@@ -66,6 +77,8 @@ function Periods({ sheet }: { sheet: string }) {
             <th>From</th>
             <th>To</th>
             <th>Due total</th>
+            <th>Closed</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -75,6 +88,25 @@ function Periods({ sheet }: { sheet: string }) {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">{dueTotal(p)}</td>
+              <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="period-close"
+                  disabled={close.isPending}
+                  onClick={() => {
+                    close.reset();
+                    close.mutate(p);
+                  }}
+                >
+                  Close
+                </button>
+                {close.isError && close.variables?.id === p.id && (
+                  <span data-testid="period-error" role="alert">
+                    {' '}This period is already closed.
+                  </span>
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

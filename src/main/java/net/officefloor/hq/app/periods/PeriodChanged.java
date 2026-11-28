@@ -2,16 +2,16 @@ package net.officefloor.hq.app.periods;
 
 import net.officefloor.hq.app.audit.SheetChange;
 
-/** A period added to a sheet: its name, from and to date. */
-public record PeriodChanged(String event, String sheetId, String user, String name, String from, String to)
-        implements SheetChange {
+/** A period added to a sheet (its name, from and to date), or closed (its name and fixed due-total). */
+public record PeriodChanged(String event, String sheetId, String user, String fields) implements SheetChange {
 
     static PeriodChanged added(String user, Period p) {
-        return new PeriodChanged("PERIOD_ADDED", p.getSheetId(), user, p.getName(), p.getFrom().toString(), p.getTo().toString());
+        return new PeriodChanged("PERIOD_ADDED", p.getSheetId(), user,
+                "period=" + p.getName() + " from=" + p.getFrom() + " to=" + p.getTo());
     }
 
-    @Override
-    public String fields() {
-        return "period=" + name + " from=" + from + " to=" + to;
+    static PeriodChanged closed(String user, Period p) {
+        return new PeriodChanged("PERIOD_CLOSED", p.getSheetId(), user,
+                "period=" + p.getName() + " total=" + p.getClosedTotal().toPlainString());
     }
 }
