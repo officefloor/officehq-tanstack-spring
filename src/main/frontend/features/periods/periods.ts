@@ -59,7 +59,7 @@ export function countsInPeriod(c: Claim, p: Period, held: Held): boolean {
 }
 
 /** A person's due-total for a period, in hundredths: once closed, the figure fixed for them then (0 for a person
- *  added after); otherwise the due figures (as shown now) of their claims dated inside it that counted at the end of
+ *  added after); otherwise the due figures (as shown now) of their claims due by a date inside it (a claim belongs to the period of its due-by) that counted at the end of
  *  its last day ({@link countsInPeriod}), added up (an n/a figure adding nothing). */
 export function personPeriodDue(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate,
                                 late: Late): bigint {
@@ -70,7 +70,7 @@ export function personPeriodDue(p: Period, person: Person, claims: Claim[], rate
   const held = heldOf(person);
   const grades = gradesOf(person);
   return claims
-    .filter((c) => c.personId === person.id && countsInPeriod(c, p, held) && p.from <= c.date && c.date <= p.to)
+    .filter((c) => c.personId === person.id && countsInPeriod(c, p, held) && p.from <= c.dueBy && c.dueBy <= p.to)
     .reduce((s, c) => s + (claimDue(c, grades, rates, floor, late) ?? 0n), 0n);
 }
 

@@ -104,7 +104,7 @@ public class PeriodService {
     }
 
     /** Close a period, fixing each person's due-total for it now, and its own (their sum): the figures (as they are now)
-     *  of the claims dated inside it that counted at the end of its last day, by their status log (an n/a figure adding
+     *  of the claims due by a date inside it that counted at the end of its last day, by their status log (an n/a figure adding
      *  nothing). Refused (409, nothing written) when it is already closed. */
     @Transactional
     public Period close(String sheetId, String user, long id) {
@@ -182,7 +182,7 @@ public class PeriodService {
                 .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
-            if (person == null || !period.contains(c.getDate())
+            if (person == null || !period.contains(c.getDueBy())
                     || !ClaimFigures.countsAt(person, c, logs.get(c.getId()), period.getTo(), today)) continue;
             BigDecimal f = figures.figureOf(sheetId, person, c);
             if (f != null) totals.merge(person.getId(), f, BigDecimal::add);
@@ -222,13 +222,13 @@ public class PeriodService {
         return periods.softClosedOn(sheetId, date);
     }
 
-    /** Refuse (409) a change to a claim dated {@code date} when that falls inside a closed period of the sheet. Takes
+    /** Refuse (409) a change to a claim due by {@code date} (a claim belongs to the period of its due-by) when that falls inside a closed period of the sheet. Takes
      *  the sheet row's lock so a period cannot close while the change is made. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireOpen(String sheetId, LocalDate date) {
         sheets.lock(sheetId);
         if (periods.closedOn(sheetId, date)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is dated inside a closed period");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is due inside a closed period");
         }
     }
 }

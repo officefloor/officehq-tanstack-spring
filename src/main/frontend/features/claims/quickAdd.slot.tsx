@@ -57,7 +57,7 @@ function QuickAdd({ sheet }: { sheet: string }) {
         <span data-testid="quick-error" role="alert">
           {' '}
           {add.error instanceof HttpError && add.error.status === 409
-            ? 'That claim cannot be added: it falls inside a closed period, or the name was just taken.'
+            ? 'That claim cannot be added: it would be due inside a closed period, or the name was just taken.'
             : 'Enter a name, and an amount of 0.00 or more with up to two decimals.'}
         </span>
       )}

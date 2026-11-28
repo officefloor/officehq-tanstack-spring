@@ -42,7 +42,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const editing = mine.find((c) => c.id === editingId);
-  // Only a DRAFT, not dated inside a closed period, can be edited, and only by a user who may change
+  // Only a DRAFT, not due inside a closed period, can be edited, and only by a user who may change
   // the sheet, while no one else has its editor open (its lock): pressing Edit on any other claim is
   // refused with that claim's error, until the next action on it. (An OPEN claim is changed by voiding
   // it and adding anew.)
@@ -165,7 +165,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
           ? 'Your role is not allowed to change anything on this sheet, so it cannot edit a claim.'
           : e instanceof HttpError && e.status === 423
             ? 'Someone else has this claim open for editing; try again once they save or cancel.'
-            : 'Only a DRAFT claim, not dated inside a closed period, can be edited.',
+            : 'Only a DRAFT claim, not due inside a closed period, can be edited.',
       });
     },
   });
@@ -190,8 +190,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       refuse('Your role is not allowed to change anything on this sheet, so it cannot edit a claim.');
       return;
     }
-    if (periodOf(periods.data, c.date)?.closed) {
-      refuse('This claim is dated inside a closed period, so it cannot be edited.');
+    if (periodOf(periods.data, c.dueBy)?.closed) {
+      refuse('This claim is due inside a closed period, so it cannot be edited.');
       return;
     }
     if (c.lockedBy && c.lockedBy !== me) {
@@ -225,7 +225,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
-            <ClaimCells.Slot sheet={sheet} claimId={c.id} date={c.date} />{' '}
+            <ClaimCells.Slot sheet={sheet} claimId={c.id} date={c.date} dueBy={c.dueBy} />{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
@@ -372,7 +372,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 {' '}{act.variables.action === 'defer'
                   ? act.error instanceof HttpError && act.error.status === 400
                     ? 'Enter the date to defer this claim until as YYYY-MM-DD.'
-                    : <>Only an OPEN claim, not dated inside a closed period, can be deferred, and only to a date after the sheet&apos;s today.</>
+                    : <>Only an OPEN claim, not due inside a closed period, can be deferred, and only to a date after the sheet&apos;s today.</>
                   : act.variables.action === 'redate'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Only a steward can re-date a claim.'
@@ -384,16 +384,16 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     ? 'Your role is not allowed to open a claim, so it cannot split one.'
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Enter the amount to split off with up to two decimals.'
-                      : <>Only an OPEN claim, not deferred and not dated inside a closed period, can be split, by an amount more than 0.00 and less than its amount.</>
+                      : <>Only an OPEN claim, not deferred and not due inside a closed period, can be split, by an amount more than 0.00 and less than its amount.</>
                   : act.variables.action === 'proof'
-                  ? <>A {c.status} claim, or one dated inside a closed period, cannot be given a proof.</>
+                  ? <>A {c.status} claim, or one due inside a closed period, cannot be given a proof.</>
                   : (act.variables.action === 'settle' || act.variables.action === 'approve') && !c.deferred
                     && (c.proofs ?? 0) === 0 && act.error instanceof HttpError && act.error.status === 409
                     && (c.status === 'OPEN' || c.status === 'PENDING')
-                  ? 'This claim needs a proof before it can be settled or approved (its due is above the proof threshold), unless it is dated inside a closed period.'
+                  ? 'This claim needs a proof before it can be settled or approved (its due is above the proof threshold), unless it is due inside a closed period.'
                   : act.variables.action === 'open' && c.status === 'DRAFT' && !(c.note ?? '').trim()
                     && act.error instanceof HttpError && act.error.status === 409
-                  ? 'This claim needs a note before it can be opened (its due is above the note threshold), unless it is dated inside a closed period.'
+                  ? 'This claim needs a note before it can be opened (its due is above the note threshold), unless it is due inside a closed period.'
                   : act.variables.action === 'settle' && c.deferred
                   ? `This claim is deferred until ${c.deferredUntil}; it cannot be settled before then.`
                   : act.variables.action === 'reassign'
@@ -401,13 +401,13 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     ? 'Your role is not allowed to move a claim to another person.'
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Choose the person to move this claim to.'
-                      : <>A {c.status} claim, or one dated inside a closed period or after the chosen person&apos;s retirement, cannot be moved.</>
+                      : <>A {c.status} claim, or one due inside a closed period or after the chosen person&apos;s retirement, cannot be moved.</>
                   : act.variables.action === 'resettle' && act.error instanceof HttpError && act.error.status === 403
                   ? 'Only a steward can re-settle a claim.'
                   : act.variables.action === 'void' && c.status === 'SETTLED'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Only a steward can void a settled claim.'
-                    : 'A settled claim can be voided only within 7 days of its settlement, and not when dated inside a closed period.'
+                    : 'A settled claim can be voided only within 7 days of its settlement, and not when due inside a closed period.'
                   : act.error instanceof HttpError && act.error.status === 403
                   ? (act.variables.action === 'open' || act.variables.action === 'void')
                     ? `Your role is not allowed to ${act.variables.action} a claim.`
@@ -418,7 +418,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     : 'Only a steward can approve or reject a pending claim.'
                   : act.error instanceof HttpError && act.error.status === 400
                     ? 'Give a reason for rejecting this claim.'
-                    : <>A {c.status} claim, or one dated inside a closed period, cannot be {DONE[act.variables.action]}.</>}
+                    : <>A {c.status} claim, or one due inside a closed period, cannot be {DONE[act.variables.action]}.</>}
               </span>
             )}
           </li>
@@ -445,7 +445,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
             {save.error instanceof HttpError && save.error.status === 409
-              ? 'A claim dated inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed; a negative amount (a correction) must name, by number, a SETTLED claim of this person.'
+              ? 'A claim due inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed; a negative amount (a correction) must name, by number, a SETTLED claim of this person.'
               : 'Enter an amount with up to two decimals (negative for a correction), a real date as YYYY-MM-DD, and a claim number to correct.'}
           </span>
         )}

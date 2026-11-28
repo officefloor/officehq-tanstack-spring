@@ -106,7 +106,7 @@ public class Claim {
     @Column(name = "locked_on")
     private LocalDate lockedOn;
 
-    /** Added while the period its date falls in was soft-closed. */
+    /** Added while the period its due-by falls in was soft-closed. */
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
 
