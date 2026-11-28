@@ -59,6 +59,21 @@ public class ClaimService {
         return saved;
     }
 
+    /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it. */
+    @Transactional
+    public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().canBecome(next)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot become " + next);
+        }
+        claim.setStatus(next);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.statusChanged(user, personOf(sheetId, saved.getPersonId()).getName(), saved));
+        return saved;
+    }
+
     private Person personOf(String sheetId, long personId) {
         return people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));

@@ -22,11 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/sheets/{sheet}")
 public class ClaimController {
 
-    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD. */
-    public record ClaimView(long id, long personId, String amount, String date, String note) {
+    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status. */
+    public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getDate().toString(), c.getNote());
+                    c.getDate().toString(), c.getNote(), c.getStatus());
         }
     }
 
@@ -63,5 +63,23 @@ public class ClaimController {
                             @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         return ClaimView.of(service.update(sheet, user, id, body.amountValue(), body.date(), body.note()));
+    }
+
+    /** Open a DRAFT claim. */
+    @PostMapping("/claims/{id}/open")
+    public ClaimView open(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return ClaimView.of(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.OPEN));
+    }
+
+    /** Settle an OPEN claim. */
+    @PostMapping("/claims/{id}/settle")
+    public ClaimView settle(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return ClaimView.of(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.SETTLED));
+    }
+
+    /** Void a DRAFT or OPEN claim. */
+    @PostMapping("/claims/{id}/void")
+    public ClaimView voidClaim(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return ClaimView.of(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.VOID));
     }
 }

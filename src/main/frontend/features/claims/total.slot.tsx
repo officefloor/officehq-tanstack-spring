@@ -1,7 +1,7 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { total, useClaims } from './claims';
 
-// The sheet's claimed-total: everyone's claimed added up.
+// The sheet's claimed-total: everyone's claimed added up (OPEN and SETTLED claims only).
 function ClaimedTotal({ sheet }: { sheet: string }) {
   const claims = useClaims(sheet);
   return (

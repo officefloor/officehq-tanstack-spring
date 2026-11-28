@@ -6,6 +6,13 @@ import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { usePeople } from '../people/people';
 import { NA, dueOn, format, hundredths, rateByGrade, useRates } from '../rates/rates';
 
+type StatusAction = 'open' | 'settle' | 'void';
+const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
+  { action: 'open', label: 'Open' },
+  { action: 'settle', label: 'Settle' },
+  { action: 'void', label: 'Void' },
+];
+
 type Fields = { amount: string; date: string; note: string };
 const EMPTY: Fields = { amount: '', date: '', note: '' };
 
@@ -46,12 +53,27 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     },
   });
 
+  // A status change on one of the claims: refused by the store when the claim's status does not
+  // allow it, shown as that claim's error until the next action on it.
+  const act = useMutation({
+    mutationFn: ({ id, action }: { id: number; action: StatusAction }) =>
+      postJson<Claim>(`${base}/claims/${id}/${action}`, {}),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const changeStatus = (id: number, action: StatusAction) => {
+    act.reset();
+    act.mutate({ id, action });
+  };
+
   const set = (key: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setFields((f) => ({ ...f, [key]: e.target.value }));
     save.reset();
   };
   const open = (c: Claim) => {
     save.reset();
+    if (act.variables?.id === c.id) act.reset();
     setEditingId(c.id);
     setFields({ amount: c.amount, date: c.date, note: c.note });
   };
@@ -70,6 +92,18 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-due">{rate === undefined ? NA : format(dueOn(hundredths(c.amount), rate))}</span>{' '}
+            <span data-testid="claim-status">{c.status}</span>{' '}
+            {STATUS_ACTIONS.map(({ action, label }) => (
+              <button
+                key={action}
+                type="button"
+                data-testid={`claim-${action}`}
+                disabled={act.isPending && act.variables?.id === c.id}
+                onClick={() => changeStatus(c.id, action)}
+              >
+                {label}
+              </button>
+            ))}{' '}
             <button type="button" data-testid="claim-edit" onClick={() => open(c)}>
               Edit
             </button>
@@ -77,6 +111,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               <button type="button" data-testid="claim-cancel" onClick={close}>
                 Cancel
               </button>
+            )}
+            {act.isError && act.variables?.id === c.id && (
+              <span data-testid="claim-error" role="alert">
+                {' '}A {c.status} claim cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.
+              </span>
             )}
           </li>
         ))}

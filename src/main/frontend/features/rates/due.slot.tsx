@@ -1,15 +1,15 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
-import { useClaims, type Claim } from '../claims/claims';
+import { counts, useClaims, type Claim } from '../claims/claims';
 import { usePeople, type Person } from '../people/people';
 import { NA, dueOn, format, hundredths, rateByGrade, useRates } from './rates';
 
-/** A person's due-total in hundredths — their claimed times their grade's rate, rounded — or
+/** A person's due-total in hundredths — their claimed (OPEN and SETTLED claims) times their grade's rate, rounded — or
  *  undefined when their grade has no rate. */
 function personDue(person: Person, claims: Claim[], rates: Map<string, string>): bigint | undefined {
   const rate = rates.get(person.grade);
   if (rate === undefined) return undefined;
-  const claimed = claims.filter((c) => c.personId === person.id).reduce((s, c) => s + hundredths(c.amount), 0n);
+  const claimed = claims.filter((c) => c.personId === person.id && counts(c)).reduce((s, c) => s + hundredths(c.amount), 0n);
   return dueOn(claimed, rate);
 }
 

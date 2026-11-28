@@ -1,7 +1,7 @@
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { total, useClaims } from './claims';
 
-// A person's claimed: the sum of their claims' amounts.
+// A person's claimed: the sum of their counted (OPEN or SETTLED) claims' amounts.
 function ClaimedHead() {
   return <th>Claimed</th>;
 }
