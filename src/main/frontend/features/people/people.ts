@@ -4,8 +4,11 @@ import { getJson } from '../../api/http';
 export const GRADES = ['A', 'B', 'C'] as const;
 export type Grade = (typeof GRADES)[number];
 
-/** `version` rises with every saved change; a save carries the version its editor loaded. */
-export type Person = { id: number; name: string; grade: Grade; version: number };
+/** `version` rises with every saved change; a save carries the version its editor loaded. `retiredFrom` is the
+ *  date the person is retired from (null: not retired); a person with one set counts as retired at once. */
+export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null };
+
+export const isRetired = (p: Person) => p.retiredFrom !== null;
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const peopleKey = (sheet: string) => ['sheet', sheet, 'people'] as const;
@@ -20,3 +23,6 @@ export function usePeople(sheet: string) {
 
 /** The person whose editor is open (`?person=<id>`), shared by the list and the form. */
 export const EDITING_PARAM = 'person';
+
+/** Whether retired people are listed (`?retired=true`); off when the screen is first opened. */
+export const SHOW_RETIRED_PARAM = 'retired';

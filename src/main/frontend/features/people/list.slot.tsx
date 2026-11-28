@@ -1,13 +1,15 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
-import { asString, useSearchParam } from '../../url/useSearchParam';
-import { EDITING_PARAM, usePeople } from './people';
+import { asFlag, asString, useSearchParam } from '../../url/useSearchParam';
+import { EDITING_PARAM, SHOW_RETIRED_PARAM, isRetired, usePeople } from './people';
 
-// Every person on the sheet, in the order they were added, with their name and grade; other
+// Every person on the sheet (retired people only while "show retired" is on), in the order they were added, with their name and grade; other
 // features add columns to it (slots/defs/personRow.ts).
 function PeopleList({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const [, setEditing] = useSearchParam(EDITING_PARAM, asString);
+  const [showRetired] = useSearchParam(SHOW_RETIRED_PARAM, asFlag);
+  const listed = (people.data ?? []).filter((p) => showRetired || !isRetired(p));
 
   return (
     <table data-testid="people">
@@ -20,7 +22,7 @@ function PeopleList({ sheet }: { sheet: string }) {
         </tr>
       </thead>
       <tbody>
-        {(people.data ?? []).map((p) => (
+        {listed.map((p) => (
           <tr key={p.id} data-testid={`person-row-${p.id}`}>
             <td data-testid="person-name">{p.name}</td>
             <td data-testid="person-grade">{p.grade}</td>

@@ -1,5 +1,7 @@
 package net.officefloor.hq.app.people;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -57,6 +59,28 @@ public class PersonService {
         Person saved = people.saveAndFlush(person);
         events.publishEvent(PersonChanged.edited(user, saved));
         rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** Retire a person from a date (blank: the sheet's today). They count as retired at once, whatever the date. */
+    @Transactional
+    public Person retire(String sheetId, String user, long id, String from) {
+        sheets.load(sheetId, user);
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        LocalDate on;
+        if (from == null || from.isBlank()) {
+            on = sheets.today(sheetId);
+        } else {
+            try {
+                on = LocalDate.parse(from.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
+            }
+        }
+        person.setRetiredFrom(on);
+        Person saved = people.saveAndFlush(person);
+        events.publishEvent(PersonChanged.retired(user, saved));
         return saved;
     }
 

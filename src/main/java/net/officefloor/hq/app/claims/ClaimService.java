@@ -44,7 +44,7 @@ public class ClaimService {
     }
 
     /** Add a claim to a person on the sheet; a blank date takes the sheet's today. Refused (409, nothing written) when
-     *  dated inside a closed period. */
+     *  dated inside a closed period, or after the person's retirement date. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note) {
         sheets.load(sheetId, user);
@@ -52,6 +52,7 @@ public class ClaimService {
         periods.requireOpen(sheetId, on);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = personOf(sheetId, personId);
+        requireNotRetired(person, on);
         Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, on, noteOf(note)));
         events.publishEvent(ClaimChanged.added(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
@@ -71,6 +72,7 @@ public class ClaimService {
         LocalDate on = dateOr(sheetId, date);
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, on);
+        requireNotRetired(personOf(sheetId, claim.getPersonId()), on);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setAmount(amount);
         claim.setDate(on);
@@ -122,6 +124,13 @@ public class ClaimService {
     /** Whether a claim's figure is fixed — by settling or by a statement — rather than live. */
     public static boolean fixed(Claim claim) {
         return claim.getSettledDue() != null || claim.isStated();
+    }
+
+    /** Refused (409, nothing written) when the claim would be dated after its person's retirement date. */
+    private static void requireNotRetired(Person person, LocalDate on) {
+        if (person.retiredBefore(on)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "dated after the person's retirement");
+        }
     }
 
     private Person personOf(String sheetId, long personId) {

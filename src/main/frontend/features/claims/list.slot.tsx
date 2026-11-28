@@ -168,7 +168,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
             {save.error instanceof HttpError && save.error.status === 409
-              ? 'A claim dated inside a closed period, or one no longer a DRAFT, cannot be added or changed.'
+              ? 'A claim dated inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed.'
               : 'Enter an amount of 0.00 or more with up to two decimals, and a real date as YYYY-MM-DD.'}
           </span>
         )}

@@ -9,6 +9,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
+import java.time.LocalDate;
 
 /** A person on a sheet. */
 @Entity
@@ -29,6 +30,10 @@ public class Person {
     @Column(name = "grade", nullable = false)
     private Grade grade;
 
+    /** The date the person is retired from; null while not retired. */
+    @Column(name = "retired_from")
+    private LocalDate retiredFrom;
+
     /** Raised by the store on every saved change (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -47,7 +52,15 @@ public class Person {
     public String getName() { return name; }
     public Grade getGrade() { return grade; }
     public long getVersion() { return version; }
+    public LocalDate getRetiredFrom() { return retiredFrom; }
+
+    /** Whether the person is retired: a retirement date is set, whatever the date. */
+    public boolean isRetired() { return retiredFrom != null; }
+
+    /** Whether a claim dated {@code date} is refused for being after the person's retirement date. */
+    public boolean retiredBefore(LocalDate date) { return retiredFrom != null && date.isAfter(retiredFrom); }
 
     public void setName(String name) { this.name = name; }
     public void setGrade(Grade grade) { this.grade = grade; }
+    public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
 }

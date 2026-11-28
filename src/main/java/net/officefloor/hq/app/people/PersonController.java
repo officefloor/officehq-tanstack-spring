@@ -27,9 +27,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/sheets/{sheet}/people")
 public class PersonController {
 
-    public record PersonView(long id, String name, Grade grade, long version) {
-        static PersonView of(Person p) { return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion()); }
+    public record PersonView(long id, String name, Grade grade, long version, String retiredFrom) {
+        static PersonView of(Person p) {
+            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(),
+                    p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString());
+        }
     }
+
+    /** A retirement: from this date, blank for the sheet's today. */
+    public record RetireForm(@Size(max = 20) String from) {}
 
     /** An add or a save; a save carries the version of the person its editor loaded. */
     public record PersonForm(@NotBlank @Size(max = 200) String name, @NotNull Grade grade, Long version) {}
@@ -63,6 +69,13 @@ public class PersonController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version required");
         }
         return PersonView.of(service.update(sheet, user, id, body.version(), body.name(), body.grade()));
+    }
+
+    @PostMapping("/{id}/retire")
+    public PersonView retire(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                             @Valid @RequestBody RetireForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return PersonView.of(service.retire(sheet, user, id, body.from()));
     }
 
     /** A save that raced another save of the same person: refused as edited by someone else. */

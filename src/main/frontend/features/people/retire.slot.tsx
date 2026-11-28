@@ -1,0 +1,90 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
+import { HomePage } from '../../slots/defs/homePage';
+import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+import { asFlag, useSearchParam } from '../../url/useSearchParam';
+import { SHOW_RETIRED_PARAM, peopleKey, usePeople, type Person } from './people';
+
+// The "show retired" toggle: off when the screen is first opened; it lives in the URL, so loading a
+// sheet leaves it as it is.
+function ShowRetired() {
+  const [on, setOn] = useSearchParam(SHOW_RETIRED_PARAM, asFlag);
+  return (
+    <p>
+      <label>
+        <input
+          type="checkbox"
+          data-testid="show-retired"
+          checked={on}
+          onChange={(e) => setOn(e.target.checked ? true : undefined)}
+        />{' '}
+        Show retired
+      </label>
+    </p>
+  );
+}
+
+function RetiredHead() {
+  return <th>Retired</th>;
+}
+
+// Whether the person is retired and from when, and the action that retires them from a date (blank: the sheet's
+// today). A person with a retirement date counts as retired at once, whatever the date.
+function PersonRetired({ sheet, personId }: { sheet: string; personId: number }) {
+  const qc = useQueryClient();
+  const people = usePeople(sheet);
+  const person = people.data?.find((p) => p.id === personId);
+  const [from, setFrom] = useState('');
+  const once = useSubmitOnce();
+  const retire = useMutation({
+    mutationFn: (date: string) =>
+      postJson<Person>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/retire`, { from: date }),
+    onSuccess: async () => {
+      setFrom('');
+      await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
+    },
+  });
+  const retiredFrom = person?.retiredFrom ?? null;
+
+  return (
+    <td>
+      <span data-testid="person-retired">{retiredFrom !== null ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="person-retired-from">{retiredFrom ?? ''}</span>{' '}
+      <input
+        data-testid="person-retire-date"
+        placeholder="YYYY-MM-DD"
+        value={from}
+        onChange={(e) => {
+          setFrom(e.target.value);
+          retire.reset();
+        }}
+      />
+      <button
+        type="button"
+        data-testid="person-retire"
+        disabled={retire.isPending}
+        onClick={() =>
+          once(() => {
+            retire.reset();
+            return retire.mutateAsync(from.trim());
+          })
+        }
+      >
+        Retire
+      </button>
+      {retire.isError && (
+        <span data-testid="person-error" role="alert">
+          {' '}Enter a real date as YYYY-MM-DD to retire from.
+        </span>
+      )}
+    </td>
+  );
+}
+
+export const contributions = [
+  HomePage.fill({ order: 19, Component: ShowRetired }),
+  PeopleHead.fill({ order: 30, Component: RetiredHead }),
+  PersonCells.fill({ order: 30, Component: PersonRetired }),
+];
