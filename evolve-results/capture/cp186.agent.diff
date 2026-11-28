@@ -1,0 +1,140 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index c39d836e..70abdef5 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -182,7 +182,11 @@ function PeriodActions({ period }: { period: Period }) {
+ // start month in the year entered (yyyy). Shows how many were made (gone while the next press runs); a
+ // to-date before the from-date, or a year that is not yyyy, is refused with the error, which goes when
+ // either form is changed or submitted again.
+-type GenerateRequest = { kind: 'range'; from: string; to: string } | { kind: 'fy'; year: string };
++// Or generate a calendar year's four quarters (yyyy-Q1 to yyyy-Q4) the same way.
++type GenerateRequest =
++  | { kind: 'range'; from: string; to: string }
++  | { kind: 'fy'; year: string }
++  | { kind: 'quarters'; year: string };
+ 
+ function GeneratePeriods() {
+   const [user] = useCurrentUser();
+@@ -190,6 +194,7 @@ function GeneratePeriods() {
+   const queryClient = useQueryClient();
+   const [range, setRange] = useState({ from: '', to: '' });
+   const [year, setYear] = useState('');
++  const [qYear, setQYear] = useState('');
+   const gen = useMutation({
+     mutationFn: (v: GenerateRequest) =>
+       v.kind === 'range'
+@@ -198,10 +203,10 @@ function GeneratePeriods() {
+             to: v.to.trim(),
+             by: user,
+           })
+-        : postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/generate-fy`, {
+-            year: v.year.trim(),
+-            by: user,
+-          }),
++        : postJson<{ made: number }>(
++            `/api/sheets/${encodeURIComponent(sheet)}/periods/${v.kind === 'fy' ? 'generate-fy' : 'generate-quarters'}`,
++            { year: v.year.trim(), by: user },
++          ),
+     onSettled: async () => {
+       await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
+     },
+@@ -239,6 +244,8 @@ function GeneratePeriods() {
+             {' '}
+             {gen.variables?.kind === 'fy'
+               ? 'Enter a fiscal year as yyyy.'
++              : gen.variables?.kind === 'quarters'
++              ? 'Enter a year as yyyy.'
+               : 'Enter a from and to date as yyyy-mm-dd, the to-date not before the from-date.'}
+           </span>
+         )}
+@@ -255,6 +262,27 @@ function GeneratePeriods() {
+           Generate fiscal year
+         </button>
+       </form>
++      <form
++        data-testid="period-generate-quarters-form"
++        onSubmit={(e) => {
++          e.preventDefault();
++          submitGen({ kind: 'quarters', year: qYear });
++        }}
++      >
++        <input
++          data-testid="period-generate-quarters-year"
++          placeholder="Year yyyy"
++          inputMode="numeric"
++          value={qYear}
++          onChange={(e) => {
++            setQYear(e.target.value);
++            if (gen.isError) gen.reset();
++          }}
++        />
++        <button type="submit" data-testid="period-generate-quarters" disabled={gen.isPending}>
++          Generate quarters
++        </button>
++      </form>
+     </>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodController.java b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+index f8cf202b..ab9d4e8c 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodController.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodController.java
+@@ -132,6 +132,19 @@ public class PeriodController {
+                 body.by().trim()));
+     }
+ 
++    /** The generate-quarters form: a year (yyyy). */
++    public record GenerateQuartersForm(@NotBlank @Size(max = 10) @Pattern(regexp = "\\s*\\d{4}\\s*") String year,
++            @NotBlank @Size(max = 100) String by) {
++    }
++
++    /** Generate the four calendar quarters of a year, named yyyy-Q1 to yyyy-Q4. */
++    @PostMapping("/generate-quarters")
++    public Generated generateQuarters(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @Valid @RequestBody GenerateQuartersForm body) {
++        return new Generated(service.generateQuarters(sheet.trim(), Integer.parseInt(body.year().trim()),
++                body.by().trim()));
++    }
++
+     /** Close a period, fixing its due-total. */
+     @PostMapping("/{name}/close")
+     public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet,
+diff --git a/src/main/java/net/officefloor/hq/app/period/PeriodService.java b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+index 91355292..d8d97146 100644
+--- a/src/main/java/net/officefloor/hq/app/period/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/period/PeriodService.java
+@@ -112,6 +112,34 @@ public class PeriodService {
+         return made;
+     }
+ 
++    /**
++     * Generate the four calendar quarters of a year, named yyyy-Q1 to yyyy-Q4, each from the first day
++     * of its first month to the last day of its third, each written as PERIOD_ADDED. A quarter whose
++     * name is already a period of the sheet, or whose days overlap one, is left out. Returns how many
++     * were made.
++     */
++    @Transactional
++    public int generateQuarters(String sheetId, int year, String by) {
++        sheets.load(sheetId);
++        sheetRows.findForUpdate(sheetId).orElseThrow();
++        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromDateAsc(sheetId));
++        int made = 0;
++        for (int q = 1; q <= 4; q++) {
++            String name = year + "-Q" + q;
++            java.time.YearMonth first = java.time.YearMonth.of(year, 3 * q - 2);
++            LocalDate start = first.atDay(1);
++            LocalDate end = first.plusMonths(2).atEndOfMonth();
++            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(start, end))) {
++                continue;
++            }
++            Period saved = periods.saveAndFlush(new Period(sheetId, name, start, end));
++            existing.add(saved);
++            audit.change("PERIOD_ADDED", sheetId, by, "period", name, "from", start, "to", end);
++            made++;
++        }
++        return made;
++    }
++
+     /**
+      * Close a period, fixing each person's due-total for it (and so its own) as it is now; later rate changes do not alter it. Refused
+      * when the period is already closed. The sheet row is locked meanwhile, so the total is taken
