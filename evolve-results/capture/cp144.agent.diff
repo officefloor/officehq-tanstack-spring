@@ -1,0 +1,96 @@
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index b25326ee..71eace26 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1021,13 +1021,16 @@ public class ClaimService {
+     }
+ 
+     /**
+-     * The number an opened claim takes: the next sheet-wide one, or, while period numbering is in force
++     * The number an opened claim takes: the next sheet-wide one within the fiscal year of the claim's
++     * period date ({@code FY<year>-<n>}, the year the fiscal year starts in, counting from 1 in each
++     * fiscal year, shared across the sheet's tree), or, while period numbering is in force
+      * (its from-date set and the sheet's today on or after it), the next in the claim's period
+      * ({@code <period name>-<n>}), or for a claim in no period the next of its own sequence ({@code X-<n>}).
+      */
+     public String nextNumber(String sheetId, LocalDate periodDate) {
+         if (!sheets.periodNumberingInForce(sheetId)) {
+-            return Long.toString(sheets.nextClaimNumber(sheetId));
++            int fiscalYear = sheets.settings(sheetId).fiscalYearOf(periodDate);
++            return "FY" + fiscalYear + "-" + sheets.nextFiscalClaimNumber(sheetId, fiscalYear);
+         }
+         return periods.periodOn(sheetId, periodDate)
+                 .map(p -> p.getName() + "-" + sheets.nextSequenceNumber(sheetId, "period:" + p.getId()))
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/ClaimSequence.java b/src/main/java/net/officefloor/hq/app/sheet/ClaimSequence.java
+index b6419c82..cdf0a63f 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/ClaimSequence.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/ClaimSequence.java
+@@ -10,7 +10,8 @@ import java.util.Objects;
+ 
+ /**
+  * One of a sheet's per-period claim number sequences: the last number given out in it. Keyed by the
+- * period ({@code period:<id>}), or {@code none} for claims in no period.
++ * period ({@code period:<id>}), {@code none} for claims in no period, or the fiscal year
++ * ({@code fy:<year>}) of the sheet-wide sequence shared across the sheet's tree.
+  */
+ @Entity
+ @Table(name = "claim_sequence")
+@@ -59,6 +60,20 @@ public class ClaimSequence {
+         this.seqKey = seqKey;
+     }
+ 
++    /** The last number given out in this sequence (0: none yet). */
++    public long getLastNumber() {
++        return lastNumber;
++    }
++
++    /**
++     * Give out the next number of a sequence shared with other sheets: the one after the larger of
++     * this sequence's last number and the last given anywhere else in the share.
++     */
++    public long takeNextAfter(long lastElsewhere) {
++        lastNumber = Math.max(lastNumber, lastElsewhere) + 1;
++        return lastNumber;
++    }
++
+     /** Give out the next number of this sequence. */
+     public long takeNext() {
+         return ++lastNumber;
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index c703a5db..1d57d8ec 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -404,6 +404,33 @@ public class SheetService {
+         return number;
+     }
+ 
++    /**
++     * Give out the next sheet-wide claim number within a fiscal year (1, 2, ... from the start of each
++     * fiscal year). The sheets of a tree share one sequence per fiscal year: the number is the one after
++     * the last given in that fiscal year anywhere in the tree, never reused. Every sheet row of the tree
++     * is locked (in id order) until the caller's transaction ends.
++     */
++    @Transactional
++    public long nextFiscalClaimNumber(String id, int fiscalYear) {
++        load(id);
++        String seqKey = "fy:" + fiscalYear;
++        java.util.TreeSet<String> tree = new java.util.TreeSet<>(wholeTree(id));
++        tree.add(id);
++        long lastInTree = 0;
++        for (String member : tree) {
++            if (sheets.findForUpdate(member).isEmpty() || member.equals(id)) {
++                continue;
++            }
++            lastInTree = Math.max(lastInTree, sequences.findById(new ClaimSequence.Key(member, seqKey))
++                    .map(ClaimSequence::getLastNumber).orElse(0L));
++        }
++        ClaimSequence seq = sequences.findById(new ClaimSequence.Key(id, seqKey))
++                .orElseGet(() -> new ClaimSequence(id, seqKey));
++        long number = seq.takeNextAfter(lastInTree);
++        sequences.saveAndFlush(seq);
++        return number;
++    }
++
+     private Sheet create(String id) {
+         try {
+             return sheets.saveAndFlush(new Sheet(id));
