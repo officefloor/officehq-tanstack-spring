@@ -37,11 +37,15 @@ public class PersonService {
         return saved;
     }
 
-    /** Change a person's name and grade. */
+    /** Change a person's name and grade; refused when the person has been saved since the editor
+     *  loaded {@code version}. */
     @Transactional
-    public Person update(String sheetId, String user, long id, String name, Grade grade) {
+    public Person update(String sheetId, String user, long id, long version, String name, Grade grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (person.getVersion() != version) {
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "edited by someone else");
+        }
         person.setName(uniqueName(sheetId, name, id));
         person.setGrade(grade);
         Person saved = people.saveAndFlush(person);

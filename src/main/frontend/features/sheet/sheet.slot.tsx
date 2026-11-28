@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { AppBar } from '../../slots/defs/appBar';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { useSession } from '../session/session';
@@ -23,6 +24,7 @@ function SheetPicker() {
   // some query keyed under the sheet exists, and none of them is still fetching.
   const fetching = useIsFetching({ queryKey: ['sheet', current] });
   const read = current !== '' && fetching === 0 && qc.getQueryCache().findAll({ queryKey: ['sheet', current] }).length > 0;
+  const submitOnce = useSubmitOnce();
   const load = useMutation({
     mutationFn: (sheet: string) =>
       postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/load`, {}),
@@ -41,8 +43,10 @@ function SheetPicker() {
       data-testid="sheet-form"
       onSubmit={(e) => {
         e.preventDefault();
-        load.reset();
-        load.mutate(id.trim());
+        submitOnce(() => {
+          load.reset();
+          return load.mutateAsync(id.trim());
+        });
       }}
     >
       <input

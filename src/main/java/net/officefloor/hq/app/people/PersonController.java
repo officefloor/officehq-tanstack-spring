@@ -10,6 +10,7 @@ import java.util.List;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,17 +20,19 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The people on a sheet: listed in the order they were added, added and edited through one form. */
 @RestController
 @RequestMapping("/api/sheets/{sheet}/people")
 public class PersonController {
 
-    public record PersonView(long id, String name, Grade grade) {
-        static PersonView of(Person p) { return new PersonView(p.getId(), p.getName(), p.getGrade()); }
+    public record PersonView(long id, String name, Grade grade, long version) {
+        static PersonView of(Person p) { return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion()); }
     }
 
-    public record PersonForm(@NotBlank @Size(max = 200) String name, @NotNull Grade grade) {}
+    /** An add or a save; a save carries the version of the person its editor loaded. */
+    public record PersonForm(@NotBlank @Size(max = 200) String name, @NotNull Grade grade, Long version) {}
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
@@ -56,7 +59,16 @@ public class PersonController {
     public PersonView update(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                              @Valid @RequestBody PersonForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return PersonView.of(service.update(sheet, user, id, body.name(), body.grade()));
+        if (body.version() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version required");
+        }
+        return PersonView.of(service.update(sheet, user, id, body.version(), body.name(), body.grade()));
+    }
+
+    /** A save that raced another save of the same person: refused as edited by someone else. */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<Void> editedMeanwhile(ObjectOptimisticLockingFailureException e) {
+        return ResponseEntity.status(HttpStatus.PRECONDITION_FAILED).build();
     }
 
     /** A save that raced another to the same name is caught by the store's unique key: refused as in use. */

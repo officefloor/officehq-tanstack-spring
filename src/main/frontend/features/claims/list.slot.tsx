@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { usePeople } from '../people/people';
@@ -38,6 +39,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const rates = useRates(sheet);
   const grade = people.data?.find((p) => p.id === personId)?.grade;
 
+  const submitOnce = useSubmitOnce();
+  const actOnce = useSubmitOnce();
   const base = `/api/sheets/${encodeURIComponent(sheet)}`;
   const save = useMutation({
     mutationFn: (body: Fields) => {
@@ -63,8 +66,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     },
   });
   const changeStatus = (id: number, action: StatusAction) => {
-    act.reset();
-    act.mutate({ id, action });
+    actOnce(() => {
+      act.reset();
+      return act.mutateAsync({ id, action });
+    });
   };
 
   const set = (key: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -131,8 +136,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         data-testid="claim-form"
         onSubmit={(e) => {
           e.preventDefault();
-          save.reset();
-          save.mutate(fields);
+          submitOnce(() => {
+            save.reset();
+            return save.mutateAsync(fields);
+          });
         }}
       >
         <input data-testid="claim-form-amount" placeholder="Amount" value={fields.amount} onChange={set('amount')} />{' '}

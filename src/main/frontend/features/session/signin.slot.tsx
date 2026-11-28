@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deleteJson, postJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { AppBar } from '../../slots/defs/appBar';
 import { sessionKey, useSession, type Session } from './session';
 
@@ -9,6 +10,7 @@ function SignIn() {
   const qc = useQueryClient();
   const session = useSession();
   const [name, setName] = useState('');
+  const submitOnce = useSubmitOnce();
   const signIn = useMutation({
     mutationFn: (n: string) => postJson<Session>('/api/session', { name: n }),
     onSuccess: (s) => {
@@ -43,8 +45,10 @@ function SignIn() {
       data-testid="signin-form"
       onSubmit={(e) => {
         e.preventDefault();
-        signIn.reset();
-        signIn.mutate(name.trim());
+        submitOnce(() => {
+          signIn.reset();
+          return signIn.mutateAsync(name.trim());
+        });
       }}
     >
       <input

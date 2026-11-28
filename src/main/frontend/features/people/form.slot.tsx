@@ -1,40 +1,58 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { EDITING_PARAM, GRADES, peopleKey, usePeople, type Grade, type Person } from './people';
 
 // One form adds a person, or — with a person's editor open (`?person=<id>`) — saves that person.
-// Opening the editor fills the form with the person's values.
+// Opening the editor fills the form with the person's values and remembers the version it loaded;
+// a save is refused (412) when someone else has saved the person since, and the form then shows
+// the person's current values (and their version, so saving again goes through).
 function PersonForm({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const people = usePeople(sheet);
   const [editing, setEditing] = useSearchParam(EDITING_PARAM, asString);
   const [name, setName] = useState('');
   const [grade, setGrade] = useState<Grade>('A');
+  const [version, setVersion] = useState<number | undefined>(undefined);
 
   const editingPerson = editing === '' ? undefined : people.data?.find((p) => String(p.id) === editing);
   useEffect(() => {
     if (editingPerson) {
       setName(editingPerson.name);
       setGrade(editingPerson.grade);
+      setVersion(editingPerson.version);
     }
     // fill once per opened person, not on every re-read of the list
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingPerson?.id]);
 
   const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
+  const submitOnce = useSubmitOnce();
   const save = useMutation({
-    mutationFn: (body: { name: string; grade: Grade }) => {
+    mutationFn: (body: { name: string; grade: Grade; version?: number }) => {
       if (body.name.trim() === '') return Promise.reject(new Error('name required'));
       return editingPerson
         ? putJson<Person>(`${base}/${editingPerson.id}`, body)
         : postJson<Person>(base, body);
     },
+    onError: async (error) => {
+      if (!(error instanceof HttpError && error.status === 412) || !editingPerson) return;
+      // someone else saved this person: show what the store holds now
+      await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
+      const current = qc.getQueryData<Person[]>(peopleKey(sheet))?.find((p) => p.id === editingPerson.id);
+      if (current) {
+        setName(current.name);
+        setGrade(current.grade);
+        setVersion(current.version);
+      }
+    },
     onSuccess: async () => {
       setName('');
       setGrade('A');
+      setVersion(undefined);
       setEditing(undefined);
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
@@ -44,6 +62,7 @@ function PersonForm({ sheet }: { sheet: string }) {
     save.reset();
     setName('');
     setGrade('A');
+    setVersion(undefined);
     setEditing(undefined);
   };
 
@@ -52,8 +71,10 @@ function PersonForm({ sheet }: { sheet: string }) {
       data-testid="person-form"
       onSubmit={(e) => {
         e.preventDefault();
-        save.reset();
-        save.mutate({ name, grade });
+        submitOnce(() => {
+          save.reset();
+          return save.mutateAsync(editingPerson ? { name, grade, version } : { name, grade });
+        });
       }}
     >
       <h2>{editingPerson ? `Edit ${editingPerson.name}` : 'Add a person'}</h2>
@@ -95,9 +116,11 @@ function PersonForm({ sheet }: { sheet: string }) {
       )}
       {save.isError && (
         <span data-testid="person-form-error" role="alert">
-          {save.error instanceof HttpError && save.error.status === 409
-            ? 'That name is already in use on this sheet.'
-            : 'Enter a name.'}
+          {save.error instanceof HttpError && save.error.status === 412
+            ? 'Someone else saved this person meanwhile; the form now shows their current values.'
+            : save.error instanceof HttpError && save.error.status === 409
+              ? 'That name is already in use on this sheet.'
+              : 'Enter a name.'}
         </span>
       )}
     </form>

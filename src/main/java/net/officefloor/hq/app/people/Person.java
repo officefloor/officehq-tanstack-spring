@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /** A person on a sheet. */
 @Entity
@@ -28,6 +29,11 @@ public class Person {
     @Column(name = "grade", nullable = false)
     private Grade grade;
 
+    /** Raised by the store on every saved change (optimistic locking). */
+    @Version
+    @Column(name = "version", nullable = false)
+    private long version;
+
     protected Person() {}
 
     public Person(String sheetId, String name, Grade grade) {
@@ -40,6 +46,7 @@ public class Person {
     public String getSheetId() { return sheetId; }
     public String getName() { return name; }
     public Grade getGrade() { return grade; }
+    public long getVersion() { return version; }
 
     public void setName(String name) { this.name = name; }
     public void setGrade(Grade grade) { this.grade = grade; }

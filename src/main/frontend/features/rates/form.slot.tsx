@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
+import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { GRADES, type Grade } from '../people/people';
 import { useSheetToday } from '../sheet/today';
@@ -19,6 +20,7 @@ function Rates({ sheet }: { sheet: string }) {
   const [pct, setPct] = useState('');
   const [from, setFrom] = useState('');
 
+  const submitOnce = useSubmitOnce();
   const save = useMutation({
     mutationFn: (body: { grade: Grade; rate: string; from: string }) => {
       if (!PERCENT.test(body.rate) || !FROM.test(body.from)) return Promise.reject(new Error('rate'));
@@ -75,8 +77,10 @@ function Rates({ sheet }: { sheet: string }) {
         data-testid="rate-form"
         onSubmit={(e) => {
           e.preventDefault();
-          save.reset();
-          save.mutate({ grade, rate: pct.trim(), from: from.trim() });
+          submitOnce(() => {
+            save.reset();
+            return save.mutateAsync({ grade, rate: pct.trim(), from: from.trim() });
+          });
         }}
       >
         <label>

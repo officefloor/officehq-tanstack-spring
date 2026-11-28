@@ -4,7 +4,8 @@ import { getJson } from '../../api/http';
 export const GRADES = ['A', 'B', 'C'] as const;
 export type Grade = (typeof GRADES)[number];
 
-export type Person = { id: number; name: string; grade: Grade };
+/** `version` rises with every saved change; a save carries the version its editor loaded. */
+export type Person = { id: number; name: string; grade: Grade; version: number };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const peopleKey = (sheet: string) => ['sheet', sheet, 'people'] as const;
