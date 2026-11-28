@@ -1,0 +1,384 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 9fb02794..f38266ed 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -55,6 +55,8 @@ export type Claim = {
+   lateEntry: boolean;
+   /** The last day (the sheet's today then) a reminder was written for it; null when never reminded. */
+   remindedOn: string | null;
++  /** Its external reference (trimmed), used at most once on the sheet whatever its case; null when none. */
++  ref: string | null;
+ };
+ 
+ /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
+diff --git a/src/main/frontend/features/claims/list.slot.tsx b/src/main/frontend/features/claims/list.slot.tsx
+index 80e7d2a8..d1c6ae14 100644
+--- a/src/main/frontend/features/claims/list.slot.tsx
++++ b/src/main/frontend/features/claims/list.slot.tsx
+@@ -23,8 +23,8 @@ const DONE: Record<StatusAction, string> = {
+   open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded',
+ };
+ 
+-type Fields = { amount: string; date: string; note: string; corrects: string };
+-const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
++type Fields = { amount: string; date: string; note: string; corrects: string; ref: string };
++const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '' };
+ 
+ function ClaimsHead() {
+   return <th>Claims</th>;
+@@ -73,7 +73,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   // re-loaded) has its editor open; once the lock is gone (saved, cancelled, or the sheet's today
+   // changed) the editor is closed.
+   const fill = (c: Claim) =>
+-    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
++    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects), ref: c.ref ?? '' });
+   useEffect(() => {
+     if (!claims.data || !me) return;
+     const held = mine.find((c) => c.lockedBy === me);
+@@ -177,6 +177,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+       if (!CLAIM_AMOUNT.test(amount.trim())) throw new HttpError('amount', 400);
+       return putJson<Claim>(`${base}/claims/${c.id}`, {
+         amount: amount.trim(), date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects),
++        ref: c.ref ?? '',
+       });
+     },
+     onSuccess: async (_c, { c }) => {
+@@ -278,6 +279,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+             <span data-testid="claim-date">{c.date}</span>{' '}
+             <ClaimCells.Slot sheet={sheet} claimId={c.id} date={c.date} dueBy={c.dueBy} />{' '}
+             <span data-testid="claim-note">{c.note}</span>{' '}
++            ref <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
+             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
+             <span data-testid="claim-status">{c.status}</span>{' '}
+             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+@@ -521,13 +523,14 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+         <input data-testid="claim-form-date" placeholder="YYYY-MM-DD" value={fields.date} onChange={set('date')} />{' '}
+         <input data-testid="claim-form-note" placeholder="Note" value={fields.note} onChange={set('note')} />{' '}
+         <input data-testid="claim-form-corrects" placeholder="Corrects no." value={fields.corrects} onChange={set('corrects')} />{' '}
++        <input data-testid="claim-form-ref" placeholder="Reference" value={fields.ref} onChange={set('ref')} />{' '}
+         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
+           {editing ? 'Save claim' : 'Add claim'}
+         </button>
+         {save.isError && (
+           <span data-testid="claim-form-error" role="alert">
+             {save.error instanceof HttpError && save.error.status === 409
+-              ? 'A claim due inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed; a negative amount (a correction) must name, by number, a SETTLED claim of this person.'
++              ? 'A claim due inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed; a negative amount (a correction) must name, by number, a SETTLED claim of this person; and a reference may be used only once on the sheet (whatever its case).'
+               : 'Enter an amount with up to two decimals (negative for a correction), a real date as YYYY-MM-DD, and a claim number to correct.'}
+           </span>
+         )}
+diff --git a/src/main/frontend/features/claims/paste.slot.tsx b/src/main/frontend/features/claims/paste.slot.tsx
+index 5cec709b..df45b03a 100644
+--- a/src/main/frontend/features/claims/paste.slot.tsx
++++ b/src/main/frontend/features/claims/paste.slot.tsx
+@@ -59,7 +59,8 @@ function PasteClaims({ sheet }: { sheet: string }) {
+       {run.isError && (
+         <span data-testid="paste-error" role="alert">
+           {' '}Nothing was added: every line needs a name on the sheet and an amount of up to two decimals, and
+-          may not be due inside a closed period or after the person's retirement.
++          may not be due inside a closed period or after the person's retirement; a reference (a note ending in
++          " #reference") may not already be used on the sheet or twice in the paste.
+         </span>
+       )}
+     </form>
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 10d32759..94172efc 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -114,6 +114,14 @@ public class Claim {
+     @Column(name = "late_entry", nullable = false)
+     private boolean lateEntry;
+ 
++    /** The claim's external reference (trimmed); null when none. Used at most once on a sheet, ignoring case. */
++    @Column(name = "ext_ref", length = 200)
++    private String ref;
++
++    /** The reference lower-cased, the key it is kept unique on within the sheet; null when none. */
++    @Column(name = "ext_ref_key", length = 200)
++    private String refKey;
++
+     protected Claim() {}
+ 
+     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
+@@ -150,6 +158,18 @@ public class Claim {
+     public Integer getNumberInSeq() { return numberInSeq; }
+     public String getSplitFrom() { return splitFrom; }
+     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
++    public String getRef() { return ref; }
++
++    /** Give the claim the external reference {@code ref} (already trimmed; null: none). */
++    public void setRef(String ref) {
++        this.ref = ref;
++        this.refKey = keyOf(ref);
++    }
++
++    /** The key a reference is compared by: lower-cased, ignoring the locale; null for none. */
++    public static String keyOf(String ref) {
++        return ref == null ? null : ref.toLowerCase(java.util.Locale.ROOT);
++    }
+ 
+     /** Raise the claim's proofs count by one. */
+     public void addProof() { this.proofs++; }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+index 74baf777..a4340a62 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+@@ -12,8 +12,12 @@ public record ClaimChanged(String event, String sheetId, String user, String per
+                            String number, String tail)
+         implements SheetChange {
+ 
++    /** A claim added: its line ends with {@code ref=<reference>} when it was given one. */
+     static ClaimChanged added(String user, String person, Claim c) {
+-        return of("CLAIM_ADDED", user, person, c, c.getNumber());
++        ClaimChanged change = of("CLAIM_ADDED", user, person, c, c.getNumber());
++        if (c.getRef() == null) return change;
++        return new ClaimChanged(change.event(), change.sheetId(), user, person, change.amount(), change.date(),
++                change.number(), "ref=" + c.getRef());
+     }
+ 
+     /** A claim added while its period is soft-closed: named like its CLAIM_ADDED line. */
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 8e0587e4..3bc02937 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -40,7 +40,7 @@ public class ClaimController {
+                             String number, String settledDue, String openedBy, boolean stated,
+                             String statedDue, String corrects, String roundDate, String dueBy,
+                             List<String> log, boolean deferred, String deferredUntil, int proofs,
+-                            String splitFrom, String lockedBy, boolean lateEntry, String remindedOn) {
++                            String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref) {
+         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today) {
+             boolean deferred = c.deferredOn(today);
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+@@ -51,16 +51,18 @@ public class ClaimController {
+                     c.getCorrects(), roundDate.toString(), c.getDueBy().toString(), log,
+                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
+                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
+-                    c.getRemindedOn() == null ? null : c.getRemindedOn().toString());
++                    c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef());
+         }
+     }
+ 
+     /** An amount with up to two decimals — negative for a correction, which names by number the claim it corrects in
+-     *  {@code corrects} (blank: none); a blank date takes the sheet's today. */
++     *  {@code corrects} (blank: none); a blank date takes the sheet's today; an external reference (trimmed; blank:
++     *  none; absent on an edit: kept as it is). */
+     public record ClaimForm(@NotNull @Pattern(regexp = "\\s*-?\\d{1,10}(\\.\\d{1,2})?\\s*") String amount,
+                             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
+                             @Size(max = 1000) String note,
+-                            @Size(max = 220) String corrects) {
++                            @Size(max = 220) String corrects,
++                            @Size(max = 200) String ref) {
+         BigDecimal amountValue() { return new BigDecimal(amount.trim()); }
+         String correctsValue() { return corrects == null || corrects.isBlank() ? null : corrects.trim(); }
+     }
+@@ -146,14 +148,14 @@ public class ClaimController {
+     public ClaimView add(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
+                          @Valid @RequestBody ClaimForm body, HttpSession session) {
+         String user = CurrentUser.require(session);
+-        return view(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note(), body.correctsValue()));
++        return view(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note(), body.correctsValue(), body.ref()));
+     }
+ 
+     @PutMapping("/claims/{id}")
+     public ClaimView update(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                             @Valid @RequestBody ClaimForm body, HttpSession session) {
+         String user = CurrentUser.require(session);
+-        return view(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue()));
++        return view(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue(), body.ref()));
+     }
+ 
+     /** Open a claim's editor: lock it for every other user until it is saved or cancelled, or today changes. */
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimRepository.java b/src/main/java/net/officefloor/hq/app/claims/ClaimRepository.java
+index c924bd1d..fc6f524a 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimRepository.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimRepository.java
+@@ -23,6 +23,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
+ 
+     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
+ 
++    /** The sheet's claim carrying the reference with the given key (references are unique on a sheet, ignoring case). */
++    Optional<Claim> findFirstBySheetIdAndRefKey(String sheetId, String refKey);
++
+     /** The sheet's claim with the given number (numbers are unique on a sheet). */
+     Optional<Claim> findFirstBySheetIdAndNumber(String sheetId, String number);
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 7cc1e84c..f31b1ac6 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -68,10 +68,11 @@ public class ClaimService {
+ 
+     /** Add a claim to a person on the sheet; a blank date takes the sheet's entry date while it is set, otherwise the
+      *  sheet's today. Refused (409, nothing written) when
+-     *  its due-by (the terms it gets, counted in business days after its date) falls inside a closed period, or after the person's retirement date. */
++     *  its due-by (the terms it gets, counted in business days after its date) falls inside a closed period, or after the person's retirement date,
++     *  or its external reference (trimmed; blank: none) is already used on the sheet, ignoring case. */
+     @Transactional
+     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note,
+-                     String corrects) {
++                     String corrects, String ref) {
+         sheets.load(sheetId, user);
+         LocalDate on = date == null || date.isBlank()
+                 ? settings.entryDate(sheetId).orElseGet(() -> sheets.today(sheetId))
+@@ -83,8 +84,11 @@ public class ClaimService {
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         requireNotRetired(person, on);
+         String correctsNumber = correctsOf(sheetId, personId, amount, corrects);
++        String reference = refOf(ref);
++        requireRefFree(sheetId, reference, null);
+         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note), dueBy);
+         claim.setCorrects(correctsNumber);
++        claim.setRef(reference);
+         // added while its period is soft-closed: a late entry
+         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
+         Claim saved = claims.saveAndFlush(claim);
+@@ -97,10 +101,11 @@ public class ClaimService {
+ 
+     /** Change a DRAFT claim's amount, date and note; a blank date takes the sheet's today. Refused (409, nothing
+      *  written) when the claim is not a DRAFT — an open claim is changed by voiding it and adding a new one — or is
+-     *  dated, or would be moved, inside a closed period. */
++     *  dated, or would be moved, inside a closed period, or would take an external reference another claim on the sheet
++     *  uses (ignoring case). A null {@code ref} keeps the claim's reference; a blank one removes it. */
+     @Transactional
+     public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note,
+-                        String corrects) {
++                        String corrects, String ref) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+         if (claim.getStatus() != ClaimStatus.DRAFT) {
+@@ -112,7 +117,10 @@ public class ClaimService {
+         periods.requireOpen(sheetId, claim.getDueBy());
+         requireNotRetired(personOf(sheetId, claim.getPersonId()), on);
+         String correctsNumber = correctsOf(sheetId, claim.getPersonId(), amount, corrects);
++        String reference = ref == null ? claim.getRef() : refOf(ref);
++        requireRefFree(sheetId, reference, claim.getId());
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
++        claim.setRef(reference);
+         claim.setAmount(amount);
+         claim.setDate(on);
+         claim.setNote(noteOf(note));
+@@ -635,6 +643,21 @@ public class ClaimService {
+         }
+     }
+ 
++    /** A claim's external reference as kept: trimmed, and none (null) when blank. */
++    public static String refOf(String ref) {
++        return ref == null || ref.isBlank() ? null : ref.trim();
++    }
++
++    /** Refused (409, nothing written) when another claim on the sheet than {@code self} uses {@code ref}, ignoring case. */
++    private void requireRefFree(String sheetId, String ref, Long self) {
++        if (ref == null) return;
++        claims.findFirstBySheetIdAndRefKey(sheetId, Claim.keyOf(ref))
++                .filter(c -> !c.getId().equals(self))
++                .ifPresent(c -> {
++                    throw new ResponseStatusException(HttpStatus.CONFLICT, "that reference is already used on the sheet");
++                });
++    }
++
+     private static String noteOf(String note) {
+         return note == null ? "" : note.trim();
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/PasteClaimsService.java b/src/main/java/net/officefloor/hq/app/claims/PasteClaimsService.java
+index 1841df37..34a85d7b 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/PasteClaimsService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/PasteClaimsService.java
+@@ -2,7 +2,9 @@ package net.officefloor.hq.app.claims;
+ 
+ import java.math.BigDecimal;
+ import java.util.ArrayList;
++import java.util.HashSet;
+ import java.util.List;
++import java.util.Set;
+ import java.util.regex.Pattern;
+ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.people.PersonRepository;
+@@ -14,7 +16,9 @@ import org.springframework.web.server.ResponseStatusException;
+ /**
+  * The paste box: lines of {@code name,amount,date,note} — the note may hold commas, the date may be blank (the
+  * sheet's today) and the note may be absent — each adding a DRAFT claim, in order, for the named person on the sheet
+- * (matched trimmed and ignoring case). Every line is held to the claim form's rules: all lines are parsed first, then
++ * (matched trimmed and ignoring case). A note ending in {@code " #<reference>"} gives the claim that external reference
++ * (that part is not part of the note); a reference already used on the sheet, or by an earlier line of the paste
++ * (ignoring case), refuses the paste. Every line is held to the claim form's rules: all lines are parsed first, then
+  * all are added in one transaction, so any refused line refuses the whole paste and writes nothing.
+  */
+ @Service
+@@ -23,8 +27,11 @@ public class PasteClaimsService {
+     private static final Pattern AMOUNT = Pattern.compile("\\s*-?\\d{1,10}(\\.\\d{1,2})?\\s*");
+     private static final Pattern DATE = Pattern.compile("\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*");
+     private static final int MAX_NOTE = 1000;
++    private static final int MAX_REF = 200;
++    /** What marks the reference at the end of a note: a space and a hash. */
++    private static final String REF_MARK = " #";
+ 
+-    private record Line(long personId, BigDecimal amount, String date, String note) {}
++    private record Line(long personId, BigDecimal amount, String date, String note, String ref) {}
+ 
+     private final PersonRepository people;
+     private final ClaimService claimService;
+@@ -43,8 +50,15 @@ public class PasteClaimsService {
+             lines.add(parse(sheetId, raw));
+         }
+         if (lines.isEmpty()) throw refused(HttpStatus.BAD_REQUEST, "nothing to paste");
++        // a reference given twice within the paste refuses it (one already on the sheet is refused by the add)
++        Set<String> refs = new HashSet<>();
+         for (Line l : lines) {
+-            claimService.add(sheetId, user, l.personId(), l.amount(), l.date(), l.note(), null);
++            if (l.ref() != null && !refs.add(Claim.keyOf(l.ref()))) {
++                throw refused(HttpStatus.CONFLICT, "a reference is given twice in the paste");
++            }
++        }
++        for (Line l : lines) {
++            claimService.add(sheetId, user, l.personId(), l.amount(), l.date(), l.note(), null, l.ref());
+         }
+         return lines.size();
+     }
+@@ -57,11 +71,21 @@ public class PasteClaimsService {
+         if (!AMOUNT.matcher(parts[1]).matches()) throw refused(HttpStatus.BAD_REQUEST, "not an amount");
+         String date = parts.length > 2 ? parts[2] : "";
+         if (!DATE.matcher(date).matches()) throw refused(HttpStatus.BAD_REQUEST, "not a date");
+-        String note = parts.length > 3 ? parts[3] : "";
++        String note = parts.length > 3 ? parts[3].trim() : "";
++        String ref = null;
++        int mark = note.lastIndexOf(REF_MARK);
++        if (mark >= 0) {
++            String given = ClaimService.refOf(note.substring(mark + REF_MARK.length()));
++            if (given != null) {
++                ref = given;
++                note = note.substring(0, mark).trim();
++            }
++        }
+         if (note.length() > MAX_NOTE) throw refused(HttpStatus.BAD_REQUEST, "note too long");
++        if (ref != null && ref.length() > MAX_REF) throw refused(HttpStatus.BAD_REQUEST, "reference too long");
+         Person person = people.findByName(sheetId, name)
+                 .orElseThrow(() -> refused(HttpStatus.CONFLICT, "no one of that name on the sheet"));
+-        return new Line(person.getId(), new BigDecimal(parts[1].trim()), date, note);
++        return new Line(person.getId(), new BigDecimal(parts[1].trim()), date, note, ref);
+     }
+ 
+     private static ResponseStatusException refused(HttpStatus status, String reason) {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/QuickAddService.java b/src/main/java/net/officefloor/hq/app/claims/QuickAddService.java
+index cdeabbb5..2a9a0b12 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/QuickAddService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/QuickAddService.java
+@@ -36,6 +36,6 @@ public class QuickAddService {
+         }
+         Person person = people.findByName(sheetId, trimmed)
+                 .orElseGet(() -> personService.add(sheetId, user, trimmed, Grade.A, null));
+-        return claimService.add(sheetId, user, person.getId(), amount, null, "", null);
++        return claimService.add(sheetId, user, person.getId(), amount, null, "", null, null);
+     }
+ }
+diff --git a/src/main/resources/db/migration/V47__claim_ref.sql b/src/main/resources/db/migration/V47__claim_ref.sql
+new file mode 100644
+index 00000000..36800ce0
+--- /dev/null
++++ b/src/main/resources/db/migration/V47__claim_ref.sql
+@@ -0,0 +1,5 @@
++-- A claim's external reference (trimmed, NULL: none) and its key (the reference lower-cased): a reference is used at
++-- most once on a sheet, comparing without regard to case.
++ALTER TABLE claim ADD COLUMN ext_ref VARCHAR(200);
++ALTER TABLE claim ADD COLUMN ext_ref_key VARCHAR(200);
++ALTER TABLE claim ADD CONSTRAINT claim_ext_ref_unique UNIQUE (sheet_id, ext_ref_key);
