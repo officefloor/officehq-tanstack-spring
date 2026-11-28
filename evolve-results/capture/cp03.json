@@ -1,0 +1,64 @@
+{
+  "checkpoint": 3,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp03_people",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Keep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nKeep a list of people on the sheet. Each has a name (required; an empty name is refused with an\nerror on the form) and a grade, one of A, B or C. People are added through a form, and an\nexisting person can be edited through the same form (opening a person's editor fills the form\nwith their values). Show all the people in the order they were added, each with their name and\ngrade.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "4453f17ec9a1015861cc9d05f400aeadf1300d77",
+  "reset_sha": "",
+  "preagent_sha": "16ee832f947a469c3b6bb463ec4cfab7d85c40e2",
+  "prev_sha": "16ee832f947a469c3b6bb463ec4cfab7d85c40e2",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6270876000000001,
+    "input_tokens": 22,
+    "output_tokens": 8785,
+    "cache_read_tokens": 353618,
+    "cache_creation_tokens": 47572,
+    "num_turns": 11,
+    "duration_ms": 150899,
+    "duration_api_ms": 74482,
+    "model": "claude-opus-5-5",
+    "session_id": "c56069a9-c450-401e-9dfd-824943eb9478",
+    "stop_reason": "success",
+    "result_text": "The people list is in, and `bin/e2e` passes (1 test, 7.7s).\n\n**What it does**\n- **Stored data:** a new migration, `V3__person.sql`, adds a `person` table tied to the sheet. Each person has a name and a grade, and the database only accepts A, B or C as the grade.\n- **Server:** a new `people` package with the usual Spring entity, repository, service and controller. It can list a sheet's people in the order they were added, add a person and update a person. A blank name or a missing grade is refused, and nothing is saved.\n- **Front end:** a new `features/people/` folder:\n  - The form adds a person, or saves the person whose editor is open. It shows `person-form-error` when the name is empty, and the error clears as soon as the form is changed or submitted again.\n  - Clicking `person-edit-<id>` fills the form with that person's name and grade. Which person is being edited is kept in the URL (`?person=<id>`). While editing there is a `person-form-cancel` button.\n  - The list shows a `person-row-<id>` for each person with `person-name` and `person-grade`. The list is re-read from the store whenever the sheet is loaded again.\n\n**Choices worth knowing about**\n- **Home page:** I added a new region to the home page (`slots/defs/homePage.ts`), and the people form and list plug into it as separate pieces. The page only shows it once someone is signed in and a sheet is loaded; before that it still shows the existing `home-empty` message.\n- **Spaces in names:** the server trims spaces from the start and end of a name, so `\" ada \"` is saved as `ada`. The test treats those as the same name.\n- **Audit file:** I write nothing to the audit file, because neither the request nor the test asks for any record.\n\nI also added a small `putJson` helper to `api/http.ts` for the update call.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6270876000000001,
+        "num_turns": 11,
+        "duration_ms": 150899,
+        "duration_api_ms": 74482,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp03.agent.jsonl",
+  "agent_diff_file": "cp03.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
