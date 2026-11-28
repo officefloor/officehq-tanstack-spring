@@ -61,8 +61,8 @@ public class RollupService {
      * What a late charge needs: the sheet's dated settings (the late percent and the terms in force on a
      * claim's date are the claim's), its today and its policy date in force. An OPEN (or PENDING) claim whose due-by (fixed when it was created) is before today is overdue; its due
      * gains, for every full 30 days it is overdue, the late percent in force on that boundary date of
-     * its figure, each rounded to two decimals by the claim's rounding (see {@link #rounding}). The charge always follows today: a
-     * statement never binds it, settling fixes it in.
+     * its figure, each rounded to two decimals by the claim's rounding (see {@link #rounding}). The charge follows today
+     * while the claim is live: a statement binds it (with the due as shown then), settling fixes it in.
      */
     public record Late(Settings settings, LocalDate today, LocalDate policy) {
 
@@ -298,8 +298,8 @@ public class RollupService {
     /**
      * What a statement of a person takes, as of {@code late}'s today (which stands in for the sheet's
      * today throughout): the person's claims that count then (newest first), the figure each is bound
-     * to (settled, else the one it is bound to, else its rate figure alone — unfloored; the late charge
-     * and the floor on top are never bound), and the person's due-total then (n/a: none).
+     * to (its due as shown then: settled, else the one it is already bound to, else its rate figure with
+     * its late charge on top, at least its floor), and the person's due-total then (n/a: none).
      */
     public record Stated(List<Claim> counted, List<BigDecimal> figures, BigDecimal dueTotal) {
     }
@@ -319,19 +319,13 @@ public class RollupService {
         LocalDate today = late.today();
         List<Claim> counted = sheetClaims.stream()
                 .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
+        // the figure each is bound to is its due as shown then: settled, else the one it is bound to
+        // (kept as it is), else its rate figure with its late charge on top, at least its floor
         List<BigDecimal> figures = new ArrayList<>();
         for (Claim c : counted) {
-            figures.add(c.getSettledDue() != null ? c.getSettledDue()
-                    : c.isBound() ? c.getStatedDue()
-                    : inForce(sheetRates, p.gradeOn(c.getDate()), c)
-                            .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))
-                            .orElse(null));
+            figures.add(figure(sheetRates, late, p, c, sheetClaims));
         }
-        List<BigDecimal> shown = new ArrayList<>();
-        for (int i = 0; i < counted.size(); i++) {
-            Claim c = counted.get(i);
-            shown.add(c.getSettledDue() != null ? c.getSettledDue() : late.due(c, p.gradeOn(c.getDate()), figures.get(i)));
-        }
+        List<BigDecimal> shown = figures;
         // n/a when the grade has no rate today and no counted claim keeps a fixed figure, a figure at a
         // grade the person had on the claim's date other than today's, or a figure dated up to today
         boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
@@ -525,7 +519,8 @@ public class RollupService {
             return c.getSettledDue();
         }
         if (c.isBound()) {
-            return late.due(c, p.gradeOn(c.getDate()), c.getStatedDue());
+            // a statement binds the due as shown then, its late charge and floor included
+            return c.getStatedDue();
         }
         return late.due(c, p.gradeOn(c.getDate()), inForce(sheetRates, p.gradeOn(c.getDate()), c)
                 .map(r -> applyRate(c.getAmount(), r.getPct(), late.rounding(roundOn(c, sheetClaims))))

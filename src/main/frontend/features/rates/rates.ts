@@ -274,7 +274,7 @@ function addDays(date: string, days: number): string {
  * due-by (fixed when it was created; else its date plus the terms) is before today gains, for every full 30 days
  * it is overdue, the late percent in force on that boundary date (its due-by plus 30, 60, 90 ... days) of its
  * figure plus the charges of the boundaries before it (compounding), each rounded to two decimals by the claim's rounding, added up; a boundary at 0.00 adds nothing.
- * Never bound by a statement. With grace days in force on the claim's date for `grade` (its person's
+ * Bound with the due by a statement. With grace days in force on the claim's date for `grade` (its person's
  * grade then), the overdue days and the boundaries count from its due-by plus the grace. None while the
  * claim is deferred.
  */
@@ -306,13 +306,15 @@ function floorOn(claim: DueClaim, late: Late, floor: string): string {
 
 /**
  * A claim's due figure: the one fixed when it was settled (its late charge frozen in), else the one
- * its person's last statement bound (n/a when it was), else live at the rate on its date (n/a when no
- * rate) — with its late charge on top, then raised to the sheet's floor in force on its date when
+ * its person's last statement bound as shown then (its late charge included; n/a when it was), else live at
+ * the rate on its date (n/a when no rate) — with its late charge on top, then raised to the sheet's floor in force on its date when
  * below it (a correction has no floor and no charge).
  */
 export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
-  const base = isBound(claim) ? (claim.statedDue ?? NA) : dueOn(claim.amount, grade, rates, claim.date, roundingOf(claim, late), claim.addedSeq);
+  // a statement binds the due as shown then, its late charge and floor included
+  if (isBound(claim)) return claim.statedDue ?? NA;
+  const base = dueOn(claim.amount, grade, rates, claim.date, roundingOf(claim, late), claim.addedSeq);
   if (base === NA) return NA;
   const due = sumKnown([base, lateCharge(claim, base, late, grade)]);
   if (isCorrection(claim)) return due;

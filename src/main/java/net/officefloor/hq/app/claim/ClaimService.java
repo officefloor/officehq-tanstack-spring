@@ -1080,9 +1080,12 @@ public class ClaimService {
      * its date, with its late charge on top, at least the floor on its date; none (n/a) when there is no figure.
      */
     private BigDecimal dueNow(String sheetId, Person person, Claim claim) {
+        if (claim.isBound()) {
+            // the due its statement bound, late charge and floor included
+            return claim.getStatedDue();
+        }
         RoundingMode rounding = rollup.late(sheetId).rounding(rollup.roundOn(sheetId, claim));
-        BigDecimal base = claim.isBound() ? claim.getStatedDue()
-                : rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate(),
+        BigDecimal base = rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate(),
                         claim.getAddedSeq(), rounding);
         // the late charge on the figure, then the floor (a correction has neither)
         return rollup.late(sheetId).due(claim, person.gradeOn(claim.getDate()), base);
