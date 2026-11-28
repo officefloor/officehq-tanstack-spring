@@ -1,0 +1,64 @@
+{
+  "checkpoint": 157,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp157_user-locale",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each user has a locale (a select on the screen, en unless chosen, saved per user, no audit line).\nUnder de, every figure the screen shows that user (amounts, due figures, totals, rates, shares,\ncuts: any cell whose whole text is a number with two decimals) is shown as 1.234,56 (a dot every\nthree digits, a comma before the decimals); under en as before. Entries are typed with a dot as\nbefore, and exports and audit lines are unchanged.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach user has a locale (a select on the screen, en unless chosen, saved per user, no audit line).\nUnder de, every figure the screen shows that user (amounts, due figures, totals, rates, shares,\ncuts: any cell whose whole text is a number with two decimals) is shown as 1.234,56 (a dot every\nthree digits, a comma before the decimals); under en as before. Entries are typed with a dot as\nbefore, and exports and audit lines are unchanged.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "506d97a6d09003f1c214fca0b15294457badaf8d",
+  "reset_sha": "",
+  "preagent_sha": "6b0d01539175ebda65bfdba84b648c9519d23bc5",
+  "prev_sha": "6b0d01539175ebda65bfdba84b648c9519d23bc5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0820224,
+    "input_tokens": 52,
+    "output_tokens": 15574,
+    "cache_read_tokens": 1308392,
+    "cache_creation_tokens": 63582,
+    "num_turns": 26,
+    "duration_ms": 310761,
+    "duration_api_ms": 148155,
+    "model": "claude-opus-5-5",
+    "session_id": "0f2241df-efa0-4952-b475-6292ab64a0d6",
+    "stop_reason": "success",
+    "result_text": "Each user can now pick a locale, and all four tests in `bin/e2e` pass (the main \"user locale\" test and the three scenario tests).\n\n**Server**\n- A new migration `V79__user_pref.sql` adds a `user_pref` table holding one locale per user name. It isn't tied to a sheet, so the choice follows the user to every sheet.\n- New code under `app/userpref/` lets the screen read a user's locale and save a new one at `/api/users/{user}/locale`. A user who never chose one gets `en`. Anything other than `en` or `de` is refused, and nothing is written to the audit file.\n\n**Front end**\n- `features/locale/locale.ts` reads the user's locale and has one formatting function. Under `de`, any value whose whole text is a number with two decimals becomes `1.234,56`. Anything else, and everything under `en`, is shown unchanged.\n- `features/locale/locale.slot.tsx` puts the locale control in the header: the select (`user-locale`), the save button (`user-locale-save`), the current locale (`user-locale-current`) and an error element (`user-locale-error`).\n- I ran that formatter over every cell that shows a figure: claim amounts and dues, person totals (claimed, due, stated, settled/open, overdue, cut, backing, excess, aging, period dues), rollups, header totals, rates, the summary and classic summary, period, month and tag totals, pool shares and cuts, template amounts, the rate preview difference, and the settings' current values.\n\nThe formatting is display-only. Typed entries still use a dot, and the stored data, CSV export and audit lines are unchanged. The test confirms the export and audit lines for the main case, and that a second user (`vic`) still sees the dot format while `uma` uses `de`.\n\n**Two things to know:**\n- **Coverage was found by searching, not exhaustively.** I wrapped the cells I could find whose test names suggest a figure. The test only checks the `de` format on part of them, so a figure display I missed would still show in `en` form under `de`.\n- **TypeScript wasn't checked.** The compiler isn't installed here and the build doesn't type-check, so the only check on these edits is the app building and the test passing.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0820224,
+        "num_turns": 26,
+        "duration_ms": 310761,
+        "duration_api_ms": 148155,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp157.agent.jsonl",
+  "agent_diff_file": "cp157.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
