@@ -60,6 +60,12 @@ public class Period {
         this.closedTotal = total;
     }
 
+    /** Reopen the period: its due-total is live again. */
+    public void reopen() {
+        this.closed = false;
+        this.closedTotal = null;
+    }
+
     /** Whether {@code date} falls in this period, from and to inclusive. */
     public boolean contains(LocalDate date) {
         return !date.isBefore(from) && !date.isAfter(to);

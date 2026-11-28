@@ -11,6 +11,8 @@ import net.officefloor.hq.app.claims.ClaimFigures;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.settings.Role;
+import net.officefloor.hq.app.settings.SettingService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -28,9 +30,11 @@ public class PeriodService {
     private final PersonRepository people;
     private final ClaimFigures figures;
     private final ApplicationEventPublisher events;
+    private final SettingService settings;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims, PersonRepository people,
-                         ClaimFigures figures, ApplicationEventPublisher events) {
+                         ClaimFigures figures, ApplicationEventPublisher events, SettingService settings) {
+        this.settings = settings;
         this.periods = periods;
         this.sheets = sheets;
         this.claims = claims;
@@ -91,6 +95,26 @@ public class PeriodService {
         period.close(total.setScale(2));
         Period saved = periods.saveAndFlush(period);
         events.publishEvent(PeriodChanged.closed(user, saved));
+        return saved;
+    }
+
+    /** Reopen a closed period, so its due-total is live again. Refused (nothing written): 403 unless the user is a
+     *  steward of the sheet, 409 when the period is not closed. */
+    @Transactional
+    public Period reopen(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        sheets.lock(sheetId);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward can reopen a period");
+        }
+        if (!period.isClosed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is not closed");
+        }
+        period.reopen();
+        Period saved = periods.saveAndFlush(period);
+        events.publishEvent(PeriodChanged.reopened(user, saved));
         return saved;
     }
 

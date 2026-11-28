@@ -79,6 +79,13 @@ public class PeriodController {
         return PeriodView.of(service.close(sheet, user, id));
     }
 
+    /** Reopen a closed period, its due-total live again; refused (403) for anyone but a steward, (409) when open. */
+    @PostMapping("/{id}/reopen")
+    public PeriodView reopen(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return PeriodView.of(service.reopen(sheet, user, id));
+    }
+
     /** An add that raced another to the same name (or broke a rule the store checks): refused, nothing written. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Void> refused(DataIntegrityViolationException e) {
