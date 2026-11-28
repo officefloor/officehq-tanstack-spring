@@ -94,6 +94,10 @@ public class Person {
     @Column(name = "origin_sheet")
     private String originSheet;
 
+    /** The sheet's today when the person arrived here by a transfer; none: did not arrive by one. */
+    @Column(name = "arrived_on")
+    private LocalDate arrivedOn;
+
     /** Raised on every save; an edit made from an older version is refused. */
     @Version
     @Column(name = "version", nullable = false)
@@ -320,6 +324,7 @@ public class Person {
     public Person cloneTo(String sheetId) {
         Person p = copyTo(sheetId);
         p.originSheet = originSheet;
+        p.arrivedOn = arrivedOn;
         p.position = position;
         p.retiredFrom = retiredFrom;
         for (PersonHold h : holds) {
@@ -339,5 +344,14 @@ public class Person {
     /** Give the person another name they go by. */
     public void addAlias(String alias) {
         aliases.add(new PersonAlias(alias));
+    }
+
+    /** The sheet's today when the person arrived here by a transfer; null if they did not arrive by one. */
+    public LocalDate getArrivedOn() {
+        return arrivedOn;
+    }
+
+    public void setArrivedOn(LocalDate arrivedOn) {
+        this.arrivedOn = arrivedOn;
     }
 }

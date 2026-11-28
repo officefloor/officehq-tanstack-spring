@@ -173,6 +173,7 @@ public class PersonTransferService {
         Person arrived;
         if (into == null) {
             Person newcomer = from.copyTo(to);
+            newcomer.setArrivedOn(sheets.today(to));
             newcomer.setPosition(people.nextPosition(to));
             arrived = people.saveAndFlush(newcomer);
             claimService.useTags(to, arrived.getTags());
@@ -282,6 +283,34 @@ public class PersonTransferService {
             audit.change("PERSON_MERGED", to, by, "from", from.getName(), "into", into.getName());
         }
         rollup.report(to, by, beforeThere);
+    }
+
+    /**
+     * Undo the transfer that brought a person to this sheet: on the same sheet-today they arrived, a
+     * steward transfers them back to the sheet they came from, by exactly the transfer's rules and
+     * lines, and this sheet then records PERSON_TRANSFER_UNDONE. Refused (409) for anyone else, on any
+     * later day, and for a person who did not arrive by a transfer.
+     */
+    @Transactional
+    public void undo(String sheetId, Long id, String by) {
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward undoes a transfer");
+        }
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String origin = person.getOriginSheet();
+        LocalDate arrived = person.getArrivedOn();
+        if (origin == null || arrived == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the person did not arrive by a transfer");
+        }
+        if (!arrived.equals(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a transfer is undone only on the day it arrived");
+        }
+        String name = person.getName();
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        transfer(sheetId, id, origin, by);
+        audit.change("PERSON_TRANSFER_UNDONE", sheetId, by, "name", name, "to", origin);
+        rollup.report(sheetId, by, before);
     }
 
     /** The sheet's today when a claim was opened: its first OPEN log line, else its date. */
