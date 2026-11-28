@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import net.officefloor.hq.app.holidays.HolidayService;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.people.WatchNotices;
@@ -33,11 +34,13 @@ public class ClaimService {
     private final ClaimLogRepository log;
     private final WatchNotices notices;
     private final RetiredNumberRepository retired;
+    private final HolidayService holidays;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
                         ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
                         ApplicationEventPublisher events, ClaimLogRepository log, WatchNotices notices,
-                        RetiredNumberRepository retired) {
+                        RetiredNumberRepository retired, HolidayService holidays) {
+        this.holidays = holidays;
         this.retired = retired;
         this.notices = notices;
         this.log = log;
@@ -49,6 +52,12 @@ public class ClaimService {
         this.figures = figures;
         this.rollup = rollup;
         this.events = events;
+    }
+
+    /** The due-by a claim of the person dated {@code on} is fixed with when it is created: its date plus the terms it
+     *  gets, moved past the sheet's holidays as they are now (the next day that is not a holiday). */
+    private LocalDate dueByOf(String sheetId, Person person, LocalDate on) {
+        return holidays.pastHolidays(sheetId, on.plusDays(figures.terms(sheetId, person, on)));
     }
 
     /** Every claim on the sheet, newest first. */
@@ -69,7 +78,7 @@ public class ClaimService {
                 : dateOr(sheetId, date);
         Person person = personOf(sheetId, personId);
         // the claim belongs to the period of the due-by it is fixed with
-        LocalDate dueBy = on.plusDays(figures.terms(sheetId, person, on));
+        LocalDate dueBy = dueByOf(sheetId, person, on);
         periods.requireOpen(sheetId, dueBy);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         requireNotRetired(person, on);
@@ -271,7 +280,7 @@ public class ClaimService {
         claim.bind(false, null);
         Claim kept = claims.saveAndFlush(claim);
         Claim part = new Claim(sheetId, person.getId(), amount, on, claim.getNote(),
-                on.plusDays(figures.terms(sheetId, person, on)));
+                dueByOf(sheetId, person, on));
         // a late entry when the period of the due-by it is fixed with is soft-closed
         part.setLateEntry(periods.softClosedOn(sheetId, part.getDueBy()));
         number(sheetId, part);
