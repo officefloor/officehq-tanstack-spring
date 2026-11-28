@@ -207,7 +207,7 @@ public class ClaimFigures {
     }
 
     /** An OPEN (or PENDING) claim's late charge: for every full 30 days its due-by (fixed
-     *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure},
+     *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure} plus the charges of the boundaries before it (compounding),
      *  rounded by the claim's {@link #rounding}, the charges added up; never bound by a statement, it follows the
      *  sheet's today. Zero when not overdue. */
     private static BigDecimal lateCharge(Book book, Person person, Claim claim, BigDecimal figure) {
@@ -226,13 +226,14 @@ public class ClaimFigures {
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
         if (periods <= 0) return zero;
         // one charge per full 30 days overdue: the late percent in force on that boundary (the due-by plus 30, 60, 90 ...
-        // days) of the figure, each rounded like the claim, the charges added up
+        // days) of the figure plus the charges of the boundaries before it, each rounded like the claim, the charges added up
         RoundingMode mode = rounding(book, claim);
         BigDecimal total = zero;
         for (long n = 1; n <= periods; n++) {
             BigDecimal pct = latePct(book, dueBy.plusDays(30 * n));
             if (pct.signum() == 0) continue;
-            total = total.add(figure.multiply(pct).movePointLeft(2).setScale(2, mode));
+            // compounding: charged on the figure plus the charges of the boundaries before it
+            total = total.add(figure.add(total).multiply(pct).movePointLeft(2).setScale(2, mode));
         }
         return total;
     }

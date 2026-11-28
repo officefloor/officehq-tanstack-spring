@@ -119,7 +119,7 @@ function addDays(date: string, days: number): string {
 }
 
 /** An OPEN (or PENDING) claim's late charge in hundredths: for every full 30 days its due-by (fixed
- *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure, rounded by the claim's policy rounding, the charges added up. Never bound by a statement: it follows the
+ *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure plus the charges of the boundaries before it (compounding), rounded by the claim's policy rounding, the charges added up. Never bound by a statement: it follows the
  *  sheet's today; 0 when not overdue. */
 export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: string; status?: string; amount?: string; deferred?: boolean }, figure: bigint, late: Late | undefined, grace = 0): bigint {
   if (late === undefined || late.today === undefined || !(claim.status === 'OPEN' || claim.status === 'PENDING')) return 0n;
@@ -135,7 +135,7 @@ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: st
   for (let n = 1; n <= periods; n++) {
     const pct = late.pct(addDays(dueBy, 30 * n));
     if (hundredths(pct) === 0n) continue;
-    total += dueOn(figure, pct, halfUp);
+    total += dueOn(figure + total, pct, halfUp); // compounding: on the figure plus the charges before it
   }
   return total;
 }
