@@ -3,30 +3,57 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { getJson, getJsonLive } from '../../api/http';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES, gradeOn, usePeople } from '../people/people';
+import { GRADES, gradeOn, nameKey, usePeople } from '../people/people';
 import { useClaims } from '../claims/claims';
 import { STATUSES } from '../summary/summary.slot';
 import type { Person } from '../people/people';
 import type { Claim } from '../claims/claims';
-import { ratesOn, sumKnown, useRateByGrade, useRates } from '../rates/rates';
+import { ratesOn, sumKnown, trimmedSum, useRateByGrade, useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
-import { personDueTotal, sheetDueTotalOf, useSheetDueTotal } from '../rates/rates.slot';
-import { sheetOverdueOf, useSheetOverdue } from '../overdue/overdue.slot';
-import { lateOf, useSheetFloor, useSheetLate } from '../sheet/sheet';
+import { personDueTotal } from '../rates/rates.slot';
+import { personOverdue } from '../overdue/overdue';
+import { lateOf, useSheetFloor, useSheetLate, useSheetTerms } from '../sheet/sheet';
 import type { Late, SheetInfo } from '../sheet/sheet';
 import { useFig } from '../locale/locale';
 
 // Consolidated figures: over the sheet and all its descendants (a sheet's children are the sheets
-// naming it as their parent) — the number of people, and the due-total and overdue-total, each
-// sheet's as that sheet shows it (with its own today, settings and rates), added up. A sheet with no
-// children shows its own figures. While this screen is shown as of a date, they are the figures as
+// naming it as their parent). The number of people counts each person once across the tree: people
+// whose names or aliases match (as names are compared) are one person. The due-total and
+// overdue-total take every person's figure over the tree, each as their own sheet shows it (with its
+// own today, settings and rates), and trim once over the whole tree: added up, less the single
+// highest and the single lowest figure when three or more people have one. A sheet with no children
+// shows its own figures. While this screen is shown as of a date, they are the figures as
 // of that date too: every sheet of the tree as it stood at the end of that day (the server answers
 // each read so), with that date as the sheet's today.
 // Per grade, the due-totals of the people on that grade (on each sheet's today; retired people left
 // out), as each sheet's summary shows them, added up over the tree; per status, the number of claims
 // in that status over the tree.
 
-type Figures = { people: number; due: string; overdue: string; grades: string[]; statuses: number[] };
+type Figures = {
+  /** Each person's names (their name and aliases), as names are compared. */
+  people: string[][];
+  /** Each person's due-total and overdue-total, as their sheet shows them. */
+  due: string[];
+  overdue: string[];
+  grades: string[];
+  statuses: number[];
+};
+
+/** Each person's name and aliases as names are compared. */
+const namesOf = (people: Person[]) => people.map((p) => [p.name, ...(p.aliases ?? [])].map(nameKey));
+
+/** How many distinct people: those sharing a name or alias (directly or through others) are one. */
+function distinctPeople(people: string[][]): number {
+  const parent = people.map((_, i) => i);
+  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+  const owner = new Map<string, number>();
+  people.forEach((names, i) => names.forEach((n) => {
+    const j = owner.get(n);
+    if (j === undefined) owner.set(n, i);
+    else parent[find(i)] = find(j);
+  }));
+  return people.filter((_, i) => find(i) === i).length;
+}
 
 /** One sheet's per-grade due-totals (in GRADES order) and per-status claim counts (in STATUSES order). */
 function breakdownOf(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late) {
@@ -53,11 +80,17 @@ async function figuresOf(id: string, asOf: boolean): Promise<Figures> {
   ]);
   const late = lateOf(info);
   const byGrade = ratesOn(rates, info.today);
-  const due = sheetDueTotalOf(people, claims, rates, byGrade, info.floor, late);
-  const overdue = sheetOverdueOf(people, {
-    claims, rates, today: info.today, floor: info.floor, terms: info.terms, late,
-  });
-  return { people: people.length, due, overdue: overdue.total, ...breakdownOf(people, claims, rates, byGrade, info.floor, late) };
+  return ownFigures(people, claims, rates, byGrade, info.floor, info.terms, late);
+}
+
+/** One sheet's figures from its data as read. */
+function ownFigures(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, terms: number, late: Late): Figures {
+  return {
+    people: namesOf(people),
+    due: people.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)),
+    overdue: people.map((p) => personOverdue(p, claims, rates, floor, terms, late.today, late).total),
+    ...breakdownOf(people, claims, rates, byGrade, floor, late),
+  };
 }
 
 /**
@@ -83,8 +116,7 @@ function Consolidated() {
   const [sheet] = useCurrentSheet();
   const [asOf] = useSearchParam('asof', asString);
   const people = usePeople();
-  const due = useSheetDueTotal();
-  const overdue = useSheetOverdue();
+  const terms = useSheetTerms();
   const claims = useClaims();
   const rates = useRates();
   const byGrade = useRateByGrade();
@@ -94,17 +126,16 @@ function Consolidated() {
   if (!user || !sheet) return null;
   // shown as of a date: the sheet's own figures are read as of it, with the descendants'
   const ready = live.isSuccess && (asOf !== '' || (people.isSuccess && claims.isSuccess && rates.isSuccess
-    && floor !== '' && late !== undefined && due !== '' && overdue.total !== ''));
+    && floor !== '' && late !== undefined && terms !== undefined));
   const all: Figures[] = !ready ? [] : asOf !== '' ? live.data
-    : [{ people: people.data!.length, due, overdue: overdue.total,
-      ...breakdownOf(people.data!, claims.data!, rates.data!, byGrade, floor, late!) }, ...live.data];
+    : [ownFigures(people.data!, claims.data!, rates.data!, byGrade, floor, terms!, late!), ...live.data];
   return (
     <section data-testid="consolidated">
       Consolidated: people{' '}
-      <strong data-testid="consolidated-people-count">{ready ? String(all.reduce((n, f) => n + f.people, 0)) : ''}</strong>
-      {', '}due <strong data-testid="consolidated-due-total">{fig(ready ? sumKnown(all.map((f) => f.due)) : '')}</strong>
+      <strong data-testid="consolidated-people-count">{ready ? String(distinctPeople(all.flatMap((f) => f.people))) : ''}</strong>
+      {', '}due <strong data-testid="consolidated-due-total">{fig(ready ? trimmedSum(all.flatMap((f) => f.due)) : '')}</strong>
       {', '}overdue{' '}
-      <strong data-testid="consolidated-overdue-total">{fig(ready ? sumKnown(all.map((f) => f.overdue)) : '')}</strong>
+      <strong data-testid="consolidated-overdue-total">{fig(ready ? trimmedSum(all.flatMap((f) => f.overdue)) : '')}</strong>
       {GRADES.map((g, i) => (
         <span key={g}>
           {', '}grade {g} due{' '}
