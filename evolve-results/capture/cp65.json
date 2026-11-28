@@ -1,0 +1,64 @@
+{
+  "checkpoint": 65,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp65_void-settled",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward may void a SETTLED claim within 7 days of its settlement by the sheet's today (the\nstatus log's SETTLED date). The frozen figure leaves every total, the claim keeps its number, and\nCLAIM_VOIDED ends with reversed=<the frozen figure>. Anyone else, a later day, or a claim in a\nclosed period is refused with an error on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward may void a SETTLED claim within 7 days of its settlement by the sheet's today (the\nstatus log's SETTLED date). The frozen figure leaves every total, the claim keeps its number, and\nCLAIM_VOIDED ends with reversed=<the frozen figure>. Anyone else, a later day, or a claim in a\nclosed period is refused with an error on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "4dd6984891656813219c340c20baafbe7f335b32",
+  "reset_sha": "",
+  "preagent_sha": "7b21a179009c7a9846fd2b6e577b6ac5263e72ae",
+  "prev_sha": "7b21a179009c7a9846fd2b6e577b6ac5263e72ae",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5923248,
+    "input_tokens": 30,
+    "output_tokens": 6667,
+    "cache_read_tokens": 545044,
+    "cache_creation_tokens": 43732,
+    "num_turns": 15,
+    "duration_ms": 275979,
+    "duration_api_ms": 63104,
+    "model": "claude-opus-5-5",
+    "session_id": "4269faa2-f6c6-4309-8b50-0d10a8e19604",
+    "stop_reason": "success",
+    "result_text": "A steward can now void a SETTLED claim, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it works**\n- **Who and when:** only a steward can do it, and only within 7 days of settlement by the sheet's today. Settlement is the newest SETTLED line in the claim's status log, so a re-settled claim counts from its latest settlement.\n- **What it refuses:**\n  - Anyone who isn't a steward is refused with a 403.\n  - A claim dated inside a closed period, or a void more than 7 days after settlement, is refused with a 409.\n  - A refusal writes nothing to the store or the audit file and shows `claim-error` on the claim, with its own message for the settled case.\n- **What a void does:** the claim becomes VOID and drops out of every total. It keeps its number and still shows its frozen figure as its due. The audit file gets `CLAIM_VOIDED \u2026 number=<n> reversed=<frozen figure>`, followed by the usual ROLLUP and TOTALS lines.\n\n**Changes**\n- **Server:** the new path is in `ClaimService.java`. It starts at the top of `changeStatus` and uses a new `voidSettled` method. The `reversed=` audit line is a new `ClaimChanged.voidedSettled`.\n- **Front end:** the error messages are in `features/claims/list.slot.tsx`, and I updated the status comments in `ClaimStatus.java` and `claims.ts`.\n- **Database:** no change was needed. The existing status log and frozen-figure column already hold what the check uses.\n\nThe 7-day check is inclusive: a void exactly 7 days after settlement is allowed, and the 8th day is refused. The spec tests 5 days (allowed) and 8 days (refused) but not exactly 7.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5923248,
+        "num_turns": 15,
+        "duration_ms": 275979,
+        "duration_api_ms": 63104,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp65.agent.jsonl",
+  "agent_diff_file": "cp65.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

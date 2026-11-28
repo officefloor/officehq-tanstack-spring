@@ -1,0 +1,109 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 0988dd37..49ea4145 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -1,7 +1,8 @@
+ import { useQuery } from '@tanstack/react-query';
+ import { getJson } from '../../api/http';
+ 
+-/** Where a claim is in its life: DRAFT → OPEN → SETTLED, and DRAFT, OPEN or PENDING → VOID. A clerk settling a claim
++/** Where a claim is in its life: DRAFT → OPEN → SETTLED, and DRAFT, OPEN or PENDING → VOID (a steward may also void a
++ *  SETTLED claim within 7 days of its settlement). A clerk settling a claim
+  *  above the clerk limit puts it PENDING: a steward approves it (SETTLED) or rejects it (back to OPEN). */
+ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'PENDING' | 'SETTLED' | 'VOID';
+ 
+diff --git a/src/main/frontend/features/claims/list.slot.tsx b/src/main/frontend/features/claims/list.slot.tsx
+index f87cb2cf..938ec47a 100644
+--- a/src/main/frontend/features/claims/list.slot.tsx
++++ b/src/main/frontend/features/claims/list.slot.tsx
+@@ -294,6 +294,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+                       : <>A {c.status} claim, or one dated inside a closed period or after the chosen person&apos;s retirement, cannot be moved.</>
+                   : act.variables.action === 'resettle' && act.error instanceof HttpError && act.error.status === 403
+                   ? 'Only a steward can re-settle a claim.'
++                  : act.variables.action === 'void' && c.status === 'SETTLED'
++                  ? act.error instanceof HttpError && act.error.status === 403
++                    ? 'Only a steward can void a settled claim.'
++                    : 'A settled claim can be voided only within 7 days of its settlement, and not when dated inside a closed period.'
+                   : act.error instanceof HttpError && act.error.status === 403
+                   ? (act.variables.action === 'open' || act.variables.action === 'void')
+                     ? `Your role is not allowed to ${act.variables.action} a claim.`
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+index ac36dda9..0db57f1c 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+@@ -40,6 +40,12 @@ public record ClaimChanged(String event, String sheetId, String user, String per
+                 "due=" + settledDueOf(c));
+     }
+ 
++    /** A SETTLED claim a steward voided: its line ends with the frozen figure it reversed (n/a when none). */
++    static ClaimChanged voidedSettled(String user, String person, Claim c) {
++        return new ClaimChanged("CLAIM_VOIDED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
++                c.getNumber(), "reversed=" + settledDueOf(c));
++    }
++
+     /** An OPEN claim deferred: its line ends with the date it is deferred until. */
+     static ClaimChanged deferred(String user, String person, Claim c) {
+         return new ClaimChanged("CLAIM_DEFERRED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index f1a54a43..b4d9aa7c 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -111,6 +111,7 @@ public class ClaimService {
+     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED) return voidSettled(sheetId, user, claim);
+         // the permission matrix: which roles may open, settle or void a claim
+         if (next == ClaimStatus.OPEN) settings.requireMay(sheetId, user, "open");
+         else if (next == ClaimStatus.SETTLED) settings.requireMay(sheetId, user, "settle");
+@@ -151,6 +152,37 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /** How many days after its settlement (the status log's latest SETTLED date) a steward may still void a claim. */
++    static final int VOID_SETTLED_DAYS = 7;
++
++    /** A steward voids a SETTLED claim within {@link #VOID_SETTLED_DAYS} days of its settlement, by the sheet's today:
++     *  its frozen figure leaves every total, it keeps its number, and CLAIM_VOIDED ends with reversed=the frozen figure.
++     *  Refused (403, nothing written) when the user is not a steward; (409) when it is dated inside a closed period or
++     *  the sheet's today is more than the window after its settlement. */
++    private Claim voidSettled(String sheetId, String user, Claim claim) {
++        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward voids a settled claim");
++        }
++        periods.requireOpen(sheetId, claim.getDate());
++        LocalDate settledOn = null;
++        for (ClaimLogEntry e : log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId())) {
++            if (e.getStatus() == ClaimStatus.SETTLED) settledOn = e.getOnDate();
++        }
++        LocalDate today = sheets.today(sheetId);
++        if (settledOn == null || today.isAfter(settledOn.plusDays(VOID_SETTLED_DAYS))) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a settled claim may be voided only within " + VOID_SETTLED_DAYS + " days of its settlement");
++        }
++        Rollup.Snapshot before = rollup.snapshot(sheetId);
++        Person person = personOf(sheetId, claim.getPersonId());
++        claim.setStatus(ClaimStatus.VOID);
++        Claim saved = claims.saveAndFlush(claim);
++        logStatus(sheetId, user, person, saved);
++        events.publishEvent(ClaimChanged.voidedSettled(user, person.getName(), saved));
++        rollup.audit(sheetId, user, before);
++        return saved;
++    }
++
+     /** Defer an OPEN claim until {@code until}, a date after the sheet's today: until then it counts in no total, is
+      *  not overdue, cannot be settled and is left unbound by a statement. Refused (409, nothing written) when the claim
+      *  is not OPEN, the date is not after today, or the claim is dated inside a closed period. */
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java b/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java
+index 58fcec0b..ca0d0556 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimStatus.java
+@@ -3,7 +3,7 @@ package net.officefloor.hq.app.claims;
+ /**
+  * Where a claim is in its life: added as DRAFT, opened, then settled; a clerk settling one whose due is above the clerk
+  * limit puts it PENDING instead, until a steward approves it (SETTLED) or rejects it (back to OPEN). A DRAFT, OPEN or
+- * PENDING claim may be voided. SETTLED and VOID are final. Only OPEN, PENDING and SETTLED claims count toward the totals.
++ * PENDING claim may be voided, and a steward may void a SETTLED one within days of its settlement. VOID is final. Only OPEN, PENDING and SETTLED claims count toward the totals.
+  */
+ public enum ClaimStatus {
+     DRAFT, OPEN, PENDING, SETTLED, VOID;
