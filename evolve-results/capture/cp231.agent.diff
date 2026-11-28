@@ -1,0 +1,76 @@
+diff --git a/src/main/frontend/features/export/exportPeople.slot.tsx b/src/main/frontend/features/export/exportPeople.slot.tsx
+index 8033c9db..b9d32fb6 100644
+--- a/src/main/frontend/features/export/exportPeople.slot.tsx
++++ b/src/main/frontend/features/export/exportPeople.slot.tsx
+@@ -10,6 +10,7 @@ import type { Rate } from '../rates/rates';
+ import { personDueTotal } from '../rates/rates.slot';
+ import { claimDue } from '../rates/rates';
+ import { claimPeriodDate, periodOf } from '../periods/periods';
++import { personPeriodCarried, personPeriodDue } from '../periods/periods.slot';
+ import type { Period } from '../periods/periods';
+ import { lateOf } from '../sheet/sheet';
+ import type { SheetInfo } from '../sheet/sheet';
+@@ -83,6 +84,28 @@ export function poolsCsv(pools: PoolRow[]): string {
+   return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+ }
+ 
++/**
++ * The period figures as CSV: a header line, then one line per person and period — people in list
++ * order (as peopleCsv), periods in the order added — with the due and carried figures as the rows show them.
++ */
++export function periodsCsv(info: SheetInfo, people: Person[], claims: Claim[], rates: Rate[], periods: Period[]): string {
++  const late = lateOf(info);
++  const byGrade = ratesOn(rates, info.today);
++  const added = [...periods].sort((a, b) => a.id - b.id);
++  const lines = [['person', 'period', 'figure', 'carried']];
++  for (const p of people) {
++    for (const q of added) {
++      lines.push([
++        p.name,
++        q.name,
++        personPeriodDue(q, p, claims, rates, byGrade, info.floor, late),
++        personPeriodCarried(q, periods, p, claims, rates, byGrade, info.floor, late),
++      ]);
++    }
++  }
++  return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
++}
++
+ export function saveFile(name: string, text: string) {
+   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+   const a = document.createElement('a');
+@@ -128,6 +151,19 @@ function ExportPeople() {
+       saveFile(`pools-${sheet}.csv`, poolsCsv(pools));
+     },
+   });
++  const exportPeriods = useMutation({
++    mutationFn: async () => {
++      const base = `/api/sheets/${encodeURIComponent(sheet)}`;
++      const [info, people, claims, rates, periods] = await Promise.all([
++        getJson<SheetInfo>(base),
++        getJson<Person[]>(`${base}/people`),
++        getJson<Claim[]>(`${base}/claims`),
++        getJson<Rate[]>(`${base}/rates`),
++        getJson<Period[]>(`${base}/periods`),
++      ]);
++      saveFile(`periods-${sheet}.csv`, periodsCsv(info, people, claims, rates, periods));
++    },
++  });
+   if (!user || !sheet) return null;
+ 
+   return (
+@@ -156,6 +192,14 @@ function ExportPeople() {
+       >
+         Export pools (CSV)
+       </button>
++      <button
++        type="button"
++        data-testid="export-periods"
++        disabled={exportPeriods.isPending}
++        onClick={() => exportPeriods.mutate()}
++      >
++        Export periods (CSV)
++      </button>
+     </section>
+   );
+ }
