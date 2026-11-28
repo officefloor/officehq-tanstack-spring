@@ -1,0 +1,68 @@
+{
+  "checkpoint": 172,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp172_pending-bound",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    36
+  ],
+  "replaced_tests": [
+    "cp36_approvals.spec.ts::approvals"
+  ],
+  "request": {
+    "spec": "A PENDING claim is now bound by a statement like any other claim that counts: while a statement\nbinds it, it shows and totals the bound figure.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA PENDING claim is now bound by a statement like any other claim that counts: while a statement\nbinds it, it shows and totals the bound figure.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "fbccd9c87ac54b2b07c84c3219435ac4d6c8c0bd",
+  "reset_sha": "",
+  "preagent_sha": "888d75ca040381fb5092155301b44f0fd3f23e76",
+  "prev_sha": "888d75ca040381fb5092155301b44f0fd3f23e76",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9575420000000002,
+    "input_tokens": 62,
+    "output_tokens": 9476,
+    "cache_read_tokens": 1461510,
+    "cache_creation_tokens": 59434,
+    "num_turns": 31,
+    "duration_ms": 418100,
+    "duration_api_ms": 107699,
+    "model": "claude-opus-5-5",
+    "session_id": "cbf76dd4-b76d-40b7-a5cd-55d6d39021cc",
+    "stop_reason": "success",
+    "result_text": "The change is in, but `bin/e2e` doesn't fully pass: 3 of the 4 tests pass, and \"pending bound scenario 1\" fails both times I ran it. The failure is in a rate display that this change doesn't touch, and it looks like it depends on the machine's clock.\n\n**What changed.** Before, a PENDING claim was treated as unbound and showed its live figure even after a statement. Now any claim a statement binds is bound, PENDING ones included, so they show and total the bound figure. I fixed it in each place the old rule appeared:\n- **Server:** `Claim.isBound()` in `claim/Claim.java` now returns `stated` instead of excluding PENDING. All the figures read through it: shown due, rollups and totals, hold exclusions, the statement figure, and the due fixed when a PENDING claim is approved. I updated the comment on `approve()` in `ClaimService.java` to match.\n- **Front end:** `isBound()` in `features/rates/rates.ts`, and `counts()` / `countsAsOf()` in `features/claims/claims.ts`, no longer leave PENDING claims out.\n- **Stored data:** no schema change was needed, because each claim already stores whether it is stated and its bound figure.\n\nThe test covering the request itself (\"pending bound\") passes, as do scenarios 2 and 3.\n\n**The failure:** at `e2e/specs/acceptance.spec.ts:322` the test expects `rate-current-C` to be `5.00` (inherited from the parent sheet) while viewing as of 2026-04-02. The page shows `n/a`. Here is the likely cause:\n- When the parent sheet `${sheet}-p` is first loaded, its \"today\" is set from the system clock (`LocalDate.now()` in `Sheet.java`), which is 2026-11-28 here. The test never sets the parent's date.\n- For an as-of date the parent's \"today\" has already passed, the app reads the parent's rates from its recorded history (`RollupService.ratesOf`). The parent has never changed its date, so there's no history, and grade C gets no inherited rate.\n- If the clock read 2026-04-02 or earlier, the parent's live rates would be used and the test would get `5.00`. The expected values were probably recorded then.\n\nI didn't change this, because it's existing as-of / parent-sheet behaviour outside this request. The decision is yours. You could rerun under a clock set to 2026-04-02 or earlier, or I could change how a new sheet's default date works. That second option is a behaviour change, so I'd want your go-ahead first.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9575420000000002,
+        "num_turns": 31,
+        "duration_ms": 418100,
+        "duration_api_ms": 107699,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp172.agent.jsonl",
+  "agent_diff_file": "cp172.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

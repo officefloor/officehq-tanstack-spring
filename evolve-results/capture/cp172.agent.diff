@@ -1,0 +1,67 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index 793cb56d..82b40e82 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -52,7 +52,7 @@ export function counts(c: Claim, held: Held = NONE_HELD): boolean {
+   if (c.status === 'SETTLED') return true;
+   if (!isOpen(c.status)) return false;
+   if (c.deferred) return false;
+-  const bound = c.stated && c.status !== 'PENDING';
++  const bound = c.stated;
+   return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
+ }
+ 
+@@ -97,7 +97,7 @@ export function countsAsOf(c: Claim, day: string, held: Held = NONE_HELD): boole
+   if (c.deferred) return false;
+   // a hold leaves out, as the live rules say, only a claim that is still open now
+   if (!isOpen(c.status)) return true;
+-  const bound = c.stated && c.status !== 'PENDING';
++  const bound = c.stated;
+   return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
+ }
+ 
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index dba0da2e..c6f6b15a 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -249,9 +249,9 @@ export function fixedDue(claim: DueClaim): string | null {
+   return claim.settledDue ?? (isBound(claim) ? (claim.statedDue ?? null) : null);
+ }
+ 
+-/** Whether a claim is bound by its statement: stated, and not PENDING (a PENDING claim is live). */
++/** Whether a claim is bound by its statement: stated (a PENDING claim too, like any claim that counts). */
+ export function isBound(claim: DueClaim): boolean {
+-  return !!claim.stated && claim.status !== 'PENDING';
++  return !!claim.stated;
+ }
+ 
+ /** Whole days from one date (yyyy-mm-dd) to another. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index d87956ea..162ee90e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -310,9 +310,9 @@ public class Claim {
+         return stated;
+     }
+ 
+-    /** Bound by the last statement now: stated, and not PENDING (a PENDING claim shows its live figure). */
++    /** Bound by the last statement now: stated (a PENDING claim too, like any claim that counts). */
+     public boolean isBound() {
+-        return stated && status != ClaimStatus.PENDING;
++        return stated;
+     }
+ 
+     public BigDecimal getStatedDue() {
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 4a120dea..1989fa59 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -897,7 +897,7 @@ public class ClaimService {
+ 
+     /**
+      * A steward approves a PENDING claim: it becomes SETTLED, its due fixed as it is at this moment
+-     * (live, with its late charge frozen in). Refused (409) for a claim that is not PENDING, for a
++     * (its bound figure, else live, with its late charge frozen in). Refused (409) for a claim that is not PENDING, for a
+      * user who is not a steward, and for the user who opened the claim.
+      */
+     @Transactional
