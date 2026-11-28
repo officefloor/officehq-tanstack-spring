@@ -27,6 +27,9 @@ export type Person = {
   watched: boolean;
   /** The person's own terms in days; null: none (their grade's terms, or the sheet's, apply). */
   terms: number | null;
+  /** Whether the person's retirement date is reached on the sheet's today: their OPEN and PENDING claims then count
+   *  in no live total, as a hold's would. */
+  retiredReached: boolean;
 };
 
 /** The person's grade in force on a date (YYYY-MM-DD): the recorded grade with the latest from-date on or before it. */
@@ -45,12 +48,16 @@ export const gradesOf = (person: Pick<Person, 'grade' | 'grades'> | undefined): 
 
 export type GradeOn = (date: string) => Grade;
 
-/** The holds of the people on the sheet, by person id. */
-export const heldIds = (people: Person[] | undefined): Held =>
-  new Map((people ?? []).map((p) => [p.id, p.holds ?? []]));
+/** A person's holds as the totals see them: a retirement reached sets aside every OPEN and PENDING claim, as a hold
+ *  over all time would. */
+const holdsOf = (p: Person): Hold[] =>
+  p.retiredReached ? [...(p.holds ?? []), { from: null, to: null }] : p.holds ?? [];
 
-/** The holds of one person, by their id. */
-export const heldOf = (person: Person): Held => new Map([[person.id, person.holds ?? []]]);
+/** The holds of the people on the sheet (a retirement reached counting as one over all time), by person id. */
+export const heldIds = (people: Person[] | undefined): Held => new Map((people ?? []).map((p) => [p.id, holdsOf(p)]));
+
+/** The holds of one person (a retirement reached counting as one over all time), by their id. */
+export const heldOf = (person: Person): Held => new Map([[person.id, holdsOf(person)]]);
 
 export const isRetired = (p: Person) => p.retiredFrom !== null;
 

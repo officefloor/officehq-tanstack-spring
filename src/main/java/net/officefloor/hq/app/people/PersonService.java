@@ -132,16 +132,20 @@ public class PersonService {
         return saved;
     }
 
-    /** Retire a person from a date (blank: the sheet's today). They count as retired at once, whatever the date. */
+    /** Retire a person from a date (blank: the sheet's today). They count as retired at once, whatever the date;
+     *  from the day the date is reached their OPEN and PENDING claims count in no live total. */
     @Transactional
     public Person retire(String sheetId, String user, long id, String from) {
         sheets.load(sheetId, user);
         Person person = people.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate on = from == null || from.isBlank() ? sheets.today(sheetId) : parseDate(from);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         person.setRetiredFrom(on);
         Person saved = people.saveAndFlush(person);
         events.publishEvent(PersonChanged.retired(user, saved));
+        // a retirement date already reached takes their OPEN and PENDING claims out of the live totals
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 

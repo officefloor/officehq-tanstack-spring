@@ -94,6 +94,10 @@ public class Person {
     /** Whether the person is retired: a retirement date is set, whatever the date. */
     public boolean isRetired() { return retiredFrom != null; }
 
+    /** Whether the person's retirement date is reached on {@code today} (today on or after it): their OPEN and PENDING
+     *  claims then count in no live total, as a hold's would. */
+    public boolean retiredOn(LocalDate today) { return retiredFrom != null && !today.isBefore(retiredFrom); }
+
     /** Whether a claim dated {@code date} is refused for being after the person's retirement date. */
     public boolean retiredBefore(LocalDate date) { return retiredFrom != null && date.isAfter(retiredFrom); }
 

@@ -36,9 +36,10 @@ public class PersonController {
      *  date (null: from the beginning of time). */
     public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held,
                              List<Long> patronIds, List<GradeView> grades, List<HoldView> holds,
-                             boolean watched, Integer terms) {
+                             boolean watched, Integer terms, boolean retiredReached) {
         /** {@code today}: the sheet's today, on which the grade shown is in force; {@code watched}: whether the
-         *  signed-in user watches the person. */
+         *  signed-in user watches the person; {@code retiredReached}: whether the retirement date is reached on today
+         *  (their OPEN and PENDING claims then count in no live total). */
         static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean watched) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(),
                     p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld(), patronIds,
@@ -46,7 +47,8 @@ public class PersonController {
                             g.getFromDate() == null ? null : g.getFromDate().toString(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(
                             h.getFromDate() == null ? null : h.getFromDate().toString(),
-                            h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.getTerms());
+                            h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.getTerms(),
+                    p.retiredOn(today));
         }
     }
 
