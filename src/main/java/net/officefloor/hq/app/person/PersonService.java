@@ -195,6 +195,19 @@ public class PersonService {
     }
 
     /**
+     * Give a person a grade from the sheet's today, exactly as saving the person form with that grade
+     * and a blank from-date would (the version is that its editor loaded): the name, terms, contact and
+     * tags are kept.
+     */
+    @Transactional
+    public Person grade(String sheetId, Long id, long version, String grade, String by) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        return edit(sheetId, id, version, person.getName(), grade, null, person.getTerms(), person.getContact(),
+                person.getTags(), by);
+    }
+
+    /**
      * Give a person an alias (already trimmed). Refused (400) when blank; refused (409) when it equals,
      * without regard to case, any name or alias on the sheet (the person's own included) or on any other
      * sheet of its tree (its ancestors and descendants).

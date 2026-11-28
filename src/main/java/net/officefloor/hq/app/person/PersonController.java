@@ -186,6 +186,11 @@ public class PersonController {
         }
     }
 
+    /** The inline grade form: the grade, the version of the person the row loaded, and who acts. */
+    public record InlineGradeForm(@NotNull @Pattern(regexp = "[ABC]") String grade, @NotNull Long version,
+            @NotBlank @Size(max = 100) String by) {
+    }
+
     /** What a bulk grade did: how many people it changed. */
     public record BulkGradeResult(int graded) {
     }
@@ -261,6 +266,16 @@ public class PersonController {
         LocalDate gradeFrom = body.gradeFromValue();
         return view(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
                 gradeFrom, body.termsValue(), body.contactValue(), body.tagsValue(), body.by().trim()));
+    }
+
+    /**
+     * Give a person a grade from the sheet's today, exactly as saving the person form with that grade
+     * (and a blank from-date) would: the name, terms, contact and tags are kept.
+     */
+    @PostMapping("/{id}/grade")
+    public PersonView grade(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody InlineGradeForm body) {
+        return view(service.grade(sheet.trim(), id, body.version(), body.grade(), body.by().trim()));
     }
 
     @PostMapping("/{id}/retire")
