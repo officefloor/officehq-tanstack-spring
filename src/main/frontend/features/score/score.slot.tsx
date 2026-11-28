@@ -1,14 +1,14 @@
 import { Col } from '../people/columns';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
 import type { Person } from '../people/people';
-import { useClaims } from '../claims/claims';
+import { isCorrection, useClaims } from '../claims/claims';
 import { useRateByGrade, useRates } from '../rates/rates';
 import { useSheetFloor, useSheetInfo, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { personOverdue } from '../overdue/overdue';
 import { personSplit } from '../settledOpen/settledOpen.slot';
 import { bandOf, scoreOf } from './score';
 
-// Score: each person's settled figures (the due of their SETTLED claims that count) divided by 100,
+// Score: each person's settled figures (the due of their SETTLED claims that count and correct nothing) divided by 100,
 // less 5 for every overdue claim of theirs that counts, rounded half to even to a whole number.
 
 function ScoreHead() {
@@ -31,7 +31,7 @@ function ScoreCell({ person }: { person: Person }) {
   const info = useSheetInfo();
   let score = '';
   if (claims.isSuccess && rates.isSuccess && today && floor && terms !== undefined && late) {
-    const { settled } = personSplit(person, claims.data, rates.data, byGrade, floor, late);
+    const { settled } = personSplit(person, claims.data, rates.data, byGrade, floor, late, (c) => !isCorrection(c));
     const { count } = personOverdue(person, claims.data, rates.data, floor, terms, today, late);
     score = scoreOf(settled, count);
   }

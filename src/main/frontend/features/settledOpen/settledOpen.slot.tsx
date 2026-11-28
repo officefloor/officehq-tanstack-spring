@@ -19,10 +19,18 @@ import { useFig } from '../locale/locale';
 
 export type Split = { settled: string; open: string };
 
-/** A person's settled-total and open-total. */
-export function personSplit(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): Split {
+/** A person's settled-total and open-total (of the claims `include` keeps; all by default). */
+export function personSplit(
+  person: Person,
+  claims: Claim[],
+  rates: Rate[],
+  byGrade: Map<string, string>,
+  floor: string,
+  late: Late,
+  include: (c: Claim) => boolean = () => true,
+): Split {
   if (personDueSum(person, claims, rates, byGrade, floor, late) === NA) return { settled: '0.00', open: '0.00' };
-  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
+  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])) && include(c));
   const due = (c: Claim) => claimDue(c, gradeOn(person, c.date), rates, floor, late);
   return {
     settled: sumKnown(mine.filter((c) => c.status === 'SETTLED').map(due)),

@@ -261,7 +261,7 @@ public class RollupService {
 
     /**
      * Each person's score as the store holds the sheet now, by id in list order: their settled figures
-     * (the due of their counted SETTLED claims; 0.00 while their due-total is n/a) divided by 100, less
+     * (the due of their counted SETTLED claims that correct nothing; 0.00 while their due-total is n/a) divided by 100, less
      * 5 for every counted overdue claim, rounded half to even to a whole number.
      */
     @Transactional(readOnly = true)
@@ -277,7 +277,7 @@ public class RollupService {
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
             boolean anyFigure = counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims));
             BigDecimal settled = noRateToday && !anyFigure ? zero()
-                    : counted.stream().filter(c -> c.getStatus() == ClaimStatus.SETTLED)
+                    : counted.stream().filter(c -> c.getStatus() == ClaimStatus.SETTLED && !corrects(c))
                             .map(c -> figure(sheetRates, late, p, c, sheetClaims)).filter(Objects::nonNull)
                             .reduce(zero(), BigDecimal::add);
             long overdue = counted.stream().filter(c -> late.overdue(c, p.gradeOn(c.getDate()))).count();
