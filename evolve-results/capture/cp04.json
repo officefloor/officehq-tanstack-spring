@@ -1,0 +1,68 @@
+{
+  "checkpoint": 4,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp04_name-uniqueness",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    3
+  ],
+  "replaced_tests": [
+    "cp03_people.spec.ts::people"
+  ],
+  "request": {
+    "spec": "A person's name must be unique on the sheet, comparing without regard to case and ignoring\nspaces before and after the name. Names are stored with those surrounding spaces removed and\nshown that way. Adding or editing a person to a name already in use is refused with an error on\nthe form, and nothing is saved.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person's name must be unique on the sheet, comparing without regard to case and ignoring\nspaces before and after the name. Names are stored with those surrounding spaces removed and\nshown that way. Adding or editing a person to a name already in use is refused with an error on\nthe form, and nothing is saved.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "db32c27ff0fba4bdbc270629b47c3f3d199e1452",
+  "reset_sha": "",
+  "preagent_sha": "78088d4f95b1c2be89513ade88ad55e29af42e08",
+  "prev_sha": "78088d4f95b1c2be89513ade88ad55e29af42e08",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.26857659999999994,
+    "input_tokens": 12,
+    "output_tokens": 4037,
+    "cache_read_tokens": 136863,
+    "cache_creation_tokens": 20052,
+    "num_turns": 6,
+    "duration_ms": 106536,
+    "duration_api_ms": 36891,
+    "model": "claude-opus-5-5",
+    "session_id": "158fd9ec-a8ef-4d88-936d-21289c630c48",
+    "stop_reason": "success",
+    "result_text": "Done: names now have to be unique on a sheet, and the Playwright test passes when run with `bin/e2e`.\n\n**How it works**\n- **Saving:** both adding and editing strip spaces from the start and end of the name before saving, so it's stored and shown that way. The save is then refused if anyone else on the sheet already has that name, ignoring case. A refused save returns a 409 and writes nothing. In `PersonService.java`, the new `nameInUse` lookup in `PersonRepository.java` skips the person being edited, so saving someone under their own name still works.\n- **Database:** a new migration, `V4__person_name_unique.sql`, trims existing names and adds a lower-cased copy of the name with a unique constraint per sheet. This catches two users saving the same name at the same moment. `PersonController` turns that database error into the same 409.\n- **Form:** on a 409, the person form's existing error now says \"That name is already in use on this sheet.\" instead of \"Enter a name.\" To tell the two apart, `api/http.ts` now attaches the HTTP status to the errors it throws.\n\n**Worth knowing**\n- That 409 handler in `PersonController` catches any database constraint failure on the people endpoints, not only duplicate names. Today the only other one is the link to the sheet, which the service sets up before saving, but a future constraint would also show up as \"already in use\" unless the handler is narrowed.\n- The new migration's trim and unique constraint could fail if a database already held names that clash once trimmed or lower-cased. That can't happen here because the database is in-memory and starts empty on every run, but it would matter if the app ever moved to a persistent database.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.26857659999999994,
+        "num_turns": 6,
+        "duration_ms": 106536,
+        "duration_api_ms": 36891,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp04.agent.jsonl",
+  "agent_diff_file": "cp04.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
