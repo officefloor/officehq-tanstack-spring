@@ -1,0 +1,64 @@
+{
+  "checkpoint": 77,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp77_note-required",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a note threshold (settings, dated like the floor; SETTING_CHANGED\nkey=note-threshold value=<amount>; blank means none). A claim whose due is above the threshold in\nforce on its date cannot be opened with an empty note: opening it, alone or by the bulk button, is\nrefused with an error on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a note threshold (settings, dated like the floor; SETTING_CHANGED\nkey=note-threshold value=<amount>; blank means none). A claim whose due is above the threshold in\nforce on its date cannot be opened with an empty note: opening it, alone or by the bulk button, is\nrefused with an error on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "1abadf28854a7f09ea5c55c9f375d30543114562",
+  "reset_sha": "",
+  "preagent_sha": "e5a5991d95172f74290826a681ae99fa13c90075",
+  "prev_sha": "e5a5991d95172f74290826a681ae99fa13c90075",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6441267999999999,
+    "input_tokens": 34,
+    "output_tokens": 5982,
+    "cache_read_tokens": 672034,
+    "cache_creation_tokens": 48743,
+    "num_turns": 18,
+    "duration_ms": 195236,
+    "duration_api_ms": 56394,
+    "model": "claude-opus-5-5",
+    "session_id": "e0a62210-2de2-44eb-9f89-085415e28a3d",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a note threshold, and all 4 tests in `bin/e2e` pass.\n\n**How it behaves**\n- **The setting:** `note-threshold` is a dated setting that works like the proof threshold: it has a from-date, and blank means there is no threshold. It appears in the settings form as \"Note threshold\". Saving it writes the usual `SETTING_CHANGED key=note-threshold value=\u2026` audit record.\n- **The check:** when a DRAFT claim is opened, the app looks up the threshold in force on the claim's date. If the note is empty and the claim's due is above that threshold, opening is refused. Nothing is written, and the claim row shows the error \"This claim needs a note before it can be opened\". The due used here is the same one the row shows, so the floor counts: a 0.50 due under a 2.00 floor is checked as 2.00.\n- **Bulk open:** the bulk button opens claims one at a time through the same path, so a claim like that is left as it is and counted as refused.\n\n**Where the changes are**\n- **Server:** the new setting key is in `Setting.java`, `SettingController.java` and `SettingService.java`. The check itself is `requireNote` in `ClaimService.java`, called from `changeStatus` when a claim is being opened.\n- **Front end:** the settings field is in `settings.ts` and `settings.slot.tsx`, and the refusal message is in `claims/list.slot.tsx`.\n- **Database:** no change was needed, because settings are stored as key/value rows.\n\nThe check only runs when a draft is opened. Splitting an open claim creates its new part already open, so that part is not checked.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6441267999999999,
+        "num_turns": 18,
+        "duration_ms": 195236,
+        "duration_api_ms": 56394,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp77.agent.jsonl",
+  "agent_diff_file": "cp77.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
