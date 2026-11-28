@@ -42,13 +42,17 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getToday).orElseGet(LocalDate::now);
     }
 
-    /** Change the sheet's today; it has no audit line of its own, but the figures it moves are audited. What the new
+    /** Change the sheet's today; each person's due-total on the day being left is
+     *  audited first (SNAPSHOT), and the figures it moves are audited. What the new
      *  today brings with it (periods closed past their grace days) is done, and audited, before those figures. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
         Sheet sheet = load(id, user);
         Rollup.Snapshot before = rollup.snapshot(id);
-        if (!today.equals(sheet.getToday())) events.publishEvent(new TodayChanging(id, sheet.getToday()));
+        if (!today.equals(sheet.getToday())) {
+            rollup.auditSnapshot(id, user, before);
+            events.publishEvent(new TodayChanging(id, sheet.getToday()));
+        }
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
         events.publishEvent(new TodayChanged(id, user));

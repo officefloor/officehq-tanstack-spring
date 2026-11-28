@@ -119,6 +119,12 @@ public class Rollup {
         }
     }
 
+    /** Publish a SNAPSHOT line for each person, in list order, with their due-total as it stood in {@code at}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void auditSnapshot(String sheetId, String user, Snapshot at) {
+        at.people().values().forEach(f -> events.publishEvent(new SnapshotTaken(sheetId, user, f.name(), f.dueTotal())));
+    }
+
     /** Whether a counted claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
     private static boolean isOverdue(Claim claim, LocalDate today) {
         return claim.getStatus().isOpen() && claim.getDueBy() != null && claim.getDueBy().isBefore(today);
