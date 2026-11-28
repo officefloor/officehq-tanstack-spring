@@ -1,0 +1,74 @@
+{
+  "checkpoint": 132,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp132_tree-numbering",
+  "phase": "mid",
+  "type": "mutative",
+  "mutates": [
+    112,
+    123,
+    128,
+    130
+  ],
+  "replaced_tests": [
+    "cp112_uniqueness-across-tree.spec.ts::uniqueness across tree scenario 1",
+    "cp123_bulk-retire.spec.ts::bulk retire scenario 1",
+    "cp128_transfer-merges.spec.ts::transfer merges scenario 2",
+    "cp130_period-comparison.spec.ts::period comparison scenario 2"
+  ],
+  "request": {
+    "spec": "The sheets of a tree now share one sheet-wide number sequence: a claim opened on any sheet of the\ntree receives the next number after the last number given anywhere in the tree (numbers given before\nthis stay as they are). Per-period numbering stays per sheet.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheets of a tree now share one sheet-wide number sequence: a claim opened on any sheet of the\ntree receives the next number after the last number given anywhere in the tree (numbers given before\nthis stay as they are). Per-period numbering stays per sheet.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "92203e301f6933b9be7369a523486deb7e955acc",
+  "reset_sha": "",
+  "preagent_sha": "c5486547390beee0a36074f9f8c78c08562d152e",
+  "prev_sha": "c5486547390beee0a36074f9f8c78c08562d152e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.44993340000000004,
+    "input_tokens": 26,
+    "output_tokens": 5401,
+    "cache_read_tokens": 380247,
+    "cache_creation_tokens": 33220,
+    "num_turns": 14,
+    "duration_ms": 226066,
+    "duration_api_ms": 54978,
+    "model": "claude-opus-5-5",
+    "session_id": "fbbc9abe-8c9a-46ef-8f06-1efdf1539f33",
+    "stop_reason": "success",
+    "result_text": "The sheets of a tree now share one numbering sequence, and all 4 Playwright tests pass with `bin/e2e`.\n\n**How it works now:** when a claim is opened, the app finds the top sheet of the tree by following parents, then collects that sheet and everything below it. The claim gets the number after the highest one already given on any of those sheets.\n- Each sheet already stored the last number it gave out, so the highest of those across the tree is the last number given anywhere. No database change was needed.\n- Numbers given before this change stay as they are.\n- Per-period numbers (`P1-1`, `X-1`) are still counted per sheet and don't use up a shared number. The test expects this: Cy's `P1-1` on the child sheet is followed by Ada's `5` on the parent.\n- To stop two people opening claims at the same moment from getting the same number, every sheet in the tree is locked in a fixed order while the number is given out.\n\n**Changes:**\n- `sheet/SheetService.java`:\n  - `nextClaimNumber` now numbers across the whole tree.\n  - New `wholeTree(id)` returns the top sheet and everything below it. If parents loop back on themselves, it stops at the loop. I didn't reuse the existing `tree()` helper because it leaves out sibling sheets (other children of the same parent).\n- `sheet/Sheet.java`: added `getLastClaimNumber()` and `takeNextClaimNumberAfter(lastInTree)`.\n\nClaims copied when a person is transferred or a sheet is cloned also go through this code, so they now get tree-wide numbers too.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.44993340000000004,
+        "num_turns": 14,
+        "duration_ms": 226066,
+        "duration_api_ms": 54978,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp132.agent.jsonl",
+  "agent_diff_file": "cp132.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
