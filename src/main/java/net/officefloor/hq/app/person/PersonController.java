@@ -47,15 +47,16 @@ public class PersonController {
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
             List<GradeView> grades, Integer terms, String contact, List<String> aliases, boolean clashing,
-            String origin, List<RetirementView> pastRetirements, String tags) {
-        static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing) {
+            String origin, List<RetirementView> pastRetirements, String tags, List<String> snapshots) {
+        static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing,
+                List<String> snapshots) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
                     p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFromDate(), r.getToDate()))
-                            .toList(), p.getTags());
+                            .toList(), p.getTags(), snapshots);
         }
     }
 
@@ -246,8 +247,9 @@ public class PersonController {
         Map<Long, List<Long>> patrons = service.patronIds(all);
         LocalDate today = service.today(id);
         java.util.Set<String> treeNames = service.treeNames(id);
+        Map<Long, List<String>> snapshots = service.snapshotLines(all);
         return all.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()), today,
-                PersonService.clashing(p, treeNames))).toList();
+                PersonService.clashing(p, treeNames), snapshots.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     @PostMapping
@@ -335,6 +337,7 @@ public class PersonController {
 
     private PersonView view(Person p) {
         return PersonView.of(p, service.patronIds(List.of(p)).getOrDefault(p.getId(), List.of()),
-                service.today(p.getSheetId()), service.clashing(p));
+                service.today(p.getSheetId()), service.clashing(p),
+                service.snapshotLines(List.of(p)).getOrDefault(p.getId(), List.of()));
     }
 }

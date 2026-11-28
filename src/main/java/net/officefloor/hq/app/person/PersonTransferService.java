@@ -40,6 +40,7 @@ public class PersonTransferService {
     private final PersonRepository people;
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
+    private final PersonSnapshotRepository snapshots;
     private final ClaimRepository claims;
     private final ClaimLogRepository logs;
     private final ClaimCommentRepository comments;
@@ -54,13 +55,14 @@ public class PersonTransferService {
     private final Audit audit;
 
     public PersonTransferService(PersonRepository people, PersonPatronRepository patrons,
-            PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository logs,
+            PersonWatchRepository watches, PersonSnapshotRepository snapshots, ClaimRepository claims, ClaimLogRepository logs,
             ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, StatementRepository statements,
             PoolMemberRepository poolMembers, PeriodRepository periods, SheetService sheets, RoleService roles,
             RollupService rollup, Audit audit) {
         this.people = people;
         this.patrons = patrons;
         this.watches = watches;
+        this.snapshots = snapshots;
         this.claims = claims;
         this.logs = logs;
         this.comments = comments;
@@ -247,6 +249,7 @@ public class PersonTransferService {
         }
         statements.deleteBySheetIdAndPersonId(sheetId, from.getId());
         watches.deleteByPersonId(from.getId());
+        snapshots.deleteByPersonId(from.getId());
         people.delete(from);
         people.flush();
 

@@ -28,9 +28,11 @@ public class PersonService {
     private final RollupService rollup;
     private final PersonPatronRepository patrons;
     private final SheetTagRepository sheetTags;
+    private final PersonSnapshotRepository snapshots;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
-            PersonPatronRepository patrons, SheetTagRepository sheetTags) {
+            PersonPatronRepository patrons, SheetTagRepository sheetTags, PersonSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
         this.patrons = patrons;
         this.sheetTags = sheetTags;
         this.rollup = rollup;
@@ -48,6 +50,19 @@ public class PersonService {
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
         return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+    }
+
+    /** The snapshot lines of each of these people, by person id, oldest first: "<the day left> <due-total>". */
+    @Transactional(readOnly = true)
+    public Map<Long, List<String>> snapshotLines(List<Person> of) {
+        Map<Long, List<String>> byPerson = new HashMap<>();
+        if (of.isEmpty()) {
+            return byPerson;
+        }
+        for (PersonSnapshot s : snapshots.findByPersonIdInOrderByIdAsc(of.stream().map(Person::getId).toList())) {
+            byPerson.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s.getDay() + " " + s.getDueTotal());
+        }
+        return byPerson;
     }
 
     /** The ids of the patrons each of these people has named, by person id, in the order named. */

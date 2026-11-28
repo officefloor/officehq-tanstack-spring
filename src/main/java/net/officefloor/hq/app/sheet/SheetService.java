@@ -4,6 +4,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.history.HistoryService;
+import net.officefloor.hq.app.person.PersonSnapshot;
+import net.officefloor.hq.app.person.PersonSnapshotRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -22,6 +24,7 @@ public class SheetService {
     private final SheetSettingRepository settings;
     private final ApplicationEventPublisher events;
     private final HistoryService history;
+    private final PersonSnapshotRepository snapshots;
 
     /**
      * Published within the today change, once the new today is set and before its rollup lines: the
@@ -32,7 +35,8 @@ public class SheetService {
 
     public SheetService(SheetRepository sheets, RollupService rollup, Audit audit,
             ClaimSequenceRepository sequences, SheetSettingRepository settings, ApplicationEventPublisher events,
-            HistoryService history) {
+            HistoryService history, PersonSnapshotRepository snapshots) {
+        this.snapshots = snapshots;
         this.history = history;
         this.events = events;
         this.settings = settings;
@@ -174,7 +178,10 @@ public class SheetService {
         if (!today.equals(sheet.getToday())) {
             history.record(sheet, sheet.getToday(), today);
             // each person's due-total as it stood on the day being left, before any period closes
-            for (RollupService.Figures f : before.people().values()) {
+            LocalDate left = sheet.getToday();
+            for (var e : before.people().entrySet()) {
+                RollupService.Figures f = e.getValue();
+                snapshots.save(new PersonSnapshot(id, e.getKey(), left, f.dueTotal()));
                 audit.change("SNAPSHOT", id, by, "name", f.name(), "due-total", f.dueTotal());
             }
         }

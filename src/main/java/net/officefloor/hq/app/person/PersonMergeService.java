@@ -33,6 +33,7 @@ public class PersonMergeService {
     private final PersonRepository people;
     private final PersonPatronRepository patrons;
     private final PersonWatchRepository watches;
+    private final PersonSnapshotRepository snapshots;
     private final ClaimRepository claims;
     private final StatementRepository statements;
     private final PoolMemberRepository poolMembers;
@@ -41,12 +42,13 @@ public class PersonMergeService {
     private final RollupService rollup;
     private final Audit audit;
 
-    public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
+    public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots,
             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
             PeriodRepository periods, RoleService roles, RollupService rollup, Audit audit) {
         this.people = people;
         this.patrons = patrons;
         this.watches = watches;
+        this.snapshots = snapshots;
         this.claims = claims;
         this.statements = statements;
         this.poolMembers = poolMembers;
@@ -153,6 +155,7 @@ public class PersonMergeService {
         statements.carry(sheetId, from.getId(), sheetId, into.getId());
         statements.deleteBySheetIdAndPersonId(sheetId, from.getId());
         watches.deleteByPersonId(from.getId());
+        snapshots.deleteByPersonId(from.getId());
 
         // names: the merged name and aliases become the other's aliases
         List<String> names = new ArrayList<>();
