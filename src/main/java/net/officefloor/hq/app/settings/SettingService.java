@@ -61,6 +61,12 @@ public class SettingService {
         return dated.on(sheetId, Setting.PROOF_THRESHOLD, date).map(BigDecimal::new);
     }
 
+    /** The note threshold in force on {@code date}; empty when there is none. */
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> noteThreshold(String sheetId, java.time.LocalDate date) {
+        return dated.on(sheetId, Setting.NOTE_THRESHOLD, date).map(BigDecimal::new);
+    }
+
     /** The period-numbering-from date; empty when blank (off). */
     @Transactional(readOnly = true)
     public Optional<java.time.LocalDate> periodNumberingFrom(String sheetId) {

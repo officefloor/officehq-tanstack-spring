@@ -15,6 +15,7 @@ import {
   LIMIT,
   CAP,
   PROOF_THRESHOLD,
+  NOTE_THRESHOLD,
   PERM,
   DATED_KEYS,
   ROLES,
@@ -35,17 +36,18 @@ import {
 
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
-const EMPTY: Fields = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
+const EMPTY: Fields = { 'clerk-limit': '', cap: '', 'proof-threshold': '', 'note-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
 type DatedKey = (typeof DATED_KEYS)[number];
 const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
 /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
 const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
-const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '' };
-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
+const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', 'note-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '' };
+const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, 'note-threshold': NOTE_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
 const DEFAULTS: Record<Key, string | null> = {
   'clerk-limit': null,
   cap: null,
   'proof-threshold': null,
+  'note-threshold': null,
   floor: DEFAULT_FLOOR,
   terms: DEFAULT_TERMS,
   'terms-A': null,
@@ -161,6 +163,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         {field('clerk-limit', 'Clerk limit', '0.00 (blank: no limit)')}
         {field('cap', 'Cap', '0.00 (blank: no cap)')}
         {field('proof-threshold', 'Proof threshold', '0.00 (blank: none)')}
+        {field('note-threshold', 'Note threshold', '0.00 (blank: none)')}
         {field('floor', 'Floor', '0.00')}
         {field('terms', 'Terms (days)', '14')}
         {field('terms-A', 'Terms grade A (days)', 'blank: sheet terms')}
@@ -184,7 +187,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), grace days as a whole number of days (blank: off), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
+            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a note threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), grace days as a whole number of days (blank: off), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
           </span>
         )}
       </form>

@@ -140,6 +140,8 @@ public class ClaimService {
         }
         // a claim above the proof threshold needs a proof before it is settled, whatever the clerk limit
         if (next == ClaimStatus.SETTLED) requireProof(sheetId, claim);
+        // a claim above the note threshold needs a note before it is opened
+        if (next == ClaimStatus.OPEN) requireNote(sheetId, claim);
         if (next == ClaimStatus.SETTLED && aboveLimit(sheetId, user, claim)) next = ClaimStatus.PENDING;
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         // a claim keeps its number once opened, voided too; a number is never given out again
@@ -422,6 +424,18 @@ public class ClaimService {
         BigDecimal due = figureOf(sheetId, personOf(sheetId, claim.getPersonId()), claim);
         if (due != null && due.compareTo(threshold) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim above the proof threshold needs a proof");
+        }
+    }
+
+    /** Refused (409, nothing written) when the claim's note is empty and its due is above the note threshold in force on
+     *  its date (a due of n/a is within any threshold; no threshold: none needed). */
+    private void requireNote(String sheetId, Claim claim) {
+        if (claim.getNote() != null && !claim.getNote().isBlank()) return;
+        BigDecimal threshold = settings.noteThreshold(sheetId, claim.getDate()).orElse(null);
+        if (threshold == null) return;
+        BigDecimal due = figureOf(sheetId, personOf(sheetId, claim.getPersonId()), claim);
+        if (due != null && due.compareTo(threshold) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim above the note threshold needs a note");
         }
     }
 

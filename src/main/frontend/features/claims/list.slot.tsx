@@ -391,6 +391,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     && (c.proofs ?? 0) === 0 && act.error instanceof HttpError && act.error.status === 409
                     && (c.status === 'OPEN' || c.status === 'PENDING')
                   ? 'This claim needs a proof before it can be settled or approved (its due is above the proof threshold), unless it is dated inside a closed period.'
+                  : act.variables.action === 'open' && c.status === 'DRAFT' && !(c.note ?? '').trim()
+                    && act.error instanceof HttpError && act.error.status === 409
+                  ? 'This claim needs a note before it can be opened (its due is above the note threshold), unless it is dated inside a closed period.'
                   : act.variables.action === 'settle' && c.deferred
                   ? `This claim is deferred until ${c.deferredUntil}; it cannot be settled before then.`
                   : act.variables.action === 'reassign'
