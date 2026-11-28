@@ -33,12 +33,36 @@ public class RateVersion {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** The forward-only number the version had (none: it applied to every claim). */
+    @Column(name = "forward_seq")
+    private Long forwardSeq;
+
+    /** The earlier values the version kept (see {@link Rate}). */
+    @Column(name = "earlier", length = 4000)
+    private String earlier;
+
     protected RateVersion() {
     }
 
     /** The version a rate holds now, kept as it is replaced. */
     public static RateVersion of(Rate rate) {
-        return new RateVersion(rate.getSheetId(), rate.getId(), rate.getVersion(), rate.getPct(), rate.getToDate());
+        RateVersion v = new RateVersion(rate.getSheetId(), rate.getId(), rate.getVersion(), rate.getPct(), rate.getToDate());
+        v.setForward(rate.getForwardSeq(), rate.getEarlier());
+        return v;
+    }
+
+    /** Set the forward-only number and earlier values the version had. */
+    public void setForward(Long forwardSeq, String earlier) {
+        this.forwardSeq = forwardSeq;
+        this.earlier = earlier;
+    }
+
+    public Long getForwardSeq() {
+        return forwardSeq;
+    }
+
+    public String getEarlier() {
+        return earlier;
     }
 
     public RateVersion(String sheetId, Long rateId, int version, BigDecimal pct, LocalDate toDate) {

@@ -212,6 +212,15 @@ public class Rate {
         return pct;
     }
 
+    /** Make this rate hold an older version again: its percent, to-date and forward-only values. */
+    public void restore(RateVersion v) {
+        this.pct = v.getPct();
+        this.toDate = v.getToDate();
+        this.forwardSeq = v.getForwardSeq();
+        this.earlier = v.getEarlier();
+        this.version = v.getVersion();
+    }
+
     public void setPct(BigDecimal pct) {
         this.pct = pct;
     }

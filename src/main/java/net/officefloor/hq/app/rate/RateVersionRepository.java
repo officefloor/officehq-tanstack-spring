@@ -7,4 +7,7 @@ public interface RateVersionRepository extends JpaRepository<RateVersion, Long> 
 
     /** A rate's older versions, oldest first. */
     List<RateVersion> findByRateIdOrderByVersionAsc(Long rateId);
+
+    /** A rate's older version by its number. */
+    java.util.Optional<RateVersion> findByRateIdAndVersion(Long rateId, int version);
 }

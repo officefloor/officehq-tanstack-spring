@@ -59,15 +59,30 @@ function RatesPanel() {
   });
   const submitSave = useSubmitOnce(save);
 
+  // withdraw a rate's newest version (a steward only); its refusal shows in the form's error
+  const withdraw = useMutation({
+    mutationFn: (r: Rate) =>
+      postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${encodeURIComponent(r.grade)}/withdraw`, {
+        from: r.from ?? '',
+        by: user,
+      }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+  const submitWithdraw = useSubmitOnce(withdraw);
+
   if (!user || !sheet) return null;
 
   const change = (patch: Partial<Form>) => {
     setForm((f) => ({ ...f, ...patch }));
     save.reset();
+    withdraw.reset();
   };
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    withdraw.reset();
     submitSave(form);
   };
 
@@ -104,6 +119,9 @@ function RatesPanel() {
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
+        {withdraw.isError && (
+          <span data-testid="rate-form-error">Only a steward may withdraw a rate.</span>
+        )}
         {save.isError && (
           <span data-testid="rate-form-error">
             Enter a percent of 0.00 or more (up to two decimals) and a from-date and to-date as yyyy-mm-dd (or blank), the to-date not before the from-date.
@@ -136,6 +154,7 @@ function RatesPanel() {
             <th>To</th>
             <th>Rate %</th>
             <th>Versions</th>
+            <th></th>
           </tr>
         </thead>
         <tbody>
@@ -146,6 +165,20 @@ function RatesPanel() {
               <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{fig(r.pct)}</td>
               <td data-testid="rate-version">{r.version ?? 1}</td>
+              <td>
+                <button
+                  type="button"
+                  data-testid="rate-withdraw"
+                  disabled={withdraw.isPending}
+                  onClick={() => {
+                    save.reset();
+                    withdraw.reset();
+                    submitWithdraw(r);
+                  }}
+                >
+                  Withdraw
+                </button>
+              </td>
             </tr>
           ))}
         </tbody>

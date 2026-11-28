@@ -82,6 +82,10 @@ public class RateController {
         }
     }
 
+    /** Withdrawing a rate's newest version: its from-date (yyyy-mm-dd; blank: from the beginning of time). */
+    public record WithdrawForm(@Size(max = 20) String from, @NotBlank @Size(max = 100) String by) {
+    }
+
     /** The rate import box: lines of grade,rate,from,to, and who imports them. */
     public record ImportForm(@NotNull @Size(max = 1_000_000) String text, @NotBlank @Size(max = 100) String by) {
     }
@@ -113,5 +117,12 @@ public class RateController {
     public RateView set(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade, @Valid @RequestBody RateForm body) {
         return RateView.of(service.set(sheet.trim(), grade, body.pctValue(), body.fromValue(), body.toValue(), body.by().trim()));
+    }
+
+    @PostMapping("/{grade}/withdraw")
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NO_CONTENT)
+    public void withdraw(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade, @Valid @RequestBody WithdrawForm body) {
+        service.withdraw(sheet.trim(), grade, RateForm.date(body.from(), "from"), body.by().trim());
     }
 }

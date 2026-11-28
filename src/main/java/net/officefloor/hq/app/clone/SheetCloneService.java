@@ -161,7 +161,9 @@ public class SheetCloneService {
             copy.setVersion(r.getVersion());
             Rate saved = rates.saveAndFlush(copy);
             for (RateVersion v : rateVersions.findByRateIdOrderByVersionAsc(r.getId())) {
-                rateVersions.save(new RateVersion(to, saved.getId(), v.getVersion(), v.getPct(), v.getToDate()));
+                RateVersion keptCopy = new RateVersion(to, saved.getId(), v.getVersion(), v.getPct(), v.getToDate());
+                keptCopy.setForward(v.getForwardSeq(), v.getEarlier());
+                rateVersions.save(keptCopy);
             }
         }
         for (Holiday h : holidays.findBySheetIdOrderByDateAsc(sheetId)) {
