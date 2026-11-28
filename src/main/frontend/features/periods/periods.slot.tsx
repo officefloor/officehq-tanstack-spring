@@ -14,6 +14,7 @@ import type { Rate } from '../rates/rates';
 import { fiscalYearOf, useSheetFloor, useSheetInfo, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import { claimPeriodDate, periodsKey, usePeriods } from './periods';
+import { poolsKey } from '../pools/pools';
 import type { Period } from './periods';
 import { gradeOn } from '../people/people';
 import { useFig } from '../locale/locale';
@@ -139,6 +140,7 @@ function PeriodActions({ period }: { period: Period }) {
       ),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
     },
   });
   const run = useSubmitOnce(act);
@@ -209,6 +211,7 @@ function GeneratePeriods() {
           ),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
     },
   });
   const submitGen = useSubmitOnce(gen);
@@ -315,6 +318,7 @@ function PeriodsPanel() {
     onSuccess: async () => {
       setForm(EMPTY);
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
+      await queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
     },
   });
   const submitAdd = useSubmitOnce(add);

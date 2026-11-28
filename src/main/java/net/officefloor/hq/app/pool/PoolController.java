@@ -22,10 +22,15 @@ public class PoolController {
 
     /**
      * A member as the screen shows it: the person (or, poolId set and personId null, a pool), their
-     * share with two decimals, and their cut of the pot (null: none).
+     * share with two decimals, and their cut of the pot (null: none); and their cut as it stood at the
+     * end of each period whose to-date is on or before the sheet's today (earliest first).
      */
     public record MemberView(Long personId, Long poolId, String name, String share, boolean retired, String cut,
-            String from, String to) {
+            String from, String to, List<PeriodCut> periodCuts) {
+    }
+
+    /** A member's cut at the end of a period (null: none then). */
+    public record PeriodCut(String period, String cut) {
     }
 
     /**
@@ -34,7 +39,7 @@ public class PoolController {
      */
     public record PoolView(Long id, String name, boolean crew, List<MemberView> members, String totalShare,
             boolean balanced) {
-        static PoolView of(PoolService.PoolState s) {
+        static PoolView of(PoolService.PoolState s, List<PoolHistoryService.PeriodCuts> history) {
             return new PoolView(s.id(), s.name(), s.crew() != null,
                     s.members().stream().map(m -> new MemberView(
                             m.person() == null ? null : m.person().getId(),
@@ -43,7 +48,8 @@ public class PoolController {
                             m.share().toPlainString(), m.retired(),
                             m.cut() == null ? null : m.cut().toPlainString(),
                             m.from() == null ? null : m.from().toString(),
-                            m.to() == null ? null : m.to().toString())).toList(),
+                            m.to() == null ? null : m.to().toString(),
+                            history.stream().map(h -> new PeriodCut(h.period(), h.cut(s, m))).toList())).toList(),
                     s.total().toPlainString(), s.balanced());
         }
     }
@@ -61,14 +67,19 @@ public class PoolController {
     }
 
     private final PoolService service;
+    private final PoolHistoryService history;
 
-    public PoolController(PoolService service) {
+    public PoolController(PoolService service, PoolHistoryService history) {
         this.service = service;
+        this.history = history;
     }
 
     @GetMapping
     public List<PoolView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet.trim()).stream().map(PoolView::of).toList();
+        String id = sheet.trim();
+        List<PoolService.PoolState> states = service.list(id);
+        List<PoolHistoryService.PeriodCuts> past = history.history(id);
+        return states.stream().map(s -> PoolView.of(s, past)).toList();
     }
 
     @PostMapping

@@ -14,8 +14,11 @@ import { useCurrentSheet } from '../session/session';
 // members at equal shares of 100.00 (the remainder on the lead), with the sheet's pot; its members follow
 // the crew's, so none is added to it here.
 
+// Each member also has their cut as it stood at the end of each period whose to-date is on or before the
+// sheet's today (periodCuts, earliest first; cut null when there was none then).
+
 // A member is a person (personId) or another pool (poolId, personId null).
-export type PoolMemberRow = { personId: number | null; poolId: number | null; name: string; share: string; retired: boolean; cut: string | null; from: string | null; to: string | null };
+export type PoolMemberRow = { personId: number | null; poolId: number | null; name: string; share: string; retired: boolean; cut: string | null; from: string | null; to: string | null; periodCuts: { period: string; cut: string | null }[] };
 export type PoolRow = { id: number; name: string; crew: boolean; members: PoolMemberRow[]; totalShare: string; balanced: boolean };
 
 export const poolsKey = (sheet: string) => ['sheet', sheet, 'pools'] as const;

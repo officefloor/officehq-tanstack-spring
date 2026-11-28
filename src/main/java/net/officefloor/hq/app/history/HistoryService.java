@@ -81,6 +81,23 @@ public class HistoryService {
     }
 
     /**
+     * The sheet at the end of a date before its today (see {@link #asOf}): its state and every stored
+     * row (see {@link SheetTables}; null for records made before rows were kept); none when today was
+     * never on or before it.
+     */
+    public record Past(State state, String tables) {
+    }
+
+    /** The sheet at the end of a date before its today (see {@link Past}); none when today was never on or before it. */
+    @Transactional(readOnly = true)
+    public Optional<Past> pastAsOf(String sheetId, LocalDate date) {
+        return history.findBySheetIdOrderByIdDesc(sheetId).stream()
+                .filter(h -> !h.getTodayBefore().isAfter(date) && h.getTodayAfter().isAfter(date))
+                .findFirst()
+                .map(h -> new Past(JSON.readValue(h.getState(), State.class), h.getTables()));
+    }
+
+    /**
      * Every stored row of the sheet at the end of a date before its today (see {@link #asOf}), as JSON
      * (see {@link SheetTables}): empty when today was never on or before it.
      */

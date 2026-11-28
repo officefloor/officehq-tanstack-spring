@@ -125,19 +125,40 @@ public class PoolService {
      */
     @Transactional(readOnly = true)
     public List<PoolState> list(String sheetId) {
+        return list(rows(sheetId, sheets.today(sheetId)));
+    }
+
+    /**
+     * Everything the pools are worked out from: the sheet's people (in list order), pools, pool members,
+     * crews and crew members (each in the order added), its pot, and the day standing as its today.
+     */
+    public record Rows(List<Person> people, List<Pool> pools, List<PoolMember> members, List<Crew> crews,
+            List<CrewMember> crewMembers, BigDecimal pot, LocalDate today) {
+    }
+
+    /** The sheet's rows as they stand, with a day standing as its today. */
+    @Transactional(readOnly = true)
+    public Rows rows(String sheetId, LocalDate today) {
+        return new Rows(people.findBySheetIdOrderByPositionAscIdAsc(sheetId), pools.findBySheetIdOrderByIdAsc(sheetId),
+                members.findBySheetIdOrderByIdAsc(sheetId), crews.findBySheetIdOrderByIdAsc(sheetId),
+                crewMembers.findBySheetIdOrderByIdAsc(sheetId), sheets.settings(sheetId).pot(), today);
+    }
+
+    /** The pools as worked out from a sheet's rows (see {@link #list(String)}). */
+    public static List<PoolState> list(Rows rows) {
         Map<Long, Person> byId = new LinkedHashMap<>();
-        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+        for (Person p : rows.people()) {
             byId.put(p.getId(), p);
         }
-        List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
+        List<Pool> all = rows.pools();
         Map<Long, Pool> poolsById = new LinkedHashMap<>();
         for (Pool p : all) {
             poolsById.put(p.getId(), p);
         }
-        LocalDate today = sheets.today(sheetId);
+        LocalDate today = rows.today();
         Map<Long, List<Member>> byPool = new LinkedHashMap<>();
         Map<Long, Long> parent = new HashMap<>();
-        for (PoolMember m : members.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (PoolMember m : rows.members()) {
             Member member = null;
             if (m.getMemberPoolId() != null) {
                 Pool child = poolsById.get(m.getMemberPoolId());
@@ -155,7 +176,7 @@ public class PoolService {
                 byPool.computeIfAbsent(m.getPoolId(), k -> new ArrayList<>()).add(member);
             }
         }
-        BigDecimal pot = sheets.settings(sheetId).pot();
+        BigDecimal pot = rows.pot();
         Map<Long, PoolState> states = new HashMap<>();
         for (Pool pool : all) {
             if (!parent.containsKey(pool.getId())) {
@@ -165,21 +186,21 @@ public class PoolService {
         // a pool left over is only reachable through a cycle (never stored): it has no pot
         List<PoolState> out = new ArrayList<>(all.stream().map(pool -> states.computeIfAbsent(pool.getId(),
                 k -> plain(pool, byPool.getOrDefault(pool.getId(), List.of()), null))).toList());
-        out.addAll(crewPools(sheetId, byId, pot, today));
+        out.addAll(crewPools(rows, byId, pot, today));
         return out;
     }
 
     /** The sheet's crews as pools, in the order the crews were added, each with the sheet's pot. */
-    private List<PoolState> crewPools(String sheetId, Map<Long, Person> byId, BigDecimal pot, LocalDate today) {
+    private static List<PoolState> crewPools(Rows rows, Map<Long, Person> byId, BigDecimal pot, LocalDate today) {
         Map<Long, List<Person>> membersOf = new LinkedHashMap<>();
-        for (CrewMember m : crewMembers.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (CrewMember m : rows.crewMembers()) {
             Person p = byId.get(m.getPersonId());
             if (p != null) {
                 membersOf.computeIfAbsent(m.getCrewId(), k -> new ArrayList<>()).add(p);
             }
         }
         List<PoolState> out = new ArrayList<>();
-        for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
+        for (Crew c : rows.crews()) {
             List<Person> ps = new ArrayList<>();
             Person lead = byId.get(c.getLeadId());
             if (lead != null) {

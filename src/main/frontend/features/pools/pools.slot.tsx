@@ -18,6 +18,8 @@ import { useFig } from '../locale/locale';
 // cycle, or a chain more than three pools deep); its pot is its cut in the pool above. A membership may
 // carry a from-date and a to-date (optional, yyyy-mm-dd; a to-date before the from-date is refused); a
 // member whose dates leave out the sheet's today counts in neither the total share nor the cuts.
+// Each member also shows their cut as it stood at the end of each period whose to-date is on or before the
+// sheet's today (pool-cut-<period>; empty when there was none then).
 // A crew is also listed as a pool (after the pools), its members the crew's: it has no add-member form
 // and is not offered as a member of another pool. A pool cannot take a crew's name.
 
@@ -135,6 +137,13 @@ function PoolItem({ pool }: { pool: PoolRow }) {
             ) : null}{' '}
             cut{' '}
             <span data-testid="pool-cut">{fig(m.cut ?? '')}</span>
+            {m.periodCuts.map((h) => (
+              <span key={h.period}>
+                {' '}
+                {h.period}{' '}
+                <span data-testid={`pool-cut-${h.period}`}>{fig(h.cut ?? '')}</span>
+              </span>
+            ))}
           </li>
         ))}
       </ul>
