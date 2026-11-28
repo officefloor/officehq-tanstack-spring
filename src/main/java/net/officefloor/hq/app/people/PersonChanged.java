@@ -7,12 +7,15 @@ public record PersonChanged(String event, String sheetId, String user, String fi
 
     /** {@code grade}: the grade in force on the sheet's today. */
     static PersonChanged added(String user, Person p, Grade grade) {
-        return new PersonChanged("PERSON_ADDED", p.getSheetId(), user, nameAndGrade(p, grade));
+        return new PersonChanged("PERSON_ADDED", p.getSheetId(), user,
+                nameAndGrade(p, grade) + (p.getTerms() == null ? "" : " terms=" + p.getTerms()));
     }
 
-    /** {@code grade}: the grade in force on the sheet's today after the save. */
-    static PersonChanged edited(String user, Person p, Grade grade) {
-        return new PersonChanged("PERSON_EDITED", p.getSheetId(), user, nameAndGrade(p, grade));
+    /** {@code grade}: the grade in force on the sheet's today after the save; {@code termsChanged}: the save changed
+     *  the person's own terms (shown, empty when cleared). */
+    static PersonChanged edited(String user, Person p, Grade grade, boolean termsChanged) {
+        return new PersonChanged("PERSON_EDITED", p.getSheetId(), user, nameAndGrade(p, grade)
+                + (termsChanged ? " terms=" + (p.getTerms() == null ? "" : p.getTerms()) : ""));
     }
 
     static PersonChanged retired(String user, Person p) {

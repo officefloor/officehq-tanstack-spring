@@ -91,11 +91,14 @@ public class PersonService {
 
     /** Add a person to the sheet. */
     @Transactional
-    public Person add(String sheetId, String user, String name, Grade grade) {
+    public Person add(String sheetId, String user, String name, Grade grade, String terms) {
+        Integer days = termsOf(terms);
         sheets.load(sheetId, user);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = uniqueName(sheetId, name, null);
-        Person saved = people.saveAndFlush(new Person(sheetId, trimmed, grade));
+        Person person = new Person(sheetId, trimmed, grade);
+        person.setTerms(days);
+        Person saved = people.saveAndFlush(person);
         events.publishEvent(PersonChanged.added(user, saved, grade));
         rollup.audit(sheetId, user, before);
         return saved;
@@ -105,7 +108,9 @@ public class PersonService {
      *  already recorded; a grade left as the row showed it (the one in force on the sheet's today) with a blank
      *  from-date records nothing. Refused when the person has been saved since the editor loaded {@code version}. */
     @Transactional
-    public Person update(String sheetId, String user, long id, long version, String name, Grade grade, String from) {
+    public Person update(String sheetId, String user, long id, long version, String name, Grade grade, String from,
+                         String terms) {
+        Integer days = termsOf(terms);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         Rollup.Snapshot before = rollup.snapshot(sheetId);
@@ -116,11 +121,13 @@ public class PersonService {
         boolean fromBlank = from == null || from.isBlank();
         LocalDate on = fromBlank ? today : parseDate(from);
         person.setName(uniqueName(sheetId, name, id));
+        boolean termsChanged = !java.util.Objects.equals(person.getTerms(), days);
+        person.setTerms(days);
         if (!(fromBlank && person.gradeOn(today) == grade)) {
             person.gradeFrom(on, grade);
         }
         Person saved = people.saveAndFlush(person);
-        events.publishEvent(PersonChanged.edited(user, saved, saved.gradeOn(today)));
+        events.publishEvent(PersonChanged.edited(user, saved, saved.gradeOn(today), termsChanged));
         rollup.audit(sheetId, user, before);
         return saved;
     }
@@ -156,6 +163,15 @@ public class PersonService {
         events.publishEvent(PersonChanged.held(user, saved, start));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /** A person's own terms: a whole number of days, or blank for none. */
+    private static Integer termsOf(String text) {
+        if (text == null || text.isBlank()) return null;
+        if (!text.trim().matches("\\d{1,4}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
+        }
+        return Integer.valueOf(text.trim());
     }
 
     private static LocalDate parseDate(String text) {

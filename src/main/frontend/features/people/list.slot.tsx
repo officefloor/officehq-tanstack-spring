@@ -17,6 +17,7 @@ function PeopleList({ sheet }: { sheet: string }) {
         <tr>
           <th>Name</th>
           <th>Grade</th>
+          <th>Terms</th>
           <PeopleHead.Slot sheet={sheet} />
           <th />
         </tr>
@@ -26,6 +27,7 @@ function PeopleList({ sheet }: { sheet: string }) {
           <tr key={p.id} data-testid={`person-row-${p.id}`}>
             <td data-testid="person-name">{p.name}</td>
             <td data-testid="person-grade">{p.grade}</td>
+            <td data-testid="person-terms">{p.terms ?? ''}</td>
             <PersonCells.Slot sheet={sheet} personId={p.id} />
             <td>
               <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => setEditing(String(p.id))}>

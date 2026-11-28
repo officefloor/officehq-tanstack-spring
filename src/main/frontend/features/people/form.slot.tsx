@@ -18,6 +18,8 @@ function PersonForm({ sheet }: { sheet: string }) {
   const [grade, setGrade] = useState<Grade>('A');
   // the date a saved grade applies from; blank: the sheet's today
   const [gradeFrom, setGradeFrom] = useState('');
+  // the person's own terms in days; blank: none
+  const [terms, setTerms] = useState('');
   const [version, setVersion] = useState<number | undefined>(undefined);
 
   const editingPerson = editing === '' ? undefined : people.data?.find((p) => String(p.id) === editing);
@@ -26,6 +28,7 @@ function PersonForm({ sheet }: { sheet: string }) {
       setName(editingPerson.name);
       setGrade(editingPerson.grade);
       setGradeFrom('');
+      setTerms(editingPerson.terms === null || editingPerson.terms === undefined ? '' : String(editingPerson.terms));
       setVersion(editingPerson.version);
     }
     // fill once per opened person, not on every re-read of the list
@@ -35,13 +38,24 @@ function PersonForm({ sheet }: { sheet: string }) {
   const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
   const submitOnce = useSubmitOnce();
   const save = useMutation({
-    mutationFn: (body: { name: string; grade: Grade; version?: number; gradeFrom?: string }) => {
+    mutationFn: (body: { name: string; grade: Grade; version?: number; gradeFrom?: string; terms: string }) => {
       if (body.name.trim() === '') return Promise.reject(new Error('name required'));
       return editingPerson
         ? putJson<Person>(`${base}/${editingPerson.id}`, body)
         : postJson<Person>(base, body);
     },
     onError: async (error) => {
+      if (error instanceof HttpError && error.status === 400 && editingPerson) {
+        // a save refused for its input (terms that are not a number of days) writes nothing and closes the
+        // editor, the refusal still showing, so the form is back to adding a person
+        setName('');
+        setGrade('A');
+        setGradeFrom('');
+        setTerms('');
+        setVersion(undefined);
+        setEditing(undefined);
+        return;
+      }
       if (!(error instanceof HttpError && error.status === 412) || !editingPerson) return;
       // someone else saved this person: show what the store holds now
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
@@ -49,6 +63,7 @@ function PersonForm({ sheet }: { sheet: string }) {
       if (current) {
         setName(current.name);
         setGrade(current.grade);
+        setTerms(current.terms === null || current.terms === undefined ? '' : String(current.terms));
         setVersion(current.version);
       }
     },
@@ -56,6 +71,7 @@ function PersonForm({ sheet }: { sheet: string }) {
       setName('');
       setGrade('A');
       setGradeFrom('');
+      setTerms('');
       setVersion(undefined);
       setEditing(undefined);
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
@@ -66,6 +82,8 @@ function PersonForm({ sheet }: { sheet: string }) {
     save.reset();
     setName('');
     setGrade('A');
+    setGradeFrom('');
+    setTerms('');
     setVersion(undefined);
     setEditing(undefined);
   };
@@ -77,7 +95,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         e.preventDefault();
         submitOnce(() => {
           save.reset();
-          return save.mutateAsync(editingPerson ? { name, grade, version, gradeFrom } : { name, grade });
+          return save.mutateAsync(editingPerson ? { name, grade, version, gradeFrom, terms } : { name, grade, terms });
         });
       }}
     >
@@ -122,6 +140,18 @@ function PersonForm({ sheet }: { sheet: string }) {
           }}
         />
       </label>{' '}
+      <label>
+        Terms (days){' '}
+        <input
+          data-testid="person-form-terms"
+          inputMode="numeric"
+          value={terms}
+          onChange={(e) => {
+            setTerms(e.target.value);
+            save.reset();
+          }}
+        />
+      </label>{' '}
       <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
         {editingPerson ? 'Save' : 'Add'}
       </button>
@@ -136,7 +166,9 @@ function PersonForm({ sheet }: { sheet: string }) {
             ? 'Someone else saved this person meanwhile; the form now shows their current values.'
             : save.error instanceof HttpError && save.error.status === 409
               ? 'That name is already in use on this sheet.'
-              : 'Enter a name.'}
+              : save.error instanceof HttpError && save.error.status === 400
+                ? 'Enter a name, and terms as a whole number of days (or leave them blank).'
+                : 'Enter a name.'}
         </span>
       )}
     </form>

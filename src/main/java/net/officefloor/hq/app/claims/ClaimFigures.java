@@ -72,6 +72,13 @@ public class ClaimFigures {
         return terms(sheetId, on);
     }
 
+    /** The terms in days of a claim of the person dated {@code on}: the person's own terms, else their grade's terms in
+     *  force then, else the sheet's terms then. */
+    public int terms(String sheetId, net.officefloor.hq.app.people.Person person, LocalDate on) {
+        if (person.getTerms() != null) return person.getTerms();
+        return terms(sheetId, person.gradeOn(on), on);
+    }
+
     /** The sheet's floor in force on a date (a claim's date): the least live due a claim has (1.00 before any is recorded). */
     public BigDecimal floor(String sheetId, LocalDate on) {
         return new BigDecimal(dated.on(sheetId, Setting.FLOOR, on).orElse(Setting.DEFAULT_FLOOR));

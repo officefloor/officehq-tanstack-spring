@@ -36,7 +36,7 @@ public class PersonController {
      *  date (null: from the beginning of time). */
     public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held,
                              List<Long> patronIds, List<GradeView> grades, List<HoldView> holds,
-                             boolean watched) {
+                             boolean watched, Integer terms) {
         /** {@code today}: the sheet's today, on which the grade shown is in force; {@code watched}: whether the
          *  signed-in user watches the person. */
         static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean watched) {
@@ -46,7 +46,7 @@ public class PersonController {
                             g.getFromDate() == null ? null : g.getFromDate().toString(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(
                             h.getFromDate() == null ? null : h.getFromDate().toString(),
-                            h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched);
+                            h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched, p.getTerms());
         }
     }
 
@@ -66,9 +66,10 @@ public class PersonController {
     public record RetireForm(@Size(max = 20) String from) {}
 
     /** An add or a save; a save carries the version of the person its editor loaded, and records the grade from
-     *  {@code gradeFrom} (blank: the sheet's today). An add's grade applies from the beginning of time. */
+     *  {@code gradeFrom} (blank: the sheet's today). An add's grade applies from the beginning of time.
+     *  {@code terms}: the person's own terms in days, blank for none. */
     public record PersonForm(@NotBlank @Size(max = 200) String name, @NotNull Grade grade, Long version,
-                             @Size(max = 20) String gradeFrom) {}
+                             @Size(max = 20) String gradeFrom, @Size(max = 20) String terms) {}
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
@@ -121,7 +122,7 @@ public class PersonController {
     public PersonView add(@PathVariable @Pattern(regexp = ID) String sheet,
                           @Valid @RequestBody PersonForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(sheet, user, service.add(sheet, user, body.name(), body.grade()));
+        return view(sheet, user, service.add(sheet, user, body.name(), body.grade(), body.terms()));
     }
 
     @PutMapping("/{id}")
@@ -132,7 +133,7 @@ public class PersonController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version required");
         }
         return view(sheet, user, service.update(sheet, user, id, body.version(), body.name(), body.grade(),
-                body.gradeFrom()));
+                body.gradeFrom(), body.terms()));
     }
 
     @PostMapping("/{id}/retire")

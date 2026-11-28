@@ -49,6 +49,10 @@ public class Person {
     @OrderBy("id")
     private Set<PersonHold> holds = new LinkedHashSet<>();
 
+    /** The person's own terms in days; null: none (their grade's terms, or the sheet's, apply). */
+    @Column(name = "terms")
+    private Integer terms;
+
     /** Raised by the store on every saved change (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -94,6 +98,9 @@ public class Person {
     public boolean retiredBefore(LocalDate date) { return retiredFrom != null && date.isAfter(retiredFrom); }
 
     public void setName(String name) { this.name = name; }
+    /** The person's own terms in days; null: none. */
+    public Integer getTerms() { return terms; }
+    public void setTerms(Integer terms) { this.terms = terms; }
     /** Record the grade from {@code from}, replacing any grade already recorded from that same date. */
     public void gradeFrom(LocalDate from, Grade grade) {
         for (PersonGrade g : grades) {

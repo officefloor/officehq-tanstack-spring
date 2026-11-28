@@ -67,7 +67,7 @@ public class ClaimService {
         requireNotRetired(person, on);
         String correctsNumber = correctsOf(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note),
-                on.plusDays(figures.terms(sheetId, person.gradeOn(on), on)));
+                on.plusDays(figures.terms(sheetId, person, on)));
         claim.setCorrects(correctsNumber);
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, saved);
@@ -204,7 +204,7 @@ public class ClaimService {
         claim.bind(false, null);
         Claim kept = claims.saveAndFlush(claim);
         Claim part = new Claim(sheetId, person.getId(), amount, on, claim.getNote(),
-                on.plusDays(figures.terms(sheetId, person.gradeOn(on), on)));
+                on.plusDays(figures.terms(sheetId, person, on)));
         number(sheetId, part);
         part.setStatus(ClaimStatus.OPEN);
         part.setOpenedBy(user);
