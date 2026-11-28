@@ -1,0 +1,167 @@
+diff --git a/src/main/frontend/features/claims/claimTimeline.tsx b/src/main/frontend/features/claims/claimTimeline.tsx
+new file mode 100644
+index 00000000..eaa03f7a
+--- /dev/null
++++ b/src/main/frontend/features/claims/claimTimeline.tsx
+@@ -0,0 +1,40 @@
++import { useMutation } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import { useCurrentSheet } from '../session/session';
++
++// A claim's timeline: on demand, the audit lines about the claim, newest first, each as the audit
++// file holds it — those carrying its number, or for a claim with no number those naming its
++// person, amount and date together. Each press re-reads the file.
++export function ClaimTimeline({ claimId }: { claimId: number }) {
++  const [sheet] = useCurrentSheet();
++  const show = useMutation({
++    mutationFn: () =>
++      getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claimId}/timeline`),
++  });
++  return (
++    <>
++      <button
++        type="button"
++        data-testid="claim-timeline"
++        disabled={show.isPending}
++        onClick={() => {
++          // the old list goes as soon as the button is pressed again
++          show.reset();
++          show.mutate();
++        }}
++      >
++        Timeline
++      </button>
++      {show.isError && <span data-testid="claim-timeline-error">The timeline could not be read.</span>}
++      {show.isSuccess && (
++        <ol data-testid="claim-timeline-lines">
++          {show.data.map((line, i) => (
++            <li key={i} data-testid="claim-timeline-line">
++              {line}
++            </li>
++          ))}
++        </ol>
++      )}
++    </>
++  );
++}
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 576f9ada..efa7a304 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -18,6 +18,7 @@ import { useSelectedClaims } from './selection';
+ import { useVoidReasons } from '../voidReasons/voidReasons';
+ import { useTemplates } from '../templates/templates';
+ import { useFig } from '../locale/locale';
++import { ClaimTimeline } from './claimTimeline';
+ 
+ // A person's claims: their claimed total as a column on the row, and under the row the list of
+ // their claims (newest first) with one form that adds a claim or, once a claim's editor is
+@@ -788,6 +789,9 @@ function PersonClaims({ person }: { person: Person }) {
+                   ))}
+                 </ul>
+               </td>
++              <td>
++                <ClaimTimeline key={`${c.id}`} claimId={c.id} />
++              </td>
+               <td>
+                 <ClaimActions
+                   claim={c}
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
+index 25ad8628..88147ae4 100644
+--- a/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
+@@ -27,4 +27,10 @@ public class AuditViewController {
+             @RequestParam(defaultValue = "") @Size(max = 200) String name) {
+         return service.lines(sheet.trim(), name);
+     }
++
++    /** A claim's timeline: the audit lines about it as the file holds them, newest first. */
++    @GetMapping("/claims/{id}/timeline")
++    public List<String> claimTimeline(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id) {
++        return service.claimTimeline(sheet.trim(), id);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+index 5b3c71b8..dd960ac4 100644
+--- a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+@@ -1,6 +1,13 @@
+ package net.officefloor.hq.app.audit;
+ 
++import java.math.RoundingMode;
+ import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.Map;
++import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimRepository;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
+ import java.util.List;
+ import java.util.Locale;
+ import java.util.regex.Matcher;
+@@ -27,12 +34,17 @@ public class AuditViewService {
+     /** A name= or person= field: its value runs to the next " key=" field or the end of the line. */
+     private static final Pattern PERSON_FIELD = Pattern.compile(" (?:name|person)=(.*?)(?= [A-Za-z][\\w-]*=|$)");
+ 
++    private static final Pattern FIELD = Pattern.compile(" ([A-Za-z][\\w-]*)=(.*?)(?= [A-Za-z][\\w-]*=|$)");
++
+     private final Audit audit;
++    private final ClaimRepository claims;
+     private final PersonRepository people;
+     private final SheetService sheets;
+ 
+-    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets) {
++    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets,
++            ClaimRepository claims) {
+         this.audit = audit;
++        this.claims = claims;
+         this.people = people;
+         this.sheets = sheets;
+     }
+@@ -72,6 +84,46 @@ public class AuditViewService {
+         return out;
+     }
+ 
++    /**
++     * A claim's timeline: the sheet's lines about it, newest first, as the file holds them. A claim
++     * with a number has the lines carrying number=<its number>; one with none has the lines naming
++     * its person, amount and date together that carry no number (those are about a numbered claim).
++     */
++    @Transactional(readOnly = true)
++    public List<String> claimTimeline(String sheetId, Long claimId) {
++        Claim claim = claims.findByIdAndSheetId(claimId, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        String number = claim.getNumber();
++        String person = people.findById(claim.getPersonId()).map(Person::getName).orElse(null);
++        String amount = claim.getAmount() == null ? null
++                : claim.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString();
++        String date = claim.getDate() == null ? null : claim.getDate().toString();
++        List<String> out = new ArrayList<>();
++        for (String line : sheetLines(sheetId, "")) {
++            Map<String, String> fields = fields(line);
++            if (number != null && !number.isBlank()) {
++                if (number.equals(fields.get("number"))) {
++                    out.add(line);
++                }
++            } else if (!fields.containsKey("number") && person != null
++                    && person.equals(fields.get("person")) && amount != null
++                    && amount.equals(fields.get("amount")) && date != null && date.equals(fields.get("date"))) {
++                out.add(line);
++            }
++        }
++        return out;
++    }
++
++    /** A line's key=value fields after its event name; a value runs to the next " key=" field or the end. */
++    private static Map<String, String> fields(String line) {
++        Map<String, String> out = new HashMap<>();
++        Matcher m = FIELD.matcher(line);
++        while (m.find()) {
++            out.putIfAbsent(m.group(1), m.group(2).trim());
++        }
++        return out;
++    }
++
+     private static boolean about(String line, String name) {
+         Matcher m = PERSON_FIELD.matcher(line);
+         while (m.find()) {
