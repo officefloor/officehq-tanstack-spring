@@ -228,7 +228,9 @@ public class RollupService {
         for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             List<Claim> counted = sheetClaims.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
-            BigDecimal claimed = counted.stream().filter(c -> !corrects(c)).map(Claim::getAmount).reduce(zero(), BigDecimal::add)
+            BigDecimal claimed = sheetClaims.stream()
+                    .filter(c -> c.getPersonId().equals(p.getId()) && countsClaimed(p, c, today) && !corrects(c))
+                    .map(Claim::getAmount).reduce(zero(), BigDecimal::add)
                     .setScale(2, RoundingMode.UNNECESSARY);
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
             boolean anyFigure = counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims));
@@ -471,9 +473,20 @@ public class RollupService {
      * Whether a person's claim counts toward live totals: OPEN and SETTLED claims do, except a
      * person's OPEN (and PENDING) claims dated within one of their holds or once their retirement
      * date is reached on {@code today}, unless bound by a statement, and a claim deferred on the sheet's {@code today}.
+     * (A hold no longer leaves claimed: see {@link #countsClaimed}.)
      */
     public static boolean counts(Person p, Claim c, LocalDate today) {
         return c.getStatus().counts() && !(c.getStatus().isOpen() && !c.isBound() && leftOut(p, c, today))
+                && !c.isDeferredOn(today);
+    }
+
+    /**
+     * Whether a person's claim counts toward claimed: as {@link #counts}, except that a hold (the
+     * person's or the claim's own) does not take it out — a held claim's amount is claimed, only its due
+     * leaves the totals. Retirement still leaves an open, unbound claim out.
+     */
+    public static boolean countsClaimed(Person p, Claim c, LocalDate today) {
+        return c.getStatus().counts() && !(c.getStatus().isOpen() && !c.isBound() && p.retiredOn(today))
                 && !c.isDeferredOn(today);
     }
 

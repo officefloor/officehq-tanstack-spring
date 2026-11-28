@@ -38,6 +38,14 @@ export function heldIds(people: ReadonlyArray<{ id: number; holds?: Hold[]; reti
 
 const NONE_HELD: Held = new Map();
 
+/**
+ * The people whose retirement date is reached on the sheet's today, by person id, as a hold covering
+ * every date: unlike a hold, retirement still takes their open, unbound claims out of claimed.
+ */
+export function retiredIds(people: ReadonlyArray<{ id: number; retiredNow?: boolean }>): Held {
+  return new Map(people.filter((p) => p.retiredNow).map((p) => [p.id, [WHOLE]]));
+}
+
 /** Whether a date (yyyy-mm-dd) falls within a hold. */
 function covers(h: Hold, date: string): boolean {
   return (h.from === null || date >= h.from) && (h.to === null || date <= h.to);
@@ -46,7 +54,8 @@ function covers(h: Hold, date: string): boolean {
 /**
  * Only OPEN (and PENDING) and SETTLED claims count toward claimed, due-total and every total — except that a
  * person's OPEN claims dated within one of their holds (in `held`) count in none of them, unless bound by a
- * statement, and so does an OPEN (or PENDING) claim held on its own. An OPEN claim deferred (until a date after the sheet's today) counts in none of them.
+ * statement, and so does an OPEN (or PENDING) claim held on its own (a hold no longer leaves claimed — see
+ * {@link countsClaimed}). An OPEN claim deferred (until a date after the sheet's today) counts in none of them.
  */
 export function counts(c: Claim, held: Held = NONE_HELD): boolean {
   if (c.status === 'SETTLED') return true;
@@ -135,9 +144,18 @@ export function isCorrection(c: Claim): boolean {
   return Number(c.amount) < 0 || (c.corrects != null && c.corrects.trim() !== '');
 }
 
-/** The amounts of the claims that count (SETTLED, and OPEN unless dated within a hold of their person), leaving out corrections, added up exactly (in cents), shown with two decimals. */
-export function sumAmounts(claims: Claim[], held: Held = NONE_HELD): string {
-  const cents = claims.filter((c) => counts(c, held) && !isCorrection(c)).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
+/**
+ * Whether a claim counts toward claimed: as {@link counts}, except that a hold (a person's or the
+ * claim's own) no longer takes it out — a held claim's amount is claimed; only its due leaves the totals.
+ * `retired` gives the people whose retirement leaves their open, unbound claims out (see {@link retiredIds}).
+ */
+export function countsClaimed(c: Claim, retired: Held = NONE_HELD): boolean {
+  return counts({ ...c, held: false }, retired);
+}
+
+/** The amounts of the claims that count toward claimed (see {@link countsClaimed}), leaving out corrections, added up exactly (in cents), shown with two decimals. */
+export function sumAmounts(claims: Claim[], retired: Held = NONE_HELD): string {
+  const cents = claims.filter((c) => countsClaimed(c, retired) && !isCorrection(c)).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
 }
 

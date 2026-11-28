@@ -7,7 +7,7 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import type { Person } from '../people/people';
-import { claimsKey, heldIds, isReviewLate, sumAmounts, tagsOf, useClaims } from './claims';
+import { claimsKey, retiredIds, isReviewLate, sumAmounts, tagsOf, useClaims } from './claims';
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
 import { claimPeriodDate, periodOf, usePeriods } from '../periods/periods';
@@ -32,7 +32,7 @@ function Claimed({ person }: { person: Person }) {
   const fig = useFig();
   const claims = useClaims();
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  return <Col k="claimed"><td data-testid="person-claimed">{fig(sumAmounts(mine, heldIds([person])))}</td></Col>;
+  return <Col k="claimed"><td data-testid="person-claimed">{fig(sumAmounts(mine, retiredIds([person])))}</td></Col>;
 }
 
 type Form = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
