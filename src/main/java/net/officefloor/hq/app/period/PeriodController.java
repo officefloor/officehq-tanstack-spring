@@ -132,6 +132,18 @@ public class PeriodController {
                 body.by().trim()));
     }
 
+    /** The rollover form: the fiscal year to roll over (yyyy). */
+    public record RolloverForm(@NotBlank @Size(max = 10) @Pattern(regexp = "\\s*\\d{4}\\s*") String year,
+            @NotBlank @Size(max = 100) String by) {
+    }
+
+    /** Roll fiscal year FY&lt;year&gt; over into the next (a steward only). */
+    @PostMapping("/rollover")
+    public Generated rollover(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody RolloverForm body) {
+        return new Generated(service.rollover(sheet.trim(), Integer.parseInt(body.year().trim()), body.by().trim()));
+    }
+
     /** The generate-quarters form: a year (yyyy). */
     public record GenerateQuartersForm(@NotBlank @Size(max = 10) @Pattern(regexp = "\\s*\\d{4}\\s*") String year,
             @NotBlank @Size(max = 100) String by) {

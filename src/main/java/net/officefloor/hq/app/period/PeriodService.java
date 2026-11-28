@@ -25,9 +25,11 @@ public class PeriodService {
     private final Audit audit;
     private final RollupService rollup;
     private final RoleService roles;
+    private final net.officefloor.hq.app.person.PersonRepository people;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit,
-            RollupService rollup, RoleService roles) {
+            RollupService rollup, RoleService roles, net.officefloor.hq.app.person.PersonRepository people) {
+        this.people = people;
         this.rollup = rollup;
         this.roles = roles;
         this.periods = periods;
@@ -109,6 +111,60 @@ public class PeriodService {
             audit.change("PERIOD_ADDED", sheetId, by, "period", name, "from", start, "to", end);
             made++;
         }
+        return made;
+    }
+
+    /**
+     * Roll fiscal year FY&lt;year&gt; over: generate the next fiscal year's twelve monthly periods exactly as
+     * the fiscal year generator does, then add each person's open figure at the end of the old year's
+     * last period (the due of their claims that count, belonging to a period of the old year, OPEN or
+     * PENDING at that period's end) to their opening balance for the new year's first period, each
+     * written as OPENING_SET, then ROLLOVER. Only a steward may roll over (403); refused when the old
+     * year has no periods (409). Returns how many periods were made.
+     */
+    @Transactional
+    public int rollover(String sheetId, int year, String by) {
+        sheets.load(sheetId);
+        sheetRows.findForUpdate(sheetId).orElseThrow();
+        if (roles.roleOf(sheetId, by) != net.officefloor.hq.app.role.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward may roll the year over");
+        }
+        int month = sheets.settings(sheetId).fiscalStartMonth();
+        java.time.YearMonth oldFirst = java.time.YearMonth.of(year, month);
+        LocalDate oldFrom = oldFirst.atDay(1);
+        LocalDate oldTo = oldFirst.plusMonths(11).atEndOfMonth();
+        List<Period> old = periods.findBySheetIdOrderByFromDateAsc(sheetId).stream()
+                .filter(p -> !p.getFromDate().isBefore(oldFrom) && !p.getFromDate().isAfter(oldTo))
+                .toList();
+        if (old.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the year has no periods");
+        }
+        LocalDate lastEnd = old.stream().map(Period::getToDate).max(Comparator.naturalOrder()).orElseThrow();
+        List<LocalDate[]> ranges = old.stream().map(p -> new LocalDate[] {p.getFromDate(), p.getToDate()}).toList();
+        Map<Long, java.math.BigDecimal> open = rollup.personPeriodCarried(sheetId, lastEnd, ranges);
+
+        java.time.YearMonth newFirst = oldFirst.plusYears(1);
+        LocalDate newFrom = newFirst.atDay(1);
+        LocalDate newTo = newFirst.plusMonths(11).atEndOfMonth();
+        int made = generate(sheetId, newFrom, newTo, by);
+
+        List<Period> all = periods.findBySheetIdOrderByFromDateAsc(sheetId);
+        java.util.Optional<Period> first = all.stream().filter(p -> p.contains(newFrom)).findFirst()
+                .or(() -> all.stream().filter(p -> !p.getFromDate().isBefore(newFrom) && !p.getFromDate().isAfter(newTo))
+                        .findFirst());
+        if (first.isPresent()) {
+            Period target = first.get();
+            Map<Long, String> names = new java.util.HashMap<>();
+            people.findBySheetIdOrderByPositionAscIdAsc(sheetId).forEach(p -> names.put(p.getId(), p.getName()));
+            for (Map.Entry<Long, java.math.BigDecimal> e : open.entrySet()) {
+                java.math.BigDecimal amount = e.getValue().setScale(2, java.math.RoundingMode.HALF_UP);
+                target.addOpening(e.getKey(), amount);
+                audit.change("OPENING_SET", sheetId, by, "name", names.get(e.getKey()), "period", target.getName(),
+                        "amount", amount.toPlainString());
+            }
+            periods.saveAndFlush(target);
+        }
+        audit.change("ROLLOVER", sheetId, by, "fy", "FY" + year, "periods", made);
         return made;
     }
 
