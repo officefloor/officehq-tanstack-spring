@@ -132,6 +132,11 @@ public class Plan {
         return out;
     }
 
+    /** Change the amount claims generated from now on take. */
+    public void changeAmount(BigDecimal amount) {
+        this.amount = amount;
+    }
+
     public LocalDate getEndDate() {
         return endDate;
     }

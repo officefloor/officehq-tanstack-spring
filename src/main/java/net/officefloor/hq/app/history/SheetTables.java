@@ -46,6 +46,7 @@ public class SheetTables {
             new Table("person_alias", BY_PERSON),
             new Table("person_watch", BY_PERSON),
             new Table("person_snapshot", BY_SHEET),
+            new Table("plan_change", BY_SHEET),
             new Table("plan_pause", BY_SHEET),
             new Table("plan_date", BY_SHEET),
             new Table("plan", BY_SHEET),

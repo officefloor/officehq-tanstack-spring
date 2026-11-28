@@ -20,7 +20,8 @@ type Form = { amount: string; start: string; every: string; day: string; end: st
 const EMPTY: Form = { amount: '', start: '', every: '', day: '', end: '' };
 
 // One plan: what it makes, whether it is paused, and buttons that pause and resume it (pausing a
-// paused plan or resuming a running one is refused and shows the plan's error).
+// paused plan or resuming a running one is refused and shows the plan's error), an entry and a save
+// button that change its amount from now on (a bad amount is refused), and its changes, oldest first.
 function PlanItem({ plan: p }: { plan: PlanRow }) {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
@@ -33,6 +34,16 @@ function PlanItem({ plan: p }: { plan: PlanRow }) {
     },
   });
   const run = useRowAction(`plan-${p.id}`, pause);
+  const [amount, setAmount] = useState('');
+  const changeAmount = useMutation({
+    mutationFn: (a: string) =>
+      postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/plans/${p.id}/amount`, { amount: a.trim(), by: user }),
+    onSuccess: async () => {
+      setAmount('');
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
+    },
+  });
+  const runAmount = useRowAction(`plan-${p.id}`, changeAmount);
   return (
     <li data-testid={`plan-row-${p.id}`}>
       Plan {p.amount} from {p.start} {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end};
@@ -46,7 +57,27 @@ function PlanItem({ plan: p }: { plan: PlanRow }) {
       <button type="button" data-testid="plan-resume" disabled={pause.isPending} onClick={() => run(false)}>
         Resume
       </button>
+      <input
+        data-testid="plan-amount"
+        placeholder="new amount"
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value);
+          changeAmount.reset();
+        }}
+      />
+      <button type="button" data-testid="plan-amount-save" disabled={changeAmount.isPending} onClick={() => runAmount(amount)}>
+        Save amount
+      </button>
       {pause.isError && <span data-testid="plan-error"> The plan could not be {pause.variables ? 'paused' : 'resumed'}.</span>}
+      {changeAmount.isError && <span data-testid="plan-error"> The plan's amount could not be changed.</span>}
+      {p.changes.length > 0 && (
+        <ul>
+          {p.changes.map((c, i) => (
+            <li key={i} data-testid="plan-change-line">{`${c.date} amount=${c.amount}`}</li>
+          ))}
+        </ul>
+      )}
     </li>
   );
 }

@@ -34,12 +34,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class PlanService {
 
     /** A plan with how many claims it has made so far. */
-    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused) {
+    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates, boolean paused,
+            List<PlanChange> changes) {
     }
 
     private final PlanRepository plans;
     private final PlanDateRepository dates;
     private final PlanPauseRepository pauses;
+    private final PlanChangeRepository changes;
     private final PersonRepository people;
     private final ClaimService claims;
     private final SheetService sheets;
@@ -48,11 +50,12 @@ public class PlanService {
     private final TransactionTemplate transactions;
 
     public PlanService(PlanRepository plans, PlanDateRepository dates, PlanPauseRepository pauses,
-            PersonRepository people, ClaimService claims,
+            PlanChangeRepository changes, PersonRepository people, ClaimService claims,
             SheetService sheets, RoleService roles, Audit audit, PlatformTransactionManager transactionManager) {
         this.plans = plans;
         this.dates = dates;
         this.pauses = pauses;
+        this.changes = changes;
         this.people = people;
         this.claims = claims;
         this.sheets = sheets;
@@ -69,11 +72,15 @@ public class PlanService {
             counts.merge(d.getPlanId(), 1L, Long::sum);
         }
         Map<Long, List<PlanPause>> paused = pausesBySheet(sheetId);
+        Map<Long, List<PlanChange>> changed = new HashMap<>();
+        for (PlanChange c : changes.findBySheetIdOrderByIdAsc(sheetId)) {
+            changed.computeIfAbsent(c.getPlanId(), k -> new ArrayList<>()).add(c);
+        }
         LocalDate today = sheets.today(sheetId);
         return plans.findBySheetIdOrderByIdAsc(sheetId).stream().map(p -> {
             List<PlanPause> mine = paused.getOrDefault(p.getId(), List.of());
             return new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L), nextDates(p, mine, today, 5),
-                    mine.stream().anyMatch(PlanPause::isOpen));
+                    mine.stream().anyMatch(PlanPause::isOpen), changed.getOrDefault(p.getId(), List.of()));
         }).toList();
     }
 
@@ -134,6 +141,25 @@ public class PlanService {
         }
         String name = people.findByIdAndSheetId(plan.getPersonId(), sheetId).map(Person::getName).orElse("");
         audit.change(on ? "PLAN_PAUSED" : "PLAN_RESUMED", sheetId, by, "name", name, "start", plan.getStartDate());
+    }
+
+    /**
+     * Change a plan's amount as of the sheet's today: the claims generated from then on take it, the
+     * ones already generated keep theirs. A negative amount is refused (409).
+     */
+    @Transactional
+    public void changeAmount(String sheetId, Long planId, BigDecimal amount, String by) {
+        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
+        if (amount.signum() < 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's amount cannot be negative");
+        }
+        plan.changeAmount(amount);
+        plans.saveAndFlush(plan);
+        changes.saveAndFlush(new PlanChange(sheetId, planId, sheets.today(sheetId), amount));
+        String name = people.findByIdAndSheetId(plan.getPersonId(), sheetId).map(Person::getName).orElse("");
+        audit.change("PLAN_CHANGED", sheetId, by, "name", name, "start", plan.getStartDate(),
+                "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
     /**

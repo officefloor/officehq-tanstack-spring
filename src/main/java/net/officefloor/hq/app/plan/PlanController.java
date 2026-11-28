@@ -29,12 +29,32 @@ public class PlanController {
 
     /** A plan as the screen shows it, with how many claims it has made so far and its next plan dates. */
     public record PlanView(Long id, Long personId, String amount, String start, Integer every, Integer day,
-            String end, long generated, List<String> nextDates, boolean paused) {
-        static PlanView of(Plan p, long generated, List<LocalDate> nextDates, boolean paused) {
+            String end, long generated, List<String> nextDates, boolean paused, List<ChangeView> changes) {
+        static PlanView of(Plan p, long generated, List<LocalDate> nextDates, boolean paused,
+                List<PlanChange> changes) {
             return new PlanView(p.getId(), p.getPersonId(),
                     p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated,
-                    nextDates.stream().map(LocalDate::toString).toList(), paused);
+                    nextDates.stream().map(LocalDate::toString).toList(), paused,
+                    changes.stream().map(ChangeView::of).toList());
+        }
+    }
+
+    /** A change of a plan's amount: the day and the new amount. */
+    public record ChangeView(String date, String amount) {
+        static ChangeView of(PlanChange c) {
+            return new ChangeView(c.getChangedOn().toString(),
+                    c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+        }
+    }
+
+    /** A new amount for a plan, as the plan form takes one. */
+    public record AmountForm(
+            @NotNull @Pattern(regexp = "\\s*\\d+(\\.\\d{1,2})?\\s*") String amount,
+            @NotBlank @Size(max = 100) String by) {
+
+        BigDecimal amountValue() {
+            return new BigDecimal(amount.trim()).setScale(2, RoundingMode.UNNECESSARY);
         }
     }
 
@@ -100,7 +120,7 @@ public class PlanController {
 
     @GetMapping("/plans")
     public List<PlanView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet.trim()).stream().map(p -> PlanView.of(p.plan(), p.generated(), p.nextDates(), p.paused())).toList();
+        return service.list(sheet.trim()).stream().map(p -> PlanView.of(p.plan(), p.generated(), p.nextDates(), p.paused(), p.changes())).toList();
     }
 
     @PostMapping("/people/{personId}/plans")
@@ -108,7 +128,14 @@ public class PlanController {
             @Valid @RequestBody PlanForm body) {
         Plan p = service.add(sheet.trim(), personId, body.amountValue(), body.startValue(), body.everyValue(),
                 body.dayValue(), body.endValue(), body.by().trim());
-        return PlanView.of(p, 0, List.of(), false);
+        return PlanView.of(p, 0, List.of(), false, List.of());
+    }
+
+    @PostMapping("/plans/{planId}/amount")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void changeAmount(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long planId,
+            @Valid @RequestBody AmountForm body) {
+        service.changeAmount(sheet.trim(), planId, body.amountValue(), body.by().trim());
     }
 
     @PostMapping("/plans/{planId}/pause")
