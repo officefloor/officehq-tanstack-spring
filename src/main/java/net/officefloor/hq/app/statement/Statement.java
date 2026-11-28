@@ -39,6 +39,10 @@ public class Statement {
     @Column(name = "as_of")
     private LocalDate asOf;
 
+    /** Where it stands among its person's statements (the last is the highest); none: at its id. */
+    @Column(name = "rank_at")
+    private Long rankAt;
+
     protected Statement() {
     }
 
@@ -83,5 +87,20 @@ public class Statement {
     /** The statement's date: the date it was taken as of, else the sheet's today when it was taken. */
     public LocalDate getDate() {
         return asOf != null ? asOf : takenOn;
+    }
+
+    /** Where it stands among its person's statements: its rank, else its id. */
+    public long getRank() {
+        return rankAt != null ? rankAt : id;
+    }
+
+    /**
+     * A copy of the statement for a person on a sheet (the same one, or another a person is
+     * transferred to), standing at the given rank.
+     */
+    public Statement copyTo(String sheetId, Long personId, long rank) {
+        Statement s = new Statement(sheetId, personId, dueTotal, claims, takenOn, asOf);
+        s.rankAt = rank;
+        return s;
     }
 }

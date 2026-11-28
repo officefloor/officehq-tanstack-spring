@@ -74,15 +74,16 @@ public class PersonTransferService {
     /**
      * Transfer a person to another sheet. They arrive with every grade they were given (and its
      * from-date), their terms, contact and aliases, and their claims with their status, dates, notes,
-     * frozen figures, tags and logs; each claim that had a number takes the next number of the other
+     * frozen figures, bound figures, tags and logs; each claim that had a number takes the next number of the other
      * sheet, in the order the claims were opened (by the sheet's today when each was opened, then by
-     * the order they were added). Figures a statement bound are lost (their statement count starts at
-     * 0) and references are not carried. They leave this sheet entirely: their patron links, pool
-     * memberships, watches, statements and holds are dropped. Refused (409) for a user who is not a
+     * the order they were added). Their statements go with them (a receiving person's count becoming
+     * their own plus these, their last statement staying their own) and references are not carried.
+     * They leave this sheet entirely: their patron links, pool memberships, watches and holds are
+     * dropped. Refused (409) for a user who is not a
      * steward, a retired person, this sheet's own id (or none), an archived other sheet, and a name,
      * alias or contact already on the other sheet. A person on the other sheet with the same name
      * or alias (as names are compared) is not a refusal: the arriving person is merged into them, as a
-     * merge does (claims listed after theirs, names joining their aliases, bound figures lost, contact
+     * merge does (claims listed after theirs, names joining their aliases, bound figures and statements kept, contact
      * and grades dropped); refused when more than one person there matches or the one matching is
      * retired.
      */
@@ -179,9 +180,12 @@ public class PersonTransferService {
         for (Claim c : moving) {
             Claim moved = c.copyTo(to, arrived.getId());
             if (into != null) {
-                // listed after the other's claims, in the order they were added; bound figures lost
+                // listed after the other's claims, in the order they were added
                 moved.moveTo(arrived.getId(), ++rank);
-                moved.unbind();
+            }
+            // a figure a statement bound goes with the claim
+            if (c.isStated()) {
+                moved.bind(c.getStatedDue());
             }
             Claim copy = claims.saveAndFlush(moved);
             copyOf.put(c.getId(), copy);
@@ -214,6 +218,9 @@ public class PersonTransferService {
             }
         }
         claims.saveAllAndFlush(copyOf.values());
+
+        // their statements go with them: counted with the receiver's own, whose last stays theirs
+        statements.carry(sheetId, from.getId(), to, arrived.getId());
 
         // the person leaves this sheet entirely
         List<Long> movedIds = moving.stream().map(Claim::getId).toList();

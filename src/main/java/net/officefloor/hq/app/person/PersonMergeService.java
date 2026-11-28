@@ -58,11 +58,13 @@ public class PersonMergeService {
 
     /**
      * Merge a person into another. Their claims move to the other (numbers and dates kept, listed as
-     * the other's newest in the order they were added, each losing any figure a statement bound); their
+     * the other's newest in the order they were added, each keeping any figure a statement bound); their
      * name and aliases become aliases of the other; their patrons are added to the other's (not the
      * other themselves, no repeats); anyone naming them as patron names the other instead (no repeats);
      * their pool memberships move to the other (shares added where the other is already a member).
-     * Their statements, holds, watchers and contact are dropped, and they leave the sheet. Refused
+     * Their statements go to the other (counted with theirs, the other's last statement staying the
+     * other's own, or, the other having none, becoming theirs); their holds, watchers and contact are
+     * dropped, and they leave the sheet. Refused
      * (409) for a user who is not a steward, the same person, or either of them retired.
      */
     @Transactional
@@ -84,14 +86,13 @@ public class PersonMergeService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a retired person cannot be merged");
         }
 
-        // claims: listed as the other's newest, in the order they were added; bound figures dropped
+        // claims: listed as the other's newest, in the order they were added; bound figures kept
         List<Claim> moving = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, from.getId()).stream()
                 .sorted(Comparator.comparing(Claim::getId)).toList();
         Long top = claims.maxListRank(sheetId);
         long rank = top == null ? 0 : top;
         for (Claim c : moving) {
             c.moveTo(into.getId(), ++rank);
-            c.unbind();
         }
         claims.saveAll(moving);
 
@@ -148,6 +149,8 @@ public class PersonMergeService {
         }
         periods.flush();
 
+        // statements: the other's count becomes their own plus these; their last stays their own
+        statements.carry(sheetId, from.getId(), sheetId, into.getId());
         statements.deleteBySheetIdAndPersonId(sheetId, from.getId());
         watches.deleteByPersonId(from.getId());
 

@@ -7,7 +7,7 @@ export type Statement = { id: number; personId: number; dueTotal: string; claims
 
 export const statementsKey = (sheet: string) => ['sheet', sheet, 'statements'] as const;
 
-/** Every statement taken on the active sheet, in the order taken. Kept under ['sheet', id]. */
+/** Every statement taken on the active sheet, each person's in the order they stand (last last). Kept under ['sheet', id]. */
 export function useStatements() {
   const [sheet] = useCurrentSheet();
   return useQuery({

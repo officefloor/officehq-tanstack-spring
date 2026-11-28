@@ -13,7 +13,8 @@ import type { Statement } from './statements';
 // their counting claims to the figure it has now — or, with a date entered beside it (on or before
 // the sheet's today), as of the end of that date, the row then showing that date; and on the row their statement count, the last
 // statement's due-total and its date. A steward can cancel the last statement: the claims it bound
-// are live again and the row shows the statement before it.
+// are live again and the row shows the statement before it. A merge or a transfer carries the
+// other person's statements to the receiving person, before their own (their last stays theirs).
 
 function StatementHeads() {
   return (
