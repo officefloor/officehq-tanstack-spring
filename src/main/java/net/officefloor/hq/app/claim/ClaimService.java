@@ -521,6 +521,24 @@ public class ClaimService {
         return changeStatus(sheetId, id, next, by, reason, judgedElsewhere, null);
     }
 
+    /**
+     * The sheet's maximum of open claims per person (none: no maximum): opening is refused (409) when the
+     * person already has that many OPEN or PENDING claims.
+     */
+    private void requireUnderMaxOpen(String sheetId, Person person) {
+        Integer max = sheets.settings(sheetId).maxOpen();
+        if (max == null) {
+            return;
+        }
+        long open = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, person.getId()).stream()
+                .filter(c -> c.getStatus() == ClaimStatus.OPEN || c.getStatus() == ClaimStatus.PENDING)
+                .count();
+        if (open >= max) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the person already has " + open + " open claims (the most is " + max + ")");
+        }
+    }
+
     /** A claim's due as it stood at the end of a date (see {@link #dueThen}): whether it existed then, and its due. */
     public record DueThen(boolean existed, BigDecimal due) {
     }
@@ -613,6 +631,7 @@ public class ClaimService {
             BigDecimal openDue = dueNow(sheetId, person, claim);
             requireNote(sheetId, claim, openDue);
             requireUnderCap(sheetId, claim);
+            requireUnderMaxOpen(sheetId, person);
             // a due above the review threshold in force on the claim's date: a steward reviews it first
             BigDecimal threshold = sheets.reviewThreshold(sheetId, claim.getDate());
             if (threshold != null && openDue != null && openDue.compareTo(threshold) > 0) {

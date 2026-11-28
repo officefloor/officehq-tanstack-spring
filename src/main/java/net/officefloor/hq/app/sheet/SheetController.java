@@ -45,7 +45,7 @@ public class SheetController {
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
             String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, String scoreLog) {
+            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -93,7 +93,7 @@ public class SheetController {
                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
                     settings.reviewSla(), String.join(",", settings.proofKinds()),
                     settings.defaultGradeRecorded(), gradeClerkLimit,
-                    settings.scoreMid(), settings.scoreHigh(), settings.scoreLog() ? Settings.ON : null);
+                    settings.scoreMid(), settings.scoreHigh(), settings.scoreLog() ? Settings.ON : null, settings.maxOpen());
         }
     }
 
@@ -521,6 +521,14 @@ public class SheetController {
     public SheetView setReviewSla(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody GradeTermsForm body) {
         return view(service.setUndated(id.trim(), Settings.REVIEW_SLA,
+                body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
+    }
+
+    /** Change the sheet's maximum of open claims per person (a whole number; blank: none); not dated. */
+    @PutMapping("/{id}/settings/max-open")
+    public SheetView setMaxOpen(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody GradeTermsForm body) {
+        return view(service.setUndated(id.trim(), Settings.MAX_OPEN,
                 body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
     }
 

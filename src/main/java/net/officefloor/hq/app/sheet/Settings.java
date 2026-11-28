@@ -31,6 +31,8 @@ public final class Settings {
     public static final String ESCALATE_AFTER = "escalate-after";
     /** Review SLA: a whole number of days, not dated; none: no SLA (no REVIEW claim is late). */
     public static final String REVIEW_SLA = "review-sla";
+    /** The maximum of open claims per person: a whole number, not dated; none: no maximum. */
+    public static final String MAX_OPEN = "max-open";
     /** The score bands' mid threshold: a whole number (may be negative), not dated; none: no bands. */
     public static final String SCORE_MID = "score-mid";
     /** The score bands' high threshold: a whole number (may be negative), not dated; none: no bands. */
@@ -235,6 +237,12 @@ public final class Settings {
     /** The sheet's review SLA in days (not dated); none: no SLA. */
     public Integer reviewSla() {
         String v = valueOn(REVIEW_SLA, null);
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The sheet's maximum of open (OPEN or PENDING) claims per person (not dated); none: no maximum. */
+    public Integer maxOpen() {
+        String v = valueOn(MAX_OPEN, null);
         return v == null ? null : Integer.valueOf(v);
     }
 
