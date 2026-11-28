@@ -3,8 +3,8 @@ import { getJson } from '../../api/http';
 import type { Grade, GradeOn } from '../people/people';
 
 /** A grade's rate as the store holds it: a percent with two decimals, in force from its from-date
- *  (YYYY-MM-DD; null: from the beginning of time) until the grade's next one. */
-export type Rate = { grade: Grade; rate: string; from: string | null };
+ *  (YYYY-MM-DD; null: from the beginning of time) through its to-date (null: until the grade's next one). */
+export type Rate = { grade: Grade; rate: string; from: string | null; to: string | null };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
@@ -18,7 +18,8 @@ export function useRates(sheet: string) {
 }
 
 /** A grade's rate in force on a date (YYYY-MM-DD): the one whose from-date is the latest on or
- *  before it, a rate with no from-date applying from the beginning; undefined when none applies. */
+ *  before it, a rate with no from-date applying from the beginning; undefined when none applies, or
+ *  that rate's to-date is before the date. */
 export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined): string | undefined {
   if (date === undefined) return undefined;
   let best: Rate | undefined;
@@ -26,6 +27,7 @@ export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | u
     if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
     if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
   }
+  if (best?.to != null && best.to < date) return undefined;
   return best?.rate;
 }
 

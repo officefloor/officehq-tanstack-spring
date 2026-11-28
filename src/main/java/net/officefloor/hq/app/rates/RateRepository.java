@@ -19,10 +19,12 @@ public interface RateRepository extends JpaRepository<Rate, Long> {
     Optional<Rate> findBySheetIdAndGradeAndFromDateIsNull(String sheetId, Grade grade);
 
     /** The grade's rate in force on {@code on}: the one with the latest from-date on or before it (no from-date counting
-     *  as the beginning of time); empty when every rate starts after it, or the grade has none. */
+     *  as the beginning of time); empty when every rate starts after it, the grade has none, or that rate's to-date is
+     *  before it. */
     default Optional<Rate> inForce(String sheetId, Grade grade, LocalDate on) {
         return findBySheetIdAndGrade(sheetId, grade).stream()
                 .filter(r -> r.appliesOn(on))
-                .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())));
+                .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .filter(r -> !r.endedBy(on));
     }
 }

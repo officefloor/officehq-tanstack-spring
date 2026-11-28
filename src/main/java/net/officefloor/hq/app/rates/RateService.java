@@ -7,6 +7,8 @@ import java.util.List;
 import net.officefloor.hq.app.people.Grade;
 import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,10 +37,14 @@ public class RateService {
                 .toList();
     }
 
-    /** Set the rate for a grade from a from-date (null: from the beginning); one already set for that grade and
+    /** Set the rate for a grade from a from-date (null: from the beginning) through a
+     *  to-date (null: until the next one; before the from-date is refused); one already set for that grade and
      *  from-date is replaced. */
     @Transactional
-    public Rate set(String sheetId, String user, Grade grade, LocalDate from, BigDecimal rate) {
+    public Rate set(String sheetId, String user, Grade grade, LocalDate from, LocalDate to, BigDecimal rate) {
+        if (from != null && to != null && to.isBefore(from)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date before from-date");
+        }
         sheets.load(sheetId, user);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Rate r = (from == null
@@ -46,6 +52,7 @@ public class RateService {
                 : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from))
                 .orElseGet(() -> new Rate(sheetId, grade, from, rate));
         r.setRate(rate);
+        r.setTo(to);
         Rate saved = rates.saveAndFlush(r);
         events.publishEvent(RateChanged.set(user, saved));
         rollup.audit(sheetId, user, before);

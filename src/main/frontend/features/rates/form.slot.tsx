@@ -7,11 +7,11 @@ import { GRADES, type Grade } from '../people/people';
 import { useSheetToday } from '../sheet/today';
 import { NA, PERCENT, rateOn, ratesKey, useRates, type Rate } from './rates';
 
-/** A from-date the form accepts: blank (from the beginning) or YYYY-MM-DD. */
+/** A from- or to-date the form accepts: blank (from the beginning / until the next rate) or YYYY-MM-DD. */
 const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 
 // The sheet's rates: each grade's rate in force on the sheet's today, every rate with its
-// from-date, and one form that sets a rate for a grade and from-date (replacing one already set).
+// from-date and to-date, and one form that sets a rate for a grade and from-date (replacing one already set).
 function Rates({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const rates = useRates(sheet);
@@ -19,19 +19,23 @@ function Rates({ sheet }: { sheet: string }) {
   const [grade, setGrade] = useState<Grade>('A');
   const [pct, setPct] = useState('');
   const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
 
   const submitOnce = useSubmitOnce();
   const save = useMutation({
-    mutationFn: (body: { grade: Grade; rate: string; from: string }) => {
-      if (!PERCENT.test(body.rate) || !FROM.test(body.from)) return Promise.reject(new Error('rate'));
+    mutationFn: (body: { grade: Grade; rate: string; from: string; to: string }) => {
+      if (!PERCENT.test(body.rate) || !FROM.test(body.from) || !FROM.test(body.to)) return Promise.reject(new Error('rate'));
+      if (body.from !== '' && body.to !== '' && body.to < body.from) return Promise.reject(new Error('rate'));
       return putJson<Rate>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${body.grade}`, {
         rate: body.rate,
         from: body.from === '' ? null : body.from,
+        to: body.to === '' ? null : body.to,
       });
     },
     onSuccess: async () => {
       setPct('');
       setFrom('');
+      setTo('');
       await qc.invalidateQueries({ queryKey: ratesKey(sheet) });
     },
   });
@@ -60,6 +64,7 @@ function Rates({ sheet }: { sheet: string }) {
           <tr>
             <th>Grade</th>
             <th>From</th>
+            <th>To</th>
             <th>Rate %</th>
           </tr>
         </thead>
@@ -68,6 +73,7 @@ function Rates({ sheet }: { sheet: string }) {
             <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
               <td>{r.grade}</td>
               <td data-testid="rate-from">{r.from ?? 'start'}</td>
+              <td data-testid="rate-to">{r.to ?? ''}</td>
               <td data-testid="rate-pct">{r.rate}</td>
             </tr>
           ))}
@@ -79,7 +85,7 @@ function Rates({ sheet }: { sheet: string }) {
           e.preventDefault();
           submitOnce(() => {
             save.reset();
-            return save.mutateAsync({ grade, rate: pct.trim(), from: from.trim() });
+            return save.mutateAsync({ grade, rate: pct.trim(), from: from.trim(), to: to.trim() });
           });
         }}
       >
@@ -124,12 +130,24 @@ function Rates({ sheet }: { sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          To{' '}
+          <input
+            data-testid="rate-form-to"
+            placeholder="YYYY-MM-DD (blank: until the next rate)"
+            value={to}
+            onChange={(e) => {
+              setTo(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
         {save.isError && (
           <span data-testid="rate-form-error" role="alert">
-            Enter a rate of 0.00 or more with up to two decimals, and a from-date as YYYY-MM-DD or blank.
+            Enter a rate of 0.00 or more with up to two decimals, and from- and to-dates as YYYY-MM-DD or blank (a to-date not before the from-date).
           </span>
         )}
       </form>

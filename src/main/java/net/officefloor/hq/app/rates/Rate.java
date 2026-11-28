@@ -12,7 +12,8 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import net.officefloor.hq.app.people.Grade;
 
-/** A rate a sheet sets for a grade: a percent with two decimals, in force from its from-date (null: from the beginning). */
+/** A rate a sheet sets for a grade: a percent with two decimals, in force from its from-date (null: from the beginning)
+ *  through its to-date (null: until the next rate of the grade). */
 @Entity
 @Table(name = "rate")
 public class Rate {
@@ -31,6 +32,9 @@ public class Rate {
     @Column(name = "from_date")
     private LocalDate fromDate;
 
+    @Column(name = "to_date")
+    private LocalDate toDate;
+
     @Column(name = "rate", nullable = false, precision = 7, scale = 2)
     private BigDecimal rate;
 
@@ -47,6 +51,14 @@ public class Rate {
     public String getSheetId() { return sheetId; }
     public Grade getGrade() { return grade; }
     public LocalDate getFrom() { return fromDate; }
+    public LocalDate getTo() { return toDate; }
+
+    public void setTo(LocalDate to) { this.toDate = to; }
+
+    /** Whether this rate has ended by {@code on}: it has a to-date and {@code on} is after it. */
+    public boolean endedBy(LocalDate on) {
+        return toDate != null && on.isAfter(toDate);
+    }
     public BigDecimal getRate() { return rate; }
 
     public void setRate(BigDecimal rate) { this.rate = rate; }
