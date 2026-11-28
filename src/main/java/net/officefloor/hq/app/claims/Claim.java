@@ -39,9 +39,23 @@ public class Claim {
     @Column(name = "status", nullable = false, length = 10)
     private ClaimStatus status = ClaimStatus.DRAFT;
 
-    /** Given when the claim is opened; none while DRAFT, cleared when voided. */
+    /** The sheet-wide number given when the claim was opened while numbering was sheet-wide; none while DRAFT, or
+     *  when it was numbered within a period. */
     @Column(name = "claim_number")
-    private Integer number;
+    private Integer sheetNumber;
+
+    /** The number shown, given when the claim is opened and kept (voided too): the sheet-wide number, or
+     *  {@code <period name>-<n>} / {@code X-<n>} when numbered within a period. None while DRAFT. */
+    @Column(name = "number_label")
+    private String number;
+
+    /** When numbered within a period: the sequence it was numbered in ({@code P<period id>}, or {@code X} for no
+     *  period) and its place in it; otherwise null. */
+    @Column(name = "number_seq")
+    private String numberSeq;
+
+    @Column(name = "number_in_seq")
+    private Integer numberInSeq;
 
     /** The due fixed when the claim was settled; null while not settled, or when settled without a rate. */
     @Column(name = "settled_due", precision = 14, scale = 2)
@@ -61,7 +75,7 @@ public class Claim {
 
     /** A correction (a negative amount): the number of the SETTLED claim of the same person it corrects; else null. */
     @Column(name = "corrects")
-    private Integer corrects;
+    private String corrects;
 
     protected Claim() {}
 
@@ -80,13 +94,14 @@ public class Claim {
     public LocalDate getDate() { return date; }
     public String getNote() { return note; }
     public ClaimStatus getStatus() { return status; }
-    public Integer getNumber() { return number; }
+    public String getNumber() { return number; }
+    public Integer getSheetNumber() { return sheetNumber; }
     public BigDecimal getSettledDue() { return settledDue; }
     public String getOpenedBy() { return openedBy; }
     public boolean isStated() { return stated; }
     public BigDecimal getStatedDue() { return statedDue; }
-    public Integer getCorrects() { return corrects; }
-    public void setCorrects(Integer corrects) { this.corrects = corrects; }
+    public String getCorrects() { return corrects; }
+    public void setCorrects(String corrects) { this.corrects = corrects; }
 
     /** Whether the claim is a correction: its amount is negative. */
     public boolean isCorrection() { return amount.signum() < 0; }
@@ -95,7 +110,21 @@ public class Claim {
     public void setDate(LocalDate date) { this.date = date; }
     public void setNote(String note) { this.note = note; }
     public void setStatus(ClaimStatus status) { this.status = status; }
-    public void setNumber(Integer number) { this.number = number; }
+    /** Number the claim with the sheet-wide number {@code n}. */
+    public void numberSheetWide(int n) {
+        this.sheetNumber = n;
+        this.number = String.valueOf(n);
+        this.numberSeq = null;
+        this.numberInSeq = null;
+    }
+
+    /** Number the claim {@code n} in the sequence {@code seq}, shown as {@code label}. */
+    public void numberInSequence(String seq, int n, String label) {
+        this.sheetNumber = null;
+        this.number = label;
+        this.numberSeq = seq;
+        this.numberInSeq = n;
+    }
     public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
 

@@ -118,6 +118,12 @@ public class PeriodService {
         return saved;
     }
 
+    /** The sheet's period that {@code date} falls in, if any (periods never overlap). */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Period> containing(String sheetId, LocalDate date) {
+        return periods.findBySheetIdOrderByFromAsc(sheetId).stream().filter(p -> p.contains(date)).findFirst();
+    }
+
     /** Refuse (409) a change to a claim dated {@code date} when that falls inside a closed period of the sheet. Takes
      *  the sheet row's lock so a period cannot close while the change is made. */
     @Transactional(propagation = Propagation.MANDATORY)

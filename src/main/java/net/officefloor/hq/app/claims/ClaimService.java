@@ -6,6 +6,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.periods.Period;
 import net.officefloor.hq.app.periods.PeriodService;
 import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.settings.Role;
@@ -52,14 +53,14 @@ public class ClaimService {
      *  dated inside a closed period, or after the person's retirement date. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note,
-                     Integer corrects) {
+                     String corrects) {
         sheets.load(sheetId, user);
         LocalDate on = dateOr(sheetId, date);
         periods.requireOpen(sheetId, on);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = personOf(sheetId, personId);
         requireNotRetired(person, on);
-        Integer correctsNumber = correctsOf(sheetId, personId, amount, corrects);
+        String correctsNumber = correctsOf(sheetId, personId, amount, corrects);
         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note));
         claim.setCorrects(correctsNumber);
         Claim saved = claims.saveAndFlush(claim);
@@ -73,7 +74,7 @@ public class ClaimService {
      *  dated, or would be moved, inside a closed period. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note,
-                        Integer corrects) {
+                        String corrects) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         if (claim.getStatus() != ClaimStatus.DRAFT) {
@@ -83,7 +84,7 @@ public class ClaimService {
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, on);
         requireNotRetired(personOf(sheetId, claim.getPersonId()), on);
-        Integer correctsNumber = correctsOf(sheetId, claim.getPersonId(), amount, corrects);
+        String correctsNumber = correctsOf(sheetId, claim.getPersonId(), amount, corrects);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setAmount(amount);
         claim.setDate(on);
@@ -116,7 +117,7 @@ public class ClaimService {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         // a claim keeps its number once opened, voided too; a number is never given out again
         if (next == ClaimStatus.OPEN) {
-            claim.setNumber(sheets.nextClaimNumber(sheetId));
+            number(sheetId, claim);
             claim.setOpenedBy(user);
         }
         Person person = personOf(sheetId, claim.getPersonId());
@@ -129,6 +130,24 @@ public class ClaimService {
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /** Give a claim being opened its number: within its period (or the X sequence when it is dated in no period)
+     *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise the next sheet-wide
+     *  number. Taken under the sheet row's lock, so no number is given twice. */
+    private void number(String sheetId, Claim claim) {
+        LocalDate from = settings.periodNumberingFrom(sheetId).orElse(null);
+        if (from == null || sheets.today(sheetId).isBefore(from)) {
+            claim.numberSheetWide(sheets.nextClaimNumber(sheetId));
+            return;
+        }
+        sheets.lock(sheetId);
+        Period period = periods.containing(sheetId, claim.getDate()).orElse(null);
+        String seq = period == null ? "X" : "P" + period.getId();
+        String prefix = period == null ? "X" : period.getName();
+        Integer last = claims.lastInSequence(sheetId, seq);
+        int n = last == null ? 1 : last + 1;
+        claim.numberInSequence(seq, n, prefix + "-" + n);
     }
 
     /** The figure a claim shows and totals: the due fixed when it was settled; otherwise the figure its person's latest
@@ -166,7 +185,7 @@ public class ClaimService {
     /** The number a claim of {@code amount} corrects: for a correction (a negative amount), {@code corrects}, which must
      *  be the number of a SETTLED claim of the same person — refused (409, nothing written) otherwise; for any other
      *  claim none (null), whatever was given. */
-    private Integer correctsOf(String sheetId, long personId, BigDecimal amount, Integer corrects) {
+    private String correctsOf(String sheetId, long personId, BigDecimal amount, String corrects) {
         if (amount.signum() >= 0) return null;
         if (corrects == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a correction must name the claim it corrects");

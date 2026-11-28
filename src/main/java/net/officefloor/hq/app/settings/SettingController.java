@@ -61,6 +61,7 @@ public class SettingController {
         values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
         values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
         values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
+        values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
         return new SettingsView(values);
     }
 
@@ -69,7 +70,8 @@ public class SettingController {
                             @Valid @RequestBody SettingForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
-                && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)) {
+                && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -79,14 +81,14 @@ public class SettingController {
             service.set(sheet, user, key, String.valueOf(Integer.parseInt(raw)));
             return settings(sheet, session);
         }
-        // the policy date is a date, or blank (the sheet's today)
-        if (Setting.POLICY_DATE.equals(key)) {
+        // the policy date is a date, or blank (the sheet's today); period numbering from is a date, or blank (off)
+        if (Setting.POLICY_DATE.equals(key) || Setting.PERIOD_NUMBERING_FROM.equals(key)) {
             String date = null;
             if (!raw.isEmpty()) {
                 try {
                     date = LocalDate.parse(raw).toString();
                 } catch (DateTimeParseException e) {
-                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the policy date is a date");
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the setting is a date");
                 }
             }
             service.set(sheet, user, key, date);

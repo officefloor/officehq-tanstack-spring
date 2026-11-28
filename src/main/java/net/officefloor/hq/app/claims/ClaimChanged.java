@@ -9,7 +9,7 @@ import net.officefloor.hq.app.audit.SheetChange;
  * due it was settled at.
  */
 public record ClaimChanged(String event, String sheetId, String user, String person, String amount, String date,
-                           Integer number, String due)
+                           String number, String due)
         implements SheetChange {
 
     static ClaimChanged added(String user, String person, Claim c) {
@@ -25,7 +25,7 @@ public record ClaimChanged(String event, String sheetId, String user, String per
      * the claim's number (a voided claim keeps the number it had).
      */
     static ClaimChanged statusChanged(String user, String person, Claim c) {
-        Integer number = c.getNumber();
+        String number = c.getNumber();
         String event = switch (c.getStatus()) {
             case OPEN -> "CLAIM_OPENED";
             case SETTLED -> "CLAIM_SETTLED";
@@ -39,7 +39,7 @@ public record ClaimChanged(String event, String sheetId, String user, String per
         return new ClaimChanged(change.event(), change.sheetId(), user, person, change.amount(), change.date(), number, due);
     }
 
-    private static ClaimChanged of(String event, String user, String person, Claim c, Integer number) {
+    private static ClaimChanged of(String event, String user, String person, Claim c, String number) {
         return new ClaimChanged(event, c.getSheetId(), user, person,
                 c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate().toString(), number, null);
     }

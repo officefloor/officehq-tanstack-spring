@@ -18,13 +18,14 @@ export type Claim = {
   date: string;
   note: string;
   status: ClaimStatus;
-  number: number | null;
+  /** The sheet-wide number ("1", "2", ...) or, numbered within a period, <period name>-<n> / X-<n>. */
+  number: string | null;
   settledDue: string | null;
   openedBy: string | null;
   stated: boolean;
   statedDue: string | null;
   /** A correction (a negative amount): the number of the SETTLED claim of the same person it corrects; else null. */
-  corrects: number | null;
+  corrects: string | null;
   /** The date that decides how its live figures round: its own date, or for a correction that of the claim it corrects. */
   roundDate: string;
 };

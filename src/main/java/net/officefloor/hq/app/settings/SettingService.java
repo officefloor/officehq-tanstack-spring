@@ -40,6 +40,12 @@ public class SettingService {
         return value(sheetId, Setting.CLERK_LIMIT).map(BigDecimal::new);
     }
 
+    /** The period-numbering-from date; empty when blank (off). */
+    @Transactional(readOnly = true)
+    public Optional<java.time.LocalDate> periodNumberingFrom(String sheetId) {
+        return value(sheetId, Setting.PERIOD_NUMBERING_FROM).filter(v -> !v.isBlank()).map(java.time.LocalDate::parse);
+    }
+
     /** Save a setting (null: blank); recorded even when the value is unchanged. A change of the floor moves live dues,
      *  so the roll-up figures it moved are audited after it. */
     @Transactional

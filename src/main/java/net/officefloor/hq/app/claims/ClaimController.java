@@ -36,8 +36,8 @@ public class ClaimController {
      *  (null when unbound, or bound while n/a), and the date that decides how its live figures round (its own date, or for a
      *  correction the date of the claim it corrects). */
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
-                            Integer number, String settledDue, String openedBy, boolean stated,
-                            String statedDue, Integer corrects, String roundDate) {
+                            String number, String settledDue, String openedBy, boolean stated,
+                            String statedDue, String corrects, String roundDate) {
         static ClaimView of(Claim c, LocalDate roundDate) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
@@ -53,9 +53,9 @@ public class ClaimController {
     public record ClaimForm(@NotNull @Pattern(regexp = "\\s*-?\\d{1,10}(\\.\\d{1,2})?\\s*") String amount,
                             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
                             @Size(max = 1000) String note,
-                            @Pattern(regexp = "\\s*(\\d{1,9})?\\s*") String corrects) {
+                            @Size(max = 220) String corrects) {
         BigDecimal amountValue() { return new BigDecimal(amount.trim()); }
-        Integer correctsValue() { return corrects == null || corrects.isBlank() ? null : Integer.valueOf(corrects.trim()); }
+        String correctsValue() { return corrects == null || corrects.isBlank() ? null : corrects.trim(); }
     }
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
@@ -105,7 +105,7 @@ public class ClaimController {
     public List<ClaimView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
         List<Claim> all = service.list(sheet);
-        Map<Integer, LocalDate> dateByNumber = new HashMap<>();
+        Map<String, LocalDate> dateByNumber = new HashMap<>();
         all.stream().filter(c -> c.getNumber() != null).forEach(c -> dateByNumber.put(c.getNumber(), c.getDate()));
         return all.stream().map(c -> ClaimView.of(c, c.getCorrects() == null ? c.getDate()
                 : dateByNumber.getOrDefault(c.getCorrects(), c.getDate()))).toList();

@@ -34,6 +34,10 @@ public class Setting {
      *  blank: the sheet's today. */
     public static final String POLICY_DATE = "policy-date";
 
+    /** Period numbering from (YYYY-MM-DD): while the sheet's today is on or after it, a claim opened is numbered within
+     *  its period; blank: off (sheet-wide numbers). */
+    public static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
+
     /** The late percent a sheet starts with. */
     public static final String DEFAULT_LATE_PCT = "0.00";
 

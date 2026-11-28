@@ -3,6 +3,8 @@ package net.officefloor.hq.app.claims;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
@@ -15,5 +17,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
     /** The sheet's claim with the given number (numbers are unique on a sheet). */
-    Optional<Claim> findFirstBySheetIdAndNumber(String sheetId, Integer number);
+    Optional<Claim> findFirstBySheetIdAndNumber(String sheetId, String number);
+
+    /** The last place given out in one of the sheet's period-numbering sequences; null when none yet. */
+    @Query("select max(c.numberInSeq) from Claim c where c.sheetId = :sheetId and c.numberSeq = :seq")
+    Integer lastInSequence(@Param("sheetId") String sheetId, @Param("seq") String seq);
 }

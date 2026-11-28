@@ -9,7 +9,7 @@ export type Settings = { values: Record<string, string | null> };
 /** A role the sheet gives a user name; a name with none is a clerk. */
 export type RoleRow = { user: string; role: string };
 
-export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms', 'late-pct', 'policy-date'] as const;
+export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
 
 /** The floor a sheet starts with. */
 export const DEFAULT_FLOOR = '1.00';
@@ -63,6 +63,9 @@ export const LATE_PCT = /^\d{1,5}(\.\d{1,2})?$/;
 
 /** A policy date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
 export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
+
+/** A period-numbering-from date the form accepts: blank (off) or a date YYYY-MM-DD. */
+export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** What a claim's live figures are worked from: the sheet's late percent, terms and today (for its late charge), and its
  *  policy date (blank: the sheet's today), which decides how each claim rounds. */
