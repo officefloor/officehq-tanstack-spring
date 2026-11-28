@@ -26,13 +26,13 @@ public class PeriodController {
 
     /** A period as the screen shows it; a closed one carries each person's fixed due-total for it. */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
-            String closedTotal, Map<Long, String> personTotals, boolean soft) {
+            String closedTotal, Map<Long, String> personTotals, boolean soft, Integer cap) {
         static PeriodView of(Period p) {
             Map<Long, String> fixed = new LinkedHashMap<>();
             p.getPersonTotals().forEach((id, t) -> fixed.put(id, t.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), fixed,
-                    p.isSoft());
+                    p.isSoft(), p.getCap());
         }
     }
 
@@ -45,7 +45,20 @@ public class PeriodController {
             @NotBlank @Size(max = 100) @Pattern(regexp = "\\s*\\S+\\s*") String name,
             @NotBlank @Size(max = 20) String from,
             @NotBlank @Size(max = 20) String to,
+            @Size(max = 20) String cap,
             @NotBlank @Size(max = 100) String by) {
+
+        /** The cap: blank for none, else a whole number of at least 1. */
+        Integer capValue() {
+            if (cap == null || cap.isBlank()) {
+                return null;
+            }
+            String v = cap.trim();
+            if (!v.matches("\\d{1,9}") || Integer.parseInt(v) < 1) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "cap must be a whole number of at least 1");
+            }
+            return Integer.parseInt(v);
+        }
 
         static LocalDate date(String v, String field) {
             try {
@@ -72,7 +85,7 @@ public class PeriodController {
     @PostMapping
     public PeriodView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @Valid @RequestBody PeriodForm body) {
         return PeriodView.of(service.add(sheet.trim(), body.name().trim(), PeriodForm.date(body.from(), "from"),
-                PeriodForm.date(body.to(), "to"), body.by().trim()));
+                PeriodForm.date(body.to(), "to"), body.capValue(), body.by().trim()));
     }
 
     /** The generate form: a from and to date (yyyy-mm-dd; blank: the sheet's today). */

@@ -48,6 +48,12 @@ public class PeriodService {
      */
     @Transactional
     public Period add(String sheetId, String name, LocalDate from, LocalDate to, String by) {
+        return add(sheetId, name, from, to, null, by);
+    }
+
+    /** Add a period, as above, with a cap on each person's open claims in it (null: none). */
+    @Transactional
+    public Period add(String sheetId, String name, LocalDate from, LocalDate to, Integer cap, String by) {
         if (from.isAfter(to)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "from must be on or before to");
         }
@@ -61,11 +67,17 @@ public class PeriodService {
         }
         Period saved;
         try {
-            saved = periods.saveAndFlush(new Period(sheetId, name, from, to));
+            Period period = new Period(sheetId, name, from, to);
+            period.setCap(cap);
+            saved = periods.saveAndFlush(period);
         } catch (DataIntegrityViolationException e) {
             throw nameInUse();
         }
-        audit.change("PERIOD_ADDED", sheetId, by, "period", name, "from", from, "to", to);
+        if (cap != null) {
+            audit.change("PERIOD_ADDED", sheetId, by, "period", name, "from", from, "to", to, "cap", cap);
+        } else {
+            audit.change("PERIOD_ADDED", sheetId, by, "period", name, "from", from, "to", to);
+        }
         return saved;
     }
 

@@ -16,6 +16,8 @@ export type Period = {
   personTotals: Record<string, string>;
   /** Soft-closed: its figures are fixed (closed is true too), but its claims can still change. */
   soft: boolean;
+  /** The most OPEN or PENDING claims a person may have in the period; null: no cap. */
+  cap: number | null;
 };
 
 export const periodsKey = (sheet: string) => ['sheet', sheet, 'periods'] as const;

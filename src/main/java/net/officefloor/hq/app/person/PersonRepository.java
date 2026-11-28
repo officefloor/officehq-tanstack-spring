@@ -22,6 +22,11 @@ public interface PersonRepository extends JpaRepository<Person, Long> {
 
     Optional<Person> findByIdAndSheetId(Long id, String sheetId);
 
+    /** The person, locked for update until the transaction ends. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Person p where p.id = :id")
+    Optional<Person> findForUpdate(@Param("id") Long id);
+
     /** The person on the sheet with this name, compared without regard to case. */
     Optional<Person> findBySheetIdAndNameIgnoreCase(String sheetId, String name);
 

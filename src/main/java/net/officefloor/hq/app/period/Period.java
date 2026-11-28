@@ -44,6 +44,10 @@ public class Period {
     @Column(name = "soft", nullable = false)
     private boolean soft;
 
+    /** The most open (OPEN or PENDING) claims a person may have in the period; null: no cap. */
+    @Column(name = "claim_cap")
+    private Integer cap;
+
     @Column(name = "closed_total")
     private BigDecimal closedTotal;
 
@@ -119,6 +123,15 @@ public class Period {
     /** Whether the period is fully closed: no claim dated inside it may change. */
     public boolean isHardClosed() {
         return closed && !soft;
+    }
+
+    /** The most open (OPEN or PENDING) claims a person may have in the period; null: no cap. */
+    public Integer getCap() {
+        return cap;
+    }
+
+    public void setCap(Integer cap) {
+        this.cap = cap;
     }
 
     public BigDecimal getClosedTotal() {

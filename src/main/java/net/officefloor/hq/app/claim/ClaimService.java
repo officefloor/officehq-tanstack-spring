@@ -251,6 +251,26 @@ public class ClaimService {
     }
 
     /**
+     * Refuse opening a claim whose period caps each person's open claims when its person already has
+     * that many OPEN or PENDING claims in the period. The person row is locked meanwhile, so two users
+     * opening at once cannot both pass the cap.
+     */
+    private void requireUnderCap(String sheetId, Claim claim) {
+        periods.periodOn(sheetId, claim.getPeriodDate()).filter(p -> p.getCap() != null).ifPresent(p -> {
+            people.findForUpdate(claim.getPersonId());
+            long open = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, claim.getPersonId()).stream()
+                    .filter(c -> !c.getId().equals(claim.getId()))
+                    .filter(c -> c.getStatus().isOpen())
+                    .filter(c -> p.contains(c.getPeriodDate()))
+                    .count();
+            if (open >= p.getCap()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "the person already has " + p.getCap() + " open claims in period " + p.getName());
+            }
+        });
+    }
+
+    /**
      * The due-by a person's claim dated on a date is fixed with now: the terms-th business day after its
      * date, skipping weekends and the holidays on the sheet now.
      */
@@ -529,6 +549,7 @@ public class ClaimService {
         }
         if (next == ClaimStatus.OPEN) {
             requireNote(sheetId, claim, dueNow(sheetId, person, claim));
+            requireUnderCap(sheetId, claim);
         }
         if (next == ClaimStatus.SETTLED && !withinClerkLimit(sheetId, by, due)) {
             // above the clerk limit: the claim waits for a steward's approval, its figure live meanwhile

@@ -31,8 +31,8 @@ function Periods() {
   return <PeriodsPanel key={sheet} />;
 }
 
-type Form = { name: string; from: string; to: string };
-const EMPTY: Form = { name: '', from: '', to: '' };
+type Form = { name: string; from: string; to: string; cap: string };
+const EMPTY: Form = { name: '', from: '', to: '', cap: '' };
 
 /**
  * A person's live due-total for a period: the due as shown now of their claims dated in it that
@@ -217,6 +217,7 @@ function PeriodsPanel() {
         name: v.name.trim(),
         from: v.from.trim(),
         to: v.to.trim(),
+        cap: v.cap.trim(),
         by: user,
       }),
     onSuccess: async () => {
@@ -247,13 +248,14 @@ function PeriodsPanel() {
         <input data-testid="period-form-name" placeholder="Name" value={form.name} onChange={(e) => change({ name: e.target.value })} />
         <input data-testid="period-form-from" placeholder="From yyyy-mm-dd" value={form.from} onChange={(e) => change({ from: e.target.value })} />
         <input data-testid="period-form-to" placeholder="To yyyy-mm-dd" value={form.to} onChange={(e) => change({ to: e.target.value })} />
+        <input data-testid="period-form-cap" placeholder="Open-claim cap (blank: none)" inputMode="numeric" value={form.cap} onChange={(e) => change({ cap: e.target.value })} />
         <button type="submit" data-testid="period-form-submit" disabled={add.isPending}>
           Add period
         </button>
         {add.isError && (
           <span data-testid="period-form-error">
             Enter a name not already used, and a from and to date as yyyy-mm-dd (from on or before to) that
-            overlap no other period.
+            overlap no other period; a cap, if given, a whole number of at least 1.
           </span>
         )}
       </form>
@@ -267,6 +269,7 @@ function PeriodsPanel() {
             <th>Due</th>
             <th>Closed</th>
             <th>FY</th>
+            <th>Cap</th>
             <th></th>
           </tr>
         </thead>
@@ -285,6 +288,7 @@ function PeriodsPanel() {
               </td>
               <td data-testid="period-closed">{p.soft ? 'soft' : p.closed ? 'yes' : 'no'}</td>
               <td data-testid="period-fy">{fiscalStart === undefined ? '' : fiscalYearOf(p.from, fiscalStart)}</td>
+              <td data-testid="period-cap">{p.cap ?? ''}</td>
               <td>
                 <PeriodActions period={p} />
               </td>
