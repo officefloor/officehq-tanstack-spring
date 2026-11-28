@@ -4,11 +4,14 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { useClaims } from '../claims/claims';
-import { personDue } from '../rates/due.slot';
-import { format, useRates } from '../rates/rates';
-import { useCap, useFloor, useLate } from '../settings/settings';
+import { addDays } from '../overdue/overdue';
+import { claimDue, format, useRates } from '../rates/rates';
+import { useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
-import { peopleKey, usePeople, type Person } from './people';
+import { gradesOf, peopleKey, usePeople, type Person } from './people';
+
+/** How many days, up to and including the sheet's today, a settled claim stays in its patrons' backing. */
+const BACKING_DAYS = 90;
 
 function PatronsHead() {
   return (
@@ -20,8 +23,9 @@ function PatronsHead() {
 }
 
 // A person's patrons (names, sorted), and the action that names one more, one at a time: any other person on the
-// sheet, not one already named. Their backing is their patrons' due-totals added up, skipping those that are n/a;
-// 0.00 with no patrons.
+// sheet, not one already named. Their backing is their patrons' settled figures added up: each patron's SETTLED claims
+// dated within the 90 days up to and including the sheet's today, each at its frozen figure (skipping one that is
+// n/a); 0.00 with none.
 function PersonPatrons({ sheet, personId }: { sheet: string; personId: number }) {
   const qc = useQueryClient();
   const people = usePeople(sheet);
@@ -30,7 +34,6 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const cap = useCap(sheet);
   const [chosen, setChosen] = useState('');
   const once = useSubmitOnce();
   const add = useMutation({
@@ -46,10 +49,14 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   const person = all.find((p) => p.id === personId);
   const patrons = all.filter((p) => person?.patronIds.includes(p.id));
   const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  const backing = patrons.reduce(
-    (s, p) => s + (personDue(p, claims.data ?? [], rates.data, today, floor, late, cap) ?? 0n),
-    0n,
-  );
+  const from = today === undefined ? undefined : addDays(today, -(BACKING_DAYS - 1));
+  const backing = patrons.reduce((s, p) => {
+    const recent = (claims.data ?? []).filter(
+      (c) => c.personId === p.id && c.status === 'SETTLED' && from !== undefined && today !== undefined
+        && c.date >= from && c.date <= today,
+    );
+    return recent.reduce((t, c) => t + (claimDue(c, gradesOf(p), rates.data, floor, late) ?? 0n), s);
+  }, 0n);
   const others = all.filter((p) => p.id !== personId);
 
   return (
