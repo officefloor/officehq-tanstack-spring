@@ -106,6 +106,22 @@ export function periodsCsv(info: SheetInfo, people: Person[], claims: Claim[], r
   return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
 }
 
+/**
+ * The people of the whole tree as CSV: a header line, then one line per person — each sheet's people
+ * in its list order, with their grade on that sheet's today and due-total as that sheet shows them.
+ */
+export function treeCsv(sheets: { id: string; info: SheetInfo; people: Person[]; claims: Claim[]; rates: Rate[] }[]): string {
+  const lines = [['sheet', 'name', 'grade', 'due-total']];
+  for (const s of sheets) {
+    const late = lateOf(s.info);
+    const byGrade = ratesOn(s.rates, s.info.today);
+    for (const p of s.people) {
+      lines.push([s.id, p.name, gradeOn(p, s.info.today) ?? '', personDueTotal(p, s.claims, s.rates, byGrade, s.info.floor, late)]);
+    }
+  }
+  return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+}
+
 export function saveFile(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
@@ -164,6 +180,24 @@ function ExportPeople() {
       saveFile(`periods-${sheet}.csv`, periodsCsv(info, people, claims, rates, periods));
     },
   });
+  const exportTree = useMutation({
+    mutationFn: async () => {
+      const all = await getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/whole-tree`);
+      // this sheet first, then the other sheets of the tree by sheet id
+      const ids = [sheet, ...all.filter((id) => id !== sheet).sort()];
+      const sheets = await Promise.all(ids.map(async (id) => {
+        const base = `/api/sheets/${encodeURIComponent(id)}`;
+        const [info, people, claims, rates] = await Promise.all([
+          getJson<SheetInfo>(base),
+          getJson<Person[]>(`${base}/people`),
+          getJson<Claim[]>(`${base}/claims`),
+          getJson<Rate[]>(`${base}/rates`),
+        ]);
+        return { id, info, people, claims, rates };
+      }));
+      saveFile(`tree-${sheet}.csv`, treeCsv(sheets));
+    },
+  });
   if (!user || !sheet) return null;
 
   return (
@@ -199,6 +233,14 @@ function ExportPeople() {
         onClick={() => exportPeriods.mutate()}
       >
         Export periods (CSV)
+      </button>
+      <button
+        type="button"
+        data-testid="export-tree"
+        disabled={exportTree.isPending}
+        onClick={() => exportTree.mutate()}
+      >
+        Export tree people (CSV)
       </button>
     </section>
   );

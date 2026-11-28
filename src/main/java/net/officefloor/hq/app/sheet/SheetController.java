@@ -348,6 +348,15 @@ public class SheetController {
         return service.descendants(id.trim());
     }
 
+    /**
+     * The ids of every sheet of the sheet's whole tree (its root and all the root's descendants, the
+     * sheet itself included), by sheet id.
+     */
+    @GetMapping("/{id}/whole-tree")
+    public java.util.List<String> wholeTree(@PathVariable @NotBlank @Size(max = 100) String id) {
+        return service.wholeTree(id.trim()).stream().sorted().toList();
+    }
+
     /** The ids of the other sheets of the sheet's tree (its ancestors and descendants), by sheet id. */
     @GetMapping("/{id}/tree")
     public java.util.List<String> tree(@PathVariable @NotBlank @Size(max = 100) String id) {
