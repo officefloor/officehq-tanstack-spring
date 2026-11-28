@@ -1,0 +1,203 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index ea9ae947..b200dd34 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -80,6 +80,21 @@ export function isReviewLate(c: Claim, sla: number | null | undefined, today: st
+   return d.toISOString().slice(0, 10) < today;
+ }
+ 
++/**
++ * Whether a claim is pending-late: it is PENDING, the sheet has a pending SLA (days), and its pending day
++ * (the sheet's today when it last went to PENDING, from its status log) plus the SLA is before today.
++ */
++export function isPendingLate(c: Claim, sla: number | null | undefined, today: string): boolean {
++  if (c.status !== 'PENDING' || sla === null || sla === undefined || !today) return false;
++  const history = c.history ?? [];
++  let pendingDay: string | undefined;
++  for (const h of history) if (h.status === 'PENDING') pendingDay = h.on;
++  if (pendingDay === undefined) return false;
++  const d = new Date(`${pendingDay}T00:00:00Z`);
++  d.setUTCDate(d.getUTCDate() + sla);
++  return d.toISOString().slice(0, 10) < today;
++}
++
+ /**
+  * The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it: the last
+  * status it took on or before that day; undefined when it was added after it. A claim with no log is
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 1d7955e0..944617f0 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -7,7 +7,7 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
+ import { postJson, putJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import type { Person } from '../people/people';
+-import { claimsKey, retiredIds, isReviewLate, sumAmounts, tagsOf, useClaims } from './claims';
++import { claimsKey, retiredIds, isReviewLate, isPendingLate, sumAmounts, tagsOf, useClaims } from './claims';
+ import type { Claim } from './claims';
+ import { claimDue, useRates } from '../rates/rates';
+ import { claimPeriodDate, periodOf, usePeriods } from '../periods/periods';
+@@ -947,6 +947,7 @@ function PersonClaims({ person }: { person: Person }) {
+   const terms = useSheetTerms();
+   const today = useSheetToday();
+   const reviewSla = useSheetInfo().data?.reviewSla;
++  const pendingSla = useSheetInfo().data?.pendingSla;
+   const late = useSheetLate();
+   const periods = usePeriods();
+   const queryClient = useQueryClient();
+@@ -1076,6 +1077,7 @@ function PersonClaims({ person }: { person: Person }) {
+               <td data-testid="claim-status">{c.status}</td>
+               <td data-testid="claim-review-assigned">{c.reviewAssigned ?? ''}</td>
+               <td data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</td>
++              <td data-testid="claim-pending-late">{isPendingLate(c, pendingSla, today) ? 'yes' : 'no'}</td>
+               <td data-testid="claim-batch">{c.settleBatch ?? ''}</td>
+               <td data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</td>
+               <td data-testid="claim-held">{c.held ? 'yes' : 'no'}</td>
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 2c8a1199..197babef 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -63,6 +63,9 @@ import { useFig } from '../locale/locale';
+ // The review SLA (a whole number of days; blank: none; not dated): a REVIEW claim whose review day (the
+ // sheet's today when it went to REVIEW) plus that many days is before the sheet's today is review-late.
+ 
++// The pending SLA (a whole number of days; blank: none; not dated): a PENDING claim whose pending day (the
++// sheet's today when it last went to PENDING) plus that many days is before the sheet's today is pending-late.
++
+ // The pot (two decimals; blank: none; not dated): each member of a balanced pool shows their cut of it.
+ 
+ // The alert threshold (two decimals; blank: off; not dated): after a change's rollup lines, each person whose
+@@ -88,9 +91,9 @@ const GRADES = ['A', 'B', 'C'] as const;
+ const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+ type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
+ const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
+-type Key = PermKey | 'clerk-limit' | 'clerk-limit-A' | 'clerk-limit-B' | 'clerk-limit-C' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'escalate-after' | 'review-sla' | 'max-open' | 'entry-date' | 'pot' | 'alert-threshold' | 'proof-kinds' | 'parent' | 'fiscal-start-month' | 'rounding' | 'default-grade' | 'score-mid' | 'score-high' | 'score-log';
+-const KEYS: Key[] = ['clerk-limit', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'grace-days', 'escalate-after', 'review-sla', 'max-open', 'entry-date', 'pot', 'alert-threshold', 'proof-kinds', 'parent', 'fiscal-start-month', 'rounding', 'default-grade', 'score-mid', 'score-high', 'score-log', ...PERM_KEYS];
+-const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'review-threshold': '', 'grace-days': '', 'escalate-after': '', 'review-sla': '', 'max-open': '', 'entry-date': '', pot: '', 'alert-threshold': '', 'proof-kinds': '', parent: '', 'fiscal-start-month': '', rounding: '', 'default-grade': '', 'score-mid': '', 'score-high': '', 'score-log': '' };
++type Key = PermKey | 'clerk-limit' | 'clerk-limit-A' | 'clerk-limit-B' | 'clerk-limit-C' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'escalate-after' | 'review-sla' | 'pending-sla' | 'max-open' | 'entry-date' | 'pot' | 'alert-threshold' | 'proof-kinds' | 'parent' | 'fiscal-start-month' | 'rounding' | 'default-grade' | 'score-mid' | 'score-high' | 'score-log';
++const KEYS: Key[] = ['clerk-limit', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'grace-days', 'escalate-after', 'review-sla', 'pending-sla', 'max-open', 'entry-date', 'pot', 'alert-threshold', 'proof-kinds', 'parent', 'fiscal-start-month', 'rounding', 'default-grade', 'score-mid', 'score-high', 'score-log', ...PERM_KEYS];
++const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', 'clerk-limit-A': '', 'clerk-limit-B': '', 'clerk-limit-C': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'review-threshold': '', 'grace-days': '', 'escalate-after': '', 'review-sla': '', 'pending-sla': '', 'max-open': '', 'entry-date': '', pot: '', 'alert-threshold': '', 'proof-kinds': '', parent: '', 'fiscal-start-month': '', rounding: '', 'default-grade': '', 'score-mid': '', 'score-high': '', 'score-log': '' };
+ /** The settings saved from a from-date; the policy date, the period numbering from-date and the permission matrix are not dated. */
+ const DATED = new Set<Key>(['clerk-limit', 'clerk-limit-A', 'clerk-limit-B', 'clerk-limit-C', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'rounding']);
+ type Change = { key: Key; value: string; from?: string };
+@@ -277,6 +280,10 @@ function SettingsPanel() {
+           Review SLA {field('review-sla', 'Days (blank: none)', 'numeric')}
+         </label>{' '}
+         now <span data-testid="setting-review-sla-current">{fig(info.data?.reviewSla ?? '')}</span>{' '}
++        <label>
++          Pending SLA {field('pending-sla', 'Days (blank: none)', 'numeric')}
++        </label>{' '}
++        now <span data-testid="setting-pending-sla-current">{fig(info.data?.pendingSla ?? '')}</span>{' '}
+         <label>
+           Max open claims per person {field('max-open', 'Number (blank: none)', 'numeric')}
+         </label>{' '}
+diff --git a/src/main/frontend/features/sheet/sheet.ts b/src/main/frontend/features/sheet/sheet.ts
+index 47adab7d..383a2a17 100644
+--- a/src/main/frontend/features/sheet/sheet.ts
++++ b/src/main/frontend/features/sheet/sheet.ts
+@@ -13,7 +13,7 @@ export type Dated = { from: string; value: string | null };
+  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
+  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
+  */
+-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; gradeClerkLimit?: Record<string, string | null>; noteThreshold?: string | null; reviewThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; proofKinds?: string | null; rounding?: string | null; defaultGrade?: string | null; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string | null; maxOpen?: number | null };
++export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; gradeClerkLimit?: Record<string, string | null>; noteThreshold?: string | null; reviewThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; pendingSla?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; proofKinds?: string | null; rounding?: string | null; defaultGrade?: string | null; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string | null; maxOpen?: number | null };
+ 
+ /** The sheet's starting floor and late percent: in force before every from-date recorded. */
+ export const START_FLOOR = '1.00';
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index b24b5b01..717ce6ee 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -4,7 +4,7 @@ import type { Person } from '../people/people';
+ import type { Claim } from '../claims/claims';
+ import type { Rate } from '../rates/rates';
+ import type { Late } from '../sheet/sheet';
+-import { heldIds, isActive, isReviewLate, useClaims } from '../claims/claims';
++import { heldIds, isActive, isReviewLate, isPendingLate, useClaims } from '../claims/claims';
+ import { difference, sumKnown, useRateByGrade, useRates } from '../rates/rates';
+ import { personDueTotal, sheetDueTotalClassicOf } from '../rates/rates.slot';
+ import { periodDueTotal, periodDueTotalClassic } from '../periods/periods.slot';
+@@ -44,6 +44,7 @@ function Summary() {
+   const floor = useSheetFloor();
+   const late = useSheetLate();
+   const reviewSla = useSheetInfo().data?.reviewSla;
++  const pendingSla = useSheetInfo().data?.pendingSla;
+   const ready =
+     people.isSuccess && claims.isSuccess && rates.isSuccess && periods.isSuccess && today !== '' && floor !== '' && late !== undefined;
+   if (!ready) return <section data-testid="summary" />;
+@@ -128,6 +129,12 @@ function Summary() {
+           {claims.data.filter((c) => isReviewLate(c, reviewSla, today)).length}
+         </span>
+       </p>
++      <p>
++        Pending-late claims:{' '}
++        <span data-testid="summary-pending-late-count">
++          {claims.data.filter((c) => isPendingLate(c, pendingSla, today)).length}
++        </span>
++      </p>
+       <table data-testid="summary-void-reasons">
+         <thead>
+           <tr>
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/Settings.java b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+index 5b2cccbf..d859f030 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/Settings.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/Settings.java
+@@ -31,6 +31,8 @@ public final class Settings {
+     public static final String ESCALATE_AFTER = "escalate-after";
+     /** Review SLA: a whole number of days, not dated; none: no SLA (no REVIEW claim is late). */
+     public static final String REVIEW_SLA = "review-sla";
++    /** Pending SLA: a whole number of days, not dated; none: no SLA (no PENDING claim is late). */
++    public static final String PENDING_SLA = "pending-sla";
+     /** The maximum of open claims per person: a whole number, not dated; none: no maximum. */
+     public static final String MAX_OPEN = "max-open";
+     /** The score bands' mid threshold: a whole number (may be negative), not dated; none: no bands. */
+@@ -240,6 +242,12 @@ public final class Settings {
+         return v == null ? null : Integer.valueOf(v);
+     }
+ 
++    /** The sheet's pending SLA in days (not dated); none: no SLA. */
++    public Integer pendingSla() {
++        String v = valueOn(PENDING_SLA, null);
++        return v == null ? null : Integer.valueOf(v);
++    }
++
+     /** The sheet's maximum of open (OPEN or PENDING) claims per person (not dated); none: no maximum. */
+     public Integer maxOpen() {
+         String v = valueOn(MAX_OPEN, null);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 13881c76..925ac4a0 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -45,7 +45,7 @@ public class SheetController {
+             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
+             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
+             String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
+-            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen) {
++            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
+         static SheetView of(Sheet s, Settings settings) {
+             LocalDate today = s.getToday();
+             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
+@@ -93,7 +93,7 @@ public class SheetController {
+                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
+                     settings.reviewSla(), String.join(",", settings.proofKinds()),
+                     settings.defaultGradeRecorded(), gradeClerkLimit,
+-                    settings.scoreMid(), settings.scoreHigh(), settings.scoreLog() ? Settings.ON : null, settings.maxOpen());
++                    settings.scoreMid(), settings.scoreHigh(), settings.scoreLog() ? Settings.ON : null, settings.maxOpen(), settings.pendingSla());
+         }
+     }
+ 
+@@ -530,6 +530,14 @@ public class SheetController {
+                 body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
+     }
+ 
++    /** Change the sheet's pending SLA (a whole number of days, 0 to 36500; blank: none); not dated. */
++    @PutMapping("/{id}/settings/pending-sla")
++    public SheetView setPendingSla(@PathVariable @NotBlank @Size(max = 100) String id,
++            @Valid @RequestBody GradeTermsForm body) {
++        return view(service.setUndated(id.trim(), Settings.PENDING_SLA,
++                body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
++    }
++
+     /** Change the sheet's maximum of open claims per person (a whole number; blank: none); not dated. */
+     @PutMapping("/{id}/settings/max-open")
+     public SheetView setMaxOpen(@PathVariable @NotBlank @Size(max = 100) String id,
