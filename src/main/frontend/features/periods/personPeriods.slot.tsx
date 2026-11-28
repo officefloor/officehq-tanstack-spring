@@ -4,18 +4,24 @@ import { useClaims } from '../claims/claims';
 import { useRateByGrade, useRates } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import { usePeriods } from './periods';
-import { personPeriodDue } from './periods.slot';
+import { personPeriodCarried, personPeriodDue } from './periods.slot';
+import { Fragment } from 'react';
 import { useFig } from '../locale/locale';
 
 // Each person's due-total for every period on the sheet: the due of their claims that count dated
 // in it — live while the period is open, fixed when it was closed (0.00 for a person added since).
+// Beside it, the period's carried figure: the due of their claims that count from an earlier period
+// (one ending before it starts) still OPEN or PENDING at its end by the status log (0.00 when none).
 
 function PersonPeriodHeads() {
   const periods = usePeriods();
   return (
     <>
       {(periods.data ?? []).map((p) => (
-        <th key={p.id}>{p.name} due</th>
+        <Fragment key={p.id}>
+          <th>{p.name} due</th>
+          <th>{p.name} carried</th>
+        </Fragment>
       ))}
     </>
   );
@@ -34,9 +40,14 @@ function PersonPeriodCells({ person }: { person: Person }) {
   return (
     <>
       {(periods.data ?? []).map((p) => (
-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
-          {fig(p.closed || ready ? personPeriodDue(p, person, claims.data ?? [], rates.data ?? [], byGrade, floor, late!) : '')}
-        </td>
+        <Fragment key={p.id}>
+          <td data-testid={`person-period-${p.name}-due-total`}>
+            {fig(p.closed || ready ? personPeriodDue(p, person, claims.data ?? [], rates.data ?? [], byGrade, floor, late!) : '')}
+          </td>
+          <td data-testid={`person-period-${p.name}-carried`}>
+            {fig(ready ? personPeriodCarried(p, periods.data ?? [], person, claims.data ?? [], rates.data ?? [], byGrade, floor, late!) : '')}
+          </td>
+        </Fragment>
       ))}
     </>
   );
