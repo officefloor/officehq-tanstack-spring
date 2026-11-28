@@ -1032,6 +1032,14 @@ function PersonClaims({ person }: { person: Person }) {
       setEditing(null);
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
+    // a refused save of the editor shows its error and hands the shared form back to adding: the
+    // editor is closed (its lock released), so the next submit adds a claim rather than re-saving
+    onError: (_e, v) => {
+      if (v.id === null) return;
+      unlock.mutate(v.id);
+      setEditing((e) => (e === v.id ? null : e));
+      setForm(EMPTY);
+    },
   });
   const submitSave = useSubmitOnce(save);
 
