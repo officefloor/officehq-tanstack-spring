@@ -150,6 +150,10 @@ public class PersonController {
     public record MergeForm(Long intoId, @NotBlank @Size(max = 100) String by) {
     }
 
+    /** The merge-undo form: who is acting. */
+    public record MergeUndoForm(@NotBlank @Size(max = 100) String by) {
+    }
+
     /** The transfer-undo form: who is acting. */
     public record TransferUndoForm(@NotBlank @Size(max = 100) String by) {
     }
@@ -398,6 +402,14 @@ public class PersonController {
     public void transfer(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody TransferForm body) {
         transfers.transfer(sheet.trim(), id, body.toSheet(), body.by().trim());
+    }
+
+    /** Undo the last merge into the person: the merged person is back on the sheet. */
+    @PostMapping("/{id}/merge-undo")
+    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NO_CONTENT)
+    public void mergeUndo(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody MergeUndoForm body) {
+        merges.undo(sheet.trim(), id, body.by().trim());
     }
 
     /** Undo the transfer that brought the person to this sheet: they go back to the sheet they came from. */

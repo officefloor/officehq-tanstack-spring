@@ -414,6 +414,16 @@ public class Person {
         aliases.add(new PersonAlias(alias));
     }
 
+    /** The ids of the person's alias records, in the order they were added. */
+    public List<Long> getAliasIds() {
+        return aliases.stream().map(PersonAlias::getId).toList();
+    }
+
+    /** Remove the alias records with these ids (those a merge gave the person, when it is undone). */
+    public void removeAliases(java.util.Collection<Long> ids) {
+        aliases.removeIf(a -> a.getId() != null && ids.contains(a.getId()));
+    }
+
     /** The sheet's today when the person arrived here by a transfer; null if they did not arrive by one. */
     public LocalDate getArrivedOn() {
         return arrivedOn;
