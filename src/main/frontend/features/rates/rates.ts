@@ -99,6 +99,11 @@ export function sumKnown(values: string[]): string {
   return show(values.filter((v) => v !== NA).reduce((t, v) => t + hundredths(v), 0n));
 }
 
+/** One two-decimal value less another, exactly ("-1.50" when lower). */
+export function difference(value: string, less: string): string {
+  return show(hundredths(value) - hundredths(less));
+}
+
 /**
  * Equal shares of 100.00 for a number of parties, in order: each 100.00 / count rounded half to even
  * to two decimals, the remainder (100.00 less the shares added up) going to the first.
