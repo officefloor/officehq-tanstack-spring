@@ -47,6 +47,10 @@ public class Claim {
     @Column(name = "settled_due", precision = 14, scale = 2)
     private BigDecimal settledDue;
 
+    /** The signed-in name that opened the claim; null while it has never been opened. */
+    @Column(name = "opened_by", length = 200)
+    private String openedBy;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -66,6 +70,7 @@ public class Claim {
     public ClaimStatus getStatus() { return status; }
     public Integer getNumber() { return number; }
     public BigDecimal getSettledDue() { return settledDue; }
+    public String getOpenedBy() { return openedBy; }
 
     public void setAmount(BigDecimal amount) { this.amount = amount; }
     public void setDate(LocalDate date) { this.date = date; }
@@ -73,4 +78,5 @@ public class Claim {
     public void setStatus(ClaimStatus status) { this.status = status; }
     public void setNumber(Integer number) { this.number = number; }
     public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
+    public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
 }

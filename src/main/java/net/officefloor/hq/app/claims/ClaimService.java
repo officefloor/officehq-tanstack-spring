@@ -63,7 +63,8 @@ public class ClaimService {
         return saved;
     }
 
-    /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it. */
+    /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it, and
+     *  (403, nothing written) when the user settling it is the one who opened it. */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -72,9 +73,16 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        // four eyes: whoever opened a claim cannot also settle it
+        if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
+        }
         // the audit line carries the number the claim had, even when voiding clears it
         Integer number = claim.getNumber();
-        if (next == ClaimStatus.OPEN) number = sheets.nextClaimNumber(sheetId);
+        if (next == ClaimStatus.OPEN) {
+            number = sheets.nextClaimNumber(sheetId);
+            claim.setOpenedBy(user);
+        }
         claim.setNumber(next == ClaimStatus.VOID ? null : number);
         claim.setStatus(next);
         Person person = personOf(sheetId, claim.getPersonId());

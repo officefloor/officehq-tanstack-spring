@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { usePeople } from '../people/people';
@@ -96,6 +96,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
+            <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             {STATUS_ACTIONS.map(({ action, label }) => (
               <button
                 key={action}
@@ -117,7 +118,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             )}
             {act.isError && act.variables?.id === c.id && (
               <span data-testid="claim-error" role="alert">
-                {' '}A {c.status} claim cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.
+                {' '}{act.error instanceof HttpError && act.error.status === 403
+                  ? 'You opened this claim, so someone else must settle it.'
+                  : <>A {c.status} claim cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.</>}
               </span>
             )}
           </li>

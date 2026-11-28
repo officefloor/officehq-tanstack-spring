@@ -23,13 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClaimController {
 
     /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status, its number (null when none),
-     *  and the due fixed when it was settled (null when not settled, or settled while its grade had no rate). */
+     *  the due fixed when it was settled (null when not settled, or settled while its grade had no rate), and who opened it
+     *  (null when never opened). */
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
-                            Integer number, String settledDue) {
+                            Integer number, String settledDue, String openedBy) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
-                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    c.getOpenedBy());
         }
     }
 

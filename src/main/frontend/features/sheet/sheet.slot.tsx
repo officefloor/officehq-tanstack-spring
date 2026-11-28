@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { AppBar } from '../../slots/defs/appBar';
 import { asString, useSearchParam } from '../../url/useSearchParam';
@@ -19,6 +19,10 @@ function SheetPicker() {
   const session = useSession();
   const [current, setCurrent] = useSearchParam('sheet', asString);
   const [id, setId] = useState('');
+  // The current id shows once the sheet's data has been read, so the screen is not acted on half-loaded:
+  // some query keyed under the sheet exists, and none of them is still fetching.
+  const fetching = useIsFetching({ queryKey: ['sheet', current] });
+  const read = current !== '' && fetching === 0 && qc.getQueryCache().findAll({ queryKey: ['sheet', current] }).length > 0;
   const load = useMutation({
     mutationFn: (sheet: string) =>
       postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/load`, {}),
@@ -53,7 +57,7 @@ function SheetPicker() {
       <button type="submit" data-testid="sheet-load" disabled={load.isPending}>
         Load sheet
       </button>{' '}
-      Sheet: <strong data-testid="sheet-current-id">{current}</strong>
+      Sheet: <strong data-testid="sheet-current-id">{read ? current : ''}</strong>
       {load.isError && (
         <span data-testid="sheet-load-error" role="alert">
           Enter a sheet id (letters, digits, '.', '_' or '-').
