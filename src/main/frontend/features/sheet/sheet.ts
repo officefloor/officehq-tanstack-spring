@@ -13,7 +13,7 @@ export type Dated = { from: string; value: string | null };
  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
  */
-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; gradeClerkLimit?: Record<string, string | null>; noteThreshold?: string | null; reviewThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; pendingSla?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; proofKinds?: string | null; rounding?: string | null; defaultGrade?: string | null; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string | null; maxOpen?: number | null };
+export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; gradeClerkLimit?: Record<string, string | null>; noteThreshold?: string | null; reviewThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; escalateAfter?: number | null; reviewSla?: number | null; pendingSla?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null; fiscalStartMonth?: number; alertThreshold?: string | null; proofKinds?: string | null; rounding?: string | null; defaultGrade?: string | null; scoreMid?: number | null; scoreHigh?: number | null; scoreLog?: string | null; maxOpen?: number | null; policyVersions?: (string | null)[]; policyVersion?: number };
 
 /** The sheet's starting floor and late percent: in force before every from-date recorded. */
 export const START_FLOOR = '1.00';
@@ -27,6 +27,25 @@ export function datedOn(entries: Dated[] | undefined, date: string, start: strin
     value = e.value;
   }
   return value == null || value === '' ? start : value;
+}
+
+/**
+ * The policy version in force on a date: how many of the sheet's policy versions (their from-dates, in
+ * version order) have a from-date on or before it; one with no from-date counts always.
+ */
+export function policyVersionOn(froms: (string | null)[] | undefined, date: string): number {
+  return (froms ?? []).filter((f) => f == null || f <= date).length;
+}
+
+/**
+ * A person's cap: the one in force on the date of their latest claim that counts (`dates`: those
+ * claims' dates; none: the sheet's today); null: no cap.
+ */
+export function capOn(late: Late, dates: string[]): string | null {
+  if (!late.caps) return late.cap ?? null;
+  const latest = dates.reduce((m, d) => (d > m ? d : m), '') || late.today;
+  const v = datedOn(late.caps, latest, '');
+  return v === '' ? null : v;
 }
 
 /** The fiscal year (FY<yyyy>, by the calendar year its first day falls in) a date falls in, given the start month (1 to 12). */
@@ -75,7 +94,7 @@ export function useSheetTerms(): number | undefined {
  * is at most the cap less their cut total (not below 0.00). Cuts: each person's cut total (two decimals)
  * by person id, as the pools show it (none: no cuts).
  */
-export type Late = { pct: string; terms: number; today: string; policy: string; cap?: string | null; cuts?: Record<number, string>; floors?: Dated[]; pcts?: Dated[]; graces?: Record<string, Dated[]>; roundings?: Dated[] };
+export type Late = { pct: string; terms: number; today: string; policy: string; cap?: string | null; cuts?: Record<number, string>; floors?: Dated[]; pcts?: Dated[]; graces?: Record<string, Dated[]>; roundings?: Dated[]; caps?: Dated[] };
 
 /**
  * The grace days (setting grace-<grade>, dated) in force on a claim's date for the grade its person had
@@ -91,7 +110,7 @@ export function graceOn(late: Late | undefined, grade: string | undefined, date:
 export function lateOf(data: SheetInfo): Late {
   return {
     pct: data.latePct, terms: data.terms, today: data.today, policy: data.policyDate ?? data.today, cap: data.cap,
-    floors: data.dated?.floor ?? [], pcts: data.dated?.['late-pct'] ?? [], roundings: data.dated?.rounding ?? [],
+    floors: data.dated?.floor ?? [], caps: data.dated?.cap ?? [], pcts: data.dated?.['late-pct'] ?? [], roundings: data.dated?.rounding ?? [],
     graces: Object.fromEntries(
       Object.entries(data.dated ?? {}).filter(([k]) => /^grace-[ABC]$/.test(k)).map(([k, v]) => [k.slice('grace-'.length), v]),
     ),
@@ -122,6 +141,6 @@ export function useSheetLate(): Late | undefined {
   const data = useSheetInfo().data;
   const pools = usePools();
   if (!data) return undefined;
-  if (pools.isPending && data.cap != null) return undefined;
+  if (pools.isPending && (data.dated?.cap ?? []).length > 0) return undefined;
   return { ...lateOf(data), cuts: pools.isSuccess ? cutTotalsOf(pools.data) : {} };
 }

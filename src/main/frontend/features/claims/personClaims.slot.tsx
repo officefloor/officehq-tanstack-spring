@@ -11,7 +11,7 @@ import { claimsKey, retiredIds, isReviewLate, isPendingLate, sumAmounts, tagsOf,
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
 import { claimPeriodDate, periodOf, usePeriods } from '../periods/periods';
-import { graceOn, useSheetFloor, useSheetInfo, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
+import { graceOn, policyVersionOn, useSheetFloor, useSheetInfo, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { dueBy, isOverdue } from '../overdue/overdue';
 import { gradeOn, usePeople } from '../people/people';
 import { useSelectedClaims } from './selection';
@@ -1012,6 +1012,8 @@ function PersonClaims({ person }: { person: Person }) {
   const today = useSheetToday();
   const reviewSla = useSheetInfo().data?.reviewSla;
   const pendingSla = useSheetInfo().data?.pendingSla;
+  // the policy versions' from-dates: a claim shows the version in force on its date
+  const policyVersions = useSheetInfo().data?.policyVersions;
   const late = useSheetLate();
   const periods = usePeriods();
   const queryClient = useQueryClient();
@@ -1142,6 +1144,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-ref">{c.ref ?? ''}</td>
               <td data-testid="claim-tags">{tagsOf(c).join(', ')}</td>
               <td data-testid="claim-due">{fig(rates.isSuccess && floor && late ? claimDue(c, gradeOn(person, c.date), rates.data, floor, late) : (c.settledDue ?? ''))}</td>
+              <td data-testid="claim-policy">{policyVersions ? policyVersionOn(policyVersions, c.date) : ''}</td>
               <td data-testid="claim-corrects">{c.corrects ?? ''}</td>
               <td data-testid="claim-split-from">{c.splitFrom ?? ''}</td>
               <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>

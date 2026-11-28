@@ -220,11 +220,14 @@ public class RollupService {
                 .orElse(Late.NONE);
     }
 
-    /** The sheet's cap in force on its today, as the store holds it now (none: no cap). */
-    @Transactional(readOnly = true)
-    public BigDecimal cap(String sheetId) {
-        Late late = late(sheetId);
-        return late.settings().capOn(late.today());
+    /**
+     * A person's cap: the one in force on the date of their latest claim that counts (none counting: on
+     * the sheet's today); none: no cap.
+     */
+    public static BigDecimal personCap(Settings settings, List<Claim> counted, LocalDate today) {
+        LocalDate latest = counted.stream().map(Claim::getDate).filter(Objects::nonNull)
+                .max(java.util.Comparator.naturalOrder()).orElse(today);
+        return settings.capOn(latest);
     }
 
     /** A due-total held to the cap: at most the cap when there is one; n/a (none) is not capped. */
@@ -277,8 +280,7 @@ public class RollupService {
         List<Rate> sheetRates = chainRates(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
         Late late = late(sheetId);
-        BigDecimal cap = cap(sheetId);
-        Map<Long, BigDecimal> cuts = cap == null ? Map.of() : cutTotals(sheetId);
+        Map<Long, BigDecimal> cuts = late.settings().recorded().containsKey(Settings.CAP) ? cutTotals(sheetId) : Map.of();
         Map<Long, Figures> figures = new LinkedHashMap<>();
         BigDecimal claimedTotal = zero();
         List<BigDecimal> dues = new ArrayList<>();
@@ -302,7 +304,7 @@ public class RollupService {
                             shared.get(c.getId()), byId, sheetRates, late, sheetClaims))
                             .filter(Objects::nonNull).reduce(zero(), BigDecimal::add)
                             .add(parts.stream().reduce(zero(), BigDecimal::add)).setScale(2, RoundingMode.UNNECESSARY);
-            due = capped(cap, cuts.get(p.getId()), due);
+            due = capped(personCap(late.settings(), counted, today), cuts.get(p.getId()), due);
             BigDecimal overdue = counted.stream().filter(c -> late.overdue(c, p.gradeOn(c.getDate())))
                     .map(c -> figure(sheetRates, late, p, c, sheetClaims)).filter(Objects::nonNull)
                     .reduce(zero(), BigDecimal::add).setScale(2, RoundingMode.UNNECESSARY);
@@ -550,7 +552,7 @@ public class RollupService {
         }
         BigDecimal dueTotal = noRateToday && !anyFixed && parts.isEmpty() ? null
                 : kept.add(parts.stream().reduce(zero(), BigDecimal::add));
-        dueTotal = capped(late.settings().capOn(today), cut, dueTotal);
+        dueTotal = capped(personCap(late.settings(), counted, today), cut, dueTotal);
         return new Stated(counted, figures, dueTotal);
     }
 

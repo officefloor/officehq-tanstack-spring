@@ -89,6 +89,7 @@ public class SheetCloneService {
     private final ClaimService claimService;
     private final RollupService rollup;
     private final Audit audit;
+    private final net.officefloor.hq.app.sheet.PolicyVersionRepository policyVersions;
 
     public SheetCloneService(SheetService sheets, RoleService roles, SheetSettingRepository settings,
             SheetRoleRepository sheetRoles, RateRepository rates, RateVersionRepository rateVersions, HolidayRepository holidays,
@@ -97,7 +98,9 @@ public class SheetCloneService {
             PoolMemberRepository poolMembers, CrewRepository crews, CrewMemberRepository crewMembers,
             PeriodRepository periods, ClaimRepository claims,
             ClaimLogRepository logs, ClaimLineRepository lines, ClaimService claimService, RollupService rollup,
-            Audit audit, RetiredGradeRepository retiredGrades) {
+            Audit audit, RetiredGradeRepository retiredGrades,
+            net.officefloor.hq.app.sheet.PolicyVersionRepository policyVersions) {
+        this.policyVersions = policyVersions;
         this.retiredGrades = retiredGrades;
         this.sheets = sheets;
         this.roles = roles;
@@ -150,6 +153,9 @@ public class SheetCloneService {
             SheetSetting copy = new SheetSetting(to, s.getKey(), s.getFrom());
             copy.setValue(s.getValue());
             settings.save(copy);
+        }
+        for (net.officefloor.hq.app.sheet.PolicyVersion v : policyVersions.findBySheetIdOrderByNumberAsc(sheetId)) {
+            policyVersions.save(new net.officefloor.hq.app.sheet.PolicyVersion(to, v.getNumber(), v.getKey(), v.getFrom()));
         }
         for (SheetRole r : sheetRoles.findBySheetIdOrderByUserNameAsc(sheetId)) {
             sheetRoles.save(new SheetRole(to, r.getUserName(), r.getRole()));

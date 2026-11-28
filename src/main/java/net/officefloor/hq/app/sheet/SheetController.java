@@ -45,8 +45,9 @@ public class SheetController {
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
             String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla) {
-        static SheetView of(Sheet s, Settings settings) {
+            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, String scoreLog, Integer maxOpen, Integer pendingSla,
+            List<LocalDate> policyVersions, int policyVersion) {
+        static SheetView of(Sheet s, Settings settings, List<LocalDate> policyVersions) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
             for (String g : GRADES) {
@@ -93,7 +94,8 @@ public class SheetController {
                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
                     settings.reviewSla(), String.join(",", settings.proofKinds()),
                     settings.defaultGradeRecorded(), gradeClerkLimit,
-                    settings.scoreMid(), settings.scoreHigh(), settings.scoreLog() ? Settings.ON : null, settings.maxOpen(), settings.pendingSla());
+                    settings.scoreMid(), settings.scoreHigh(), settings.scoreLog() ? Settings.ON : null, settings.maxOpen(), settings.pendingSla(),
+                    policyVersions, policyVersions.size());
         }
     }
 
@@ -317,7 +319,7 @@ public class SheetController {
     }
 
     private SheetView view(Sheet sheet) {
-        return SheetView.of(sheet, service.settings(sheet.getId()));
+        return SheetView.of(sheet, service.settings(sheet.getId()), service.policyVersionFroms(sheet.getId()));
     }
 
     private static String plain(BigDecimal value) {

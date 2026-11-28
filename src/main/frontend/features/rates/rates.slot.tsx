@@ -12,7 +12,7 @@ import type { Person } from '../people/people';
 import { counts, heldIds, retiredIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { NA, applyShareRate, claimRateOn, isOwnRate, rateOn, roundingOf, capTotal, claimDue, difference, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates, weightedSum } from './rates';
-import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+import { capOn, useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
 import { gradeOn } from '../people/people';
@@ -295,12 +295,18 @@ function DueTotalHead() {
  * It is at most the sheet's cap less their cut total, not below 0.00 (when there is a cap); an n/a is not capped.
  */
 export function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
-  return capTotal(personDueSum(person, claims, rates, byGrade, floor, late), late.cap, late.cuts?.[person.id]);
+  return capTotal(personDueSum(person, claims, rates, byGrade, floor, late), personCap(person, claims, late), late.cuts?.[person.id]);
+}
+
+/** A person's cap: the one in force on the date of their latest own claim that counts (none: on the sheet's today). */
+export function personCap(person: Person, claims: Claim[], late: Late): string | null {
+  const held = heldIds([person]);
+  return capOn(late, claims.filter((c) => c.personId === person.id && counts(c, held)).map((c) => c.date));
 }
 
 /** A person's excess: how far the sum of their figures is above the sheet's cap less their cut total (0.00 when not). */
 export function personExcess(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
-  return excessOver(personDueSum(person, claims, rates, byGrade, floor, late), late.cap, late.cuts?.[person.id]);
+  return excessOver(personDueSum(person, claims, rates, byGrade, floor, late), personCap(person, claims, late), late.cuts?.[person.id]);
 }
 
 /** A holder's part of a claim's due: the due times the share divided by 100, rounded half to even (n/a stays n/a). */

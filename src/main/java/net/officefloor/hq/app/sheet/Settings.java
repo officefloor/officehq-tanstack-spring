@@ -61,6 +61,20 @@ public final class Settings {
     public static final String HALF_UP = "half-up";
     public static final String HALF_EVEN = "half-even";
 
+    /** The policy settings, versioned together: every change to one of them is a new policy version. */
+    public static final java.util.Set<String> POLICY_KEYS = java.util.Set.of(ROUNDING, FLOOR, CAP, TERMS, LATE_PCT, CLERK_LIMIT);
+
+    /** The policy version in force on a date: how many versions have a from-date on or before it (none: always counts). */
+    public static int policyVersionOn(List<LocalDate> versionFroms, LocalDate on) {
+        int n = 0;
+        for (LocalDate f : versionFroms) {
+            if (f == null || (on != null && !f.isAfter(on))) {
+                n++;
+            }
+        }
+        return n;
+    }
+
     /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
     public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
     public static final String PERM_PREFIX = "perm-";

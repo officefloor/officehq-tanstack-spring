@@ -638,7 +638,7 @@ public class ClaimService {
                 next = ClaimStatus.REVIEW;
             }
         }
-        if (next == ClaimStatus.SETTLED && !withinClerkLimit(sheetId, by, person, due)) {
+        if (next == ClaimStatus.SETTLED && !withinClerkLimit(sheetId, by, person, claim, due)) {
             // above the clerk limit: the claim waits for a steward's approval, its figure live meanwhile
             next = ClaimStatus.PENDING;
         }
@@ -1321,10 +1321,10 @@ public class ClaimService {
 
     /**
      * Whether a user settles a claim outright: a clerk only when its due is at or below the clerk limit
-     * in force — the person's grade's own on the sheet's today when one is set, else the sheet's; a due of n/a is within any limit, no limit allows any due, and a steward settles anything.
+     * in force on the claim's date — the person's grade's own (their grade then) when one is set, else the sheet's; a due of n/a is within any limit, no limit allows any due, and a steward settles anything.
      */
-    private boolean withinClerkLimit(String sheetId, String by, Person person, BigDecimal due) {
-        BigDecimal limit = sheets.clerkLimit(sheetId, person.gradeOn(sheets.today(sheetId)));
+    private boolean withinClerkLimit(String sheetId, String by, Person person, Claim claim, BigDecimal due) {
+        BigDecimal limit = sheets.clerkLimitOn(sheetId, person.gradeOn(claim.getDate()), claim.getDate());
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
             return true;
         }

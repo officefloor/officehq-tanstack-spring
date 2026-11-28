@@ -25,6 +25,7 @@ public class SheetService {
     private final ApplicationEventPublisher events;
     private final HistoryService history;
     private final PersonSnapshotRepository snapshots;
+    private final PolicyVersionRepository policyVersions;
 
     /**
      * Published within the today change, once the new today is set and before its rollup lines: the
@@ -35,7 +36,8 @@ public class SheetService {
 
     public SheetService(SheetRepository sheets, RollupService rollup, Audit audit,
             ClaimSequenceRepository sequences, SheetSettingRepository settings, ApplicationEventPublisher events,
-            HistoryService history, PersonSnapshotRepository snapshots) {
+            HistoryService history, PersonSnapshotRepository snapshots, PolicyVersionRepository policyVersions) {
+        this.policyVersions = policyVersions;
         this.snapshots = snapshots;
         this.history = history;
         this.events = events;
@@ -222,6 +224,18 @@ public class SheetService {
         return new Settings(settings.findBySheetIdOrderByKeyAscFromAsc(sheetId));
     }
 
+    /** The from-dates of the sheet's policy versions, in version order (none: in force always). */
+    @Transactional(readOnly = true)
+    public java.util.List<LocalDate> policyVersionFroms(String sheetId) {
+        return policyVersions.findBySheetIdOrderByNumberAsc(sheetId).stream().map(PolicyVersion::getFrom).toList();
+    }
+
+    /** The clerk limit for a grade in force on a date (a claim's date): the grade's own when set, else the sheet's; none means no limit. */
+    @Transactional(readOnly = true)
+    public BigDecimal clerkLimitOn(String sheetId, String grade, LocalDate on) {
+        return settings(sheetId).clerkLimitFor(grade, on);
+    }
+
     /** The sheet's clerk limit in force on its today; none means no limit. */
     @Transactional(readOnly = true)
     public BigDecimal clerkLimit(String sheetId) {
@@ -295,6 +309,11 @@ public class SheetService {
                 .orElseGet(() -> new SheetSetting(id, key, on));
         setting.setValue(value);
         settings.saveAndFlush(setting);
+        if (Settings.POLICY_KEYS.contains(key)) {
+            // the sheet row is locked: versions are numbered one after another
+            int number = (int) policyVersions.countBySheetId(id) + 1;
+            policyVersions.saveAndFlush(new PolicyVersion(id, number, key, on));
+        }
         if (from != null) {
             audit.change("SETTING_CHANGED", id, by, "key", key, "value", value == null ? "" : value, "from", from);
         } else {

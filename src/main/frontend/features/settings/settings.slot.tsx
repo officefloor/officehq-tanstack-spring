@@ -31,7 +31,7 @@ import { useFig } from '../locale/locale';
 // sheet's today.
 
 // A grade (A, B or C) may have its own clerk limit (two decimals; blank: none — the sheet's), dated too: for a
-// claim, the limit in force is its person's grade's own on the sheet's today when set, else the sheet's.
+// claim, the limit in force is its person's grade's own on the claim's date when set, else the sheet's.
 
 // The proof threshold (two decimals; blank: none) is dated too, in force on a claim's date: a claim whose due is
 // above it cannot be settled or approved while its proofs count is 0.
@@ -76,6 +76,12 @@ import { useFig } from '../locale/locale';
 
 // The fiscal year start month (a whole number, 1 to 12; 1 unless set; not dated): a fiscal year runs from
 // the first day of that month for twelve months, named FY<yyyy> by the calendar year its first day falls in.
+
+// The policy settings (the rounding mode, the floor, the cap, the terms, the late percent and the clerk limit)
+// are versioned together: every change to one of them is a new policy version, numbered from 1 in the order
+// made. The screen shows the current version number; each claim the version in force on its date (the number
+// of versions whose from-date is on or before it). The cap and the clerk limit are those in force on a claim's
+// date: a person's cap the one on the date of their latest claim that counts, a claim's clerk limit the one on its own.
 
 // The rounding mode (half-up or half-even; blank: none; dated like the floor): a claim whose date has one in
 // force rounds every live figure by it; with none in force, by the policy date.
@@ -191,6 +197,9 @@ function SettingsPanel() {
   return (
     <section data-testid="settings">
       <h2>Settings</h2>
+      <p>
+        Policy version <strong data-testid="policy-version">{info.data?.id === sheet ? (info.data.policyVersion ?? '') : ''}</strong>
+      </p>
       <form onSubmit={submit} data-testid="settings-form">
         <label>
           Clerk limit {field('clerk-limit', 'Amount (blank: no limit)')}
