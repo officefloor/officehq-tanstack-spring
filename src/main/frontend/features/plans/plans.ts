@@ -2,7 +2,8 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
 
-// People's plans: an amount claimed on every plan date (the start, then every N days) up to the end,
+// People's plans: an amount claimed on every plan date (the start, then every N days; or monthly on a
+// day of the month) up to the end,
 // each with how many claims it has made so far. Kept under ['sheet', id].
 
 export type PlanRow = {
@@ -10,7 +11,8 @@ export type PlanRow = {
   personId: number;
   amount: string;
   start: string;
-  every: number;
+  every: number | null;
+  day: number | null;
   end: string;
   generated: number;
 };

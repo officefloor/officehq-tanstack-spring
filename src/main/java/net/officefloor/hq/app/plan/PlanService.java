@@ -22,7 +22,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * People's plans. Generating makes, for every plan on the sheet in the order they were added, a DRAFT
- * claim with the plan's amount for every plan date (the start, then every N days) up to the end and
+ * claim with the plan's amount for every plan date (the start, then every N days; or monthly on a day
+ * of the month, from the start's month, dates before the start left out) up to the end and
  * the sheet's today that has none yet, dated that day with an empty note, by the claim form's rules.
  * Each claim is made in its own transaction, so a date the form refuses changes nothing and is tried
  * again next time.
@@ -68,27 +69,34 @@ public class PlanService {
 
     /**
      * Add a plan to a person. A missing start takes the sheet's today; an end before the start, a
-     * negative amount or an interval below 1 is refused (409).
+     * negative amount, an interval below 1, a day of the month outside 1 to 31, or not exactly one of
+     * interval and day is refused (409).
      */
     @Transactional
-    public Plan add(String sheetId, Long personId, BigDecimal amount, LocalDate start, int every, LocalDate end,
-            String by) {
+    public Plan add(String sheetId, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
+            LocalDate end, String by) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate from = start != null ? start : sheets.today(sheetId);
         if (amount.signum() < 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's amount cannot be negative");
         }
-        if (every < 1) {
+        if ((every == null) == (day == null)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan repeats every N days or on a day of the month");
+        }
+        if (every != null && every < 1) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan repeats every 1 day or more");
+        }
+        if (day != null && (day < 1 || day > 31)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's day of the month is 1 to 31");
         }
         if (end.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan cannot end before it starts");
         }
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount, from, every, end));
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount, from, every, day, end));
         audit.change("PLAN_ADDED", sheetId, by, "name", person.getName(),
                 "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                "start", from, "every", every, "end", end);
+                "start", from, every != null ? "every" : "day", every != null ? every : day, "end", end);
         return saved;
     }
 
@@ -101,7 +109,7 @@ public class PlanService {
         int made = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
             LocalDate last = plan.getEndDate().isBefore(today) ? plan.getEndDate() : today;
-            for (LocalDate on = plan.getStartDate(); !on.isAfter(last); on = on.plusDays(plan.getEveryDays())) {
+            for (LocalDate on : plan.datesUpTo(last)) {
                 if (dates.existsByPlanIdAndOnDate(plan.getId(), on)) {
                     continue;
                 }

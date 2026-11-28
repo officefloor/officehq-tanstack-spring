@@ -12,11 +12,12 @@ import { plansKey, usePlans } from './plans';
 import type { PlanRow } from './plans';
 
 // Plans: under a person's row, their plans (each with how many claims it has made so far) and a form
-// that adds one — an amount, a start (blank: the sheet's today), every N days and an end. A generate
+// that adds one — an amount, a start (blank: the sheet's today), every N days or a day of the month
+// (monthly; one of the two) and an end. A generate
 // button on the screen makes the plans' due DRAFT claims and shows how many were made.
 
-type Form = { amount: string; start: string; every: string; end: string };
-const EMPTY: Form = { amount: '', start: '', every: '', end: '' };
+type Form = { amount: string; start: string; every: string; day: string; end: string };
+const EMPTY: Form = { amount: '', start: '', every: '', day: '', end: '' };
 
 function PersonPlans({ person }: { person: Person }) {
   const [user] = useCurrentUser();
@@ -31,6 +32,7 @@ function PersonPlans({ person }: { person: Person }) {
         amount: f.amount.trim(),
         start: f.start.trim(),
         every: f.every.trim(),
+        day: f.day.trim(),
         end: f.end.trim(),
         by: user,
       }),
@@ -51,7 +53,8 @@ function PersonPlans({ person }: { person: Person }) {
         <ul>
           {mine.map((p) => (
             <li key={p.id} data-testid={`plan-row-${p.id}`}>
-              Plan {p.amount} from {p.start} every {p.every} days to {p.end}; made{' '}
+              Plan {p.amount} from {p.start} {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end};
+              made{' '}
               <span data-testid="plan-generated">{p.generated}</span>
             </li>
           ))}
@@ -60,12 +63,13 @@ function PersonPlans({ person }: { person: Person }) {
       <input data-testid="plan-form-amount" placeholder="plan amount" value={form.amount} onChange={change('amount')} />
       <input data-testid="plan-form-start" placeholder="start yyyy-mm-dd" value={form.start} onChange={change('start')} />
       <input data-testid="plan-form-every" placeholder="every N days" value={form.every} onChange={change('every')} />
+      <input data-testid="plan-form-day" placeholder="or day of month 1-31" value={form.day} onChange={change('day')} />
       <input data-testid="plan-form-end" placeholder="end yyyy-mm-dd" value={form.end} onChange={change('end')} />
       <button type="button" data-testid="plan-form-submit" disabled={add.isPending} onClick={() => run(form)}>
         Add plan
       </button>
       {add.isError && (
-        <span data-testid="plan-error"> The plan could not be added (check the amount, interval and dates).</span>
+        <span data-testid="plan-error"> The plan could not be added (check the amount, interval or day of the month, and dates).</span>
       )}
     </div>
   );

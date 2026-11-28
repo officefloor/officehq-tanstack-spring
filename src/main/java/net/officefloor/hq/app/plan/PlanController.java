@@ -27,20 +27,21 @@ import org.springframework.web.server.ResponseStatusException;
 public class PlanController {
 
     /** A plan as the screen shows it, with how many claims it has made so far. */
-    public record PlanView(Long id, Long personId, String amount, String start, int every, String end,
-            long generated) {
+    public record PlanView(Long id, Long personId, String amount, String start, Integer every, Integer day,
+            String end, long generated) {
         static PlanView of(Plan p, long generated) {
             return new PlanView(p.getId(), p.getPersonId(),
                     p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    p.getStartDate().toString(), p.getEveryDays(), p.getEndDate().toString(), generated);
+                    p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated);
         }
     }
 
-    /** The plan form: an amount as the claim form takes one (not negative), a start (blank: today), every N days, an end. */
+    /** The plan form: an amount as the claim form takes one (not negative), a start (blank: today), every N days or a day of the month (one of the two), an end. */
     public record PlanForm(
             @NotNull @Pattern(regexp = "\\s*\\d+(\\.\\d{1,2})?\\s*") String amount,
             @Size(max = 20) String start,
-            @NotNull @Pattern(regexp = "\\s*\\d{1,6}\\s*") String every,
+            @Pattern(regexp = "\\s*(\\d{1,6})?\\s*") String every,
+            @Pattern(regexp = "\\s*(\\d{1,6})?\\s*") String day,
             @NotBlank @Size(max = 20) String end,
             @NotBlank @Size(max = 100) String by) {
 
@@ -48,8 +49,16 @@ public class PlanController {
             return new BigDecimal(amount.trim()).setScale(2, RoundingMode.UNNECESSARY);
         }
 
-        int everyValue() {
-            return Integer.parseInt(every.trim());
+        Integer everyValue() {
+            return number(every);
+        }
+
+        Integer dayValue() {
+            return number(day);
+        }
+
+        private static Integer number(String text) {
+            return text == null || text.isBlank() ? null : Integer.valueOf(text.trim());
         }
 
         LocalDate startValue() {
@@ -92,7 +101,7 @@ public class PlanController {
     public PlanView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @Valid @RequestBody PlanForm body) {
         Plan p = service.add(sheet.trim(), personId, body.amountValue(), body.startValue(), body.everyValue(),
-                body.endValue(), body.by().trim());
+                body.dayValue(), body.endValue(), body.by().trim());
         return PlanView.of(p, 0);
     }
 
