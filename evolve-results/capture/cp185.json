@@ -1,0 +1,64 @@
+{
+  "checkpoint": 185,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp185_partial-settle",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "An OPEN claim can be part-settled: an amount and a button on the claim. The amount is split off\nexactly as the split button does, and the new claim is settled at once by the signed-in user exactly\nas the settle button does (going to PENDING when the clerk limit says so); a split or a settle that\nwould be refused refuses the whole action with an error on the claim and changes nothing; the\nfour-eyes rules and the proof rule are judged on the original claim (the new claim's opener is the\nsigned-in user, as with the split button, who may still part-settle).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAn OPEN claim can be part-settled: an amount and a button on the claim. The amount is split off\nexactly as the split button does, and the new claim is settled at once by the signed-in user exactly\nas the settle button does (going to PENDING when the clerk limit says so); a split or a settle that\nwould be refused refuses the whole action with an error on the claim and changes nothing; the\nfour-eyes rules and the proof rule are judged on the original claim (the new claim's opener is the\nsigned-in user, as with the split button, who may still part-settle).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "6dc6fa701e1950b94c5faeea2d61a5b03b825dde",
+  "reset_sha": "",
+  "preagent_sha": "48e3d1db1522d1d315c08a0141ff7013585af69d",
+  "prev_sha": "48e3d1db1522d1d315c08a0141ff7013585af69d",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8777810000000001,
+    "input_tokens": 40,
+    "output_tokens": 9033,
+    "cache_read_tokens": 943125,
+    "cache_creation_tokens": 63542,
+    "num_turns": 22,
+    "duration_ms": 321768,
+    "duration_api_ms": 88773,
+    "model": "claude-opus-5-5",
+    "session_id": "dce743bc-e9dd-4da9-95f8-0b4dc9b6c9c3",
+    "stop_reason": "success",
+    "result_text": "Part-settle works: an OPEN claim now has an amount field and a \"Settle part\" button, and all 4 tests in `bin/e2e` pass (the new partial-settle test and the three regression scenarios).\n\n**Server**\n- **`ClaimService.settlePart`:** one transaction that first checks the original claim. The four-eyes rules apply to it: whoever opened or last edited it can't part-settle. The proof rule is checked against its due *before* the split. If those pass, it calls the existing `split`, then settles the new claim through the normal settle path. That path still applies the role permission and the clerk limit, so the new claim goes to PENDING when the limit says so.\n- **Settle path:** the four-eyes and proof checks were pulled out of `changeStatus` into a private overload that can skip them, used only by part-settle. Without that, the new claim would always be refused, because its opener is the signed-in user. The public `changeStatus` behaves exactly as before.\n- **All-or-nothing:** any refusal from the split or the settle rolls back the whole transaction. Audit lines are only written on commit, so a refused part-settle changes nothing in the store or the audit file. When it succeeds, the audit file gets `CLAIM_SPLIT`, `CLAIM_OPENED`, `ROLLUP`/`TOTALS`, then `CLAIM_SETTLED`.\n- **`ClaimController`:** new `POST /claims/{id}/settle-part` endpoint, which takes the same form as split (amount and user).\n\n**Front end** (`personClaims.slot.tsx`)\n- `claim-settle-part-amount` input and `claim-settle-part` button, with their own `claim-error` message.\n- The part-settle error clears whenever any other action on the row is taken, and the other actions' errors clear when you part-settle.\n\n**One reading of the request you may want to check:** \"the proof rule is judged on the original claim\" could mean its due before the split or after it. I used the due **before** the split. The spec settles this: on a 60.00 claim, part-settling 45.00 would leave the original with a due of 1.50, under the 4.00 proof threshold. The test still expects that action to be refused, so only the before-split reading passes.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8777810000000001,
+        "num_turns": 22,
+        "duration_ms": 321768,
+        "duration_api_ms": 88773,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp185.agent.jsonl",
+  "agent_diff_file": "cp185.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

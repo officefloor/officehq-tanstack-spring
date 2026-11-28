@@ -1,0 +1,286 @@
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index e02e4dab..5aa03f56 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -175,6 +175,17 @@ function ClaimActions({
+     },
+   });
+   const submitSplit = useSubmitOnce(split);
++  // part-settle an OPEN claim: split the amount off it and settle the new claim at once (one action)
++  const [partAmount, setPartAmount] = useState('');
++  const partSettle = useMutation({
++    mutationFn: (amount: string) =>
++      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/settle-part`, { by: user, amount }),
++    onSuccess: () => setPartAmount(''),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
++    },
++  });
++  const submitPartSettle = useSubmitOnce(partSettle);
+   // re-date an OPEN or PENDING claim (a steward)
+   const [newDate, setNewDate] = useState('');
+   const redate = useMutation({
+@@ -246,6 +257,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -262,11 +274,29 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+     submitSplit(splitAmount.trim());
+   };
++  const partSettleClaim = () => {
++    setEditRefused(false);
++    act.reset();
++    move.reset();
++    defer.reset();
++    proof.reset();
++    remind.reset();
++    waive.reset();
++    holdToggle.reset();
++    comment.reset();
++    split.reset();
++    partSettle.reset();
++    redate.reset();
++    inline.reset();
++    lineAdd.reset();
++    submitPartSettle(partAmount.trim());
++  };
+   const addProof = () => {
+     setEditRefused(false);
+     act.reset();
+@@ -278,6 +308,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -294,6 +325,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -310,6 +342,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -326,6 +359,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -342,6 +376,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -358,6 +393,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -373,6 +409,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -389,6 +426,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -406,6 +444,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -422,6 +461,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -437,6 +477,7 @@ function ClaimActions({
+     holdToggle.reset();
+     comment.reset();
+     split.reset();
++    partSettle.reset();
+     redate.reset();
+     inline.reset();
+     lineAdd.reset();
+@@ -633,11 +674,25 @@ function ClaimActions({
+         onChange={(e) => {
+           setSplitAmount(e.target.value);
+           split.reset();
++          partSettle.reset();
+         }}
+       />
+       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
+         Split
+       </button>
++      <input
++        data-testid="claim-settle-part-amount"
++        placeholder="Settle part amount"
++        inputMode="decimal"
++        value={partAmount}
++        onChange={(e) => {
++          setPartAmount(e.target.value);
++          partSettle.reset();
++        }}
++      />
++      <button type="button" data-testid="claim-settle-part" disabled={partSettle.isPending} onClick={partSettleClaim}>
++        Settle part
++      </button>
+       <input
+         data-testid="claim-date-new"
+         placeholder="New date yyyy-mm-dd"
+@@ -670,6 +725,11 @@ function ClaimActions({
+           Only an open claim (not pending, deferred, settled, nor one whose due-by is in a closed period) can be split, by a role that may open a claim, and the amount split off must be more than 0.00 and less than the claim's amount.
+         </span>
+       )}
++      {partSettle.isError && (
++        <span data-testid="claim-error">
++          A part is settled only from an open claim, split off it as a split allows and settled as a settle allows: not by who opened or last edited the claim, and not while the claim's due is above the proof threshold and it lacks a proof.
++        </span>
++      )}
+       {proof.isError && (
+         <span data-testid="claim-error">
+           A settled or void claim takes no more proofs, nor does a claim whose due-by is in a closed period.
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 34b6e356..7ed48318 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -458,6 +458,13 @@ public class ClaimController {
+         return view(sheet, service.split(sheet.trim(), id, body.amountValue(), body.by().trim()));
+     }
+ 
++    /** Part-settle an OPEN claim: split the amount off it and settle the new claim at once: the new claim. */
++    @PostMapping("/claims/{id}/settle-part")
++    public ClaimView settlePart(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @Valid @RequestBody SplitForm body) {
++        return view(sheet, service.settlePart(sheet.trim(), id, body.amountValue(), body.by().trim()));
++    }
++
+     /** Approve a PENDING claim (a steward other than who opened it): it becomes SETTLED. */
+     @PostMapping("/claims/{id}/approve")
+     public ClaimView approve(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index fa46cd53..3905850e 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -508,6 +508,16 @@ public class ClaimService {
+      */
+     @Transactional
+     public Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by, String reason) {
++        return changeStatus(sheetId, id, next, by, reason, false);
++    }
++
++    /**
++     * As {@link #changeStatus(String, Long, ClaimStatus, String, String)}; when {@code judgedElsewhere}
++     * the four-eyes rules and the proof rule have already been judged (on another claim) and are not
++     * judged again on this one.
++     */
++    private Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by, String reason,
++            boolean judgedElsewhere) {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+@@ -537,17 +547,14 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "the claim is deferred until " + claim.getDeferredUntil());
+         }
+-        if (next == ClaimStatus.SETTLED && by.equals(claim.getOpenedBy())) {
+-            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
+-        }
+-        if (next == ClaimStatus.SETTLED && by.equals(claim.getEditedBy())) {
+-            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot settle it");
++        if (next == ClaimStatus.SETTLED && !judgedElsewhere) {
++            requireSettleFourEyes(claim, by);
+         }
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         // the due the claim has now, while still OPEN (so with its late charge)
+         BigDecimal due = next == ClaimStatus.SETTLED ? dueNow(sheetId, person, claim) : null;
+-        if (next == ClaimStatus.SETTLED) {
++        if (next == ClaimStatus.SETTLED && !judgedElsewhere) {
+             requireProofs(sheetId, person, claim, due);
+         }
+         if (next == ClaimStatus.OPEN && person.flaggedOn(sheets.today(sheetId))
+@@ -756,6 +763,39 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /** The four-eyes rules of a settle: neither the user who opened a claim nor who last edited it settles it (409). */
++    private void requireSettleFourEyes(Claim claim, String by) {
++        if (by.equals(claim.getOpenedBy())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who opened a claim cannot settle it");
++        }
++        if (by.equals(claim.getEditedBy())) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the user who last edited a claim cannot settle it");
++        }
++    }
++
++    /**
++     * Part-settle an OPEN claim: the amount is split off it exactly as {@link #split} does, and the new
++     * claim is settled at once by the user exactly as a settle does (PENDING when above the clerk
++     * limit). The four-eyes rules and the proof rule are judged on the original claim, as it is before
++     * the split (the new claim's opener is the user, who may still part-settle). A split or a settle
++     * that would be refused refuses the whole action (409) and changes nothing. Returns the new claim.
++     */
++    @Transactional
++    public Claim settlePart(String sheetId, Long id, BigDecimal amount, String by) {
++        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (claim.getStatus() != ClaimStatus.OPEN) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim cannot be part-settled; only an OPEN one can");
++        }
++        requireSettleFourEyes(claim, by);
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        requireProofs(sheetId, person, claim, dueNow(sheetId, person, claim));
++        Claim part = split(sheetId, id, amount, by);
++        return changeStatus(sheetId, part.getId(), ClaimStatus.SETTLED, by, null, true);
++    }
++
+     /**
+      * Raise a claim's proofs count by one. Refused (409) for a SETTLED or VOID claim and a claim dated
+      * in a closed period.
