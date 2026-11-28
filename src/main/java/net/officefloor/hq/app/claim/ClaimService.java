@@ -230,7 +230,7 @@ public class ClaimService {
         }
         periods.requireOpenOn(sheetId, claim.getPeriodDate());
         requireNotAfterRetirement(to, claim.getDate());
-        requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects(), claim.getId());
+        // a correction moves as it is, still naming the claim it corrects (checked when added or edited)
         Long top = claims.maxListRank(sheetId);
         claim.moveTo(to.getId(), (top == null ? 0 : top) + 1);
         claim.unbind();
@@ -576,7 +576,7 @@ public class ClaimService {
         // the number the claim has: given when it is opened (not while it waits for review), and kept
         // when it is voided (never reused) (within its period, by its due-by, when period numbering is in force)
         String number = next == ClaimStatus.OPEN ? nextNumber(sheetId, claim.getPeriodDate()) : claim.getNumber();
-        if (next == ClaimStatus.SETTLED && !withinClerkLimit(sheetId, by, due)) {
+        if (next == ClaimStatus.SETTLED && !withinClerkLimit(sheetId, by, person, due)) {
             // above the clerk limit: the claim waits for a steward's approval, its figure live meanwhile
             next = ClaimStatus.PENDING;
         }
@@ -1180,11 +1180,11 @@ public class ClaimService {
     }
 
     /**
-     * Whether a user settles a claim outright: a clerk only when its due is at or below the sheet's
-     * clerk limit; a due of n/a is within any limit, no limit allows any due, and a steward settles anything.
+     * Whether a user settles a claim outright: a clerk only when its due is at or below the clerk limit
+     * in force — the person's grade's own on the sheet's today when one is set, else the sheet's; a due of n/a is within any limit, no limit allows any due, and a steward settles anything.
      */
-    private boolean withinClerkLimit(String sheetId, String by, BigDecimal due) {
-        BigDecimal limit = sheets.clerkLimit(sheetId);
+    private boolean withinClerkLimit(String sheetId, String by, Person person, BigDecimal due) {
+        BigDecimal limit = sheets.clerkLimit(sheetId, person.gradeOn(sheets.today(sheetId)));
         if (limit == null || due == null || due.compareTo(limit) <= 0) {
             return true;
         }

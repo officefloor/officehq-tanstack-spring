@@ -44,7 +44,8 @@ public class SheetController {
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, String reviewThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
-            String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade) {
+            String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
+            Map<String, String> gradeClerkLimit) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -59,6 +60,11 @@ public class SheetController {
             for (String g : GRADES) {
                 BigDecimal t = settings.gradeProofThresholdOn(g, today);
                 gradeProofThreshold.put(g, t == null ? null : t.toPlainString());
+            }
+            Map<String, String> gradeClerkLimit = new LinkedHashMap<>();
+            for (String g : GRADES) {
+                BigDecimal t = settings.gradeClerkLimitOn(g, today);
+                gradeClerkLimit.put(g, t == null ? null : t.toPlainString());
             }
             Map<String, String> perms = new LinkedHashMap<>();
             for (String a : Settings.PERM_ACTIONS) {
@@ -86,7 +92,7 @@ public class SheetController {
                     settings.alertThreshold() == null ? null : settings.alertThreshold().toPlainString(),
                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
                     settings.reviewSla(), String.join(",", settings.proofKinds()),
-                    settings.defaultGradeRecorded());
+                    settings.defaultGradeRecorded(), gradeClerkLimit);
         }
     }
 
@@ -358,6 +364,14 @@ public class SheetController {
     public SheetView setClerkLimit(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SettingForm body) {
         return view(service.setDated(id.trim(), Settings.CLERK_LIMIT, plain(body.limitValue()), body.fromDate(), body.by().trim()));
+    }
+
+    /** Give a grade (A, B or C) its own clerk limit (blank: none — the sheet's); dated like the floor. */
+    @PutMapping("/{id}/settings/clerk-limit-{grade:[ABC]}")
+    public SheetView setGradeClerkLimit(@PathVariable @NotBlank @Size(max = 100) String id,
+            @PathVariable String grade, @Valid @RequestBody SettingForm body) {
+        return view(service.setDated(id.trim(), Settings.CLERK_LIMIT + "-" + grade, plain(body.limitValue()),
+                body.fromDate(), body.by().trim()));
     }
 
     /** Change the sheet's cap (blank: no cap). */

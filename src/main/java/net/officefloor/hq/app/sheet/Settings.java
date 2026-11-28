@@ -147,6 +147,21 @@ public final class Settings {
         return v == null ? null : new BigDecimal(v).setScale(2);
     }
 
+    /** A grade's own clerk limit in force on a date (setting clerk-limit-&lt;grade&gt;, dated); none: the sheet's. */
+    public BigDecimal gradeClerkLimitOn(String grade, LocalDate on) {
+        if (grade == null) {
+            return null;
+        }
+        String v = valueOn(CLERK_LIMIT + "-" + grade, on);
+        return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The clerk limit for a grade on a date: the grade's own in force then when set, else the sheet's. */
+    public BigDecimal clerkLimitFor(String grade, LocalDate on) {
+        BigDecimal own = gradeClerkLimitOn(grade, on);
+        return own != null ? own : clerkLimitOn(on);
+    }
+
     /** The cap in force on a date; none: no cap. */
     public BigDecimal capOn(LocalDate on) {
         String v = valueOn(CAP, on);

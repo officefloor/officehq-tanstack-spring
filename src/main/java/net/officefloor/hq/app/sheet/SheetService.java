@@ -220,6 +220,12 @@ public class SheetService {
         return settings(sheetId).clerkLimitOn(today(sheetId));
     }
 
+    /** The clerk limit for a grade on the sheet's today: the grade's own when set, else the sheet's; none means no limit. */
+    @Transactional(readOnly = true)
+    public BigDecimal clerkLimit(String sheetId, String grade) {
+        return settings(sheetId).clerkLimitFor(grade, today(sheetId));
+    }
+
     /** The sheet's proof threshold in force on a date (a claim's date); none means no threshold. */
     @Transactional(readOnly = true)
     public BigDecimal proofThreshold(String sheetId, LocalDate on) {
@@ -273,7 +279,8 @@ public class SheetService {
         load(id);
         Sheet sheet = sheets.findForUpdate(id).orElseThrow();
         boolean figures = !Settings.CLERK_LIMIT.equals(key) && !Settings.PROOF_THRESHOLD.equals(key)
-                && !Settings.NOTE_THRESHOLD.equals(key) && !Settings.REVIEW_THRESHOLD.equals(key) && !key.startsWith(Settings.PROOF_THRESHOLD + "-");
+                && !Settings.NOTE_THRESHOLD.equals(key) && !Settings.REVIEW_THRESHOLD.equals(key) && !key.startsWith(Settings.PROOF_THRESHOLD + "-")
+                && !key.startsWith(Settings.CLERK_LIMIT + "-");
         RollupService.Snapshot before = figures ? rollup.snapshot(id) : null;
         LocalDate on = from != null ? from : sheet.getToday();
         SheetSetting setting = settings.findBySheetIdAndKeyAndFrom(id, key, on)
