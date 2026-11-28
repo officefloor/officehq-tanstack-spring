@@ -1,0 +1,67 @@
+package net.officefloor.hq.app.claims;
+
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** People's claims on a sheet: listed newest first, added from a person's row and edited through the same form. */
+@RestController
+@RequestMapping("/api/sheets/{sheet}")
+public class ClaimController {
+
+    /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD. */
+    public record ClaimView(long id, long personId, String amount, String date, String note) {
+        static ClaimView of(Claim c) {
+            return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    c.getDate().toString(), c.getNote());
+        }
+    }
+
+    /** An amount of 0.00 or more with up to two decimals; a blank date takes the sheet's today. */
+    public record ClaimForm(@NotNull @Pattern(regexp = "\\s*\\d{1,10}(\\.\\d{1,2})?\\s*") String amount,
+                            @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
+                            @Size(max = 1000) String note) {
+        BigDecimal amountValue() { return new BigDecimal(amount.trim()); }
+    }
+
+    private static final String ID = "[A-Za-z0-9._-]{1,200}";
+
+    private final ClaimService service;
+
+    public ClaimController(ClaimService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/claims")
+    public List<ClaimView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.list(sheet).stream().map(ClaimView::of).toList();
+    }
+
+    @PostMapping("/people/{personId}/claims")
+    public ClaimView add(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
+                         @Valid @RequestBody ClaimForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return ClaimView.of(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note()));
+    }
+
+    @PutMapping("/claims/{id}")
+    public ClaimView update(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                            @Valid @RequestBody ClaimForm body, HttpSession session) {
+        CurrentUser.require(session);
+        return ClaimView.of(service.update(sheet, id, body.amountValue(), body.date(), body.note()));
+    }
+}
