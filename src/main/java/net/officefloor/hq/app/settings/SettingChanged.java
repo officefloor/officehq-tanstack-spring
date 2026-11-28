@@ -15,4 +15,9 @@ public record SettingChanged(String event, String sheetId, String user, String f
         return new SettingChanged("ROLE_SET", r.getSheetId(), user,
                 "user=" + r.getUserName() + " role=" + r.getRole().label());
     }
+
+    static SettingChanged delegated(String user, Delegation d) {
+        return new SettingChanged("DELEGATED", d.getSheetId(), user,
+                "user=" + d.getUserName() + " from=" + d.getFromDate() + " to=" + d.getToDate());
+    }
 }

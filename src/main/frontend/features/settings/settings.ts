@@ -47,6 +47,20 @@ export const ROLES = ['clerk', 'steward', 'viewer'] as const;
 /** Under ['sheet', id], so loading the sheet re-reads them from the store. */
 export const settingsKey = (sheet: string) => ['sheet', sheet, 'settings'] as const;
 export const rolesKey = (sheet: string) => ['sheet', sheet, 'roles'] as const;
+export const delegationsKey = (sheet: string) => ['sheet', sheet, 'delegations'] as const;
+
+/** A steward's role delegated to a user name, by the steward, from a date to a date (inclusive, by the sheet's today). */
+export type DelegationRow = { id: number; user: string; by: string; from: string; to: string };
+
+export function useDelegations(sheet: string) {
+  return useQuery({
+    queryKey: delegationsKey(sheet),
+    queryFn: () => getJson<DelegationRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/delegations`),
+  });
+}
+
+/** A delegation date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
+export const DELEGATE_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 export function useSettings(sheet: string) {
   return useQuery({

@@ -17,12 +17,15 @@ public class SettingService {
     private final DatedSettingRepository datedRepo;
     private final DatedSettings dated;
     private final UserRoleRepository roles;
+    private final DelegationRepository delegations;
     private final SheetService sheets;
     private final Rollup rollup;
     private final ApplicationEventPublisher events;
 
     public SettingService(SettingRepository settings, DatedSettingRepository datedRepo, DatedSettings dated,
-                          UserRoleRepository roles, SheetService sheets, Rollup rollup, ApplicationEventPublisher events) {
+                          UserRoleRepository roles, DelegationRepository delegations, SheetService sheets, Rollup rollup,
+                          ApplicationEventPublisher events) {
+        this.delegations = delegations;
         this.datedRepo = datedRepo;
         this.dated = dated;
         this.rollup = rollup;
@@ -124,10 +127,55 @@ public class SettingService {
         return roles.findBySheetIdOrderByUserNameAsc(sheetId);
     }
 
-    /** A user name's role on the sheet: a clerk unless assigned otherwise. */
+    /** A user name's role on the sheet: a steward while a delegation to it covers the sheet's today; otherwise the
+     *  role assigned to it, a clerk unless assigned otherwise. */
     @Transactional(readOnly = true)
     public Role roleOf(String sheetId, String userName) {
+        if (delegatorOf(sheetId, userName).isPresent()) return Role.STEWARD;
+        return assignedRoleOf(sheetId, userName);
+    }
+
+    /** The role assigned to a user name on the sheet (not counting a delegation): a clerk unless assigned otherwise. */
+    @Transactional(readOnly = true)
+    public Role assignedRoleOf(String sheetId, String userName) {
         return roles.findById(new UserRole.Key(sheetId, userName)).map(UserRole::getRole).orElse(Role.CLERK);
+    }
+
+    /** The steward whose role the user name acts in on the sheet's today (the latest delegation covering it); empty
+     *  when no delegation covers it. */
+    @Transactional(readOnly = true)
+    public Optional<String> delegatorOf(String sheetId, String userName) {
+        List<Delegation> found = delegations.findBySheetIdAndUserNameOrderByIdDesc(sheetId, userName);
+        if (found.isEmpty()) return Optional.empty();
+        java.time.LocalDate today = sheets.today(sheetId);
+        return found.stream().filter(d -> d.covers(today)).map(Delegation::getDelegatedBy).findFirst();
+    }
+
+    /** The sheet's delegations, oldest first. */
+    @Transactional(readOnly = true)
+    public List<Delegation> delegations(String sheetId) {
+        return delegations.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** Delegate the steward role to a user name from {@code from} to {@code to}, inclusive (null: the sheet's today).
+     *  Refused (403) unless the user is assigned the steward role; refused (400) when the to-date is before the from-date. */
+    @Transactional
+    public Delegation delegate(String sheetId, String user, String userName, java.time.LocalDate from, java.time.LocalDate to) {
+        sheets.load(sheetId, user);
+        if (assignedRoleOf(sheetId, user) != Role.STEWARD) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN,
+                    "only a steward may delegate the steward role");
+        }
+        java.time.LocalDate today = sheets.today(sheetId);
+        java.time.LocalDate start = from != null ? from : today;
+        java.time.LocalDate end = to != null ? to : today;
+        if (end.isBefore(start)) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "the to-date is before the from-date");
+        }
+        Delegation saved = delegations.saveAndFlush(new Delegation(sheetId, userName, user, start, end));
+        events.publishEvent(SettingChanged.delegated(user, saved));
+        return saved;
     }
 
     @Transactional

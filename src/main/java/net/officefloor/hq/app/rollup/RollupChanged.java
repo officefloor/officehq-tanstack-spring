@@ -14,4 +14,10 @@ record RollupChanged(String sheetId, String user, String person, String claimed,
     public String fields() {
         return "person=" + person + " claimed=" + claimed + " due-total=" + dueTotal + " overdue-total=" + overdueTotal;
     }
+
+    /** Only reports figures: never carries the {@code for=} of a delegation. */
+    @Override
+    public boolean reportsFigures() {
+        return true;
+    }
 }

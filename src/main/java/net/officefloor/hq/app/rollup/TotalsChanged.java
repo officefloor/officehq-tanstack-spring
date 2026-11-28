@@ -14,4 +14,10 @@ record TotalsChanged(String sheetId, String user, String claimedTotal, String du
     public String fields() {
         return "claimed-total=" + claimedTotal + " due-total=" + dueTotal + " overdue-total=" + overdueTotal;
     }
+
+    /** Only reports figures: never carries the {@code for=} of a delegation. */
+    @Override
+    public boolean reportsFigures() {
+        return true;
+    }
 }

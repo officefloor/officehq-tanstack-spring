@@ -15,6 +15,7 @@ public class WatchNotices {
             implements SheetChange {
         @Override public String event() { return "NOTIFY"; }
         @Override public String fields() { return "user=" + watcher + " person=" + person + " number=" + number; }
+        @Override public boolean reportsFigures() { return true; }
     }
 
     private final PersonWatchRepository watches;

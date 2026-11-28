@@ -17,6 +17,7 @@ import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -45,6 +46,15 @@ public class SettingController {
 
     /** A user name and a role: clerk, steward or viewer. */
     public record RoleForm(@NotBlank @Size(max = 200) String user, @NotNull String role) {}
+
+    /** A user name, and a from-date and a to-date (YYYY-MM-DD; blank: the sheet's today). */
+    public record DelegateForm(@NotBlank @Size(max = 200) String user, @Size(max = 20) String from, @Size(max = 20) String to) {}
+
+    public record DelegationView(long id, String user, String by, String from, String to) {
+        static DelegationView of(Delegation d) {
+            return new DelegationView(d.getId(), d.getUserName(), d.getDelegatedBy(), d.getFromDate().toString(), d.getToDate().toString());
+        }
+    }
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
     private static final String DAYS = "\\d{1,4}";
@@ -186,5 +196,28 @@ public class SettingController {
         Role role = Role.of(body.role().trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "a role is clerk, steward or viewer"));
         return RoleView.of(service.setRole(sheet, user, body.user().trim(), role));
+    }
+
+    @GetMapping("/delegations")
+    public List<DelegationView> delegations(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.delegations(sheet).stream().map(DelegationView::of).toList();
+    }
+
+    @PostMapping("/delegations")
+    public DelegationView delegate(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody DelegateForm body,
+                                   HttpSession session) {
+        String user = CurrentUser.require(session);
+        return DelegationView.of(service.delegate(sheet, user, body.user().trim(), date(body.from()), date(body.to())));
+    }
+
+    /** A date as given (blank: null, the sheet's today). */
+    private static LocalDate date(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return LocalDate.parse(raw.trim());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a date is YYYY-MM-DD");
+        }
     }
 }

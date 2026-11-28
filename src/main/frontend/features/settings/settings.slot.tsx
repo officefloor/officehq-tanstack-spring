@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { putJson } from '../../api/http';
+import { postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import {
@@ -22,6 +22,10 @@ import {
   TERMS,
   GRADE_TERMS,
   rolesKey,
+  delegationsKey,
+  useDelegations,
+  DELEGATE_DATE,
+  type DelegationRow,
   settingsKey,
   useRoles,
   useSettings,
@@ -280,7 +284,92 @@ function RolesPanel({ sheet }: { sheet: string }) {
   );
 }
 
+// The steward role delegated to user names: while the sheet's today is from the from-date to the to-date (inclusive),
+// the user acts as a steward. Only a steward may delegate; a to-date before the from-date is refused.
+function DelegationPanel({ sheet }: { sheet: string }) {
+  const qc = useQueryClient();
+  const delegations = useDelegations(sheet);
+  const [user, setUser] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+
+  const submitOnce = useSubmitOnce();
+  const save = useMutation({
+    mutationFn: (body: { user: string; from: string; to: string }) => {
+      if (body.user === '' || !DELEGATE_DATE.test(body.from) || !DELEGATE_DATE.test(body.to)) return Promise.reject(new Error('delegate'));
+      if (body.from !== '' && body.to !== '' && body.to < body.from) return Promise.reject(new Error('delegate'));
+      return postJson<DelegationRow>(`/api/sheets/${encodeURIComponent(sheet)}/delegations`, {
+        user: body.user,
+        from: body.from === '' ? null : body.from,
+        to: body.to === '' ? null : body.to,
+      });
+    },
+    onSuccess: async () => {
+      setUser('');
+      setFrom('');
+      setTo('');
+      await qc.invalidateQueries({ queryKey: delegationsKey(sheet) });
+    },
+  });
+
+  const input = (testid: string, label: string, value: string, set: (v: string) => void, placeholder?: string) => (
+    <>
+      <label>
+        {label}{' '}
+        <input
+          data-testid={testid}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => {
+            set(e.target.value);
+            save.reset();
+          }}
+        />
+      </label>{' '}
+    </>
+  );
+
+  return (
+    <section data-testid="delegations">
+      <h2>Delegations</h2>
+      <ul>
+        {(delegations.data ?? []).map((d) => (
+          <li key={d.id} data-testid="delegate-line">
+            <span data-testid="delegate-line-user">{d.user}</span> acts for{' '}
+            <span data-testid="delegate-line-by">{d.by}</span> from{' '}
+            <span data-testid="delegate-line-from">{d.from}</span> to{' '}
+            <span data-testid="delegate-line-to">{d.to}</span>
+          </li>
+        ))}
+      </ul>
+      <form
+        data-testid="delegate-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitOnce(() => {
+            save.reset();
+            return save.mutateAsync({ user: user.trim(), from: from.trim(), to: to.trim() });
+          });
+        }}
+      >
+        {input('delegate-user', 'User', user, setUser)}
+        {input('delegate-from', 'From', from, setFrom, 'YYYY-MM-DD (blank: today)')}
+        {input('delegate-to', 'To', to, setTo, 'YYYY-MM-DD (blank: today)')}
+        <button type="submit" data-testid="delegate-submit" disabled={save.isPending}>
+          Delegate steward role
+        </button>
+        {save.isError && (
+          <span data-testid="delegate-error" role="alert">
+            {' '}Only a steward may delegate; enter a user name and a from-date and to-date as YYYY-MM-DD (blank: today), the to-date not before the from-date.
+          </span>
+        )}
+      </form>
+    </section>
+  );
+}
+
 export const contributions = [
   HomePage.fill({ order: 6, Component: SettingsPanel }),
   HomePage.fill({ order: 7, Component: RolesPanel }),
+  HomePage.fill({ order: 7.5, Component: DelegationPanel }),
 ];
