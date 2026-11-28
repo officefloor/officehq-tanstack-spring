@@ -35,6 +35,7 @@ public class SheetTables {
             new Table("period_person_total", BY_PERIOD),
             new Table("period_person_carried", BY_PERIOD),
             new Table("period_person_opening", BY_PERIOD),
+            new Table("period_pool_cut", BY_PERIOD),
             new Table("crew_member", BY_SHEET),
             new Table("crew", BY_SHEET),
             new Table("pool_member", BY_SHEET),

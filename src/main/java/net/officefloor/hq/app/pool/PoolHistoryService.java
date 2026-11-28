@@ -33,7 +33,8 @@ import tools.jackson.databind.json.JsonMapper;
  * sheet's today: the pools, their members, the pot and the holds as they were at the end of that day
  * (see {@link HistoryService#pastAsOf}), with that day as the sheet's today, worked out as
  * {@link PoolService#list(PoolService.Rows)} works out the pools now. A day the sheet's today has not
- * yet passed is the sheet as it stands. Nothing is stored or audited.
+ * yet passed is the sheet as it stands. A closed or soft-closed period instead shows the cuts fixed
+ * when it was closed (whatever its to-date), until it is reopened. Nothing is stored or audited.
  */
 @Service
 public class PoolHistoryService {
@@ -95,6 +96,13 @@ public class PoolHistoryService {
                 : committed.execute(s -> sheets.findById(sheetId).map(Sheet::getToday).orElse(today));
         List<PeriodCuts> out = new ArrayList<>();
         for (Period p : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
+            if (p.isClosed() && p.isCutsFixed()) {
+                // fixed when the period was closed or soft-closed: shown as it stood then
+                Map<String, String> fixed = new HashMap<>();
+                p.getPoolCuts().forEach((k, v) -> fixed.put(k, v.setScale(2).toPlainString()));
+                out.add(new PeriodCuts(p.getName(), fixed));
+                continue;
+            }
             LocalDate end = p.getToDate();
             if (end.isAfter(today)) {
                 continue;
@@ -111,6 +119,20 @@ public class PoolHistoryService {
             out.add(new PeriodCuts(p.getName(), cuts));
         }
         return out;
+    }
+
+    /** Each pool member's cut as it stands now, by member key (a member with no cut left out). */
+    @Transactional(readOnly = true)
+    public Map<String, java.math.BigDecimal> cutsNow(String sheetId) {
+        Map<String, java.math.BigDecimal> cuts = new LinkedHashMap<>();
+        for (PoolService.PoolState s : pools.list(sheetId)) {
+            for (PoolService.Member m : s.members()) {
+                if (m.cut() != null) {
+                    cuts.put(key(s, m), m.cut());
+                }
+            }
+        }
+        return cuts;
     }
 
     /** The sheet's rows as they stood at the end of a day before its today (none then: an empty sheet). */

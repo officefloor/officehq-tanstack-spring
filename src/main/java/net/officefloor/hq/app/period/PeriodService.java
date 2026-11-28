@@ -26,9 +26,12 @@ public class PeriodService {
     private final RollupService rollup;
     private final RoleService roles;
     private final net.officefloor.hq.app.person.PersonRepository people;
+    private final net.officefloor.hq.app.pool.PoolHistoryService poolCuts;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, SheetRepository sheetRows, Audit audit,
-            RollupService rollup, RoleService roles, net.officefloor.hq.app.person.PersonRepository people) {
+            RollupService rollup, RoleService roles, net.officefloor.hq.app.person.PersonRepository people,
+            net.officefloor.hq.app.pool.PoolHistoryService poolCuts) {
+        this.poolCuts = poolCuts;
         this.people = people;
         this.rollup = rollup;
         this.roles = roles;
@@ -235,6 +238,7 @@ public class PeriodService {
         }
         period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()),
                 carried(period), true);
+        period.fixCuts(poolCuts.cutsNow(sheetId));
         Period saved = periods.saveAndFlush(period);
         audit.change("PERIOD_SOFT_CLOSED", sheetId, by, "period", period.getName(), "total",
                 saved.getClosedTotal().toPlainString());
@@ -267,6 +271,7 @@ public class PeriodService {
         String sheetId = period.getSheetId();
         period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()),
                 carried(period), false);
+        period.fixCuts(poolCuts.cutsNow(sheetId));
         Period saved = periods.saveAndFlush(period);
         if (auto) {
             audit.change("PERIOD_CLOSED", sheetId, by, "period", period.getName(), "total",

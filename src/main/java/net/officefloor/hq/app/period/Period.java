@@ -76,6 +76,17 @@ public class Period {
     @Column(name = "amount", nullable = false)
     private Map<Long, BigDecimal> personOpenings = new LinkedHashMap<>();
 
+    /** Whether each pool member's cut for the period was fixed when it was closed (false while open). */
+    @Column(name = "cuts_fixed", nullable = false)
+    private boolean cutsFixed;
+
+    /** Each pool member's cut for the period (by its key in the sheet's pools), fixed when it was closed. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_pool_cut", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "member_key")
+    @Column(name = "cut", nullable = false)
+    private Map<String, BigDecimal> poolCuts = new LinkedHashMap<>();
+
     protected Period() {
     }
 
@@ -130,6 +141,25 @@ public class Period {
         this.closedTotal = null;
         this.personTotals.clear();
         this.personCarried.clear();
+        this.cutsFixed = false;
+        this.poolCuts.clear();
+    }
+
+    /** Fix each pool member's cut for the period as it is now (a member with no cut left out). */
+    public void fixCuts(Map<String, BigDecimal> cuts) {
+        this.cutsFixed = true;
+        this.poolCuts.clear();
+        this.poolCuts.putAll(cuts);
+    }
+
+    /** Whether the pool members' cuts for the period are fixed (it was closed or soft-closed). */
+    public boolean isCutsFixed() {
+        return cutsFixed;
+    }
+
+    /** Each pool member's fixed cut for the period, by member key (empty while open). */
+    public Map<String, BigDecimal> getPoolCuts() {
+        return poolCuts;
     }
 
     /** Each person's fixed carried figure for the period, by person id (empty while open). */

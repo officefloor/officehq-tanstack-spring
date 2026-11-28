@@ -16,6 +16,8 @@ import { useCurrentSheet } from '../session/session';
 
 // Each member also has their cut as it stood at the end of each period whose to-date is on or before the
 // sheet's today (periodCuts, earliest first; cut null when there was none then).
+// A closed or soft-closed period instead carries each cut fixed when it was closed (whatever its to-date),
+// until it is reopened.
 
 // A member is a person (personId) or another pool (poolId, personId null).
 export type PoolMemberRow = { personId: number | null; poolId: number | null; name: string; share: string; retired: boolean; cut: string | null; from: string | null; to: string | null; periodCuts: { period: string; cut: string | null }[] };

@@ -20,6 +20,7 @@ import { useFig } from '../locale/locale';
 // member whose dates leave out the sheet's today counts in neither the total share nor the cuts.
 // Each member also shows their cut as it stood at the end of each period whose to-date is on or before the
 // sheet's today (pool-cut-<period>; empty when there was none then).
+// A closed or soft-closed period shows the cuts fixed when it was closed, until it is reopened.
 // A crew is also listed as a pool (after the pools), its members the crew's: it has no add-member form
 // and is not offered as a member of another pool. A pool cannot take a crew's name.
 
