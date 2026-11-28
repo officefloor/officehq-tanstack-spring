@@ -24,6 +24,11 @@ function SheetAsOf() {
       if (asOf !== '' && (!DATE.test(asOf) || Number.isNaN(Date.parse(asOf)))) throw new Error('not a date');
       setAsOf(asOf);
       await qc.invalidateQueries({ queryKey: ['sheet'] });
+      // what was re-read may bring new parts of the screen, with reads of their own: the date shows once they are done too
+      for (let i = 0; i < 100; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        if (qc.isFetching({ queryKey: ['sheet'] }) === 0) break;
+      }
       return asOf;
     },
     onSuccess: (asOf) => setShownAsOf(asOf),
