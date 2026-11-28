@@ -16,6 +16,9 @@ import net.officefloor.hq.app.claim.ClaimLogRepository;
 import net.officefloor.hq.app.claim.ClaimRepository;
 import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.claim.ClaimStatus;
+import net.officefloor.hq.app.crew.Crew;
+import net.officefloor.hq.app.crew.CrewMemberRepository;
+import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.period.Period;
 import net.officefloor.hq.app.period.PeriodRepository;
 import net.officefloor.hq.app.pool.PoolMemberRepository;
@@ -48,6 +51,8 @@ public class PersonTransferService {
     private final ClaimService claimService;
     private final StatementRepository statements;
     private final PoolMemberRepository poolMembers;
+    private final CrewRepository crews;
+    private final CrewMemberRepository crewMembers;
     private final PeriodRepository periods;
     private final SheetService sheets;
     private final RoleService roles;
@@ -57,7 +62,7 @@ public class PersonTransferService {
     public PersonTransferService(PersonRepository people, PersonPatronRepository patrons,
             PersonWatchRepository watches, PersonSnapshotRepository snapshots, ClaimRepository claims, ClaimLogRepository logs,
             ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, StatementRepository statements,
-            PoolMemberRepository poolMembers, PeriodRepository periods, SheetService sheets, RoleService roles,
+            PoolMemberRepository poolMembers, CrewRepository crews, CrewMemberRepository crewMembers, PeriodRepository periods, SheetService sheets, RoleService roles,
             RollupService rollup, Audit audit) {
         this.people = people;
         this.patrons = patrons;
@@ -70,6 +75,8 @@ public class PersonTransferService {
         this.claimService = claimService;
         this.statements = statements;
         this.poolMembers = poolMembers;
+        this.crews = crews;
+        this.crewMembers = crewMembers;
         this.periods = periods;
         this.sheets = sheets;
         this.roles = roles;
@@ -84,8 +91,8 @@ public class PersonTransferService {
      * sheet, in the order the claims were opened (by the sheet's today when each was opened, then by
      * the order they were added). Their statements go with them (a receiving person's count becoming
      * their own plus these, their last statement staying their own) and references are not carried.
-     * They leave this sheet entirely: their patron links, pool memberships, watches and holds are
-     * dropped. Refused (409) for a user who is not a
+     * They leave this sheet entirely: their patron links, pool memberships, crew memberships, watches and
+     * holds are dropped, and the crews they lead are left with no lead. Refused (409) for a user who is not a
      * steward, a retired person, this sheet's own id (or none), an archived other sheet, and a name,
      * alias or contact already on the other sheet. A person on the other sheet with the same name
      * or alias (as names are compared) is not a refusal: the arriving person is merged into them, as a
@@ -244,6 +251,13 @@ public class PersonTransferService {
         patrons.deleteAll(patrons.findByPersonIdOrderByIdAsc(from.getId()));
         patrons.deleteAll(patrons.findByPatronIdOrderByIdAsc(from.getId()));
         poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(from.getId()));
+        // their crew memberships are dropped; the crews they lead keep their members and have no lead
+        crewMembers.deleteAll(crewMembers.findByPersonIdOrderByIdAsc(from.getId()));
+        for (Crew c : crews.findByLeadId(from.getId())) {
+            c.setLeadId(null);
+        }
+        crewMembers.flush();
+        crews.flush();
         for (Period p : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
             p.getPersonTotals().remove(from.getId());
             p.getPersonCarried().remove(from.getId());

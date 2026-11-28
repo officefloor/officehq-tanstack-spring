@@ -158,7 +158,7 @@ public class PersonMergeService {
         crews.flush();
         crewMembers.flush();
         for (CrewMember m : crewMembers.findByPersonIdOrderByIdAsc(from.getId())) {
-            boolean leads = crews.findById(m.getCrewId()).map(c -> c.getLeadId().equals(into.getId())).orElse(false);
+            boolean leads = crews.findById(m.getCrewId()).map(c -> into.getId().equals(c.getLeadId())).orElse(false);
             if (leads || crewMembers.existsByCrewIdAndPersonId(m.getCrewId(), into.getId())) {
                 crewMembers.delete(m);
             } else {

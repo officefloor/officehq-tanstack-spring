@@ -11,7 +11,7 @@ import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { counts, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { NA, isOwnRate, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
+import { NA, isOwnRate, rateOn, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
@@ -126,6 +126,7 @@ function RatesPanel() {
           ))}
         </tbody>
       </table>
+      <RateCalendar />
       <table data-testid="rate-rows">
         <thead>
           <tr>
@@ -150,6 +151,44 @@ function RatesPanel() {
       </table>
       <RatePreview />
     </section>
+  );
+}
+
+const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
+
+/**
+ * The rate calendar: for each grade and each month of the sheet's today's calendar year, the rate in
+ * force on the first day of that month (n/a when none).
+ */
+function RateCalendar() {
+  const fig = useFig();
+  const rates = useRates();
+  const today = useSheetToday();
+  if (!rates.isSuccess || !today) return null;
+  const year = today.slice(0, 4);
+  return (
+    <table data-testid="rate-calendar">
+      <thead>
+        <tr>
+          <th>Grade</th>
+          {MONTHS.map((m) => (
+            <th key={m}>{`${year}-${m}`}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {GRADES.map((g) => (
+          <tr key={g} data-testid={`rate-calendar-row-${g}`}>
+            <td>{g}</td>
+            {MONTHS.map((m) => (
+              <td key={m} data-testid={`rate-month-${g}-${year}-${m}`}>
+                {fig(rateOn(rates.data, g, `${year}-${m}-01`) ?? NA)}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

@@ -7,7 +7,7 @@ import { useCurrentSheet } from '../session/session';
 // added up, an n/a due-total skipped (worked out by the server).
 
 export type CrewMemberRow = { personId: number; name: string };
-export type CrewRow = { id: number; name: string; leadId: number; lead: string; members: CrewMemberRow[]; dueTotal: string };
+export type CrewRow = { id: number; name: string; leadId: number | null; lead: string; members: CrewMemberRow[]; dueTotal: string };
 
 export const crewsKey = (sheet: string) => ['sheet', sheet, 'crews'] as const;
 
