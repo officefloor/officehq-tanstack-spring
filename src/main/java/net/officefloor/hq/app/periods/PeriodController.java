@@ -1,0 +1,79 @@
+package net.officefloor.hq.app.periods;
+
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+/** The sheet's periods: added from the screen, each a name and an inclusive from and to date. */
+@RestController
+@RequestMapping("/api/sheets/{sheet}/periods")
+public class PeriodController {
+
+    /** A period as the screen shows it, its dates as YYYY-MM-DD. */
+    public record PeriodView(long id, String name, String from, String to) {
+        static PeriodView of(Period p) {
+            return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString());
+        }
+    }
+
+    /** A name of letters, digits, '.', '_' or '-' (it names the period's row); a blank from-date takes the sheet's today. */
+    public record PeriodForm(@NotBlank @Size(max = 100) @Pattern(regexp = "\\s*[A-Za-z0-9._-]+\\s*") String name,
+                             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
+                             @NotNull @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String to) {
+        LocalDate fromValue() { return from == null || from.isBlank() ? null : date(from); }
+        LocalDate toValue() { return date(to); }
+
+        private static LocalDate date(String s) {
+            try {
+                return LocalDate.parse(s.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
+            }
+        }
+    }
+
+    private static final String ID = "[A-Za-z0-9._-]{1,200}";
+
+    private final PeriodService service;
+
+    public PeriodController(PeriodService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<PeriodView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.list(sheet).stream().map(PeriodView::of).toList();
+    }
+
+    @PostMapping
+    public PeriodView add(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody PeriodForm body,
+                          HttpSession session) {
+        String user = CurrentUser.require(session);
+        return PeriodView.of(service.add(sheet, user, body.name().trim(), body.fromValue(), body.toValue()));
+    }
+
+    /** An add that raced another to the same name (or broke a rule the store checks): refused, nothing written. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Void> refused(DataIntegrityViolationException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).build();
+    }
+}

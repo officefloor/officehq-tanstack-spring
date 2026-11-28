@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+import { ClaimCells } from '../../slots/defs/claimRow';
 import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
@@ -98,6 +99,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
+            <ClaimCells.Slot sheet={sheet} claimId={c.id} date={c.date} />{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}

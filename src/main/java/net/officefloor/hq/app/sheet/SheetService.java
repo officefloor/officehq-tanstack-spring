@@ -51,6 +51,12 @@ public class SheetService {
         return saved;
     }
 
+    /** Lock the sheet row until the caller's transaction ends: changes that check the whole sheet are serialised. */
+    @Transactional
+    public void lock(String id) {
+        sheets.lockById(id);
+    }
+
     /**
      * Give out the sheet's next claim number: 1 for the first, then 2, and so on. The increment
      * holds the sheet row's lock until the caller's transaction commits, so concurrent callers are
