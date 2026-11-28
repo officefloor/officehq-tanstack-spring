@@ -1,0 +1,188 @@
+diff --git a/src/main/frontend/features/crews/crews.ts b/src/main/frontend/features/crews/crews.ts
+index 9a01de59..07f41332 100644
+--- a/src/main/frontend/features/crews/crews.ts
++++ b/src/main/frontend/features/crews/crews.ts
+@@ -7,7 +7,7 @@ import { useCurrentSheet } from '../session/session';
+ // added up, an n/a due-total skipped (worked out by the server).
+ 
+ export type CrewMemberRow = { personId: number; name: string };
+-export type CrewRow = { id: number; name: string; leadId: number; lead: string; members: CrewMemberRow[]; dueTotal: string };
++export type CrewRow = { id: number; name: string; leadId: number | null; lead: string; members: CrewMemberRow[]; dueTotal: string };
+ 
+ export const crewsKey = (sheet: string) => ['sheet', sheet, 'crews'] as const;
+ 
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 8f0de0f8..c71dfa55 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -11,7 +11,7 @@ import { GRADES, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { counts, heldIds, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+-import { NA, isOwnRate, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
++import { NA, isOwnRate, rateOn, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
+ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+ import type { Late } from '../sheet/sheet';
+ import type { Rate } from './rates';
+@@ -126,6 +126,7 @@ function RatesPanel() {
+           ))}
+         </tbody>
+       </table>
++      <RateCalendar />
+       <table data-testid="rate-rows">
+         <thead>
+           <tr>
+@@ -153,6 +154,44 @@ function RatesPanel() {
+   );
+ }
+ 
++const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'];
++
++/**
++ * The rate calendar: for each grade and each month of the sheet's today's calendar year, the rate in
++ * force on the first day of that month (n/a when none).
++ */
++function RateCalendar() {
++  const fig = useFig();
++  const rates = useRates();
++  const today = useSheetToday();
++  if (!rates.isSuccess || !today) return null;
++  const year = today.slice(0, 4);
++  return (
++    <table data-testid="rate-calendar">
++      <thead>
++        <tr>
++          <th>Grade</th>
++          {MONTHS.map((m) => (
++            <th key={m}>{`${year}-${m}`}</th>
++          ))}
++        </tr>
++      </thead>
++      <tbody>
++        {GRADES.map((g) => (
++          <tr key={g} data-testid={`rate-calendar-row-${g}`}>
++            <td>{g}</td>
++            {MONTHS.map((m) => (
++              <td key={m} data-testid={`rate-month-${g}-${year}-${m}`}>
++                {fig(rateOn(rates.data, g, `${year}-${m}-01`) ?? NA)}
++              </td>
++            ))}
++          </tr>
++        ))}
++      </tbody>
++    </table>
++  );
++}
++
+ /**
+  * The rate import box: lines of grade,rate,from,to (from and to may be absent or blank), each set as
+  * the rate form would, in order. If any line breaks the form's rules nothing is set and the box shows
+diff --git a/src/main/java/net/officefloor/hq/app/crew/Crew.java b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+index 447b563e..1d17bb67 100644
+--- a/src/main/java/net/officefloor/hq/app/crew/Crew.java
++++ b/src/main/java/net/officefloor/hq/app/crew/Crew.java
+@@ -7,7 +7,7 @@ import jakarta.persistence.GenerationType;
+ import jakarta.persistence.Id;
+ import jakarta.persistence.Table;
+ 
+-/** A crew on a sheet: a name, unique on the sheet, and a lead person. Its other members are {@link CrewMember}s. */
++/** A crew on a sheet: a name, unique on the sheet, and a lead person (none once the lead has left the sheet). Its other members are {@link CrewMember}s. */
+ @Entity
+ @Table(name = "crew")
+ public class Crew {
+@@ -22,7 +22,7 @@ public class Crew {
+     @Column(name = "name", nullable = false, length = 200)
+     private String name;
+ 
+-    @Column(name = "lead_id", nullable = false)
++    @Column(name = "lead_id")
+     private Long leadId;
+ 
+     protected Crew() {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+index 2ea46dfe..957f6cfa 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+@@ -158,7 +158,7 @@ public class PersonMergeService {
+         crews.flush();
+         crewMembers.flush();
+         for (CrewMember m : crewMembers.findByPersonIdOrderByIdAsc(from.getId())) {
+-            boolean leads = crews.findById(m.getCrewId()).map(c -> c.getLeadId().equals(into.getId())).orElse(false);
++            boolean leads = crews.findById(m.getCrewId()).map(c -> into.getId().equals(c.getLeadId())).orElse(false);
+             if (leads || crewMembers.existsByCrewIdAndPersonId(m.getCrewId(), into.getId())) {
+                 crewMembers.delete(m);
+             } else {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index 191f0557..92429831 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -16,6 +16,9 @@ import net.officefloor.hq.app.claim.ClaimLogRepository;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimService;
+ import net.officefloor.hq.app.claim.ClaimStatus;
++import net.officefloor.hq.app.crew.Crew;
++import net.officefloor.hq.app.crew.CrewMemberRepository;
++import net.officefloor.hq.app.crew.CrewRepository;
+ import net.officefloor.hq.app.period.Period;
+ import net.officefloor.hq.app.period.PeriodRepository;
+ import net.officefloor.hq.app.pool.PoolMemberRepository;
+@@ -48,6 +51,8 @@ public class PersonTransferService {
+     private final ClaimService claimService;
+     private final StatementRepository statements;
+     private final PoolMemberRepository poolMembers;
++    private final CrewRepository crews;
++    private final CrewMemberRepository crewMembers;
+     private final PeriodRepository periods;
+     private final SheetService sheets;
+     private final RoleService roles;
+@@ -57,7 +62,7 @@ public class PersonTransferService {
+     public PersonTransferService(PersonRepository people, PersonPatronRepository patrons,
+             PersonWatchRepository watches, PersonSnapshotRepository snapshots, ClaimRepository claims, ClaimLogRepository logs,
+             ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, StatementRepository statements,
+-            PoolMemberRepository poolMembers, PeriodRepository periods, SheetService sheets, RoleService roles,
++            PoolMemberRepository poolMembers, CrewRepository crews, CrewMemberRepository crewMembers, PeriodRepository periods, SheetService sheets, RoleService roles,
+             RollupService rollup, Audit audit) {
+         this.people = people;
+         this.patrons = patrons;
+@@ -70,6 +75,8 @@ public class PersonTransferService {
+         this.claimService = claimService;
+         this.statements = statements;
+         this.poolMembers = poolMembers;
++        this.crews = crews;
++        this.crewMembers = crewMembers;
+         this.periods = periods;
+         this.sheets = sheets;
+         this.roles = roles;
+@@ -84,8 +91,8 @@ public class PersonTransferService {
+      * sheet, in the order the claims were opened (by the sheet's today when each was opened, then by
+      * the order they were added). Their statements go with them (a receiving person's count becoming
+      * their own plus these, their last statement staying their own) and references are not carried.
+-     * They leave this sheet entirely: their patron links, pool memberships, watches and holds are
+-     * dropped. Refused (409) for a user who is not a
++     * They leave this sheet entirely: their patron links, pool memberships, crew memberships, watches and
++     * holds are dropped, and the crews they lead are left with no lead. Refused (409) for a user who is not a
+      * steward, a retired person, this sheet's own id (or none), an archived other sheet, and a name,
+      * alias or contact already on the other sheet. A person on the other sheet with the same name
+      * or alias (as names are compared) is not a refusal: the arriving person is merged into them, as a
+@@ -244,6 +251,13 @@ public class PersonTransferService {
+         patrons.deleteAll(patrons.findByPersonIdOrderByIdAsc(from.getId()));
+         patrons.deleteAll(patrons.findByPatronIdOrderByIdAsc(from.getId()));
+         poolMembers.deleteAll(poolMembers.findByPersonIdOrderByIdAsc(from.getId()));
++        // their crew memberships are dropped; the crews they lead keep their members and have no lead
++        crewMembers.deleteAll(crewMembers.findByPersonIdOrderByIdAsc(from.getId()));
++        for (Crew c : crews.findByLeadId(from.getId())) {
++            c.setLeadId(null);
++        }
++        crewMembers.flush();
++        crews.flush();
+         for (Period p : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
+             p.getPersonTotals().remove(from.getId());
+             p.getPersonCarried().remove(from.getId());
+diff --git a/src/main/resources/db/migration/V84__crew_lead_optional.sql b/src/main/resources/db/migration/V84__crew_lead_optional.sql
+new file mode 100644
+index 00000000..ec3b0f7b
+--- /dev/null
++++ b/src/main/resources/db/migration/V84__crew_lead_optional.sql
+@@ -0,0 +1,2 @@
++-- A crew whose lead leaves the sheet (transferred to another) keeps its members and has no lead.
++ALTER TABLE crew ALTER COLUMN lead_id SET NULL;
