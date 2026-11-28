@@ -16,8 +16,8 @@ type Fields = { name: string; from: string; to: string };
 const EMPTY: Fields = { name: '', from: '', to: '' };
 
 // The sheet's periods, each with its due-total — the due figures of the counted claims whose date
-// falls in it, or once closed the total fixed then — whether it is closed, the button that closes
-// it, the button that reopens it (a steward's only), and the form that adds one (a blank from-date takes the sheet's today).
+// falls in it, or once closed (or soft-closed) the total fixed then — whether it is closed (soft when soft-closed),
+// the button that closes it, the button that soft-closes it, the button that reopens it (a steward's only), and the form that adds one (a blank from-date takes the sheet's today).
 function Periods({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const periods = usePeriods(sheet);
@@ -34,7 +34,7 @@ function Periods({ sheet }: { sheet: string }) {
   // Closing or reopening a period (reopening is a steward's only): a refusal is shown as that period's
   // error until the next close or reopen is pressed.
   const act = useMutation({
-    mutationFn: ({ p, action }: { p: Period; action: 'close' | 'reopen' }) =>
+    mutationFn: ({ p, action }: { p: Period; action: 'close' | 'soft-close' | 'reopen' }) =>
       postJson<Period>(`/api/sheets/${encodeURIComponent(sheet)}/periods/${p.id}/${action}`, {}),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: periodsKey(sheet) });
@@ -110,7 +110,7 @@ function Periods({ sheet }: { sheet: string }) {
               <td data-testid="period-from">{p.from}</td>
               <td data-testid="period-to">{p.to}</td>
               <td data-testid="period-due-total">{dueTotal(p)}</td>
-              <td data-testid="period-closed">{p.closed ? 'yes' : 'no'}</td>
+              <td data-testid="period-closed">{p.closed ? 'yes' : p.softClosed ? 'soft' : 'no'}</td>
               <td>
                 <button
                   type="button"
@@ -122,6 +122,17 @@ function Periods({ sheet }: { sheet: string }) {
                   }}
                 >
                   Close
+                </button>{' '}
+                <button
+                  type="button"
+                  data-testid="period-soft-close"
+                  disabled={act.isPending}
+                  onClick={() => {
+                    act.reset();
+                    act.mutate({ p, action: 'soft-close' });
+                  }}
+                >
+                  Soft close
                 </button>{' '}
                 <button
                   type="button"
@@ -141,6 +152,8 @@ function Periods({ sheet }: { sheet: string }) {
                       ? `Your role is not allowed to ${act.variables.action} a period.`
                       : act.variables.action === 'close'
                       ? 'This period is already closed.'
+                      : act.variables.action === 'soft-close'
+                      ? 'Only an open period can be soft-closed.'
                       : 'Only a closed period can be reopened.'}
                   </span>
                 )}

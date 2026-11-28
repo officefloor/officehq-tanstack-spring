@@ -12,6 +12,8 @@ export type Period = {
   from: string;
   to: string;
   closed: boolean;
+  /** Soft-closed: its figures are fixed as for a close, but claims dated inside it can still change. */
+  softClosed: boolean;
   closedTotal: string | null;
   /** Each person's due-total for the period (by person id), fixed when it was closed; empty while it is open. */
   closedFigures?: Record<string, string>;
@@ -61,7 +63,7 @@ export function countsInPeriod(c: Claim, p: Period, held: Held): boolean {
  *  its last day ({@link countsInPeriod}), added up (an n/a figure adding nothing). */
 export function personPeriodDue(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate,
                                 late: Late): bigint {
-  if (p.closed) {
+  if (p.closed || p.softClosed) {
     const fixed = p.closedFigures?.[String(person.id)];
     return fixed === undefined ? 0n : hundredths(fixed);
   }

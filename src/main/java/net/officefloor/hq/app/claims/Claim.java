@@ -106,6 +106,10 @@ public class Claim {
     @Column(name = "locked_on")
     private LocalDate lockedOn;
 
+    /** Added while the period its date falls in was soft-closed. */
+    @Column(name = "late_entry", nullable = false)
+    private boolean lateEntry;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -134,6 +138,8 @@ public class Claim {
     public String getCorrects() { return corrects; }
     public LocalDate getDeferredUntil() { return deferredUntil; }
     public int getProofs() { return proofs; }
+    public boolean isLateEntry() { return lateEntry; }
+    public void setLateEntry(boolean lateEntry) { this.lateEntry = lateEntry; }
     public String getNumberSeq() { return numberSeq; }
     public Integer getNumberInSeq() { return numberInSeq; }
     public String getSplitFrom() { return splitFrom; }

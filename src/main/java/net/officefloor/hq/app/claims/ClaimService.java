@@ -72,9 +72,12 @@ public class ClaimService {
         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note),
                 on.plusDays(figures.terms(sheetId, person, on)));
         claim.setCorrects(correctsNumber);
+        // added while its period is soft-closed: a late entry
+        claim.setLateEntry(periods.softClosedOn(sheetId, on));
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.added(user, person.getName(), saved));
+        if (saved.isLateEntry()) events.publishEvent(ClaimChanged.lateEntry(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
     }

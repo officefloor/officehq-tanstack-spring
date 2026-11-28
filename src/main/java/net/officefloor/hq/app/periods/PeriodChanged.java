@@ -16,6 +16,12 @@ public record PeriodChanged(String event, String sheetId, String user, String fi
                 "period=" + p.getName() + " total=" + p.getClosedTotal().toPlainString() + (auto ? " auto=yes" : ""));
     }
 
+    /** A period soft-closed: its name and the due-total fixed then. */
+    static PeriodChanged softClosed(String user, Period p) {
+        return new PeriodChanged("PERIOD_SOFT_CLOSED", p.getSheetId(), user,
+                "period=" + p.getName() + " total=" + p.getClosedTotal().toPlainString());
+    }
+
     static PeriodChanged reopened(String user, Period p) {
         return new PeriodChanged("PERIOD_REOPENED", p.getSheetId(), user, "period=" + p.getName());
     }

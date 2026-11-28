@@ -236,6 +236,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
             split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+            late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
             <button
               type="button"
               data-testid="claim-proof"

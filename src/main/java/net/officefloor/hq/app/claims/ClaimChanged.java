@@ -16,6 +16,11 @@ public record ClaimChanged(String event, String sheetId, String user, String per
         return of("CLAIM_ADDED", user, person, c, c.getNumber());
     }
 
+    /** A claim added while its period is soft-closed: named like its CLAIM_ADDED line. */
+    static ClaimChanged lateEntry(String user, String person, Claim c) {
+        return of("LATE_ENTRY", user, person, c, c.getNumber());
+    }
+
     static ClaimChanged edited(String user, String person, Claim c) {
         return of("CLAIM_EDITED", user, person, c, c.getNumber());
     }

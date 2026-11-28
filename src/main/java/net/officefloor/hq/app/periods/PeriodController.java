@@ -32,12 +32,13 @@ public class PeriodController {
     /** A period as the screen shows it, its dates as YYYY-MM-DD; when closed, its due-total and each person's (by
      *  person id) fixed then. */
     public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
-                             Map<Long, String> closedFigures) {
+                             Map<Long, String> closedFigures, boolean softClosed) {
         static PeriodView of(Period p) {
             Map<Long, String> figures = new TreeMap<>();
             p.getClosedFigures().forEach((person, f) -> figures.put(person, f.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), figures);
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), figures,
+                    p.isSoftClosed());
         }
     }
 
@@ -101,6 +102,14 @@ public class PeriodController {
     public PeriodView close(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         String user = CurrentUser.require(session);
         return PeriodView.of(service.close(sheet, user, id));
+    }
+
+    /** Soft-close a period, fixing its figures while its claims stay changeable; refused (409) when already closed. */
+    @PostMapping("/{id}/soft-close")
+    public PeriodView softClose(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                                HttpSession session) {
+        String user = CurrentUser.require(session);
+        return PeriodView.of(service.softClose(sheet, user, id));
     }
 
     /** Reopen a closed period, its due-total live again; refused (403) for anyone but a steward, (409) when open. */

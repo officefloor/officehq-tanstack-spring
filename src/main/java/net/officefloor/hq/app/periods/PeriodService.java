@@ -121,6 +121,25 @@ public class PeriodService {
         return fix(sheetId, user, period, false);
     }
 
+    /** Soft-close an open period: its figures are fixed as {@link #close} fixes them, but claims dated inside it can
+     *  still be added and changed. Follows the permission matrix's close roles. Refused (409, nothing written) when it
+     *  is already closed or soft-closed. */
+    @Transactional
+    public Period softClose(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        sheets.lock(sheetId);
+        Period period = periods.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        settings.requireMay(sheetId, user, "close");
+        if (period.isFixed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
+        }
+        period.softClose(figuresOf(sheetId, period));
+        Period saved = periods.saveAndFlush(period);
+        events.publishEvent(PeriodChanged.softClosed(user, saved));
+        return saved;
+    }
+
     /** Close, as {@link #close} does, every open period whose to-date plus the sheet's grace days is before its today,
      *  in order of their to-dates, each audited with auto=yes. Nothing when the grace days are blank. The close is the
      *  sheet's own (the grace days set it), so it does not follow the permission matrix's close roles; it is done for
@@ -144,8 +163,16 @@ public class PeriodService {
         for (Period period : due) fix(sheetId, user, period, true);
     }
 
-    /** Fix an open period's due-totals and close it. */
+    /** Fix an open (or soft-closed) period's due-totals afresh and close it. */
     private Period fix(String sheetId, String user, Period period, boolean auto) {
+        period.close(figuresOf(sheetId, period));
+        Period saved = periods.saveAndFlush(period);
+        events.publishEvent(PeriodChanged.closed(user, saved, auto));
+        return saved;
+    }
+
+    /** Each person's due-total for the period now (by person id). */
+    private Map<Long, BigDecimal> figuresOf(String sheetId, Period period) {
         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, BigDecimal> totals = new java.util.LinkedHashMap<>();
@@ -161,14 +188,11 @@ public class PeriodService {
             if (f != null) totals.merge(person.getId(), f, BigDecimal::add);
         }
         totals.replaceAll((k, v) -> v.setScale(2));
-        period.close(totals);
-        Period saved = periods.saveAndFlush(period);
-        events.publishEvent(PeriodChanged.closed(user, saved, auto));
-        return saved;
+        return totals;
     }
 
-    /** Reopen a closed period, so its due-total is live again. Refused (nothing written): 403 unless the user is a
-     *  steward of the sheet, 409 when the period is not closed. */
+    /** Reopen a closed or soft-closed period, so its due-total is live again. Refused (nothing written): 403 unless
+     *  the user is a steward of the sheet, 409 when the period is neither closed nor soft-closed. */
     @Transactional
     public Period reopen(String sheetId, String user, long id) {
         sheets.load(sheetId, user);
@@ -177,7 +201,7 @@ public class PeriodService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
         // the permission matrix: which roles may reopen a period (blank: a steward's only)
         settings.requireMay(sheetId, user, "reopen");
-        if (!period.isClosed()) {
+        if (!period.isFixed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is not closed");
         }
         period.reopen();
@@ -190,6 +214,12 @@ public class PeriodService {
     @Transactional(readOnly = true)
     public java.util.Optional<Period> containing(String sheetId, LocalDate date) {
         return periods.findBySheetIdOrderByFromAsc(sheetId).stream().filter(p -> p.contains(date)).findFirst();
+    }
+
+    /** Whether {@code date} falls inside a soft-closed period of the sheet. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean softClosedOn(String sheetId, LocalDate date) {
+        return periods.softClosedOn(sheetId, date);
     }
 
     /** Refuse (409) a change to a claim dated {@code date} when that falls inside a closed period of the sheet. Takes

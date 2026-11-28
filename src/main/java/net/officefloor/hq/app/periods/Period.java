@@ -40,6 +40,10 @@ public class Period {
     @Column(name = "closed", nullable = false)
     private boolean closed;
 
+    /** Soft-closed: its figures are fixed (as for a close) but claims dated inside it can still change. */
+    @Column(name = "soft_closed", nullable = false)
+    private boolean softClosed;
+
     /** The due-total fixed when the period was closed; null while it is open. */
     @Column(name = "closed_total", precision = 14, scale = 2)
     private BigDecimal closedTotal;
@@ -66,12 +70,27 @@ public class Period {
     public LocalDate getFrom() { return from; }
     public LocalDate getTo() { return to; }
     public boolean isClosed() { return closed; }
+    public boolean isSoftClosed() { return softClosed; }
+    /** Whether its figures are fixed: closed, or soft-closed. */
+    public boolean isFixed() { return closed || softClosed; }
     public BigDecimal getClosedTotal() { return closedTotal; }
     public Map<Long, BigDecimal> getClosedFigures() { return closedFigures; }
 
     /** Close the period, fixing each person's due-total for it (by person id) and its own, their sum. */
     public void close(Map<Long, BigDecimal> figures) {
+        fixFigures(figures);
         this.closed = true;
+        this.softClosed = false;
+    }
+
+    /** Soft-close the period, fixing its figures as {@link #close} does while claims dated inside it stay changeable. */
+    public void softClose(Map<Long, BigDecimal> figures) {
+        fixFigures(figures);
+        this.closed = false;
+        this.softClosed = true;
+    }
+
+    private void fixFigures(Map<Long, BigDecimal> figures) {
         this.closedFigures.clear();
         this.closedFigures.putAll(figures);
         this.closedTotal = figures.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
@@ -80,6 +99,7 @@ public class Period {
     /** Reopen the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;
+        this.softClosed = false;
         this.closedTotal = null;
         this.closedFigures.clear();
     }

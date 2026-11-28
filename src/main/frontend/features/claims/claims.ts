@@ -51,6 +51,8 @@ export type Claim = {
   splitFrom: string | null;
   /** Who has the claim's editor open on the sheet's today, locking it for everyone else; null when unlocked. */
   lockedBy: string | null;
+  /** Whether it was added while the period its date falls in was soft-closed. */
+  lateEntry: boolean;
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
