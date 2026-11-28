@@ -1,0 +1,78 @@
+diff --git a/src/main/frontend/features/score/score.slot.tsx b/src/main/frontend/features/score/score.slot.tsx
+index 26b9e40e..534b0314 100644
+--- a/src/main/frontend/features/score/score.slot.tsx
++++ b/src/main/frontend/features/score/score.slot.tsx
+@@ -1,14 +1,14 @@
+ import { Col } from '../people/columns';
+ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
+ import type { Person } from '../people/people';
+-import { useClaims } from '../claims/claims';
++import { isCorrection, useClaims } from '../claims/claims';
+ import { useRateByGrade, useRates } from '../rates/rates';
+ import { useSheetFloor, useSheetInfo, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
+ import { personOverdue } from '../overdue/overdue';
+ import { personSplit } from '../settledOpen/settledOpen.slot';
+ import { bandOf, scoreOf } from './score';
+ 
+-// Score: each person's settled figures (the due of their SETTLED claims that count) divided by 100,
++// Score: each person's settled figures (the due of their SETTLED claims that count and correct nothing) divided by 100,
+ // less 5 for every overdue claim of theirs that counts, rounded half to even to a whole number.
+ 
+ function ScoreHead() {
+@@ -31,7 +31,7 @@ function ScoreCell({ person }: { person: Person }) {
+   const info = useSheetInfo();
+   let score = '';
+   if (claims.isSuccess && rates.isSuccess && today && floor && terms !== undefined && late) {
+-    const { settled } = personSplit(person, claims.data, rates.data, byGrade, floor, late);
++    const { settled } = personSplit(person, claims.data, rates.data, byGrade, floor, late, (c) => !isCorrection(c));
+     const { count } = personOverdue(person, claims.data, rates.data, floor, terms, today, late);
+     score = scoreOf(settled, count);
+   }
+diff --git a/src/main/frontend/features/settledOpen/settledOpen.slot.tsx b/src/main/frontend/features/settledOpen/settledOpen.slot.tsx
+index bbe0edb4..88f955da 100644
+--- a/src/main/frontend/features/settledOpen/settledOpen.slot.tsx
++++ b/src/main/frontend/features/settledOpen/settledOpen.slot.tsx
+@@ -19,10 +19,18 @@ import { useFig } from '../locale/locale';
+ 
+ export type Split = { settled: string; open: string };
+ 
+-/** A person's settled-total and open-total. */
+-export function personSplit(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): Split {
++/** A person's settled-total and open-total (of the claims `include` keeps; all by default). */
++export function personSplit(
++  person: Person,
++  claims: Claim[],
++  rates: Rate[],
++  byGrade: Map<string, string>,
++  floor: string,
++  late: Late,
++  include: (c: Claim) => boolean = () => true,
++): Split {
+   if (personDueSum(person, claims, rates, byGrade, floor, late) === NA) return { settled: '0.00', open: '0.00' };
+-  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
++  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])) && include(c));
+   const due = (c: Claim) => claimDue(c, gradeOn(person, c.date), rates, floor, late);
+   return {
+     settled: sumKnown(mine.filter((c) => c.status === 'SETTLED').map(due)),
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index 5988afd0..94f72772 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -261,7 +261,7 @@ public class RollupService {
+ 
+     /**
+      * Each person's score as the store holds the sheet now, by id in list order: their settled figures
+-     * (the due of their counted SETTLED claims; 0.00 while their due-total is n/a) divided by 100, less
++     * (the due of their counted SETTLED claims that correct nothing; 0.00 while their due-total is n/a) divided by 100, less
+      * 5 for every counted overdue claim, rounded half to even to a whole number.
+      */
+     @Transactional(readOnly = true)
+@@ -277,7 +277,7 @@ public class RollupService {
+             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
+             boolean anyFigure = counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims));
+             BigDecimal settled = noRateToday && !anyFigure ? zero()
+-                    : counted.stream().filter(c -> c.getStatus() == ClaimStatus.SETTLED)
++                    : counted.stream().filter(c -> c.getStatus() == ClaimStatus.SETTLED && !corrects(c))
+                             .map(c -> figure(sheetRates, late, p, c, sheetClaims)).filter(Objects::nonNull)
+                             .reduce(zero(), BigDecimal::add);
+             long overdue = counted.stream().filter(c -> late.overdue(c, p.gradeOn(c.getDate()))).count();
