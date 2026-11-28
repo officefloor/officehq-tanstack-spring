@@ -3,6 +3,7 @@ package net.officefloor.hq.app.period;
 import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.role.RoleService;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -145,7 +146,8 @@ public class PeriodService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     period.isSoft() ? "the period is already soft-closed" : "the period is already closed");
         }
-        period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()), true);
+        period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()),
+                carried(period), true);
         Period saved = periods.saveAndFlush(period);
         audit.change("PERIOD_SOFT_CLOSED", sheetId, by, "period", period.getName(), "total",
                 saved.getClosedTotal().toPlainString());
@@ -176,7 +178,8 @@ public class PeriodService {
 
     private Period doClose(Period period, String by, boolean auto) {
         String sheetId = period.getSheetId();
-        period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()), false);
+        period.close(rollup.personPeriodDueTotals(sheetId, period.getFromDate(), period.getToDate()),
+                carried(period), false);
         Period saved = periods.saveAndFlush(period);
         if (auto) {
             audit.change("PERIOD_CLOSED", sheetId, by, "period", period.getName(), "total",
@@ -186,6 +189,15 @@ public class PeriodService {
                     saved.getClosedTotal().toPlainString());
         }
         return saved;
+    }
+
+    /** Each person's carried figure for a period now: from the periods ending before it starts. */
+    private Map<Long, java.math.BigDecimal> carried(Period period) {
+        List<java.time.LocalDate[]> earlier = periods.findBySheetIdOrderByFromDateAsc(period.getSheetId()).stream()
+                .filter(q -> q.getToDate().isBefore(period.getFromDate()))
+                .map(q -> new java.time.LocalDate[] {q.getFromDate(), q.getToDate()})
+                .toList();
+        return rollup.personPeriodCarried(period.getSheetId(), period.getToDate(), earlier);
     }
 
     /**

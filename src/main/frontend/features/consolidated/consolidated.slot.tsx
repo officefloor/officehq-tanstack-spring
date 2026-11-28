@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
-import { getJsonLive } from '../../api/http';
+import { getJson, getJsonLive } from '../../api/http';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
@@ -17,20 +17,25 @@ import { useFig } from '../locale/locale';
 // Consolidated figures: over the sheet and all its descendants (a sheet's children are the sheets
 // naming it as their parent) — the number of people, and the due-total and overdue-total, each
 // sheet's as that sheet shows it (with its own today, settings and rates), added up. A sheet with no
-// children shows its own figures. They are always the figures as the sheets stand now: an as-of
-// date on this screen leaves them as they are.
+// children shows its own figures. While this screen is shown as of a date, they are the figures as
+// of that date too: every sheet of the tree as it stood at the end of that day (the server answers
+// each read so), with that date as the sheet's today.
 
 type Figures = { people: number; due: string; overdue: string };
 
 const sheetPath = (id: string) => `/api/sheets/${encodeURIComponent(id)}`;
 
-/** One sheet's own figures now, read and computed exactly as that sheet's screen computes them. */
-async function figuresOf(id: string): Promise<Figures> {
+/**
+ * One sheet's own figures — now, or as of this screen's as-of date when `asOf` is set — read and
+ * computed exactly as that sheet's screen computes them.
+ */
+async function figuresOf(id: string, asOf: boolean): Promise<Figures> {
+  const get = asOf ? getJson : getJsonLive;
   const [info, people, claims, rates] = await Promise.all([
-    getJsonLive<SheetInfo>(sheetPath(id)),
-    getJsonLive<Person[]>(`${sheetPath(id)}/people`),
-    getJsonLive<Claim[]>(`${sheetPath(id)}/claims`),
-    getJsonLive<Rate[]>(`${sheetPath(id)}/rates`),
+    get<SheetInfo>(sheetPath(id)),
+    get<Person[]>(`${sheetPath(id)}/people`),
+    get<Claim[]>(`${sheetPath(id)}/claims`),
+    get<Rate[]>(`${sheetPath(id)}/rates`),
   ]);
   const late = lateOf(info);
   const due = sheetDueTotalOf(people, claims, rates, ratesOn(rates, info.today), info.floor, late);
@@ -41,8 +46,8 @@ async function figuresOf(id: string): Promise<Figures> {
 }
 
 /**
- * The descendants' figures now — and, while this screen is shown as of a date, the sheet's own too
- * (first) — kept under the sheet's key so re-loading the sheet re-reads them.
+ * The descendants' figures — and, while this screen is shown as of a date, the sheet's own too
+ * (first), all as of that date — kept under the sheet's key so re-loading the sheet re-reads them.
  */
 function useLiveFigures(asOf: string) {
   const [sheet] = useCurrentSheet();
@@ -50,7 +55,8 @@ function useLiveFigures(asOf: string) {
     queryKey: ['sheet', sheet, 'consolidated', asOf] as const,
     queryFn: async () => {
       const ids = await getJsonLive<string[]>(`${sheetPath(sheet)}/descendants`);
-      return Promise.all((asOf !== '' ? [sheet, ...ids] : ids).map(figuresOf));
+      const dated = asOf !== '';
+      return Promise.all((dated ? [sheet, ...ids] : ids).map((id) => figuresOf(id, dated)));
     },
     enabled: sheet !== '',
   });
@@ -66,7 +72,7 @@ function Consolidated() {
   const overdue = useSheetOverdue();
   const live = useLiveFigures(asOf);
   if (!user || !sheet) return null;
-  // shown as of a date: the sheet's own figures are read as it stands now, with the descendants'
+  // shown as of a date: the sheet's own figures are read as of it, with the descendants'
   const ready = live.isSuccess && (asOf !== '' || (people.isSuccess && due !== '' && overdue.total !== ''));
   const all = !ready ? [] : asOf !== '' ? live.data
     : [{ people: people.data!.length, due, overdue: overdue.total }, ...live.data];

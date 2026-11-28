@@ -33,6 +33,7 @@ public class SheetTables {
     /** Every table kept per sheet (but the sheet row itself), each before the tables it refers to. */
     private static final List<Table> TABLES = List.of(
             new Table("period_person_total", BY_PERIOD),
+            new Table("period_person_carried", BY_PERIOD),
             new Table("pool_member", BY_SHEET),
             new Table("person_patron", BY_PERSON),
             new Table("person_grade", BY_PERSON),

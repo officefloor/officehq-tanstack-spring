@@ -58,6 +58,13 @@ public class Period {
     @Column(name = "total", nullable = false)
     private Map<Long, BigDecimal> personTotals = new LinkedHashMap<>();
 
+    /** Each person's carried figure for the period, fixed when it was closed (empty while open). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_carried", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "carried", nullable = false)
+    private Map<Long, BigDecimal> personCarried = new LinkedHashMap<>();
+
     protected Period() {
     }
 
@@ -98,12 +105,25 @@ public class Period {
         this.closedTotal = perPerson.values().stream().reduce(BigDecimal.ZERO.setScale(2), BigDecimal::add);
     }
 
+    /** Close or soft-close the period as above, fixing each person's carried figure for it too. */
+    public void close(Map<Long, BigDecimal> perPerson, Map<Long, BigDecimal> carried, boolean soft) {
+        close(perPerson, soft);
+        this.personCarried.clear();
+        this.personCarried.putAll(carried);
+    }
+
     /** Reopen the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;
         this.soft = false;
         this.closedTotal = null;
         this.personTotals.clear();
+        this.personCarried.clear();
+    }
+
+    /** Each person's fixed carried figure for the period, by person id (empty while open). */
+    public Map<Long, BigDecimal> getPersonCarried() {
+        return personCarried;
     }
 
     /** Each person's fixed due-total for the period, by person id (empty while open). */

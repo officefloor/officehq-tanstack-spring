@@ -148,6 +148,11 @@ public class PersonMergeService {
             if (theirs != null) {
                 totals.merge(into.getId(), theirs, BigDecimal::add);
             }
+            Map<Long, BigDecimal> carried = p.getPersonCarried();
+            BigDecimal theirsCarried = carried.remove(from.getId());
+            if (theirsCarried != null) {
+                carried.merge(into.getId(), theirsCarried, BigDecimal::add);
+            }
         }
         periods.flush();
 

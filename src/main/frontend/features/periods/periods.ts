@@ -14,6 +14,8 @@ export type Period = {
   closed: boolean;
   closedTotal: string | null;
   personTotals: Record<string, string>;
+  /** Each person's carried figure (by person id), fixed when the period was closed (empty while open). */
+  personCarried?: Record<string, string>;
   /** Soft-closed: its figures are fixed (closed is true too), but its claims can still change. */
   soft: boolean;
   /** The most OPEN or PENDING claims a person may have in the period; null: no cap. */

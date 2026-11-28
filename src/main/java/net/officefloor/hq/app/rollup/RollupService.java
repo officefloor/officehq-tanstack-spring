@@ -357,6 +357,24 @@ public class RollupService {
      */
     @Transactional(readOnly = true)
     public Map<Long, BigDecimal> personPeriodDueTotals(String sheetId, LocalDate from, LocalDate to) {
+        return personPeriodFigures(sheetId, to,
+                (c, status) -> !c.getPeriodDate().isBefore(from) && !c.getPeriodDate().isAfter(to));
+    }
+
+    /**
+     * Each person's carried figure for a period ending on {@code to}, by person id in the order added:
+     * the due figures, as shown now, of their claims that count by the status at the end of that day,
+     * whose due-by falls in one of the {@code earlier} periods (each a from..to pair), and that were
+     * still OPEN or PENDING then (0.00 for a person whose due-total is n/a, or when nothing is carried).
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, BigDecimal> personPeriodCarried(String sheetId, LocalDate to, List<LocalDate[]> earlier) {
+        return personPeriodFigures(sheetId, to, (c, status) -> status.isOpen() && earlier.stream()
+                .anyMatch(q -> !c.getPeriodDate().isBefore(q[0]) && !c.getPeriodDate().isAfter(q[1])));
+    }
+
+    private Map<Long, BigDecimal> personPeriodFigures(String sheetId, LocalDate to,
+            java.util.function.BiPredicate<Claim, ClaimStatus> pick) {
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
         List<Rate> sheetRates = chainRates(sheetId);
         List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
@@ -375,7 +393,7 @@ public class RollupService {
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
             if (!noRateToday || counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims))) {
                 for (Claim c : counted) {
-                    if (!c.getPeriodDate().isBefore(from) && !c.getPeriodDate().isAfter(to)) {
+                    if (pick.test(c, statusAt(c, logs.get(c.getId()), to))) {
                         BigDecimal due = figure(sheetRates, late, p, c, sheetClaims);
                         if (due != null) {
                             total = total.add(due);

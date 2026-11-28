@@ -26,13 +26,16 @@ public class PeriodController {
 
     /** A period as the screen shows it; a closed one carries each person's fixed due-total for it. */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
-            String closedTotal, Map<Long, String> personTotals, boolean soft, Integer cap) {
+            String closedTotal, Map<Long, String> personTotals, boolean soft, Integer cap,
+            Map<Long, String> personCarried) {
         static PeriodView of(Period p) {
             Map<Long, String> fixed = new LinkedHashMap<>();
             p.getPersonTotals().forEach((id, t) -> fixed.put(id, t.setScale(2).toPlainString()));
+            Map<Long, String> carried = new LinkedHashMap<>();
+            p.getPersonCarried().forEach((id, t) -> carried.put(id, t.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), fixed,
-                    p.isSoft(), p.getCap());
+                    p.isSoft(), p.getCap(), carried);
         }
     }
 
