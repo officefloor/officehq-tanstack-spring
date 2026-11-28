@@ -12,10 +12,12 @@ public class SheetService {
 
     private final SheetRepository sheets;
     private final Rollup rollup;
+    private final org.springframework.context.ApplicationEventPublisher events;
 
-    public SheetService(SheetRepository sheets, Rollup rollup) {
+    public SheetService(SheetRepository sheets, Rollup rollup, org.springframework.context.ApplicationEventPublisher events) {
         this.sheets = sheets;
         this.rollup = rollup;
+        this.events = events;
     }
 
     /** The sheet with this id, started empty (today = the real date) the first time it is loaded. */
@@ -40,13 +42,15 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getToday).orElseGet(LocalDate::now);
     }
 
-    /** Change the sheet's today; it has no audit line of its own, but the figures it moves are audited. */
+    /** Change the sheet's today; it has no audit line of its own, but the figures it moves are audited. What the new
+     *  today brings with it (periods closed past their grace days) is done, and audited, before those figures. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
         Sheet sheet = load(id, user);
         Rollup.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
+        events.publishEvent(new TodayChanged(id, user));
         rollup.audit(id, user, before);
         return saved;
     }

@@ -10,9 +10,10 @@ public record PeriodChanged(String event, String sheetId, String user, String fi
                 "period=" + p.getName() + " from=" + p.getFrom() + " to=" + p.getTo());
     }
 
-    static PeriodChanged closed(String user, Period p) {
+    /** A period closed; {@code auto}: closed by a change of the sheet's today past its grace days (auto=yes). */
+    static PeriodChanged closed(String user, Period p, boolean auto) {
         return new PeriodChanged("PERIOD_CLOSED", p.getSheetId(), user,
-                "period=" + p.getName() + " total=" + p.getClosedTotal().toPlainString());
+                "period=" + p.getName() + " total=" + p.getClosedTotal().toPlainString() + (auto ? " auto=yes" : ""));
     }
 
     static PeriodChanged reopened(String user, Period p) {

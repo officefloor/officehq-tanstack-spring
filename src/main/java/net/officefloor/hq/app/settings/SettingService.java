@@ -64,6 +64,12 @@ public class SettingService {
         return value(sheetId, Setting.PERIOD_NUMBERING_FROM).filter(v -> !v.isBlank()).map(java.time.LocalDate::parse);
     }
 
+    /** The grace days; empty when blank (off). */
+    @Transactional(readOnly = true)
+    public Optional<Integer> graceDays(String sheetId) {
+        return value(sheetId, Setting.GRACE_DAYS).filter(v -> !v.isBlank()).map(Integer::valueOf);
+    }
+
     /** Save a setting (null: blank); recorded even when the value is unchanged. A dated setting is recorded from
      *  {@code from} (null: the sheet's today), keeping the values recorded from other dates and replacing one recorded
      *  from the same date; {@code from} is ignored for an undated setting. A change of the floor moves live dues, so the

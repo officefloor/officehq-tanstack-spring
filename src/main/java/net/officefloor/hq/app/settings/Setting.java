@@ -66,6 +66,10 @@ public class Setting {
      *  its period; blank: off (sheet-wide numbers). */
     public static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
 
+    /** Grace days: a whole number of days after a period's to-date it stays open once the sheet's today moves past it;
+     *  when the today is changed, every open period whose to-date plus the grace days is before it is closed; blank: off. */
+    public static final String GRACE_DAYS = "grace-days";
+
     /** Whether a key is dated (a setting that carries a figure: the clerk limit, the cap, the floor, the terms and each
      *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date and
      *  period numbering from are not dated. */

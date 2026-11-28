@@ -9,6 +9,7 @@ import {
   LATE_PCT,
   POLICY_DATE,
   PERIOD_NUMBERING_FROM,
+  GRACE_DAYS,
   DEFAULT_TERMS,
   FLOOR,
   LIMIT,
@@ -30,13 +31,13 @@ import {
 
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
-const EMPTY: Fields = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
+const EMPTY: Fields = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
 type DatedKey = (typeof DATED_KEYS)[number];
 const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
 /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
 const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '' };
-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
+const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
 const DEFAULTS: Record<Key, string | null> = {
   'clerk-limit': null,
   cap: null,
@@ -49,6 +50,7 @@ const DEFAULTS: Record<Key, string | null> = {
   'late-pct': DEFAULT_LATE_PCT,
   'policy-date': null,
   'period-numbering-from': null,
+  'grace-days': null,
   'perm-open': null,
   'perm-settle': null,
   'perm-void': null,
@@ -62,7 +64,8 @@ const DEFAULTS: Record<Key, string | null> = {
 // least live due a claim has) and the terms (the days after its date by which a claim is due; a grade may have its own, fixed into a claim's due-by when it is created) and the late percent (charged on an overdue claim's
 // figure for every full 30 days it is overdue) and the policy date (a claim dated before it
 // rounds half up, on or after it half to even; blank: the sheet's today) and period numbering from (while the sheet's
-// today is on or after it, a claim opened is numbered within its period; blank: off). Save saves the settings whose field was visited, each recorded even when unchanged; a setting that carries a figure is
+// today is on or after it, a claim opened is numbered within its period; blank: off) and the grace days (when the
+// sheet's today is changed, an open period whose to-date plus them is before it is closed; blank: off). Save saves the settings whose field was visited, each recorded even when unchanged; a setting that carries a figure is
 // recorded from its from-date (blank: the sheet's today), and "now" shows its value in force on the sheet's today.
 function SettingsPanel({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
@@ -162,6 +165,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         {field('late-pct', 'Late percent', '0.00')}
         {field('policy-date', 'Policy date', 'YYYY-MM-DD (blank: today)')}
         {field('period-numbering-from', 'Period numbering from', 'YYYY-MM-DD (blank: off)')}
+        {field('grace-days', 'Grace days', 'days (blank: off)')}
         <fieldset>
           <legend>Permissions (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
           {field('perm-open', 'Open', 'clerk,steward')}
@@ -176,7 +180,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
+            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), grace days as a whole number of days (blank: off), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
           </span>
         )}
       </form>

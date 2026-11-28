@@ -90,6 +90,33 @@ public class PeriodService {
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
+        return fix(sheetId, user, period, false);
+    }
+
+    /** Close, as {@link #close} does, every open period whose to-date plus the sheet's grace days is before its today,
+     *  in order of their to-dates, each audited with auto=yes. Nothing when the grace days are blank, or when the user's
+     *  role may not close a period. Runs inside the change of the sheet's today, under the sheet row's lock. */
+    @org.springframework.context.event.EventListener
+    public void onTodayChanged(net.officefloor.hq.app.sheet.TodayChanged changed) {
+        autoClose(changed.sheetId(), changed.user());
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void autoClose(String sheetId, String user) {
+        java.util.Optional<Integer> grace = settings.graceDays(sheetId);
+        if (grace.isEmpty()) return;
+        sheets.lock(sheetId);
+        if (!settings.may(sheetId, user, "close")) return;
+        LocalDate today = sheets.today(sheetId);
+        List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace.get()).isBefore(today))
+                .sorted(java.util.Comparator.comparing(Period::getTo))
+                .toList();
+        for (Period period : due) fix(sheetId, user, period, true);
+    }
+
+    /** Fix an open period's due-totals and close it. */
+    private Period fix(String sheetId, String user, Period period, boolean auto) {
         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, BigDecimal> totals = new java.util.LinkedHashMap<>();
@@ -107,7 +134,7 @@ public class PeriodService {
         totals.replaceAll((k, v) -> v.setScale(2));
         period.close(totals);
         Period saved = periods.saveAndFlush(period);
-        events.publishEvent(PeriodChanged.closed(user, saved));
+        events.publishEvent(PeriodChanged.closed(user, saved, auto));
         return saved;
     }
 
