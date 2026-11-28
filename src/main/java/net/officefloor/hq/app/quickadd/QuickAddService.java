@@ -6,7 +6,7 @@ import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.person.PersonService;
-import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.grade.GradeService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,10 +21,10 @@ public class QuickAddService {
     private final PersonRepository people;
     private final PersonService personService;
     private final ClaimService claimService;
-    private final SheetService sheets;
+    private final GradeService sheets;
 
     public QuickAddService(PersonRepository people, PersonService personService, ClaimService claimService,
-            SheetService sheets) {
+            GradeService sheets) {
         this.sheets = sheets;
         this.people = people;
         this.personService = personService;

@@ -5,7 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import net.officefloor.hq.app.sheet.SheetService;
+import net.officefloor.hq.app.grade.GradeService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,9 +31,9 @@ public class PersonImportService {
 
     private final PersonService people;
     private final PersonRepository repository;
-    private final SheetService sheets;
+    private final GradeService sheets;
 
-    public PersonImportService(PersonService people, PersonRepository repository, SheetService sheets) {
+    public PersonImportService(PersonService people, PersonRepository repository, GradeService sheets) {
         this.sheets = sheets;
         this.people = people;
         this.repository = repository;

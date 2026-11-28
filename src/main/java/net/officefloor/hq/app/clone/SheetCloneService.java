@@ -18,6 +18,8 @@ import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.claim.ClaimStatus;
 import net.officefloor.hq.app.claim.SheetTag;
 import net.officefloor.hq.app.claim.SheetTagRepository;
+import net.officefloor.hq.app.grade.RetiredGrade;
+import net.officefloor.hq.app.grade.RetiredGradeRepository;
 import net.officefloor.hq.app.holiday.Holiday;
 import net.officefloor.hq.app.holiday.HolidayRepository;
 import net.officefloor.hq.app.period.Period;
@@ -57,7 +59,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * A steward clones a sheet to another id never used: the clone starts with this sheet's today,
- * settings, roles, rates, holidays, void reasons, templates, people, pools, crews, periods (all open) and
+ * settings, roles, rates, holidays, retired grades, void reasons, templates, people, pools, crews, periods (all open) and
  * claims; statements are not copied.
  */
 @Service
@@ -70,6 +72,7 @@ public class SheetCloneService {
     private final RateRepository rates;
     private final RateVersionRepository rateVersions;
     private final HolidayRepository holidays;
+    private final RetiredGradeRepository retiredGrades;
     private final VoidReasonRepository voidReasons;
     private final ClaimTemplateRepository templates;
     private final SheetTagRepository tags;
@@ -94,7 +97,8 @@ public class SheetCloneService {
             PoolMemberRepository poolMembers, CrewRepository crews, CrewMemberRepository crewMembers,
             PeriodRepository periods, ClaimRepository claims,
             ClaimLogRepository logs, ClaimLineRepository lines, ClaimService claimService, RollupService rollup,
-            Audit audit) {
+            Audit audit, RetiredGradeRepository retiredGrades) {
+        this.retiredGrades = retiredGrades;
         this.sheets = sheets;
         this.roles = roles;
         this.settings = settings;
@@ -162,6 +166,9 @@ public class SheetCloneService {
         }
         for (Holiday h : holidays.findBySheetIdOrderByDateAsc(sheetId)) {
             holidays.save(new Holiday(to, h.getDate()));
+        }
+        for (RetiredGrade g : retiredGrades.findBySheetIdOrderByGradeAsc(sheetId)) {
+            retiredGrades.save(new RetiredGrade(to, g.getGrade()));
         }
         for (VoidReason v : voidReasons.findBySheetIdOrderByIdAsc(sheetId)) {
             voidReasons.save(new VoidReason(to, v.getReason()));
@@ -244,6 +251,7 @@ public class SheetCloneService {
         sheetRoles.flush();
         rates.flush();
         holidays.flush();
+        retiredGrades.flush();
         voidReasons.flush();
         templates.flush();
         tags.flush();

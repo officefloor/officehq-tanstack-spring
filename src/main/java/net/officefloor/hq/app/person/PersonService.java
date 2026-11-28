@@ -10,6 +10,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
+import net.officefloor.hq.app.grade.GradeService;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.role.Role;
@@ -32,10 +33,12 @@ public class PersonService {
     private final SheetTagRepository sheetTags;
     private final PersonSnapshotRepository snapshots;
     private final RoleService roles;
+    private final GradeService grades;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
             PersonPatronRepository patrons, SheetTagRepository sheetTags, PersonSnapshotRepository snapshots,
-            RoleService roles) {
+            RoleService roles, GradeService grades) {
+        this.grades = grades;
         this.roles = roles;
         this.snapshots = snapshots;
         this.patrons = patrons;
@@ -158,6 +161,7 @@ public class PersonService {
             String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheets.load(sheetId);
+        grades.requireChoosable(sheetId, grade);
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name) || people.aliasInUse(sheetId, name, null)
                 || treeNames(sheetId).contains(key(name))) {
             throw nameInUse();
@@ -235,6 +239,8 @@ public class PersonService {
         LocalDate today = sheets.today(sheetId);
         person.setName(name);
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
+            // a grade left as it was, with no from-date, is not a choice of it: a retired one is kept
+            grades.requireChoosable(sheetId, grade);
             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
         }
         boolean termsChanged;

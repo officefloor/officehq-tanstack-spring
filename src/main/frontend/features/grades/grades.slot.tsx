@@ -1,0 +1,94 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSubmitOnce } from '../../query/submitOnce';
+import { HomeMain } from '../../slots/defs/homeMain';
+import { getJson, postJson } from '../../api/http';
+import { useCurrentSheet, useCurrentUser } from '../session/session';
+import { GRADES } from '../people/people';
+
+// Grades: the sheet's grades and whether each is retired. A retired grade cannot be chosen for a new
+// person or in an edit (by the person form, the quick-add bar's default grade, which then falls back
+// to A, or an import); people already on it keep it. Retiring a grade already retired is refused.
+
+type GradeRow = { grade: string; retired: boolean };
+
+const gradesKey = (sheet: string) => ['sheet', sheet, 'grades'] as const;
+
+function Grades() {
+  const [sheet] = useCurrentSheet();
+  // a fresh form (nothing chosen, no old error) for each sheet loaded
+  return <GradesPanel key={sheet} />;
+}
+
+function GradesPanel() {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const queryClient = useQueryClient();
+  const [grade, setGrade] = useState<string>(GRADES[0]);
+  const grades = useQuery({
+    queryKey: gradesKey(sheet),
+    queryFn: () => getJson<GradeRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/grades`),
+    enabled: sheet !== '',
+  });
+
+  const retire = useMutation({
+    mutationFn: (g: string) =>
+      postJson<GradeRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/grades/retire`, { grade: g, by: user }),
+    onSuccess: (rows) => {
+      queryClient.setQueryData(gradesKey(sheet), rows);
+    },
+  });
+  const submitRetire = useSubmitOnce(retire);
+
+  if (!user || !sheet) return null;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    submitRetire(grade);
+  };
+
+  return (
+    <section data-testid="grades">
+      <h2>Grades</h2>
+      <form onSubmit={submit} data-testid="grade-retire-form">
+        <select
+          data-testid="grade-retire-select"
+          value={grade}
+          onChange={(e) => {
+            setGrade(e.target.value);
+            retire.reset();
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+        <button type="submit" data-testid="grade-retire" disabled={retire.isPending}>
+          Retire grade
+        </button>
+        {retire.isError && <span data-testid="grade-error">That grade is already retired.</span>}
+      </form>
+      <table data-testid="grade-rows">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>Retired</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(grades.data ?? []).map((g) => (
+            <tr key={g.grade} data-testid={`grade-row-${g.grade}`}>
+              <td data-testid="grade-code">{g.grade}</td>
+              <td data-testid="grade-retired">{g.retired ? 'yes' : 'no'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contribution = HomeMain.fill({ order: 7.65, Component: Grades });
