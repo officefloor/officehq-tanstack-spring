@@ -1,0 +1,52 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/http';
+import type { Grade } from '../people/people';
+
+/** A grade's rate as the store holds it: a percent with two decimals. */
+export type Rate = { grade: Grade; rate: string };
+
+/** Under ['sheet', id], so loading the sheet re-reads it from the store. */
+export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
+
+/** The sheet's rates; a grade without one has no rate. */
+export function useRates(sheet: string) {
+  return useQuery({
+    queryKey: ratesKey(sheet),
+    queryFn: () => getJson<Rate[]>(`/api/sheets/${encodeURIComponent(sheet)}/rates`),
+  });
+}
+
+/** The rate for each grade that has one. */
+export function rateByGrade(rates: Rate[] | undefined): Map<Grade, string> {
+  return new Map((rates ?? []).map((r) => [r.grade, r.rate]));
+}
+
+/** A percent the form accepts: 0.00 or more, up to two decimals. */
+export const PERCENT = /^\d{1,5}(\.\d{1,2})?$/;
+
+export const NA = 'n/a';
+
+/** A two-decimal value (e.g. "10.25") in hundredths, exactly. */
+export function hundredths(value: string): bigint {
+  const [whole, frac = ''] = value.trim().split('.');
+  return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
+}
+
+/** Hundredths shown with two decimals. */
+export function format(h: bigint): string {
+  const sign = h < 0n ? '-' : '';
+  const abs = h < 0n ? -h : h;
+  return `${sign}${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')}`;
+}
+
+/**
+ * The due on an amount (in hundredths) at a rate: amount times rate divided by 100, rounded half
+ * up (away from zero) to two decimals; in hundredths. Exact: worked in whole integers.
+ */
+export function dueOn(amount: bigint, rate: string): bigint {
+  const product = amount * hundredths(rate); // in 1/10000 of a hundredth
+  const neg = product < 0n;
+  const abs = neg ? -product : product;
+  const rounded = (abs + 5000n) / 10000n;
+  return neg ? -rounded : rounded;
+}

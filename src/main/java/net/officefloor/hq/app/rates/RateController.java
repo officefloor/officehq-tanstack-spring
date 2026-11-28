@@ -1,0 +1,56 @@
+package net.officefloor.hq.app.rates;
+
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import net.officefloor.hq.app.people.Grade;
+import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The sheet's rate for each grade: a percent with two decimals, set from the screen. */
+@RestController
+@RequestMapping("/api/sheets/{sheet}/rates")
+public class RateController {
+
+    /** A rate as the screen shows it: the percent with two decimals. */
+    public record RateView(Grade grade, String rate) {
+        static RateView of(Rate r) {
+            return new RateView(r.getGrade(), r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+        }
+    }
+
+    /** A percent of 0.00 or more with up to two decimals. */
+    public record RateForm(@NotNull @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String rate) {
+        BigDecimal rateValue() { return new BigDecimal(rate.trim()).setScale(2, RoundingMode.UNNECESSARY); }
+    }
+
+    private static final String ID = "[A-Za-z0-9._-]{1,200}";
+
+    private final RateService service;
+
+    public RateController(RateService service) {
+        this.service = service;
+    }
+
+    @GetMapping
+    public List<RateView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.list(sheet).stream().map(RateView::of).toList();
+    }
+
+    @PutMapping("/{grade}")
+    public RateView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable Grade grade,
+                        @Valid @RequestBody RateForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return RateView.of(service.set(sheet, user, grade, body.rateValue()));
+    }
+}
