@@ -297,6 +297,11 @@ export function sheetDueTotalOf(people: Person[], claims: Claim[], rates: Rate[]
   return trimmedSum(people.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)));
 }
 
+/** A sheet's classic due-total: everyone's due-totals added up (an n/a adds nothing), with no trimming. */
+export function sheetDueTotalClassicOf(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+  return sumKnown(people.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)));
+}
+
 function DueRollup() {
   const total = useSheetDueTotal();
   return (

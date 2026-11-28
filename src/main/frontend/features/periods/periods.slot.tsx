@@ -7,7 +7,7 @@ import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { countsAsOf, heldIds, useClaims } from '../claims/claims';
+import { counts, countsAsOf, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { NA, claimDue, fixedDue, sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
@@ -40,8 +40,9 @@ const EMPTY: Form = { name: '', from: '', to: '', cap: '' };
  * added since does not count), less a deferred or held claim as the live rules say (0.00 when their
  * due-total is n/a; a claim whose due is n/a adds nothing).
  */
-export function personPeriodDueLive(period: Period, person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
-  const mine = claims.filter((c) => c.personId === person.id && countsAsOf(c, period.to, heldIds([person])));
+export function personPeriodDueLive(period: Period, person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late, classic = false): string {
+  const held = heldIds([person]);
+  const mine = claims.filter((c) => c.personId === person.id && (classic ? counts(c, held) : countsAsOf(c, period.to, held)));
   const gradeToday = gradeOn(person, late.today);
   const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
   if (noRateToday && !mine.some((c) => fixedDue(c) !== null
@@ -54,6 +55,22 @@ export function personPeriodDueLive(period: Period, person: Person, claims: Clai
     .filter((c) => period.from <= claimPeriodDate(c) && claimPeriodDate(c) <= period.to)
     .map((c) => claimDue(c, gradeOn(person, c.date), rates, floor, late));
   return sumKnown(dues.filter((d) => d !== NA));
+}
+
+/**
+ * A period's classic due-total: as `periodDueTotal`, but counting each claim by its status now
+ * (OPEN, PENDING and SETTLED count) rather than at the end of the period; a closed period shows the
+ * figure fixed when it closed.
+ */
+export function periodDueTotalClassic(period: Period, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+  if (period.closed && period.closedTotal !== null) return period.closedTotal;
+  return sumKnown(
+    people.map((p) =>
+      period.closed
+        ? (period.personTotals?.[String(p.id)] ?? sumKnown([]))
+        : personPeriodDueLive(period, p, claims, rates, byGrade, floor, late, true),
+    ),
+  );
 }
 
 /**

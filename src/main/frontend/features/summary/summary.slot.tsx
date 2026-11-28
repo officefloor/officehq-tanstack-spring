@@ -2,8 +2,8 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES, gradeOn, usePeople } from '../people/people';
 import { heldIds, isActive, useClaims } from '../claims/claims';
 import { difference, sumKnown, useRateByGrade, useRates } from '../rates/rates';
-import { personDueTotal } from '../rates/rates.slot';
-import { periodDueTotal } from '../periods/periods.slot';
+import { personDueTotal, sheetDueTotalClassicOf } from '../rates/rates.slot';
+import { periodDueTotal, periodDueTotalClassic } from '../periods/periods.slot';
 import { usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidReasons/voidReasons';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
@@ -127,4 +127,54 @@ function Summary() {
   );
 }
 
-export const contribution = HomeMain.fill({ order: 30, Component: Summary });
+// The classic summary, shown beside the summary: per period, its due-total counting each claim by
+// its status now (OPEN, PENDING and SETTLED count; a closed period shows the figure fixed when it
+// closed), and the sheet's due-total with no trimming (everyone's due-total added up).
+function ClassicSummary() {
+  const people = usePeople();
+  const claims = useClaims();
+  const rates = useRates();
+  const periods = usePeriods();
+  const byGrade = useRateByGrade();
+  const today = useSheetToday();
+  const floor = useSheetFloor();
+  const late = useSheetLate();
+  const ready =
+    people.isSuccess && claims.isSuccess && rates.isSuccess && periods.isSuccess && today !== '' && floor !== '' && late !== undefined;
+  if (!ready) return <section data-testid="classic-summary" />;
+  return (
+    <section data-testid="classic-summary">
+      <h2>Classic summary</h2>
+      <p>
+        Due total{' '}
+        <strong data-testid="classic-due-total">
+          {sheetDueTotalClassicOf(people.data, claims.data, rates.data, byGrade, floor, late)}
+        </strong>
+      </p>
+      <table data-testid="classic-periods">
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>Due</th>
+          </tr>
+        </thead>
+        <tbody>
+          {periods.data.map((p) => (
+            <tr key={p.id} data-testid={`classic-period-${p.name}`}>
+              <td>{p.name}</td>
+              <td data-testid={`classic-period-${p.name}-due-total`}>
+                {periodDueTotalClassic(p, people.data, claims.data, rates.data, byGrade, floor, late)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+export const contributions = [
+  HomeMain.fill({ order: 30, Component: Summary }),
+  HomeMain.fill({ order: 31, Component: ClassicSummary }),
+];
+
