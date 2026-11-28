@@ -1,0 +1,64 @@
+{
+  "checkpoint": 211,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp211_score-lines",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a score log switch (settings, on or blank, not dated; SETTING_CHANGED key=score-log value=on). While it is on, changing the sheet's today writes, before the SNAPSHOT\nlines, one line SCORE name=<name> score=<score> per person in list order, with the score as it\nstood on the day being left.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a score log switch (settings, on or blank, not dated; SETTING_CHANGED key=score-log value=on). While it is on, changing the sheet's today writes, before the SNAPSHOT\nlines, one line SCORE name=<name> score=<score> per person in list order, with the score as it\nstood on the day being left.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "892241db4ebaf067517f17cd80b369cc98fbbf9c",
+  "reset_sha": "",
+  "preagent_sha": "9b5b980e29d1b641a9985861dc656871892ed3a5",
+  "prev_sha": "9b5b980e29d1b641a9985861dc656871892ed3a5",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8008224000000002,
+    "input_tokens": 42,
+    "output_tokens": 7092,
+    "cache_read_tokens": 905592,
+    "cache_creation_tokens": 59712,
+    "num_turns": 21,
+    "duration_ms": 318278,
+    "duration_api_ms": 74367,
+    "model": "claude-opus-5-5",
+    "session_id": "ac61c4fe-8fff-43a0-b54f-26d18c20db32",
+    "stop_reason": "success",
+    "result_text": "I added the score log switch, and all 4 acceptance tests pass with `bin/e2e`.\n\n**What it does:** the sheet's settings now have a Score log field (`setting-score-log`, with its current value in `setting-score-log-current`). It takes `on` or blank, isn't dated, and saving it writes `SETTING_CHANGED key=score-log value=on` (or `value=` when cleared). Any other value is refused and shows the settings error. While it's on, changing the sheet's today writes one `SCORE name=<name> score=<score>` line per person, in list order, just before the `SNAPSHOT` lines. Each score is the one the person had on the day being left.\n\n**One thing to know:** scores were only ever worked out in the browser (`features/score/score.ts`), but these lines are written by the server. So I wrote a server-side copy of the score calculation, `RollupService.scores()`, built on the figures the server already uses for its other audit lines. The tests confirm the two give the same scores for the cases they cover. But the rule now lives in two places, so a future change to how scores work has to be made in both, or the audit lines and the screen could disagree.\n\n**Files changed:**\n- `Settings.java`: the new `score-log` key.\n- `SheetController.java`: an endpoint for saving the switch, and the sheet's info now includes its value.\n- `SheetService.setToday`: writes the `SCORE` lines before the `SNAPSHOT` lines.\n- `RollupService.java`: the new score calculation.\n- Front end: the new field in `settings/settings.slot.tsx` and a `scoreLog` field in `sheet/sheet.ts`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8008224000000002,
+        "num_turns": 21,
+        "duration_ms": 318278,
+        "duration_api_ms": 74367,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp211.agent.jsonl",
+  "agent_diff_file": "cp211.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
