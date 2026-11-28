@@ -1,0 +1,391 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index c3babaee..ea9ae947 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -9,7 +9,7 @@ export function isOpen(status: string): boolean {
+   return status === 'OPEN' || status === 'PENDING';
+ }
+ 
+-export type Claim = { proofsReceipt?: number; proofsPhoto?: number; id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null; proofs?: number; history?: StatusChange[]; splitFrom?: string | null; lockedBy?: string | null; lateEntry?: boolean; remindedOn?: string | null; ref?: string | null; tags?: string | null; voidReason?: string | null; comments?: string[]; settleBatch?: number | null; lines?: string[]; addedSeq?: number | null; waived?: boolean; held?: boolean; shares?: ClaimShare[]; ownerGrade?: string | null; ownerRetired?: boolean };
++export type Claim = { proofsReceipt?: number; proofsPhoto?: number; id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null; proofs?: number; history?: StatusChange[]; splitFrom?: string | null; lockedBy?: string | null; lateEntry?: boolean; remindedOn?: string | null; ref?: string | null; tags?: string | null; voidReason?: string | null; comments?: string[]; settleBatch?: number | null; lines?: string[]; addedSeq?: number | null; waived?: boolean; held?: boolean; shares?: ClaimShare[]; ownerGrade?: string | null; ownerRetired?: boolean; reviewAssigned?: string | null };
+ 
+ /** One share of a claim: the holder (by id and name) and their percent, two decimals. */
+ export type ClaimShare = { personId: number; name: string; pct: string };
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 0299c42f..1d7955e0 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -158,6 +158,17 @@ function ClaimActions({
+     },
+   });
+   const submitHold = useSubmitOnce(holdToggle);
++  // assign a REVIEW claim's review to a user (a steward; a blank user is refused)
++  const [reviewUser, setReviewUser] = useState('');
++  const assignReview = useMutation({
++    mutationFn: (assignee: string) =>
++      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/assign-review`, { by: user, user: assignee }),
++    onSuccess: () => setReviewUser(''),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
++    },
++  });
++  const submitAssignReview = useSubmitOnce(assignReview);
+   // share the claim with another person on the sheet at a percent (two decimals, above 0.00)
+   const [shareWith, setShareWith] = useState('');
+   const [sharePct, setSharePct] = useState('');
+@@ -282,6 +293,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitRedate(newDate.trim());
+   };
+   const splitClaim = () => {
+@@ -300,6 +312,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitSplit(splitAmount.trim());
+   };
+   const partSettleClaim = () => {
+@@ -318,6 +331,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitPartSettle(partAmount.trim());
+   };
+   const addProof = () => {
+@@ -336,6 +350,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitProof(proofKind);
+   };
+   const commentClaim = () => {
+@@ -354,6 +369,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitComment(commentText);
+   };
+   const remindClaim = () => {
+@@ -372,6 +388,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitRemind(undefined);
+   };
+   const waiveClaim = () => {
+@@ -390,8 +407,27 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitWaive(undefined);
+   };
++  const assignReviewClaim = () => {
++    setEditRefused(false);
++    act.reset();
++    move.reset();
++    defer.reset();
++    proof.reset();
++    remind.reset();
++    waive.reset();
++    holdToggle.reset();
++    comment.reset();
++    split.reset();
++    partSettle.reset();
++    redate.reset();
++    inline.reset();
++    lineAdd.reset();
++    shareAdd.reset();
++    submitAssignReview(reviewUser);
++  };
+   const holdClaim = () => {
+     setEditRefused(false);
+     act.reset();
+@@ -408,6 +444,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitHold(undefined);
+   };
+   const shareClaim = () => {
+@@ -426,6 +463,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     const target = Number(shareWith);
+     submitShare({ personId: shareWith === '' || Number.isNaN(target) ? -1 : target, share: sharePct.trim() });
+   };
+@@ -445,6 +483,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitDefer(deferUntil.trim());
+   };
+   const run = (action: StatusAction) => {
+@@ -462,6 +501,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitAct(action);
+   };
+   const reassign = () => {
+@@ -480,6 +520,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     const target = Number(moveTo);
+     submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
+   };
+@@ -499,6 +540,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitLine({ label: lineLabel.trim(), qty: lineQty.trim(), unit: lineUnit.trim() });
+   };
+   const saveInline = () => {
+@@ -517,6 +559,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     submitInline(inlineAmount.trim());
+   };
+   const edit = () => {
+@@ -534,6 +577,7 @@ function ClaimActions({
+     inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+     setEditRefused(false);
+     // refused at once when the sheet as loaded already shows it cannot be edited (not a DRAFT, or its
+     // due-by in a closed period) or is held by another user
+@@ -554,6 +598,18 @@ function ClaimActions({
+       <button type="button" data-testid="claim-review" disabled={act.isPending} onClick={() => run('review')}>
+         Review
+       </button>
++      <input
++        data-testid="claim-review-user"
++        placeholder="Assign review to"
++        value={reviewUser}
++        onChange={(e) => {
++          setReviewUser(e.target.value);
++          assignReview.reset();
++        }}
++      />
++      <button type="button" data-testid="claim-review-assign" disabled={assignReview.isPending} onClick={assignReviewClaim}>
++        Assign review
++      </button>
+       <input
+         data-testid="claim-settle-date"
+         placeholder="Settle as of (yyyy-mm-dd)"
+@@ -621,6 +677,7 @@ function ClaimActions({
+           inline.reset();
+     lineAdd.reset();
+     shareAdd.reset();
++    assignReview.reset();
+         }}
+       />
+       <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
+@@ -846,6 +903,11 @@ function ClaimActions({
+           A claim is shared with another person on the sheet (not its own person, nor one already holding a share of it) at a percent above 0.00 with up to two decimals, the shares totalling at most 100.00; a settled, void or deleted claim cannot be shared.
+         </span>
+       )}
++      {assignReview.isError && (
++        <span data-testid="claim-error">
++          Only a steward can assign a claim's review, only while it is in review, and only to a user (not blank).
++        </span>
++      )}
+       {holdToggle.isError && (
+         <span data-testid="claim-error">
+           Only an open or pending claim can be held or released, and not by a viewer.
+@@ -1012,6 +1074,7 @@ function PersonClaims({ person }: { person: Person }) {
+               <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>
+               <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today, graceOn(late, gradeOn(person, c.date), c.date)) ? 'yes' : 'no') : ''}</td>
+               <td data-testid="claim-status">{c.status}</td>
++              <td data-testid="claim-review-assigned">{c.reviewAssigned ?? ''}</td>
+               <td data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</td>
+               <td data-testid="claim-batch">{c.settleBatch ?? ''}</td>
+               <td data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</td>
+diff --git a/src/main/frontend/features/header/counters.slot.tsx b/src/main/frontend/features/header/counters.slot.tsx
+index b7220334..1e9c3f3f 100644
+--- a/src/main/frontend/features/header/counters.slot.tsx
++++ b/src/main/frontend/features/header/counters.slot.tsx
+@@ -38,6 +38,10 @@ function HeaderCounters() {
+   const crews = useCrews();
+   const led = me && crews.isSuccess ? crews.data.filter((c) => c.leadId === me.id) : [];
+   const myCrewDue = led.length > 0 ? sumKnown(led.map((c) => c.dueTotal)) : '';
++  // the REVIEW claims whose review is assigned to the signed-in user (names compared without regard to case)
++  const myReviews = claims.isSuccess
++    ? claims.data.filter((c) => c.status === 'REVIEW' && c.reviewAssigned != null && nameKey(c.reviewAssigned) === nameKey(user)).length
++    : '';
+   if (!user || !sheet) return null;
+   return (
+     <div data-testid="header-counters">
+@@ -73,6 +77,10 @@ function HeaderCounters() {
+         {' '}
+         My crews due <strong data-testid="my-crew-due-total">{fig(myCrewDue)}</strong>
+       </span>
++      <span>
++        {' '}
++        My reviews <strong data-testid="my-reviews-count">{myReviews}</strong>
++      </span>
+     </div>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/Claim.java b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+index 914e6ac0..fb566a75 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claim/Claim.java
+@@ -120,6 +120,10 @@ public class Claim {
+     @Column(name = "held", nullable = false)
+     private boolean held;
+ 
++    /** The user a steward assigned the claim's review to (REVIEW_ASSIGNED written); none: not assigned. */
++    @Column(name = "review_assigned", length = 100)
++    private String reviewAssigned;
++
+     /** The claim's external reference (none: no reference); unique on the sheet, without regard to case. */
+     @Column(name = "ref", length = 120)
+     private String ref;
+@@ -187,6 +191,7 @@ public class Claim {
+         c.escalated = escalated;
+         c.waived = waived;
+         c.held = held;
++        c.reviewAssigned = reviewAssigned;
+         c.voidReason = voidReason;
+         c.tags = tags;
+         return c;
+@@ -416,6 +421,15 @@ public class Claim {
+         this.held = held;
+     }
+ 
++    /** The user the claim's review is assigned to; none when not assigned. */
++    public String getReviewAssigned() {
++        return reviewAssigned;
++    }
++
++    public void setReviewAssigned(String reviewAssigned) {
++        this.reviewAssigned = reviewAssigned;
++    }
++
+     public boolean isEscalated() {
+         return escalated;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 52d1b149..58a20b2a 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -57,7 +57,7 @@ public class ClaimController {
+             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
+             boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason, List<String> comments,
+             Long settleBatch, List<String> lines, Long addedSeq, boolean waived, int proofsReceipt, int proofsPhoto, boolean held,
+-            List<ShareView> shares, String ownerGrade, boolean ownerRetired) {
++            List<ShareView> shares, String ownerGrade, boolean ownerRetired, String reviewAssigned) {
+ 
+         /**
+          * The view with the claim's shares (in the order added), and — for working out each holder's
+@@ -67,7 +67,7 @@ public class ClaimController {
+             return new ClaimView(id, personId, amount, date, note, status, number, settledDue, openedBy, stated,
+                     statedDue, corrects, roundOn, dueBy, log, deferred, deferredUntil, proofs, history, splitFrom,
+                     lockedBy, lateEntry, remindedOn, ref, tags, voidReason, comments, settleBatch, lines, addedSeq,
+-                    waived, proofsReceipt, proofsPhoto, held, shares, ownerGrade, ownerRetired);
++                    waived, proofsReceipt, proofsPhoto, held, shares, ownerGrade, ownerRetired, reviewAssigned);
+         }
+ 
+         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
+@@ -103,7 +103,7 @@ public class ClaimController {
+                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason(),
+                     comments.stream().map(ClaimComment::line).toList(), c.getSettleBatch(),
+                     lines.stream().map(ClaimLine::line).toList(), c.getAddedSeq(), c.isWaived(),
+-                    c.getProofReceipts(), c.getProofPhotos(), c.isHeld(), List.of(), null, false);
++                    c.getProofReceipts(), c.getProofPhotos(), c.isHeld(), List.of(), null, false, c.getReviewAssigned());
+         }
+     }
+ 
+@@ -167,6 +167,10 @@ public class ClaimController {
+     public record ByForm(@NotBlank @Size(max = 100) String by) {
+     }
+ 
++    /** Who is assigning a REVIEW claim's review, and the user it is assigned to (a blank user is refused). */
++    public record AssignReviewForm(@Size(max = 100) String user, @NotBlank @Size(max = 100) String by) {
++    }
++
+     /** Who is voiding a claim, and the reason chosen from the sheet's list (blank: none). */
+     public record VoidForm(@Size(max = 200) String reason, @NotBlank @Size(max = 100) String by) {
+     }
+@@ -430,6 +434,13 @@ public class ClaimController {
+         return view(sheet, service.review(sheet.trim(), id, body.by().trim()));
+     }
+ 
++    /** Assign a REVIEW claim's review to a user (a steward). */
++    @PostMapping("/claims/{id}/assign-review")
++    public ClaimView assignReview(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @Valid @RequestBody AssignReviewForm body) {
++        return view(sheet, service.assignReview(sheet.trim(), id, body.user(), body.by().trim()));
++    }
++
+     /** Delete a DRAFT claim: it becomes DELETED. */
+     @PostMapping("/claims/{id}/delete")
+     public ClaimView delete(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 3b1e005b..20e1bd9d 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -725,6 +725,34 @@ public class ClaimService {
+         return saved;
+     }
+ 
++    /**
++     * A steward assigns a REVIEW claim's review to a user (REVIEW_ASSIGNED, ending user=): the claim
++     * shows them, and keeps them when it leaves REVIEW. Refused (400) for a blank user, (409) for a claim
++     * that is not REVIEW and a user who is not a steward.
++     */
++    @Transactional
++    public Claim assignReview(String sheetId, Long id, String user, String by) {
++        String assignee = user == null ? "" : user.trim();
++        if (assignee.isEmpty()) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a user to assign the review to is required");
++        }
++        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (claim.getStatus() != ClaimStatus.REVIEW) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT,
++                    "a " + claim.getStatus() + " claim is not waiting for review");
++        }
++        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward assigns a review");
++        }
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        claim.setReviewAssigned(assignee);
++        Claim saved = claims.saveAndFlush(claim);
++        auditClaim("REVIEW_ASSIGNED", sheetId, by, person, claim, null, "user", assignee);
++        return saved;
++    }
++
+     /**
+      * Delete a DRAFT claim: it becomes DELETED, counts nowhere and cannot be edited, opened or voided;
+      * its log gains a DELETED line and CLAIM_DELETED is written. Refused (409) for a claim in any other
+diff --git a/src/main/resources/db/migration/V101__claim_review_assigned.sql b/src/main/resources/db/migration/V101__claim_review_assigned.sql
+new file mode 100644
+index 00000000..ef63560e
+--- /dev/null
++++ b/src/main/resources/db/migration/V101__claim_review_assigned.sql
+@@ -0,0 +1,3 @@
++-- The user a steward assigned a REVIEW claim to (REVIEW_ASSIGNED written; none: not assigned). Kept as
++-- it is when the claim leaves REVIEW.
++ALTER TABLE claim ADD COLUMN review_assigned VARCHAR(100);
