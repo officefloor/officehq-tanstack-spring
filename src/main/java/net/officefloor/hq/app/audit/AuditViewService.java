@@ -8,6 +8,7 @@ import java.util.regex.Pattern;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
@@ -16,7 +17,9 @@ import org.springframework.stereotype.Service;
  * record of its own), newest first, optionally only those about one person — carrying name= or
  * person= that person's name, compared as names are (case and surrounding spaces ignored). When that
  * person was transferred here, the lines about them from the sheet they came from follow this
- * sheet's, newest first, each as that sheet's file holds it.
+ * sheet's, newest first, each as that sheet's file holds it. Filtered by a name, the lines about
+ * that person on the sheet's descendants come between the two: each sheet's newest first, the
+ * sheets by id.
  */
 @Service
 public class AuditViewService {
@@ -26,10 +29,12 @@ public class AuditViewService {
 
     private final Audit audit;
     private final PersonRepository people;
+    private final SheetService sheets;
 
-    public AuditViewService(Audit audit, PersonRepository people) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets) {
         this.audit = audit;
         this.people = people;
+        this.sheets = sheets;
     }
 
     @Transactional(readOnly = true)
@@ -37,6 +42,8 @@ public class AuditViewService {
         String name = filter == null ? "" : filter.trim();
         List<String> out = sheetLines(sheetId, name);
         if (!name.isEmpty()) {
+            sheets.descendants(sheetId).stream().sorted()
+                    .forEach(d -> out.addAll(sheetLines(d, name)));
             String origin = people.findBySheetIdAndNameIgnoreCase(sheetId, name)
                     .map(Person::getOriginSheet).orElse(null);
             if (origin != null && !origin.equals(sheetId)) {
