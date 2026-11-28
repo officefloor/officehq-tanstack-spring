@@ -1,3 +1,4 @@
+import { Col } from '../people/columns';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -248,8 +249,8 @@ function DueTotal({ person }: { person: Person }) {
   const today = useSheetToday();
   const floor = useSheetFloor();
   const late = useSheetLate();
-  if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <td data-testid="person-due-total" />;
-  return <td data-testid="person-due-total">{fig(personDueTotal(person, claims.data, rates.data, byGrade, floor, late))}</td>;
+  if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <Col k="due-total"><td data-testid="person-due-total" /></Col>;
+  return <Col k="due-total"><td data-testid="person-due-total">{fig(personDueTotal(person, claims.data, rates.data, byGrade, floor, late))}</td></Col>;
 }
 
 function ExcessHead() {
@@ -264,8 +265,8 @@ function Excess({ person }: { person: Person }) {
   const today = useSheetToday();
   const floor = useSheetFloor();
   const late = useSheetLate();
-  if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <td data-testid="person-excess" />;
-  return <td data-testid="person-excess">{fig(personExcess(person, claims.data, rates.data, byGrade, floor, late))}</td>;
+  if (!claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return <Col k="excess"><td data-testid="person-excess" /></Col>;
+  return <Col k="excess"><td data-testid="person-excess">{fig(personExcess(person, claims.data, rates.data, byGrade, floor, late))}</td></Col>;
 }
 
 /**

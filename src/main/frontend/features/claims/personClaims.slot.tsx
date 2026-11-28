@@ -1,3 +1,4 @@
+import { Col } from '../people/columns';
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -30,7 +31,7 @@ function Claimed({ person }: { person: Person }) {
   const fig = useFig();
   const claims = useClaims();
   const mine = (claims.data ?? []).filter((c) => c.personId === person.id);
-  return <td data-testid="person-claimed">{fig(sumAmounts(mine, heldIds([person])))}</td>;
+  return <Col k="claimed"><td data-testid="person-claimed">{fig(sumAmounts(mine, heldIds([person])))}</td></Col>;
 }
 
 type Form = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };

@@ -1,3 +1,4 @@
+import { Col } from './columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
@@ -40,7 +41,7 @@ function PersonAliases({ person }: { person: Person }) {
 
   return (
     <>
-      <td data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</td>
+      <Col k="aliases"><td data-testid="person-aliases">{(person.aliases ?? []).join(', ')}</td></Col>
       <td>
         <input
           data-testid="person-alias-input"

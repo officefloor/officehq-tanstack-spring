@@ -1,3 +1,4 @@
+import { Col } from '../people/columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
@@ -46,7 +47,7 @@ function Backing({ patrons }: { patrons: Patron[] }) {
   const fig = useFig();
   const claims = useClaims();
   const today = useSheetToday();
-  if (!claims.isSuccess || !today) return <td data-testid="person-backing" />;
+  if (!claims.isSuccess || !today) return <Col k="backing"><td data-testid="person-backing" /></Col>;
   const from = plusDays(today, 1 - BACKING_DAYS);
   const counted = claims.data.filter(
     (c) => c.status === 'SETTLED' && c.settledDue !== null && c.date >= from && c.date <= today,
@@ -55,7 +56,7 @@ function Backing({ patrons }: { patrons: Patron[] }) {
     value: sumKnown(counted.filter((c) => c.personId === person.id).map((c) => c.settledDue as string)),
     pct: share,
   }));
-  return <td data-testid="person-backing">{fig(weightedSum(parts))}</td>;
+  return <Col k="backing"><td data-testid="person-backing">{fig(weightedSum(parts))}</td></Col>;
 }
 
 function PersonPatrons({ person }: { person: Person }) {
@@ -90,7 +91,7 @@ function PersonPatrons({ person }: { person: Person }) {
 
   return (
     <>
-      <td data-testid="person-patrons">{shown.join(', ')}</td>
+      <Col k="patrons"><td data-testid="person-patrons">{shown.join(', ')}</td></Col>
       <Backing patrons={patrons} />
       <td>
         <select

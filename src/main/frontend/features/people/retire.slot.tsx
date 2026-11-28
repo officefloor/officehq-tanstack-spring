@@ -1,3 +1,4 @@
+import { Col } from './columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
@@ -51,7 +52,7 @@ function PersonRetire({ person }: { person: Person }) {
 
   return (
     <>
-      <td data-testid="person-retired">{person.retired ? 'yes' : 'no'}</td>
+      <Col k="retired"><td data-testid="person-retired">{person.retired ? 'yes' : 'no'}</td></Col>
       <td data-testid="person-retired-from">{person.retiredFrom ?? ''}</td>
       <td>
         <ul>

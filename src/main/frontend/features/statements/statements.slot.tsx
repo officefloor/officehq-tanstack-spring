@@ -1,3 +1,4 @@
+import { Col } from '../people/columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
@@ -69,9 +70,9 @@ function PersonStatements({ person }: { person: Person }) {
   const last = mine.length > 0 ? mine[mine.length - 1] : undefined;
   return (
     <>
-      <td data-testid="person-statement-count">{statements.isSuccess ? mine.length : ''}</td>
-      <td data-testid="person-stated-total">{fig(last?.dueTotal ?? '')}</td>
-      <td data-testid="person-statement-date">{last?.date ?? ''}</td>
+      <Col k="statement-count"><td data-testid="person-statement-count">{statements.isSuccess ? mine.length : ''}</td></Col>
+      <Col k="stated-total"><td data-testid="person-stated-total">{fig(last?.dueTotal ?? '')}</td></Col>
+      <Col k="statement-date"><td data-testid="person-statement-date">{last?.date ?? ''}</td></Col>
       <td>
         <input
           data-testid="person-statement-asof"

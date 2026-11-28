@@ -15,6 +15,7 @@ import { useSheetFloor, useSheetLate } from '../sheet/sheet';
 import { useSheetToday } from '../sheet/sheet';
 import { tagsKey } from '../claims/claims';
 import type { Person } from './people';
+import { COLUMN_KEYS, setColumnShown, useHiddenColumns } from './columns';
 
 // The people on the sheet: one form that adds a person, or — once a person's editor is opened —
 // saves that person; and the list of everyone, in the order they were added (retired people only
@@ -45,9 +46,31 @@ function People() {
             </option>
           ))}
         </select>
-      </label>
+      </label>{' '}
+      <ColumnChooser />
       <PeoplePanel key={sheet} />
     </>
+  );
+}
+
+/** One checkbox per switchable column of the people list: this screen's own choice. */
+function ColumnChooser() {
+  const hidden = useHiddenColumns();
+  return (
+    <fieldset data-testid="columns-chooser">
+      <legend>Columns</legend>
+      {COLUMN_KEYS.map((k) => (
+        <label key={k}>
+          <input
+            type="checkbox"
+            data-testid={`column-${k}`}
+            checked={!hidden.has(k)}
+            onChange={(e) => setColumnShown(k, e.target.checked)}
+          />{' '}
+          {k}{' '}
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -102,6 +125,7 @@ function PeoplePanel() {
   const people = usePeople();
   const today = useSheetToday();
   const [showRetired] = useShowRetired();
+  const hiddenColumns = useHiddenColumns();
   const shown = useSorted((people.data ?? []).filter((p) => showRetired || !p.retired), today);
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
@@ -245,8 +269,8 @@ function PeoplePanel() {
           <tr>
             <th>Name</th>
             <th>Grade</th>
-            <th>Terms</th>
-            <th>Contact</th>
+            {!hiddenColumns.has('terms') && <th>Terms</th>}
+            {!hiddenColumns.has('contact') && <th>Contact</th>}
             <th>Tags</th>
             <PersonColumnHeads.Slot />
             <th />
@@ -259,8 +283,8 @@ function PeoplePanel() {
             <tr>
               <td data-testid="person-name">{p.name}</td>
               <td data-testid="person-grade">{gradeOn(p, today)}</td>
-              <td data-testid="person-terms">{termsText(p)}</td>
-              <td data-testid="person-contact">{p.contact ?? ''}</td>
+              {!hiddenColumns.has('terms') && <td data-testid="person-terms">{termsText(p)}</td>}
+              {!hiddenColumns.has('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}
               <td data-testid="person-tags">{tagsText(p)}</td>
               <PersonColumns.Slot person={p} />
               <td>

@@ -1,3 +1,4 @@
+import { Col } from './columns';
 import { useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -50,7 +51,7 @@ function PersonHold({ person }: { person: Person }) {
 
   return (
     <>
-      <td data-testid="person-hold">{person.held ? 'yes' : 'no'}</td>
+      <Col k="hold"><td data-testid="person-hold">{person.held ? 'yes' : 'no'}</td></Col>
       <td>
         <ul>
           {(person.holds ?? []).map((h, i) => (

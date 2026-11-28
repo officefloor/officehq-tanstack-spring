@@ -1,3 +1,4 @@
+import { Col } from '../people/columns';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
 import { usePeople } from '../people/people';
@@ -41,16 +42,16 @@ function OverdueCells({ person }: { person: Person }) {
   if (!inputs) {
     return (
       <>
-        <td data-testid="person-overdue-count" />
-        <td data-testid="person-overdue-total" />
+        <Col k="overdue-count"><td data-testid="person-overdue-count" /></Col>
+        <Col k="overdue-total"><td data-testid="person-overdue-total" /></Col>
       </>
     );
   }
   const o = personOverdue(person, inputs.claims, inputs.rates, inputs.floor, inputs.terms, inputs.today, inputs.late);
   return (
     <>
-      <td data-testid="person-overdue-count">{o.count}</td>
-      <td data-testid="person-overdue-total">{fig(o.total)}</td>
+      <Col k="overdue-count"><td data-testid="person-overdue-count">{o.count}</td></Col>
+      <Col k="overdue-total"><td data-testid="person-overdue-total">{fig(o.total)}</td></Col>
     </>
   );
 }
