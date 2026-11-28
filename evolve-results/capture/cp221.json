@@ -1,0 +1,64 @@
+{
+  "checkpoint": 221,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp221_watched-total",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The header shows the signed-in user the due-totals of the people they watch, added up (0.00 when\nwatching no one).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe header shows the signed-in user the due-totals of the people they watch, added up (0.00 when\nwatching no one).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "cc425cc61a1cef40735e7a9323bc1608c03deac4",
+  "reset_sha": "",
+  "preagent_sha": "40d5715a1b749efb848bd77837e161e76456a67f",
+  "prev_sha": "40d5715a1b749efb848bd77837e161e76456a67f",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.444889,
+    "input_tokens": 28,
+    "output_tokens": 4541,
+    "cache_read_tokens": 424145,
+    "cache_creation_tokens": 33641,
+    "num_turns": 15,
+    "duration_ms": 281072,
+    "duration_api_ms": 63154,
+    "model": "claude-opus-5-5",
+    "session_id": "d29daa24-63d3-43cd-b940-b5688d4318a7",
+    "stop_reason": "success",
+    "result_text": "The header now shows a \"Watched due\" figure (`watched-due-total`) for the signed-in user. It adds up the due-totals of the people that user watches, exactly as each person's row shows them, and reads 0.00 when they watch no one. All 4 acceptance tests pass under `bin/e2e`.\n\nThis was a front-end change only. Watching was already stored and served per user, so the server, stored data and audit records are unchanged.\n\n- **`features/rates/rates.slot.tsx`**: a new `usePeopleDueTotal(people)` hook next to `usePersonDueTotal`. It adds the given people's due-totals as a plain sum. A person whose due-total is n/a adds nothing. Unlike the sheet's own due-total, it doesn't leave out the highest and lowest figures.\n- **`features/watch/watch.slot.tsx`**: `useWatches` is now exported so the header can read the user's watch list.\n- **`features/header/counters.slot.tsx`**: the header picks out the watched people and shows their total, with a line added to the comment describing the header's figures.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.444889,
+        "num_turns": 15,
+        "duration_ms": 281072,
+        "duration_api_ms": 63154,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp221.agent.jsonl",
+  "agent_diff_file": "cp221.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

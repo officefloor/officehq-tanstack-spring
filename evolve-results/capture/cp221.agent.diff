@@ -1,0 +1,85 @@
+diff --git a/src/main/frontend/features/header/counters.slot.tsx b/src/main/frontend/features/header/counters.slot.tsx
+index 1e9c3f3f..fdf8e282 100644
+--- a/src/main/frontend/features/header/counters.slot.tsx
++++ b/src/main/frontend/features/header/counters.slot.tsx
+@@ -3,12 +3,13 @@ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useClaims } from '../claims/claims';
+ import { STATUSES } from '../summary/summary.slot';
+-import { usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
++import { usePeopleDueTotal, usePersonDueTotal, useSheetDueTotal } from '../rates/rates.slot';
+ import { usePersonOverdueTotal, useSheetOverdue } from '../overdue/overdue.slot';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { useFig } from '../locale/locale';
+ import { useCrews } from '../crews/crews';
+ import { sumKnown } from '../rates/rates';
++import { useWatches } from '../watch/watch.slot';
+ 
+ // The header's counters, shown at all times: the sheet's people (retired included), its claims per
+ // status (as the summary counts them), and its due-total and overdue-total (as the rollups show them).
+@@ -17,6 +18,8 @@ import { sumKnown } from '../rates/rates';
+ // name or alias, as names are compared (without regard to case); nothing when there is none.
+ // The user's crew total: the due-totals of the crews that person leads (as the crews show them),
+ // added up; nothing when there is no such person or they lead no crew.
++// The user's watched total: the due-totals of the people the user watches (as their rows show
++// them), added up; 0.00 when watching no one.
+ const nameKey = (name: string) => name.trim().toLowerCase();
+ 
+ function findByName(people: Person[], user: string): Person | undefined {
+@@ -38,6 +41,9 @@ function HeaderCounters() {
+   const crews = useCrews();
+   const led = me && crews.isSuccess ? crews.data.filter((c) => c.leadId === me.id) : [];
+   const myCrewDue = led.length > 0 ? sumKnown(led.map((c) => c.dueTotal)) : '';
++  const watches = useWatches();
++  const watched = people.isSuccess && watches.isSuccess ? people.data.filter((p) => watches.data.includes(p.id)) : undefined;
++  const watchedDue = usePeopleDueTotal(watched);
+   // the REVIEW claims whose review is assigned to the signed-in user (names compared without regard to case)
+   const myReviews = claims.isSuccess
+     ? claims.data.filter((c) => c.status === 'REVIEW' && c.reviewAssigned != null && nameKey(c.reviewAssigned) === nameKey(user)).length
+@@ -77,6 +83,10 @@ function HeaderCounters() {
+         {' '}
+         My crews due <strong data-testid="my-crew-due-total">{fig(myCrewDue)}</strong>
+       </span>
++      <span>
++        {' '}
++        Watched due <strong data-testid="watched-due-total">{fig(watchedDue)}</strong>
++      </span>
+       <span>
+         {' '}
+         My reviews <strong data-testid="my-reviews-count">{myReviews}</strong>
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 4b631499..fff9d05d 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -369,6 +369,18 @@ export function usePersonDueTotal(person: Person | undefined): string {
+   return personDueTotal(person, claims.data, rates.data, byGrade, floor, late);
+ }
+ 
++/** Some people's due-totals as their rows show them, added up (n/a adds nothing; 0.00 for no one); '' while loading. */
++export function usePeopleDueTotal(people: Person[] | undefined): string {
++  const claims = useClaims();
++  const rates = useRates();
++  const byGrade = useRateByGrade();
++  const today = useSheetToday();
++  const floor = useSheetFloor();
++  const late = useSheetLate();
++  if (!people || !claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return '';
++  return sumKnown(people.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)));
++}
++
+ /** A sheet's due-total (see `useSheetDueTotal`) from its people, claims, rates and settings as read. */
+ export function sheetDueTotalOf(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+   return trimmedSum(people.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)));
+diff --git a/src/main/frontend/features/watch/watch.slot.tsx b/src/main/frontend/features/watch/watch.slot.tsx
+index 7729e0db..5e5b7b31 100644
+--- a/src/main/frontend/features/watch/watch.slot.tsx
++++ b/src/main/frontend/features/watch/watch.slot.tsx
+@@ -12,7 +12,7 @@ import type { Person } from '../people/people';
+ const watchesKey = (sheet: string, user: string) => ['sheet', sheet, 'watches', user] as const;
+ 
+ /** The ids of the people the signed-in user watches on the active sheet. Kept under ['sheet', id]. */
+-function useWatches() {
++export function useWatches() {
+   const [sheet] = useCurrentSheet();
+   const [user] = useCurrentUser();
+   return useQuery({
