@@ -75,6 +75,34 @@ public class PeriodService {
         return saved;
     }
 
+    /** Generate one period per calendar month from {@code from}'s month to {@code to}'s month, each running from the
+     *  first to the last day of its month and named yyyy-mm, in order, each audited as PERIOD_ADDED. A month whose name
+     *  is already a period of the sheet, or whose days overlap one, is left out. Refused (400, nothing written) when
+     *  the to-date is before the from-date. A null from-date takes the sheet's today. Returns how many were made. */
+    @Transactional
+    public int generate(String sheetId, String user, LocalDate from, LocalDate to) {
+        sheets.load(sheetId, user);
+        sheets.lock(sheetId);
+        LocalDate start = from == null ? sheets.today(sheetId) : from;
+        if (to.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the to-date is before the from-date");
+        }
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromAsc(sheetId));
+        int made = 0;
+        for (java.time.YearMonth m = java.time.YearMonth.from(start); !m.isAfter(java.time.YearMonth.from(to));
+             m = m.plusMonths(1)) {
+            String name = m.toString();
+            LocalDate first = m.atDay(1);
+            LocalDate last = m.atEndOfMonth();
+            if (existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(first, last))) continue;
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, last));
+            existing.add(saved);
+            events.publishEvent(PeriodChanged.added(user, saved));
+            made++;
+        }
+        return made;
+    }
+
     /** Close a period, fixing each person's due-total for it now, and its own (their sum): the figures (as they are now)
      *  of the claims dated inside it that counted at the end of its last day, by their status log (an n/a figure adding
      *  nothing). Refused (409, nothing written) when it is already closed. */

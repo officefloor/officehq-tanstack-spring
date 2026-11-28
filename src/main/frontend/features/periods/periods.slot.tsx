@@ -60,6 +60,30 @@ function Periods({ sheet }: { sheet: string }) {
     },
   });
 
+  // Generating one period per calendar month between two dates (a blank from-date takes the sheet's today): shows
+  // how many were made, cleared while a new press runs; a to-date before the from-date is refused.
+  const [gen, setGen] = useState({ from: '', to: '' });
+  const generateOnce = useSubmitOnce();
+  const generate = useMutation({
+    mutationFn: (body: { from: string; to: string }) => {
+      if (!DATE.test(body.to) || (body.from !== '' && !DATE.test(body.from))) {
+        return Promise.reject(new Error('generate'));
+      }
+      if (body.from !== '' && body.to < body.from) return Promise.reject(new Error('generate'));
+      return postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/generate`, {
+        from: body.from === '' ? null : body.from,
+        to: body.to,
+      });
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+  const setGenField = (key: 'from' | 'to') => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setGen((g) => ({ ...g, [key]: e.target.value }));
+    generate.reset();
+  };
+
   const set = (key: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setFields((f) => ({ ...f, [key]: e.target.value }));
     save.reset();
@@ -145,6 +169,32 @@ function Periods({ sheet }: { sheet: string }) {
           <span data-testid="period-form-error" role="alert">
             Enter a name not already used, and dates as YYYY-MM-DD with the to-date on or after the from-date, not
             overlapping another period.
+          </span>
+        )}
+      </form>
+      <form
+        data-testid="period-generate-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          generateOnce(() => {
+            generate.reset();
+            return generate.mutateAsync({ from: gen.from.trim(), to: gen.to.trim() });
+          });
+        }}
+      >
+        <input data-testid="period-generate-from" placeholder="From YYYY-MM-DD (blank: today)" value={gen.from} onChange={setGenField('from')} />{' '}
+        <input data-testid="period-generate-to" placeholder="To YYYY-MM-DD" value={gen.to} onChange={setGenField('to')} />{' '}
+        <button type="submit" data-testid="period-generate" disabled={generate.isPending}>
+          Generate monthly periods
+        </button>
+        {generate.isSuccess && (
+          <>
+            {' '}Made: <strong data-testid="period-generated">{generate.data.made}</strong>
+          </>
+        )}
+        {generate.isError && (
+          <span data-testid="period-generate-error" role="alert">
+            {' '}Enter dates as YYYY-MM-DD with the to-date on or after the from-date.
           </span>
         )}
       </form>

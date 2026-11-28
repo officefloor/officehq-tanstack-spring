@@ -78,6 +78,24 @@ public class PeriodController {
         return PeriodView.of(service.add(sheet, user, body.name().trim(), body.fromValue(), body.toValue()));
     }
 
+    /** Monthly periods to generate: a from-date (blank: the sheet's today) and a to-date. */
+    public record GenerateForm(@Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
+                               @NotNull @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String to) {
+        LocalDate fromValue() { return from == null || from.isBlank() ? null : PeriodForm.date(from); }
+        LocalDate toValue() { return PeriodForm.date(to); }
+    }
+
+    /** How many periods a generate made. */
+    public record Generated(int made) {}
+
+    /** Generate one period per calendar month between the two dates; refused (400) when the to-date is before the from-date. */
+    @PostMapping("/generate")
+    public Generated generate(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody GenerateForm body,
+                              HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new Generated(service.generate(sheet, user, body.fromValue(), body.toValue()));
+    }
+
     /** Close a period, fixing its due-total; refused (409) when already closed. */
     @PostMapping("/{id}/close")
     public PeriodView close(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
