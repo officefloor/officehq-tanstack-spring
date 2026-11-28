@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
-import { counts, type Claim } from '../claims/claims';
+import { counts, type Claim, type ClaimStatus, type Held } from '../claims/claims';
 import { gradesOf, heldOf, type Person } from '../people/people';
 import { claimDue, format, hundredths, type Late, type Rate, type OnDate } from '../rates/rates';
 
@@ -33,9 +33,31 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
   return (periods ?? []).find((p) => p.from <= date && date <= p.to);
 }
 
+const LOG_LINE = /^(\S+) by .* on (\d{4}-\d{2}-\d{2}) due=\S+$/;
+
+/** The status a claim had at the end of `end` (YYYY-MM-DD), as its status log records it: that of the last line made
+ *  on or before that day; undefined when the claim was added after it. A claim with no log (added before the log was
+ *  kept) is taken at its status now. */
+export function statusAt(c: Claim, end: string): ClaimStatus | undefined {
+  if (!c.log || c.log.length === 0) return c.status;
+  let at: ClaimStatus | undefined;
+  for (const line of c.log) {
+    const m = LOG_LINE.exec(line);
+    if (m && m[2] <= end) at = m[1] as ClaimStatus;
+  }
+  return at;
+}
+
+/** Whether a claim counts in a period: by the live rules ({@link counts}), taken at the status it had at the end of
+ *  the period's last day ({@link statusAt}); not at all when it was added after. */
+export function countsInPeriod(c: Claim, p: Period, held: Held): boolean {
+  const status = statusAt(c, p.to);
+  return status !== undefined && counts({ ...c, status }, held);
+}
+
 /** A person's due-total for a period, in hundredths: once closed, the figure fixed for them then (0 for a person
- *  added after); otherwise the due figures of their counted claims dated inside it, added up (an n/a figure adding
- *  nothing). */
+ *  added after); otherwise the due figures (as shown now) of their claims dated inside it that counted at the end of
+ *  its last day ({@link countsInPeriod}), added up (an n/a figure adding nothing). */
 export function personPeriodDue(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate,
                                 late: Late): bigint {
   if (p.closed) {
@@ -45,7 +67,7 @@ export function personPeriodDue(p: Period, person: Person, claims: Claim[], rate
   const held = heldOf(person);
   const grades = gradesOf(person);
   return claims
-    .filter((c) => c.personId === person.id && counts(c, held) && p.from <= c.date && c.date <= p.to)
+    .filter((c) => c.personId === person.id && countsInPeriod(c, p, held) && p.from <= c.date && c.date <= p.to)
     .reduce((s, c) => s + (claimDue(c, grades, rates, floor, late) ?? 0n), 0n);
 }
 

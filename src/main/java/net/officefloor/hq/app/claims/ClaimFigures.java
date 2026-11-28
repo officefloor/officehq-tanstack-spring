@@ -87,6 +87,28 @@ public class ClaimFigures {
         return !(claim.getStatus().isOpen() && person.heldOn(claim.getDate()));
     }
 
+    /** The status a claim had at the end of {@code end}, as its status log (oldest first) records it: the last entry
+     *  made on or before that day; empty when the claim was added after it. A claim with no log at all (added before
+     *  the log was kept) is taken at its status now. */
+    public static java.util.Optional<ClaimStatus> statusAt(Claim claim, java.util.List<ClaimLogEntry> log, LocalDate end) {
+        if (log == null || log.isEmpty()) return java.util.Optional.of(claim.getStatus());
+        ClaimStatus at = null;
+        for (ClaimLogEntry e : log) {
+            if (!e.getOnDate().isAfter(end)) at = e.getStatus();
+        }
+        return java.util.Optional.ofNullable(at);
+    }
+
+    /** Whether the claim counts in a period ending {@code end}: by the live rules ({@link #countsLive}), taken at the
+     *  status it had at the end of that day ({@link #statusAt}); not at all when it was added after. */
+    public static boolean countsAt(Person person, Claim claim, java.util.List<ClaimLogEntry> log, LocalDate end, LocalDate today) {
+        ClaimStatus status = statusAt(claim, log, end).orElse(null);
+        if (status == null || !status.counts()) return false;
+        if (claim.deferredOn(today)) return false;
+        if (claim.isStated() && status != ClaimStatus.PENDING) return true;
+        return !(status.isOpen() && person.heldOn(claim.getDate()));
+    }
+
     /** The claim's due: the due fixed when it was settled (its late charge frozen in); otherwise its {@link #boundFigureOf
      *  figure} plus its {@link #lateCharge late charge}. Null when the figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {

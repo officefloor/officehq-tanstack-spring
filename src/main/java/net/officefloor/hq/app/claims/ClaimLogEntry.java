@@ -54,6 +54,8 @@ public class ClaimLogEntry {
 
     public Long getId() { return id; }
     public Long getClaimId() { return claimId; }
+    public ClaimStatus getStatus() { return status; }
+    public LocalDate getOnDate() { return onDate; }
 
     /** The line as shown: {@code <STATUS> by <user> on <date> due=<due>} (due {@code n/a} when none). */
     public String line() {

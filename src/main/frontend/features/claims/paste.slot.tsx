@@ -19,9 +19,10 @@ function PasteClaims({ sheet }: { sheet: string }) {
       if (body.trim() === '') return Promise.reject(new Error('empty'));
       return postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/claims/paste`, { text: body });
     },
-    onSuccess: async () => {
+    // the count shows as soon as the paste is done, before the claims re-read from the store reach the screen
+    onSuccess: () => {
       setText('');
-      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
+      void qc.invalidateQueries({ queryKey: ['sheet', sheet] });
     },
   });
 

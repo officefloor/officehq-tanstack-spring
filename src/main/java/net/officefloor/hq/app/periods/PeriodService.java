@@ -8,6 +8,8 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimFigures;
+import net.officefloor.hq.app.claims.ClaimLogEntry;
+import net.officefloor.hq.app.claims.ClaimLogRepository;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
@@ -31,9 +33,12 @@ public class PeriodService {
     private final ClaimFigures figures;
     private final ApplicationEventPublisher events;
     private final SettingService settings;
+    private final ClaimLogRepository log;
 
     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims, PersonRepository people,
-                         ClaimFigures figures, ApplicationEventPublisher events, SettingService settings) {
+                         ClaimFigures figures, ApplicationEventPublisher events, SettingService settings,
+                         ClaimLogRepository log) {
+        this.log = log;
         this.settings = settings;
         this.periods = periods;
         this.sheets = sheets;
@@ -71,7 +76,8 @@ public class PeriodService {
         return saved;
     }
 
-    /** Close a period, fixing each person's due-total for it now, and its own (their sum): the figures of the counted claims dated inside it (an n/a figure adding
+    /** Close a period, fixing each person's due-total for it now, and its own (their sum): the figures (as they are now)
+     *  of the claims dated inside it that counted at the end of its last day, by their status log (an n/a figure adding
      *  nothing). Refused (409, nothing written) when it is already closed. */
     @Transactional
     public Period close(String sheetId, String user, long id) {
@@ -88,9 +94,12 @@ public class PeriodService {
         Map<Long, BigDecimal> totals = new java.util.LinkedHashMap<>();
         for (Person person : byId.values()) totals.put(person.getId(), BigDecimal.ZERO.setScale(2));
         LocalDate today = sheets.today(sheetId);
+        Map<Long, List<ClaimLogEntry>> logs = log.findBySheetIdOrderByIdAsc(sheetId).stream()
+                .collect(Collectors.groupingBy(ClaimLogEntry::getClaimId));
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
-            if (person == null || !ClaimFigures.countsLive(person, c, today) || !period.contains(c.getDate())) continue;
+            if (person == null || !period.contains(c.getDate())
+                    || !ClaimFigures.countsAt(person, c, logs.get(c.getId()), period.getTo(), today)) continue;
             BigDecimal f = figures.figureOf(sheetId, person, c);
             if (f != null) totals.merge(person.getId(), f, BigDecimal::add);
         }
