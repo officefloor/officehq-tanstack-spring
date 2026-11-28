@@ -39,7 +39,7 @@ public class BulkOpenService {
         List<Person> listed = people.findBySheetIdOrderByIdAsc(sheetId);
         for (int i = 0; i < listed.size(); i++) personOrder.put(listed.get(i).getId(), i);
         // claims come newest first; a stable sort by person keeps that order within each person
-        List<Claim> ordered = new ArrayList<>(claims.findBySheetIdOrderByIdDesc(sheetId).stream()
+        List<Claim> ordered = new ArrayList<>(claims.findBySheetIdOrderByListedDesc(sheetId).stream()
                 .filter(c -> selected.contains(c.getId())).toList());
         ordered.sort((a, b) -> Integer.compare(personOrder.getOrDefault(a.getPersonId(), Integer.MAX_VALUE),
                 personOrder.getOrDefault(b.getPersonId(), Integer.MAX_VALUE)));

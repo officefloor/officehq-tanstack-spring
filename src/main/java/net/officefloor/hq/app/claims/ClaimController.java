@@ -160,6 +160,16 @@ public class ClaimController {
         return view(service.reject(sheet, CurrentUser.require(session), id, body.reason()));
     }
 
+    /** The person a claim is moved to. */
+    public record ReassignForm(@NotNull Long personId) {}
+
+    /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet. */
+    @PostMapping("/claims/{id}/reassign")
+    public ClaimView reassign(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                              @Valid @RequestBody ReassignForm body, HttpSession session) {
+        return view(service.reassign(sheet, CurrentUser.require(session), id, body.personId()));
+    }
+
     /** Void a DRAFT, OPEN or PENDING claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {

@@ -11,6 +11,13 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The sheet's claims, newest first. */
     List<Claim> findBySheetIdOrderByIdDesc(String sheetId);
 
+    /** The sheet's claims as listed: newest first (a claim moved to another person counts as newest when moved). */
+    List<Claim> findBySheetIdOrderByListedDesc(String sheetId);
+
+    /** The next listing key, taken by a claim moved to another person. */
+    @Query(value = "select next value for claim_listed_seq", nativeQuery = true)
+    long nextListed();
+
     /** A person's claims on the sheet, oldest first. */
     List<Claim> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);
 

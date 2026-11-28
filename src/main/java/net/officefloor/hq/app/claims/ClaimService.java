@@ -46,7 +46,7 @@ public class ClaimService {
     /** Every claim on the sheet, newest first. */
     @Transactional(readOnly = true)
     public List<Claim> list(String sheetId) {
-        return claims.findBySheetIdOrderByIdDesc(sheetId);
+        return claims.findBySheetIdOrderByListedDesc(sheetId);
     }
 
     /** Add a claim to a person on the sheet; a blank date takes the sheet's today. Refused (409, nothing written) when
@@ -165,6 +165,35 @@ public class ClaimService {
         claim.setStatus(ClaimStatus.OPEN);
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.rejected(user, person.getName(), saved, why));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** A steward moves a DRAFT, OPEN or PENDING claim to another person on the sheet: it keeps its number and date,
+     *  loses any figure a statement bound it to, and is listed as its new person's newest claim. Refused (403, nothing
+     *  written) when the user is not a steward; (409) when the claim is SETTLED or VOID, already that person's, dated
+     *  inside a closed period, or dated after the new person's retirement. */
+    @Transactional
+    public Claim reassign(String sheetId, String user, long id, long toPersonId) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward moves a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot move");
+        }
+        if (claim.getPersonId() == toPersonId) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is already that person's");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person from = personOf(sheetId, claim.getPersonId());
+        Person to = personOf(sheetId, toPersonId);
+        requireNotRetired(to, claim.getDate());
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.reassign(to.getId(), claims.nextListed());
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.reassigned(user, from.getName(), to.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
     }

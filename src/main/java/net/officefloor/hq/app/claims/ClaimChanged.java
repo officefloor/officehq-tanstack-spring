@@ -52,6 +52,13 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "reason=" + reason);
     }
 
+    /** A claim moved to another person: named like every claim line, with its new person; its line ends with the
+     *  names it moved from and to. */
+    static ClaimChanged reassigned(String user, String from, String to, Claim c) {
+        return new ClaimChanged("CLAIM_REASSIGNED", c.getSheetId(), user, to, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "from=" + from + " to=" + to);
+    }
+
     // a settled claim's due; n/a when its grade had no rate
     private static String settledDueOf(Claim c) {
         return c.getSettledDue() == null ? "n/a" : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString();

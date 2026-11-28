@@ -10,7 +10,7 @@ import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
 import { useFloor, useLate } from '../settings/settings';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -18,7 +18,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'approve', label: 'Approve' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
@@ -45,6 +45,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [editRefusedId, setEditRefusedId] = useState<number | undefined>(undefined);
   // The reason typed for rejecting each PENDING claim, by claim id.
   const [reasons, setReasons] = useState<Record<number, string>>({});
+  // The person chosen to move each claim to, by claim id (a person's id, '' while none is chosen).
+  const [moveTo, setMoveTo] = useState<Record<number, string>>({});
   // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate in
   // force on the claim's date, n/a when no rate of the grade applies on that date.
   const people = usePeople(sheet);
@@ -74,10 +76,14 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // A status change on one of the claims: refused by the store when the claim's status does not
   // allow it, shown as that claim's error until the next action on it.
   const act = useMutation({
-    mutationFn: ({ id, action, reason }: { id: number; action: StatusAction; reason?: string }) =>
-      postJson<Claim>(`${base}/claims/${id}/${action}`, action === 'reject' ? { reason: reason ?? '' } : {}),
+    mutationFn: ({ id, action, reason, personId }: { id: number; action: StatusAction; reason?: string; personId?: string }) =>
+      postJson<Claim>(`${base}/claims/${id}/${action}`,
+        action === 'reject' ? { reason: reason ?? '' }
+          : action === 'reassign' ? { personId: personId ? Number(personId) : null }
+            : {}),
     onSuccess: async (_c, { id, action }) => {
       if (action === 'reject') setReasons((r) => ({ ...r, [id]: '' }));
+      if (action === 'reassign') setMoveTo((m) => ({ ...m, [id]: '' }));
       await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
   });
@@ -85,7 +91,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     actOnce(() => {
       act.reset();
       if (editRefusedId === id) setEditRefusedId(undefined);
-      return act.mutateAsync({ id, action, reason: action === 'reject' ? reasons[id] ?? '' : undefined });
+      return act.mutateAsync({
+        id,
+        action,
+        reason: action === 'reject' ? reasons[id] ?? '' : undefined,
+        personId: action === 'reassign' ? moveTo[id] ?? '' : undefined,
+      });
     });
   };
 
@@ -157,6 +168,28 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             >
               Reject
             </button>{' '}
+            <select
+              data-testid="claim-reassign-to"
+              value={moveTo[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setMoveTo((m) => ({ ...m, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            >
+              <option value="">Move to…</option>
+              {(people.data ?? []).filter((p) => p.id !== personId).map((p) => (
+                <option key={p.id} value={String(p.id)}>{p.name}</option>
+              ))}
+            </select>{' '}
+            <button
+              type="button"
+              data-testid="claim-reassign"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'reassign')}
+            >
+              Move
+            </button>{' '}
             <button type="button" data-testid="claim-edit" onClick={() => open(c)}>
               Edit
             </button>
@@ -171,7 +204,13 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               </span>
             ) : act.isError && act.variables?.id === c.id && (
               <span data-testid="claim-error" role="alert">
-                {' '}{act.error instanceof HttpError && act.error.status === 403
+                {' '}{act.variables.action === 'reassign'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Only a steward can move a claim to another person.'
+                    : act.error instanceof HttpError && act.error.status === 400
+                      ? 'Choose the person to move this claim to.'
+                      : <>A {c.status} claim, or one dated inside a closed period or after the chosen person&apos;s retirement, cannot be moved.</>
+                  : act.error instanceof HttpError && act.error.status === 403
                   ? c.openedBy === me
                     ? `You opened this claim, so someone else must ${act.variables.action === 'approve' ? 'approve' : 'settle'} it.`
                     : 'Only a steward can approve or reject a pending claim.'

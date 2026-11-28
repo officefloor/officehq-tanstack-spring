@@ -77,6 +77,11 @@ public class Claim {
     @Column(name = "corrects")
     private String corrects;
 
+    /** The claim's place in the list (newest first, by this key): given by the store when the claim is added, and
+     *  taken anew when the claim is moved to another person. */
+    @Column(name = "listed", insertable = false)
+    private Long listed;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -125,6 +130,14 @@ public class Claim {
         this.numberSeq = seq;
         this.numberInSeq = n;
     }
+    /** Move the claim to another person, listed as their newest claim ({@code listed}); it loses any figure a
+     *  statement bound it to (live again until its new person's next statement). */
+    public void reassign(Long personId, long listed) {
+        this.personId = personId;
+        this.listed = listed;
+        bind(false, null);
+    }
+
     public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
     public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
 
