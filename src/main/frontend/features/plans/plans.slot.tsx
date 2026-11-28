@@ -1,0 +1,101 @@
+import { useState } from 'react';
+import type { ChangeEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { HomeMain } from '../../slots/defs/homeMain';
+import { PersonDetail } from '../../slots/defs/personColumns';
+import { postJson } from '../../api/http';
+import { useRowAction } from '../../query/rowAction';
+import { useSubmitOnce } from '../../query/submitOnce';
+import { useCurrentSheet, useCurrentUser } from '../session/session';
+import type { Person } from '../people/people';
+import { plansKey, usePlans } from './plans';
+import type { PlanRow } from './plans';
+
+// Plans: under a person's row, their plans (each with how many claims it has made so far) and a form
+// that adds one — an amount, a start (blank: the sheet's today), every N days and an end. A generate
+// button on the screen makes the plans' due DRAFT claims and shows how many were made.
+
+type Form = { amount: string; start: string; every: string; end: string };
+const EMPTY: Form = { amount: '', start: '', every: '', end: '' };
+
+function PersonPlans({ person }: { person: Person }) {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const queryClient = useQueryClient();
+  const { data } = usePlans();
+  const mine = (data ?? []).filter((p) => p.personId === person.id);
+  const [form, setForm] = useState<Form>(EMPTY);
+  const add = useMutation({
+    mutationFn: (f: Form) =>
+      postJson<PlanRow>(`/api/sheets/${encodeURIComponent(sheet)}/people/${person.id}/plans`, {
+        amount: f.amount.trim(),
+        start: f.start.trim(),
+        every: f.every.trim(),
+        end: f.end.trim(),
+        by: user,
+      }),
+    onSuccess: async () => {
+      setForm(EMPTY);
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
+    },
+  });
+  const run = useRowAction(`person-${person.id}`, add);
+  const change = (field: keyof Form) => (e: ChangeEvent<HTMLInputElement>) => {
+    setForm((f) => ({ ...f, [field]: e.target.value }));
+    add.reset();
+  };
+
+  return (
+    <div data-testid="plans">
+      {mine.length > 0 && (
+        <ul>
+          {mine.map((p) => (
+            <li key={p.id} data-testid={`plan-row-${p.id}`}>
+              Plan {p.amount} from {p.start} every {p.every} days to {p.end}; made{' '}
+              <span data-testid="plan-generated">{p.generated}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input data-testid="plan-form-amount" placeholder="plan amount" value={form.amount} onChange={change('amount')} />
+      <input data-testid="plan-form-start" placeholder="start yyyy-mm-dd" value={form.start} onChange={change('start')} />
+      <input data-testid="plan-form-every" placeholder="every N days" value={form.every} onChange={change('every')} />
+      <input data-testid="plan-form-end" placeholder="end yyyy-mm-dd" value={form.end} onChange={change('end')} />
+      <button type="button" data-testid="plan-form-submit" disabled={add.isPending} onClick={() => run(form)}>
+        Add plan
+      </button>
+      {add.isError && (
+        <span data-testid="plan-error"> The plan could not be added (check the amount, interval and dates).</span>
+      )}
+    </div>
+  );
+}
+
+function GeneratePlans() {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const queryClient = useQueryClient();
+  const generate = useMutation({
+    mutationFn: () =>
+      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/plans/generate`, { by: user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+  const submit = useSubmitOnce(generate);
+  if (!user || !sheet) return null;
+  return (
+    <section data-testid="plan-generate-panel">
+      <button type="button" data-testid="plan-generate" disabled={generate.isPending} onClick={() => submit(undefined)}>
+        Generate plan claims
+      </button>{' '}
+      Made <strong data-testid="plan-generated-count">{generate.isSuccess ? generate.data.made : ''}</strong>
+      {generate.isError && <span data-testid="plan-generate-error"> The plans could not be generated.</span>}
+    </section>
+  );
+}
+
+export const contributions = [
+  PersonDetail.fill({ order: 20, Component: PersonPlans }),
+  HomeMain.fill({ order: 9.7, Component: GeneratePlans }),
+];
