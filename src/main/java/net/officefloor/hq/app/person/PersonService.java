@@ -70,6 +70,37 @@ public class PersonService {
         return byPerson;
     }
 
+    /**
+     * Compare two snapshot dates: one line per person in list order, "<name> <then> <now>", where
+     * {@code then} is the due-total of the SNAPSHOT written when the sheet's today was changed away
+     * from {@code from} (empty when there is none), and {@code now} likewise for {@code to}, or the
+     * person's due-total now when {@code to} is null. A line is trimmed: an empty figure leaves no
+     * trailing space. A blank from-date is the sheet's today. When the day was left more than once, the latest snapshot of it counts.
+     */
+    @Transactional(readOnly = true)
+    public List<String> compareSnapshots(String sheetId, LocalDate from, LocalDate to) {
+        List<Person> all = list(sheetId);
+        if (all.isEmpty()) {
+            return List.of();
+        }
+        LocalDate fromDay = from != null ? from : today(sheetId);
+        Map<Long, String> thenBy = new HashMap<>();
+        Map<Long, String> nowBy = new HashMap<>();
+        for (PersonSnapshot s : snapshots.findByPersonIdInOrderByIdAsc(all.stream().map(Person::getId).toList())) {
+            if (s.getDay().equals(fromDay)) {
+                thenBy.put(s.getPersonId(), s.getDueTotal());
+            }
+            if (to != null && s.getDay().equals(to)) {
+                nowBy.put(s.getPersonId(), s.getDueTotal());
+            }
+        }
+        if (to == null) {
+            rollup.snapshot(sheetId).people().forEach((id, f) -> nowBy.put(id, f.dueTotal()));
+        }
+        return all.stream().map(p -> (p.getName() + " " + thenBy.getOrDefault(p.getId(), "") + " "
+                + nowBy.getOrDefault(p.getId(), "")).stripTrailing()).toList();
+    }
+
     /** The ids of the patrons each of these people has named, by person id, in the order named. */
     @Transactional(readOnly = true)
     public Map<Long, List<Long>> patronIds(List<Person> of) {

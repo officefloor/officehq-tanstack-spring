@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -291,6 +292,24 @@ public class PersonController {
         Map<Long, List<String>> snapshots = service.snapshotLines(all);
         return all.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()), today,
                 PersonService.clashing(p, treeNames), snapshots.getOrDefault(p.getId(), List.of()))).toList();
+    }
+
+    /** Compare two snapshot dates (yyyy-mm-dd; a blank to-date: the due-totals now), one line per person. */
+    @GetMapping("/snapshot-compare")
+    public List<String> snapshotCompare(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @RequestParam(required = false) String from, @RequestParam(required = false) String to) {
+        return service.compareSnapshots(sheet.trim(), dateParam(from), dateParam(to));
+    }
+
+    private static LocalDate dateParam(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "bad date");
+        }
     }
 
     @PostMapping
