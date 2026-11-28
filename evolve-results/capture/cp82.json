@@ -1,0 +1,64 @@
+{
+  "checkpoint": 82,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp82_settled-and-open-totals",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Show on each person their settled-total (the due of their SETTLED claims that count, at\ntheir frozen figures, corrections included) and their open-total (the due of their OPEN and\nPENDING claims that count: a held, deferred or retired-and-excluded claim is left out as it is\nfrom the due-total). Show the sheet's settled-total and open-total too, each simply everyone's\nfigure added up (not trimmed). The two must add up to the person's untrimmed due-total before the\ncap.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nShow on each person their settled-total (the due of their SETTLED claims that count, at\ntheir frozen figures, corrections included) and their open-total (the due of their OPEN and\nPENDING claims that count: a held, deferred or retired-and-excluded claim is left out as it is\nfrom the due-total). Show the sheet's settled-total and open-total too, each simply everyone's\nfigure added up (not trimmed). The two must add up to the person's untrimmed due-total before the\ncap.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "13b4e221e10126874f3275329e414a764b40c0c3",
+  "reset_sha": "",
+  "preagent_sha": "6d878d82c2c41364ac5c713ae200fd9918dda623",
+  "prev_sha": "6d878d82c2c41364ac5c713ae200fd9918dda623",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.4128306,
+    "input_tokens": 28,
+    "output_tokens": 4311,
+    "cache_read_tokens": 417773,
+    "cache_creation_tokens": 30368,
+    "num_turns": 14,
+    "duration_ms": 224791,
+    "duration_api_ms": 43118,
+    "model": "claude-opus-5-5",
+    "session_id": "a872263a-7dcb-451f-ab86-45b1dfed6005",
+    "stop_reason": "success",
+    "result_text": "Each person now shows a settled-total and an open-total, and the sheet shows both totals as well. All 4 tests in `bin/e2e` pass.\n\nThe change is one new front-end file, `src/main/frontend/features/rates/split.slot.tsx`. The server and stored data were left alone, because the app already works out the due-total on the screen from claims the server sends.\n\n- **Per person:** the two totals pick the same claims and figures as the due-total, then split them by status.\n  - **settled-total:** settled claims, at their frozen figures, corrections included.\n  - **open-total:** open and pending claims. Held, deferred and retired-and-excluded claims are left out, as they are from the due-total.\n  - Together the two equal the person's due-total before the cap.\n- **Sheet:** the settled-total and open-total are everyone's figures added up, without the trimming the sheet's due-total uses.\n- **Where they appear:** the person columns are `person-settled-total` and `person-open-total`, placed after Excess. The sheet line is `rollup-settled-total` and `rollup-open-total`, placed just after the due total.\n\nWhen a claim has no figure because its grade has no rate, it adds 0.00 to these totals instead of making them \"n/a\". So a person whose due-total shows \"n/a\" will show 0.00 and 0.00 here.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.4128306,
+        "num_turns": 14,
+        "duration_ms": 224791,
+        "duration_api_ms": 43118,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp82.agent.jsonl",
+  "agent_diff_file": "cp82.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
