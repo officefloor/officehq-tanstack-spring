@@ -24,7 +24,8 @@ import { useFig } from '../locale/locale';
 // due-total (a person whose due-total is n/a adds nothing), which is the sum of each person's figure for it (shown on their row). A period can be
 // closed: its and every person's figures are then the ones fixed at that moment, and the
 // server refuses any change to a claim whose due-by is inside it.
-// A steward can reopen a closed period: its due-total is then live again.
+// A steward can reopen a closed period: its due-total is then live again. A steward can lock a period
+// (and unlock it): a locked period cannot be reopened.
 
 function Periods() {
   const [sheet] = useCurrentSheet();
@@ -131,7 +132,7 @@ function PeriodActions({ period }: { period: Period }) {
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
   const act = useMutation({
-    mutationFn: (action: 'close' | 'soft-close' | 'reopen') =>
+    mutationFn: (action: 'close' | 'soft-close' | 'reopen' | 'lock' | 'unlock') =>
       postJson<Period>(
         `/api/sheets/${encodeURIComponent(sheet)}/periods/${encodeURIComponent(period.name)}/${action}`,
         { by: user },
@@ -152,10 +153,20 @@ function PeriodActions({ period }: { period: Period }) {
       <button type="button" data-testid="period-reopen" disabled={act.isPending} onClick={() => run('reopen')}>
         Reopen
       </button>
+      <button type="button" data-testid="period-lock" disabled={act.isPending} onClick={() => run('lock')}>
+        Lock
+      </button>
+      <button type="button" data-testid="period-unlock" disabled={act.isPending} onClick={() => run('unlock')}>
+        Unlock
+      </button>
       {act.isError && (
         <span data-testid="period-error">
-          {act.variables === 'reopen'
-            ? 'Only a role the permission matrix allows (by default a steward) can reopen a period, and only a closed one.'
+          {act.variables === 'lock'
+            ? 'Only a steward can lock a period, and only one not already locked.'
+            : act.variables === 'unlock'
+            ? 'Only a steward can unlock a period, and only a locked one.'
+            : act.variables === 'reopen'
+            ? 'Only a role the permission matrix allows (by default a steward) can reopen a period, and only a closed one that is not locked.'
             : act.variables === 'soft-close'
               ? 'Only an open period can be soft-closed, and only by a role that may close it (see the permission matrix).'
               : 'This period is already closed, or your role may not close it (see the permission matrix).'}
@@ -323,6 +334,7 @@ function PeriodsPanel() {
             <th>Closed</th>
             <th>FY</th>
             <th>Cap</th>
+            <th>Locked</th>
             <th></th>
           </tr>
         </thead>
@@ -344,6 +356,7 @@ function PeriodsPanel() {
               <td data-testid="period-closed">{p.soft ? 'soft' : p.closed ? 'yes' : 'no'}</td>
               <td data-testid="period-fy">{fiscalStart === undefined ? '' : fiscalYearOf(p.from, fiscalStart)}</td>
               <td data-testid="period-cap">{fig(p.cap ?? '')}</td>
+              <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
               <td>
                 <PeriodActions period={p} />
               </td>

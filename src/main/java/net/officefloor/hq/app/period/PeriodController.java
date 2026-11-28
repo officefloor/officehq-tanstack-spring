@@ -27,7 +27,7 @@ public class PeriodController {
     /** A period as the screen shows it; a closed one carries each person's fixed due-total for it. */
     public record PeriodView(Long id, String name, LocalDate from, LocalDate to, boolean closed,
             String closedTotal, Map<Long, String> personTotals, boolean soft, Integer cap,
-            Map<Long, String> personCarried, Map<Long, String> personOpenings) {
+            Map<Long, String> personCarried, Map<Long, String> personOpenings, boolean locked) {
         static PeriodView of(Period p) {
             Map<Long, String> fixed = new LinkedHashMap<>();
             p.getPersonTotals().forEach((id, t) -> fixed.put(id, t.setScale(2).toPlainString()));
@@ -37,7 +37,7 @@ public class PeriodController {
             p.getPersonOpenings().forEach((id, t) -> openings.put(id, t.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFromDate(), p.getToDate(), p.isClosed(),
                     p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), fixed,
-                    p.isSoft(), p.getCap(), carried, openings);
+                    p.isSoft(), p.getCap(), carried, openings, p.isLocked());
         }
     }
 
@@ -151,5 +151,19 @@ public class PeriodController {
     public PeriodView reopen(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @PathVariable @NotBlank @Size(max = 100) String name, @Valid @RequestBody ByForm body) {
         return PeriodView.of(service.reopen(sheet.trim(), name.trim(), body.by().trim()));
+    }
+
+    /** Lock a period so it cannot be reopened (a steward only). */
+    @PostMapping("/{name}/lock")
+    public PeriodView lock(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 100) String name, @Valid @RequestBody ByForm body) {
+        return PeriodView.of(service.lock(sheet.trim(), name.trim(), body.by().trim()));
+    }
+
+    /** Unlock a locked period (a steward only). */
+    @PostMapping("/{name}/unlock")
+    public PeriodView unlock(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 100) String name, @Valid @RequestBody ByForm body) {
+        return PeriodView.of(service.unlock(sheet.trim(), name.trim(), body.by().trim()));
     }
 }

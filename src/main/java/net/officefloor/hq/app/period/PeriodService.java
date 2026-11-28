@@ -221,9 +221,49 @@ public class PeriodService {
         if (!period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is not closed");
         }
+        if (period.isLocked()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is locked");
+        }
         period.reopen();
         Period saved = periods.saveAndFlush(period);
         audit.change("PERIOD_REOPENED", sheetId, by, "period", name);
+        return saved;
+    }
+
+    /**
+     * Lock a period: it cannot then be reopened. Only a steward may lock (403 otherwise); refused when
+     * the period is already locked (409).
+     */
+    @Transactional
+    public Period lock(String sheetId, String name, String by) {
+        return setLocked(sheetId, name, by, true);
+    }
+
+    /**
+     * Unlock a locked period. Only a steward may unlock (403 otherwise); refused when the period is
+     * not locked (409).
+     */
+    @Transactional
+    public Period unlock(String sheetId, String name, String by) {
+        return setLocked(sheetId, name, by, false);
+    }
+
+    private Period setLocked(String sheetId, String name, String by, boolean lock) {
+        sheets.load(sheetId);
+        sheetRows.findForUpdate(sheetId).orElseThrow();
+        Period period = periods.findBySheetIdAndName(sheetId, name)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        if (roles.roleOf(sheetId, by) != net.officefloor.hq.app.role.Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "only a steward may " + (lock ? "lock" : "unlock") + " a period");
+        }
+        if (period.isLocked() == lock) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    lock ? "the period is already locked" : "the period is not locked");
+        }
+        period.setLocked(lock);
+        Period saved = periods.saveAndFlush(period);
+        audit.change(lock ? "PERIOD_LOCKED" : "PERIOD_UNLOCKED", sheetId, by, "period", name);
         return saved;
     }
 
