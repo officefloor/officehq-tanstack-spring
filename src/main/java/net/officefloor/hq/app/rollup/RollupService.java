@@ -286,6 +286,7 @@ public class RollupService {
         List<Person> sheetPeople = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
         Map<Long, List<ClaimShare>> shared = sharesOf(sheetId);
         Map<Long, List<BigDecimal>> held = heldParts(sheetPeople, sheetClaims, shared, sheetRates, late, today);
+        Map<Long, Person> byId = byId(sheetPeople);
         for (Person p : sheetPeople) {
             List<Claim> counted = sheetClaims.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
@@ -297,7 +298,8 @@ public class RollupService {
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
             boolean anyFigure = counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims));
             BigDecimal due = noRateToday && !anyFigure && parts.isEmpty() ? null
-                    : counted.stream().map(c -> ownFigure(figure(sheetRates, late, p, c, sheetClaims), shared.get(c.getId())))
+                    : counted.stream().map(c -> ownFigure(figure(sheetRates, late, p, c, sheetClaims), c,
+                            shared.get(c.getId()), byId, sheetRates, late, sheetClaims))
                             .filter(Objects::nonNull).reduce(zero(), BigDecimal::add)
                             .add(parts.stream().reduce(zero(), BigDecimal::add)).setScale(2, RoundingMode.UNNECESSARY);
             due = capped(cap, cuts.get(p.getId()), due);
@@ -327,9 +329,8 @@ public class RollupService {
     }
 
     /**
-     * The parts each holder takes of the shared claims that count for their own person, by holder id:
-     * each the claim's due figure times the share divided by 100, rounded half to even (a claim whose
-     * due is n/a gives no part).
+     * The parts each holder takes of the shared claims that count for their own person, by holder id
+     * (see {@link #part}; a part at a grade with no rate is left out).
      */
     private static Map<Long, List<BigDecimal>> heldParts(List<Person> sheetPeople, List<Claim> sheetClaims,
             Map<Long, List<ClaimShare>> shared, List<Rate> sheetRates, Late late, LocalDate today) {
@@ -337,8 +338,7 @@ public class RollupService {
         if (shared.isEmpty()) {
             return held;
         }
-        Map<Long, Person> byId = new LinkedHashMap<>();
-        sheetPeople.forEach(p -> byId.put(p.getId(), p));
+        Map<Long, Person> byId = byId(sheetPeople);
         for (Claim c : sheetClaims) {
             List<ClaimShare> of = shared.get(c.getId());
             Person owner = byId.get(c.getPersonId());
@@ -347,7 +347,7 @@ public class RollupService {
             }
             BigDecimal due = figure(sheetRates, late, owner, c, sheetClaims);
             for (ClaimShare s : of) {
-                BigDecimal part = s.partOf(due);
+                BigDecimal part = part(s, c, due, byId.get(s.getPersonId()), sheetRates, late, sheetClaims);
                 if (part != null) {
                     held.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(part);
                 }
@@ -356,14 +356,47 @@ public class RollupService {
         return held;
     }
 
-    /** What a claim's own person keeps of its due figure: the figure less the holders' parts (none stays none). */
-    private static BigDecimal ownFigure(BigDecimal due, List<ClaimShare> of) {
+    private static Map<Long, Person> byId(List<Person> sheetPeople) {
+        Map<Long, Person> byId = new LinkedHashMap<>();
+        sheetPeople.forEach(p -> byId.put(p.getId(), p));
+        return byId;
+    }
+
+    /**
+     * A holder's part of a shared claim. A settled claim keeps its parts as frozen: its settled due
+     * times the share divided by 100, rounded half to even. Otherwise the claim's amount times the
+     * share divided by 100, times the rate of the holder's own grade in force on the claim's date
+     * divided by 100, rounded like the claim (none when the holder's grade has no rate).
+     */
+    private static BigDecimal part(ClaimShare s, Claim c, BigDecimal due, Person holder, List<Rate> sheetRates,
+            Late late, List<Claim> sheetClaims) {
+        if (c.getSettledDue() != null) {
+            return s.partOf(due);
+        }
+        if (holder == null) {
+            return null;
+        }
+        return inForce(sheetRates, holder.gradeOn(c.getDate()), c)
+                .map(r -> c.getAmount().multiply(s.getPct()).multiply(r.getPct())
+                        .divide(BigDecimal.valueOf(10000), 2, late.rounding(roundOn(c, sheetClaims))))
+                .orElse(null);
+    }
+
+    /**
+     * What a claim's own person keeps of its due figure: the figure less the holders' parts (a part at a
+     * grade with no rate takes 0.00; none stays none).
+     */
+    private static BigDecimal ownFigure(BigDecimal due, Claim c, List<ClaimShare> of, Map<Long, Person> byId,
+            List<Rate> sheetRates, Late late, List<Claim> sheetClaims) {
         if (due == null || of == null) {
             return due;
         }
         BigDecimal own = due;
         for (ClaimShare s : of) {
-            own = own.subtract(s.partOf(due));
+            BigDecimal part = part(s, c, due, byId.get(s.getPersonId()), sheetRates, late, sheetClaims);
+            if (part != null) {
+                own = own.subtract(part);
+            }
         }
         return own;
     }
@@ -460,9 +493,11 @@ public class RollupService {
         List<Rate> sheetRates = chainRates(sheetId);
         Late late = late(sheetId);
         Map<Long, List<ClaimShare>> shared = sharesOf(sheetId);
-        List<BigDecimal> parts = heldParts(people.findBySheetIdOrderByPositionAscIdAsc(sheetId), sheetClaims, shared,
+        List<Person> sheetPeople = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+        List<BigDecimal> parts = heldParts(sheetPeople, sheetClaims, shared,
                 sheetRates, late, late.today()).getOrDefault(p.getId(), List.of());
-        return stated(p, sheetClaims, sheetRates, late, cutTotals(sheetId).get(p.getId()), shared, parts);
+        return stated(p, sheetClaims, sheetRates, late, cutTotals(sheetId).get(p.getId()), shared, parts,
+                byId(sheetPeople));
     }
 
     /**
@@ -475,7 +510,7 @@ public class RollupService {
 
     /** As above, the due-total held to the cap less the person's cut total (none: no cut). */
     public static Stated stated(Person p, List<Claim> sheetClaims, List<Rate> sheetRates, Late late, BigDecimal cut) {
-        return stated(p, sheetClaims, sheetRates, late, cut, Map.of(), List.of());
+        return stated(p, sheetClaims, sheetRates, late, cut, Map.of(), List.of(), Map.of());
     }
 
     /**
@@ -484,7 +519,7 @@ public class RollupService {
      * person's due-total shows it.
      */
     private static Stated stated(Person p, List<Claim> sheetClaims, List<Rate> sheetRates, Late late, BigDecimal cut,
-            Map<Long, List<ClaimShare>> shared, List<BigDecimal> parts) {
+            Map<Long, List<ClaimShare>> shared, List<BigDecimal> parts, Map<Long, Person> byId) {
         LocalDate today = late.today();
         List<Claim> counted = sheetClaims.stream()
                 .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
@@ -507,7 +542,8 @@ public class RollupService {
         }
         BigDecimal kept = zero();
         for (int i = 0; i < counted.size(); i++) {
-            BigDecimal own = ownFigure(shown.get(i), shared.get(counted.get(i).getId()));
+            Claim c = counted.get(i);
+            BigDecimal own = ownFigure(shown.get(i), c, shared.get(c.getId()), byId, sheetRates, late, sheetClaims);
             if (own != null) {
                 kept = kept.add(own);
             }

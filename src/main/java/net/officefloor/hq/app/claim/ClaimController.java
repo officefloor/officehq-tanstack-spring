@@ -33,8 +33,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Validated
 public class ClaimController {
 
-    /** One share of a claim: the holder (by id and name) and their percent, two decimals. */
-    public record ShareView(Long personId, String name, String pct) {
+    /**
+     * One share of a claim: the holder (by id and name), their percent (two decimals), and the grade the
+     * holder had on the claim's date (their part is worked out at that grade's rate; none: no grade).
+     */
+    public record ShareView(Long personId, String name, String pct, String grade) {
     }
 
     /** The share form: the person to share the claim with and the percent (two decimals, above 0.00). */
@@ -355,7 +358,8 @@ public class ClaimController {
         Person owner = byId.get(c.getPersonId());
         List<ShareView> shown = held.stream().map(s -> new ShareView(s.getPersonId(),
                 byId.containsKey(s.getPersonId()) ? byId.get(s.getPersonId()).getName() : "",
-                s.getPct().setScale(2).toPlainString())).toList();
+                s.getPct().setScale(2).toPlainString(),
+                byId.containsKey(s.getPersonId()) ? byId.get(s.getPersonId()).gradeOn(c.getDate()) : null)).toList();
         return view.withShares(shown, owner == null ? null : owner.gradeOn(c.getDate()),
                 owner != null && owner.retiredOn(today));
     }

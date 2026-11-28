@@ -11,7 +11,7 @@ import { useGrades, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { counts, heldIds, retiredIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { NA, isOwnRate, rateOn, capTotal, claimDue, difference, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates, weightedSum } from './rates';
+import { NA, applyShareRate, claimRateOn, isOwnRate, rateOn, roundingOf, capTotal, claimDue, difference, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates, weightedSum } from './rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
@@ -275,9 +275,25 @@ export function sharePart(due: string, pct: string): string {
   return due === NA ? NA : weightedSum([{ value: due, pct }]);
 }
 
-/** What a claim's own person keeps of its due: the due less the holders' parts (n/a stays n/a). */
-export function ownPart(c: Claim, due: string): string {
-  return (c.shares ?? []).reduce((left, s) => (left === NA ? NA : difference(left, sharePart(due, s.pct))), due);
+/**
+ * A holder's part of a shared claim. A settled claim keeps its parts as frozen: its due times the
+ * share divided by 100, rounded half to even. Otherwise the claim's amount times the share divided by
+ * 100, times the rate of the holder's own grade (`grade`, as on the claim's date) in force on the
+ * claim's date divided by 100, rounded like the claim (n/a when that grade has no rate).
+ */
+export function holderPart(c: Claim, due: string, pct: string, grade: string | null | undefined, rates: Rate[], late: Late): string {
+  if (c.settledDue !== null) return sharePart(due, pct);
+  const rate = claimRateOn(rates, grade ?? undefined, c.date, c.addedSeq);
+  return rate === undefined ? NA : applyShareRate(c.amount, pct, rate, roundingOf(c, late));
+}
+
+/** What a claim's own person keeps of its due: the due less the holders' parts (a part that is n/a takes 0.00; n/a stays n/a). */
+export function ownPart(c: Claim, due: string, rates: Rate[], late: Late): string {
+  return (c.shares ?? []).reduce((left, s) => {
+    if (left === NA) return NA;
+    const part = holderPart(c, due, s.pct, s.grade, rates, late);
+    return part === NA ? left : difference(left, part);
+  }, due);
 }
 
 /** One figure a person's totals count: of their own claim (what they keep of it) or their part of one shared with them. */
@@ -292,13 +308,13 @@ export function personFigures(person: Person, claims: Claim[], rates: Rate[], fl
   for (const c of claims) {
     if (c.personId === person.id) {
       if (counts(c, heldIds([person]))) {
-        figures.push({ claim: c, due: ownPart(c, claimDue(c, gradeOn(person, c.date), rates, floor, late)), own: true });
+        figures.push({ claim: c, due: ownPart(c, claimDue(c, gradeOn(person, c.date), rates, floor, late), rates, late), own: true });
       }
       continue;
     }
     const share = (c.shares ?? []).find((s) => s.personId === person.id);
     if (!share || !counts(c, c.ownerRetired ? retiredIds([{ id: c.personId, retiredNow: true }]) : undefined)) continue;
-    figures.push({ claim: c, due: sharePart(claimDue(c, c.ownerGrade ?? undefined, rates, floor, late), share.pct), own: false });
+    figures.push({ claim: c, due: holderPart(c, claimDue(c, c.ownerGrade ?? undefined, rates, floor, late), share.pct, gradeOn(person, c.date), rates, late), own: false });
   }
   return figures;
 }

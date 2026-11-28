@@ -97,6 +97,19 @@ export function applyRate(amount: string, pct: string, rounding: Rounding = 'HAL
   return show(product < 0n ? -cents : cents);
 }
 
+/**
+ * An amount times a share, divided by 100, times a rate, divided by 100, rounded to two decimals the
+ * given way — computed exactly. All three are two-decimal strings.
+ */
+export function applyShareRate(amount: string, share: string, pct: string, rounding: Rounding = 'HALF_EVEN'): string {
+  const product = hundredths(amount) * hundredths(share) * hundredths(pct); // in 1/100000000 of a cent
+  const size = product < 0n ? -product : product;
+  let cents = size / 100000000n;
+  const rest = size % 100000000n;
+  if (rest > 50000000n || (rest === 50000000n && (rounding === 'HALF_UP' || cents % 2n === 1n))) cents += 1n;
+  return show(product < 0n ? -cents : cents);
+}
+
 /** A correction: a claim with a negative amount. Its due has no floor and no late charge. */
 export function isCorrection(claim: { amount: string }): boolean {
   return hundredths(claim.amount) < 0n;

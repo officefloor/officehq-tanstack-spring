@@ -11,8 +11,8 @@ export function isOpen(status: string): boolean {
 
 export type Claim = { proofsReceipt?: number; proofsPhoto?: number; id: number; personId: number; amount: string; date: string; note: string; status: ClaimStatus; number: string | null; settledDue: string | null; openedBy: string | null; stated: boolean; statedDue: string | null; corrects: string | null; roundOn?: string; dueBy?: string | null; log?: string[]; deferred?: boolean; deferredUntil?: string | null; proofs?: number; history?: StatusChange[]; splitFrom?: string | null; lockedBy?: string | null; lateEntry?: boolean; remindedOn?: string | null; ref?: string | null; tags?: string | null; voidReason?: string | null; comments?: string[]; settleBatch?: number | null; lines?: string[]; addedSeq?: number | null; waived?: boolean; held?: boolean; shares?: ClaimShare[]; ownerGrade?: string | null; ownerRetired?: boolean; reviewAssigned?: string | null };
 
-/** One share of a claim: the holder (by id and name) and their percent, two decimals. */
-export type ClaimShare = { personId: number; name: string; pct: string };
+/** One share of a claim: the holder (by id and name), their percent (two decimals), and their grade on the claim's date. */
+export type ClaimShare = { personId: number; name: string; pct: string; grade?: string | null };
 
 /** One status a claim took (from its status log), on the sheet's today then (yyyy-mm-dd). */
 export type StatusChange = { status: ClaimStatus; on: string };

@@ -10,8 +10,10 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 /**
- * A share of a claim held by another person on the sheet: a percent (two decimals, more than 0.00) of
- * the claim's due. The holder's due-total counts their part of it, the claim's own person's the rest.
+ * A share of a claim held by another person on the sheet: a percent (two decimals, more than 0.00). The
+ * holder's part is the claim's amount times the share at the rate of the holder's own grade (a settled
+ * claim's parts stay frozen: see {@link #partOf}); the holder's due-total counts it, the claim's own
+ * person's the claim's due less those parts (see the rollup service).
  */
 @Entity
 @Table(name = "claim_share")
@@ -64,7 +66,7 @@ public class ClaimShare {
     }
 
     /**
-     * The holder's part of a claim's due: the due times the share divided by 100, rounded half to even
+     * The holder's frozen part of a settled claim's due: the due times the share divided by 100, rounded half to even
      * to two decimals (none stays none).
      */
     public BigDecimal partOf(BigDecimal due) {
