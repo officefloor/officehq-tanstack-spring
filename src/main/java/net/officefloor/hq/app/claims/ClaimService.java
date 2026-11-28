@@ -37,12 +37,14 @@ public class ClaimService {
     private final HolidayService holidays;
     private final SheetTagRepository sheetTags;
     private final VoidReasonService voidReasons;
+    private final ClaimCommentRepository comments;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
                         ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
                         ApplicationEventPublisher events, ClaimLogRepository log, WatchNotices notices,
                         RetiredNumberRepository retired, HolidayService holidays, SheetTagRepository sheetTags,
-                        VoidReasonService voidReasons) {
+                        VoidReasonService voidReasons, ClaimCommentRepository comments) {
+        this.comments = comments;
         this.voidReasons = voidReasons;
         this.sheetTags = sheetTags;
         this.holidays = holidays;
@@ -487,6 +489,36 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.proofAdded(user, person.getName(), saved));
         return saved;
+    }
+
+    /** Comment on a claim, whatever its status: the text (trimmed) is kept with {@code user} and the sheet's today.
+     *  Refused (400, nothing written) when the text is blank. */
+    @Transactional
+    public Claim comment(String sheetId, String user, long id, String text) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        String trimmed = text == null ? "" : text.trim();
+        if (trimmed.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "an empty comment");
+        Person person = personOf(sheetId, claim.getPersonId());
+        comments.save(new ClaimComment(sheetId, claim.getId(), user, sheets.today(sheetId), trimmed));
+        events.publishEvent(ClaimChanged.commentAdded(user, person.getName(), claim, trimmed));
+        return claim;
+    }
+
+    /** Each claim's comment lines on the sheet, oldest first, by claim id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, List<String>> commentLines(String sheetId) {
+        java.util.Map<Long, List<String>> byClaim = new java.util.HashMap<>();
+        for (ClaimComment c : comments.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(c.getClaimId(), k -> new java.util.ArrayList<>()).add(c.line());
+        }
+        return byClaim;
+    }
+
+    /** One claim's comment lines, oldest first. */
+    @Transactional(readOnly = true)
+    public List<String> commentLines(String sheetId, long claimId) {
+        return comments.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimComment::line).toList();
     }
 
     /** Refused (409, nothing written) when the claim has no proof and its due is above the proof threshold in force on

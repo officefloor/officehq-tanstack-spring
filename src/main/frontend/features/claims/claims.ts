@@ -61,6 +61,8 @@ export type Claim = {
   tags: string[];
   /** The reason it was voided with, from the sheet's void reasons; null when none was given. */
   voidReason: string | null;
+  /** Its comments, oldest first: one line per comment, as `<user> on <date>: <text>` (the sheet's today when written). */
+  comments: string[];
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */

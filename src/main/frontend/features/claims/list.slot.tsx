@@ -11,7 +11,7 @@ import { useSession } from '../session/session';
 import { useFloor, useLate, useRoles } from '../settings/settings';
 import { periodOf, usePeriods } from '../periods/periods';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind' | 'comment';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -20,7 +20,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'resettle', label: 'Re-settle' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded', comment: 'commented',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
@@ -60,6 +60,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [redateTo, setRedateTo] = useState<Record<number, string>>({});
   // The amount typed for splitting off each claim, by claim id.
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
+  // The comment typed for each claim, by claim id.
+  const [commentText, setCommentText] = useState<Record<number, string>>({});
   // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate in
   // force on the claim's date, n/a when no rate of the grade applies on that date.
   const people = usePeople(sheet);
@@ -124,14 +126,17 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // A status change on one of the claims: refused by the store when the claim's status does not
   // allow it, shown as that claim's error until the next action on it.
   const act = useMutation({
-    mutationFn: ({ id, action, reason, personId, until, amount, date }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string }) =>
-      postJson<Claim>(`${base}/claims/${id}/${action}`,
+    mutationFn: async ({ id, action, reason, personId, until, amount, date, text }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string; text?: string }) => {
+      if (action === 'comment' && !(text ?? '').trim()) throw new HttpError('empty comment', 400);
+      return postJson<Claim>(`${base}/claims/${id}/${action}`,
         action === 'reject' || action === 'void' ? { reason: reason ?? '' }
           : action === 'reassign' ? { personId: personId ? Number(personId) : null }
             : action === 'defer' ? { until: until ?? '' }
               : action === 'split' ? { amount: amount ?? '' }
                 : action === 'redate' ? { date: date ?? '' }
-                  : {}),
+                  : action === 'comment' ? { text: text ?? '' }
+                  : {});
+    },
     onSuccess: async (_c, { id, action }) => {
       if (action === 'reject') setReasons((r) => ({ ...r, [id]: '' }));
       if (action === 'void') setVoidWhy((r) => ({ ...r, [id]: '' }));
@@ -139,6 +144,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (action === 'defer') setDeferTo((d) => ({ ...d, [id]: '' }));
       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
       if (action === 'redate') setRedateTo((d) => ({ ...d, [id]: '' }));
+      if (action === 'comment') setCommentText((d) => ({ ...d, [id]: '' }));
       await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
   });
@@ -154,6 +160,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         until: action === 'defer' ? deferTo[id] ?? '' : undefined,
         amount: action === 'split' ? splitOff[id] ?? '' : undefined,
         date: action === 'redate' ? redateTo[id] ?? '' : undefined,
+        text: action === 'comment' ? commentText[id] ?? '' : undefined,
       });
     });
   };
@@ -461,6 +468,29 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 Cancel
               </button>
             )}
+            <input
+              data-testid="claim-comment-text"
+              placeholder="Comment"
+              value={commentText[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCommentText((d) => ({ ...d, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-comment-add"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'comment')}
+            >
+              Comment
+            </button>
+            <ol data-testid="claim-comments">
+              {(c.comments ?? []).map((line, i) => (
+                <li key={i} data-testid="claim-comments-line">{line}</li>
+              ))}
+            </ol>
             <ol data-testid="claim-log">
               {(c.log ?? []).map((line, i) => (
                 <li key={i} data-testid="claim-log-line">{line}</li>
@@ -472,7 +502,13 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               </span>
             ) : act.isError && act.variables?.id === c.id && (
               <span data-testid="claim-error" role="alert">
-                {' '}{act.variables.action === 'defer'
+                {' '}{act.variables.action === 'comment'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Your role is not allowed to change anything on this sheet, so it cannot comment on a claim.'
+                    : act.error instanceof HttpError && act.error.status === 400
+                      ? 'Enter the text of the comment.'
+                      : 'This sheet cannot be changed now (it is archived, or shown as of a past date), so the claim cannot be commented.'
+                  : act.variables.action === 'defer'
                   ? act.error instanceof HttpError && act.error.status === 400
                     ? 'Enter the date to defer this claim until as YYYY-MM-DD.'
                     : <>Only an OPEN claim, not due inside a closed period, can be deferred, and only to a date after the sheet&apos;s today.</>

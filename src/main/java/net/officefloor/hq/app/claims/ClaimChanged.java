@@ -120,6 +120,12 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "old=" + old + " new=" + c.getDate());
     }
 
+    /** A comment written on a claim: named like every claim line, its line ends with the comment's text. */
+    static ClaimChanged commentAdded(String user, String person, Claim c, String text) {
+        return new ClaimChanged("COMMENT_ADDED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "text=" + text);
+    }
+
     private static String dueOf(java.math.BigDecimal due) {
         return due == null ? "n/a" : due.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }

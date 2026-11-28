@@ -41,8 +41,8 @@ public class ClaimController {
                             String statedDue, String corrects, String roundDate, String dueBy,
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
                             String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
-                            List<String> tags, String voidReason) {
-        static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today) {
+                            List<String> tags, String voidReason, List<String> comments) {
+        static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today, List<String> comments) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
@@ -53,7 +53,7 @@ public class ClaimController {
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
                     c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
-                    c.getTags(), c.getVoidReason());
+                    c.getTags(), c.getVoidReason(), comments);
         }
     }
 
@@ -104,7 +104,7 @@ public class ClaimController {
 
     private ClaimView view(Claim c) {
         return ClaimView.of(c, figures.roundDate(c), service.logLines(c.getSheetId(), c.getId()),
-                sheets.today(c.getSheetId()));
+                sheets.today(c.getSheetId()), service.commentLines(c.getSheetId(), c.getId()));
     }
 
     /** Quick-add a DRAFT claim, dated the sheet's today with an empty note, for the named person. */
@@ -141,10 +141,11 @@ public class ClaimController {
         Map<String, LocalDate> dateByNumber = new HashMap<>();
         all.stream().filter(c -> c.getNumber() != null).forEach(c -> dateByNumber.put(c.getNumber(), c.getDate()));
         Map<Long, List<String>> logs = service.logLines(sheet);
+        Map<Long, List<String>> comments = service.commentLines(sheet);
         LocalDate today = sheets.today(sheet);
         return all.stream().map(c -> ClaimView.of(c, c.getCorrects() == null ? c.getDate()
                 : dateByNumber.getOrDefault(c.getCorrects(), c.getDate()), logs.getOrDefault(c.getId(), List.of()),
-                today)).toList();
+                today, comments.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     /** Every tag ever used on the sheet, sorted. */
@@ -275,6 +276,16 @@ public class ClaimController {
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         return view(service.addProof(sheet, CurrentUser.require(session), id));
+    }
+
+    /** A comment's text: not blank once trimmed. */
+    public record CommentForm(@NotBlank @Size(max = 1000) String text) {}
+
+    /** Comment on a claim, whatever its status. */
+    @PostMapping("/claims/{id}/comment")
+    public ClaimView comment(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                             @Valid @RequestBody CommentForm body, HttpSession session) {
+        return view(service.comment(sheet, CurrentUser.require(session), id, body.text()));
     }
 
     /** The person a claim is moved to. */
