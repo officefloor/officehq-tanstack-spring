@@ -90,6 +90,10 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /** The last day (the sheet's today then) a reminder was written for the claim; null when never reminded. */
+    @Column(name = "reminded_on")
+    private LocalDate remindedOn;
+
     /** How many proofs the claim carries: raised by one at a time while it is DRAFT, OPEN or PENDING. */
     @Column(name = "proofs", nullable = false)
     private int proofs;
@@ -138,6 +142,8 @@ public class Claim {
     public String getCorrects() { return corrects; }
     public LocalDate getDeferredUntil() { return deferredUntil; }
     public int getProofs() { return proofs; }
+    public LocalDate getRemindedOn() { return remindedOn; }
+    public void setRemindedOn(LocalDate remindedOn) { this.remindedOn = remindedOn; }
     public boolean isLateEntry() { return lateEntry; }
     public void setLateEntry(boolean lateEntry) { this.lateEntry = lateEntry; }
     public String getNumberSeq() { return numberSeq; }

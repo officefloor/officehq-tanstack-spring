@@ -11,7 +11,7 @@ import { useSession } from '../session/session';
 import { useFloor, useLate, useRoles } from '../settings/settings';
 import { periodOf, usePeriods } from '../periods/periods';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate' | 'remind';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -20,7 +20,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'resettle', label: 'Re-settle' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
@@ -237,6 +237,15 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             split from <span data-testid="claim-split-from">{c.splitFrom ?? ''}</span>{' '}
             proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
             late entry <span data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</span>{' '}
+            reminded <span data-testid="claim-reminded">{c.remindedOn ?? ''}</span>{' '}
+            <button
+              type="button"
+              data-testid="claim-remind"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'remind')}
+            >
+              Remind
+            </button>{' '}
             <button
               type="button"
               data-testid="claim-proof"
@@ -385,6 +394,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Enter the amount to split off with up to two decimals.'
                       : <>Only an OPEN claim, not deferred and not due inside a closed period, can be split, by an amount more than 0.00 and less than its amount.</>
+                  : act.variables.action === 'remind'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Your role is not allowed to remind a claim.'
+                    : <>Only an OPEN or PENDING claim can be reminded, and only once a day (by the sheet&apos;s today).</>
                   : act.variables.action === 'proof'
                   ? <>A {c.status} claim, or one due inside a closed period, cannot be given a proof.</>
                   : (act.variables.action === 'settle' || act.variables.action === 'approve') && !c.deferred

@@ -40,7 +40,7 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated,
                             String statedDue, String corrects, String roundDate, String dueBy,
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
-                            String splitFrom, String lockedBy, boolean lateEntry) {
+                            String splitFrom, String lockedBy, boolean lateEntry, String remindedOn) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -50,7 +50,8 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), roundDate.toString(), c.getDueBy().toString(), log,
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
-                    c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry());
+                    c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
+                    c.getRemindedOn() == null ? null : c.getRemindedOn().toString());
         }
     }
 
@@ -232,6 +233,12 @@ public class ClaimController {
     public ClaimView defer(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                            @Valid @RequestBody DeferForm body, HttpSession session) {
         return view(service.defer(sheet, CurrentUser.require(session), id, body.untilValue()));
+    }
+
+    /** Remind an OPEN or PENDING claim, once per sheet-today. */
+    @PostMapping("/claims/{id}/remind")
+    public ClaimView remind(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.remind(sheet, CurrentUser.require(session), id));
     }
 
     /** The new date a claim is re-dated to (YYYY-MM-DD). */

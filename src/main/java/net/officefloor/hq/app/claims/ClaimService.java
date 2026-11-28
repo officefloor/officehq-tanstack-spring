@@ -222,6 +222,26 @@ public class ClaimService {
         return saved;
     }
 
+    /** Remind an OPEN or PENDING claim: REMIND is written and the claim records the sheet's today as its reminded date.
+     *  Refused (409, nothing written) when the claim is in any other status or was already reminded on the sheet's today. */
+    @Transactional
+    public Claim remind(String sheetId, String user, long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.OPEN && claim.getStatus() != ClaimStatus.PENDING) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be reminded");
+        }
+        LocalDate today = sheets.today(sheetId);
+        if (today.equals(claim.getRemindedOn())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim is reminded once per day");
+        }
+        Person person = personOf(sheetId, claim.getPersonId());
+        claim.setRemindedOn(today);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.reminded(user, person.getName(), saved));
+        return saved;
+    }
+
     /** Split {@code amount} (more than 0.00, less than the claim's amount) off an OPEN claim: the claim keeps the rest
      *  and loses any figure a statement bound it to; a new OPEN claim of the amount, with the same date and note, the
      *  next number, opened by the user and due by its date plus the terms in force then, records the number it was

@@ -53,6 +53,8 @@ export type Claim = {
   lockedBy: string | null;
   /** Whether it was added while the period its date falls in was soft-closed. */
   lateEntry: boolean;
+  /** The last day (the sheet's today then) a reminder was written for it; null when never reminded. */
+  remindedOn: string | null;
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
