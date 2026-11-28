@@ -125,6 +125,18 @@ export function periodDueTotal(period: Period, people: Person[], claims: Claim[]
   return sumKnown(people.map((p) => personPeriodDue(period, p, claims, rates, byGrade, floor, late)));
 }
 
+/**
+ * How many claims belong to a period: those whose period date (due-by, else date) falls in it,
+ * VOID and DELETED claims left out.
+ */
+export function periodClaimsCount(period: Period, claims: Claim[]): number {
+  return claims.filter((c) => {
+    if (c.status === 'VOID' || c.status === 'DELETED') return false;
+    const d = claimPeriodDate(c);
+    return period.from <= d && d <= period.to;
+  }).length;
+}
+
 // A period's close, soft-close and reopen buttons; a refusal (closing a closed period, soft-closing one
 // that is not open, reopening one that is not closed or soft-closed, or reopening by anyone but a steward) shows the period's error, which goes with the next
 // action on the period.
@@ -367,6 +379,7 @@ function PeriodsPanel() {
             <th>FY</th>
             <th>Cap</th>
             <th>Locked</th>
+            <th>Claims</th>
             <th></th>
           </tr>
         </thead>
@@ -389,6 +402,7 @@ function PeriodsPanel() {
               <td data-testid="period-fy">{fiscalStart === undefined ? '' : fiscalYearOf(p.from, fiscalStart)}</td>
               <td data-testid="period-cap">{fig(p.cap ?? '')}</td>
               <td data-testid="period-locked">{p.locked ? 'yes' : 'no'}</td>
+              <td data-testid="period-claims-count">{claims.isSuccess ? periodClaimsCount(p, claims.data) : ''}</td>
               <td>
                 <PeriodActions period={p} />
               </td>
