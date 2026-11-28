@@ -85,12 +85,12 @@ public class ClaimService {
         return saved;
     }
 
-    /** The claim's due: its amount at the person's grade's rate in force on the claim's date, rounded half up; null when
+    /** The claim's due: its amount at the person's grade's rate in force on the claim's date, rounded half to even; null when
      *  no rate of the grade applies on that date. */
     private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
         BigDecimal amount = claim.getAmount();
         return rates.inForce(sheetId, person.getGrade(), claim.getDate())
-                .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
+                .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
                 .orElse(null);
     }
 

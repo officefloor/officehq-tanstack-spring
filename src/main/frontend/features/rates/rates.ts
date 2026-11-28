@@ -29,16 +29,6 @@ export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | u
   return best?.rate;
 }
 
-/** The rate in force on a date for each grade that has one then. */
-export function rateByGrade(rates: Rate[] | undefined, date: string | undefined): Map<Grade, string> {
-  const out = new Map<Grade, string>();
-  for (const r of rates ?? []) {
-    const rate = rateOn(rates, r.grade, date);
-    if (rate !== undefined) out.set(r.grade, rate);
-  }
-  return out;
-}
-
 /** A percent the form accepts: 0.00 or more, up to two decimals. */
 export const PERCENT = /^\d{1,5}(\.\d{1,2})?$/;
 
@@ -59,12 +49,26 @@ export function format(h: bigint): string {
 
 /**
  * The due on an amount (in hundredths) at a rate: amount times rate divided by 100, rounded half
- * up (away from zero) to two decimals; in hundredths. Exact: worked in whole integers.
+ * to even (banker's rounding) to two decimals; in hundredths. Exact: worked in whole integers.
  */
 export function dueOn(amount: bigint, rate: string): bigint {
   const product = amount * hundredths(rate); // in 1/10000 of a hundredth
   const neg = product < 0n;
   const abs = neg ? -product : product;
-  const rounded = (abs + 5000n) / 10000n;
-  return neg ? -rounded : rounded;
+  let q = abs / 10000n;
+  const r = abs % 10000n;
+  if (r > 5000n || (r === 5000n && q % 2n === 1n)) q += 1n;
+  return neg ? -q : q;
+}
+
+/** A claim's due figure in hundredths: the one fixed when it was settled; otherwise live — its amount
+ *  at its grade's rate in force on the claim's date — or undefined when no rate of the grade applies then. */
+export function claimDue(
+  claim: { amount: string; date: string; settledDue: string | null },
+  grade: Grade | undefined,
+  rates: Rate[] | undefined,
+): bigint | undefined {
+  if (claim.settledDue !== null) return hundredths(claim.settledDue);
+  const rate = grade === undefined ? undefined : rateOn(rates, grade, claim.date);
+  return rate === undefined ? undefined : dueOn(hundredths(claim.amount), rate);
 }

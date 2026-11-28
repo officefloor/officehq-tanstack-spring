@@ -3,28 +3,31 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { counts, useClaims, type Claim } from '../claims/claims';
 import { usePeople, type Person } from '../people/people';
 import { useSheetToday } from '../sheet/today';
-import { NA, dueOn, format, hundredths, rateByGrade, useRates } from './rates';
+import { NA, claimDue, format, rateOn, useRates, type Rate } from './rates';
 
-/** A person's due-total in hundredths — their claimed (OPEN and SETTLED claims) times their grade's rate in force on the sheet's
- *  today, rounded — or undefined when no rate of their grade is in force then. It stays live: a settled claim's fixed due is shown on the claim only. */
-function personDue(person: Person, claims: Claim[], rates: Map<string, string>): bigint | undefined {
-  const rate = rates.get(person.grade);
-  if (rate === undefined) return undefined;
-  const claimed = claims.filter((c) => c.personId === person.id && counts(c)).reduce((s, c) => s + hundredths(c.amount), 0n);
-  return dueOn(claimed, rate);
+/** A person's due-total in hundredths: the sum of their counted (OPEN and SETTLED) claims' already-rounded due
+ *  figures — a settled claim's fixed figure, otherwise its live due — 0.00 with nothing that counts. It is undefined
+ *  (n/a) when their grade has no rate in force on the sheet's today, unless a settled claim keeps a fixed figure:
+ *  then it is the sum of the figures there are. */
+function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined): bigint | undefined {
+  const mine = claims.filter((c) => c.personId === person.id && counts(c));
+  const rateToday = rateOn(rates, person.grade, today);
+  if (rateToday === undefined && !mine.some((c) => c.settledDue !== null)) return undefined;
+  return mine.reduce((s, c) => s + (claimDue(c, person.grade, rates) ?? 0n), 0n);
 }
 
 function DueHead() {
   return <th>Due</th>;
 }
 
-// A person's due-total: n/a when no rate of their grade is in force on the sheet's today.
+// A person's due-total: the sum of their claims' due figures; n/a when their grade has no rate on the sheet's today and no settled figure.
 function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
   const rates = useRates(sheet);
   const person = people.data?.find((p) => p.id === personId);
-  const due = person && personDue(person, claims.data ?? [], rateByGrade(rates.data, useSheetToday(sheet)));
+  const today = useSheetToday(sheet);
+  const due = person && personDue(person, claims.data ?? [], rates.data, today);
   return <td data-testid="person-due-total">{due === undefined ? NA : format(due)}</td>;
 }
 
@@ -32,8 +35,9 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
 function DueTotal({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
-  const rates = rateByGrade(useRates(sheet).data, useSheetToday(sheet));
-  const total = (people.data ?? []).reduce((s, p) => s + (personDue(p, claims.data ?? [], rates) ?? 0n), 0n);
+  const rates = useRates(sheet).data;
+  const today = useSheetToday(sheet);
+  const total = (people.data ?? []).reduce((s, p) => s + (personDue(p, claims.data ?? [], rates, today) ?? 0n), 0n);
   return (
     <p>
       Due total: <strong data-testid="rollup-due-total">{format(total)}</strong>

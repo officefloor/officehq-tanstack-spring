@@ -4,7 +4,7 @@ import { postJson, putJson } from '../../api/http';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { usePeople } from '../people/people';
-import { NA, dueOn, format, hundredths, rateOn, useRates } from '../rates/rates';
+import { NA, claimDue, format, useRates } from '../rates/rates';
 
 type StatusAction = 'open' | 'settle' | 'void';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
@@ -87,14 +87,14 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     <td>
       <ul data-testid="claims">
         {mine.map((c) => {
-          const rate = grade === undefined ? undefined : rateOn(rates.data, grade, c.date);
+          const due = claimDue(c, grade, rates.data);
           return (
           <li key={c.id} data-testid={`claim-row-${c.id}`}>
             <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
-            <span data-testid="claim-due">{c.settledDue ?? (rate === undefined ? NA : format(dueOn(hundredths(c.amount), rate)))}</span>{' '}
+            <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             {STATUS_ACTIONS.map(({ action, label }) => (
               <button
