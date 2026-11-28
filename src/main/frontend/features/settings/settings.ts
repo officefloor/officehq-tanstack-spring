@@ -1,10 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
-import type { Late } from '../rates/rates';
+import type { Late, OnDate } from '../rates/rates';
 import { useSheetToday } from '../sheet/today';
 
-/** The sheet's settings by key; a blank setting is null (a blank clerk limit: no limit). */
-export type Settings = { values: Record<string, string | null> };
+/** A dated setting's value (null: blank) recorded from a date (YYYY-MM-DD). */
+export type DatedValue = { from: string; value: string | null };
+
+/** The sheet's settings by key — a dated setting's value in force on the sheet's today; a blank setting is null (a blank
+ *  clerk limit: no limit) — and every value recorded for each dated setting, oldest from-date first. */
+export type Settings = { values: Record<string, string | null>; dated?: Record<string, DatedValue[]> };
+
+/** The settings that carry a figure, and so are saved from a from-date. */
+export const DATED_KEYS = ['clerk-limit', 'cap', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct'] as const;
+
+/** A dated setting's value in force on a date: the one recorded with the latest from-date on or before it; before every
+ *  from-date (or when blank) `start`, the sheet's starting value. */
+export function valueOn(settings: Settings | undefined, key: string, date: string, start: string): string {
+  let best: DatedValue | undefined;
+  for (const d of settings?.dated?.[key] ?? []) {
+    if (d.from <= date && (best === undefined || best.from < d.from)) best = d;
+  }
+  return best?.value || start;
+}
 
 /** A role the sheet gives a user name; a name with none is a clerk. */
 export type RoleRow = { user: string; role: string };
@@ -53,9 +70,10 @@ export function useCap(sheet: string): string | undefined {
 /** A floor the form accepts: an amount with up to two decimals. */
 export const FLOOR = /^\d{1,10}(\.\d{1,2})?$/;
 
-/** The sheet's floor: the least live due a claim has, as shown (two decimals). */
-export function useFloor(sheet: string): string {
-  return useSettings(sheet).data?.values['floor'] ?? DEFAULT_FLOOR;
+/** The sheet's floor in force on a date (a claim's date): the least live due a claim has, as shown (two decimals). */
+export function useFloor(sheet: string): OnDate {
+  const settings = useSettings(sheet).data;
+  return (date: string) => valueOn(settings, 'floor', date, DEFAULT_FLOOR);
 }
 
 /** Terms the form accepts: a whole number of days. */
@@ -78,11 +96,12 @@ export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 /** A period-numbering-from date the form accepts: blank (off) or a date YYYY-MM-DD. */
 export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 
-/** What a claim's live figures are worked from: the sheet's late percent, terms and today (for its late charge), and its
+/** What a claim's live figures are worked from: the sheet's late percent (in force on the claim's date), terms and today (for its late charge), and its
  *  policy date (blank: the sheet's today), which decides how each claim rounds. */
 export function useLate(sheet: string): Late {
   const settings = useSettings(sheet).data?.values;
-  const pct = settings?.['late-pct'] ?? DEFAULT_LATE_PCT;
+  const data = useSettings(sheet).data;
+  const pct = (date: string) => valueOn(data, 'late-pct', date, DEFAULT_LATE_PCT);
   const today = useSheetToday(sheet);
   const policyDate = settings?.['policy-date'] || today;
   return { pct, terms: useTerms(sheet), today, policyDate };

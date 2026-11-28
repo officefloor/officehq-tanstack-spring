@@ -62,6 +62,14 @@ public class Setting {
      *  its period; blank: off (sheet-wide numbers). */
     public static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
 
+    /** Whether a key is dated (a setting that carries a figure: the clerk limit, the cap, the floor, the terms and each
+     *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date and
+     *  period numbering from are not dated. */
+    public static boolean isDated(String key) {
+        return CLERK_LIMIT.equals(key) || CAP.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key)
+                || isGradeTerms(key);
+    }
+
     /** The late percent a sheet starts with. */
     public static final String DEFAULT_LATE_PCT = "0.00";
 

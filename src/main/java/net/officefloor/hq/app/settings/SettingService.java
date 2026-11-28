@@ -14,13 +14,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class SettingService {
 
     private final SettingRepository settings;
+    private final DatedSettingRepository datedRepo;
+    private final DatedSettings dated;
     private final UserRoleRepository roles;
     private final SheetService sheets;
     private final Rollup rollup;
     private final ApplicationEventPublisher events;
 
-    public SettingService(SettingRepository settings, UserRoleRepository roles, SheetService sheets, Rollup rollup,
-                          ApplicationEventPublisher events) {
+    public SettingService(SettingRepository settings, DatedSettingRepository datedRepo, DatedSettings dated,
+                          UserRoleRepository roles, SheetService sheets, Rollup rollup, ApplicationEventPublisher events) {
+        this.datedRepo = datedRepo;
+        this.dated = dated;
         this.rollup = rollup;
         this.settings = settings;
         this.roles = roles;
@@ -28,13 +32,21 @@ public class SettingService {
         this.events = events;
     }
 
-    /** A setting's value; empty when blank or never set. */
+    /** A setting's value — for a dated setting, the one in force on the sheet's today; empty when blank or never set
+     *  (for a dated setting: nothing recorded on or before today). */
     @Transactional(readOnly = true)
     public Optional<String> value(String sheetId, String key) {
+        if (Setting.isDated(key)) return dated.today(sheetId, key);
         return settings.findById(new Setting.Key(sheetId, key)).map(Setting::getValue);
     }
 
-    /** The clerk limit; empty when there is none. */
+    /** Every value recorded for the dated settings, by key, oldest from-date first. */
+    @Transactional(readOnly = true)
+    public List<DatedSetting> history(String sheetId) {
+        return datedRepo.findBySheetIdOrderByKeyAscFromDateAsc(sheetId);
+    }
+
+    /** The clerk limit in force on the sheet's today; empty when there is none. */
     @Transactional(readOnly = true)
     public Optional<BigDecimal> clerkLimit(String sheetId) {
         return value(sheetId, Setting.CLERK_LIMIT).map(BigDecimal::new);
@@ -46,18 +58,28 @@ public class SettingService {
         return value(sheetId, Setting.PERIOD_NUMBERING_FROM).filter(v -> !v.isBlank()).map(java.time.LocalDate::parse);
     }
 
-    /** Save a setting (null: blank); recorded even when the value is unchanged. A change of the floor moves live dues,
-     *  so the roll-up figures it moved are audited after it. */
+    /** Save a setting (null: blank); recorded even when the value is unchanged. A dated setting is recorded from
+     *  {@code from} (null: the sheet's today), keeping the values recorded from other dates and replacing one recorded
+     *  from the same date; {@code from} is ignored for an undated setting. A change of the floor moves live dues, so the
+     *  roll-up figures it moved are audited after it. */
     @Transactional
-    public Setting set(String sheetId, String user, String key, String value) {
+    public void set(String sheetId, String user, String key, String value, java.time.LocalDate from) {
         sheets.load(sheetId, user);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        Setting s = settings.findById(new Setting.Key(sheetId, key)).orElseGet(() -> new Setting(sheetId, key, value));
-        s.setValue(value);
-        Setting saved = settings.saveAndFlush(s);
-        events.publishEvent(SettingChanged.setting(user, saved));
+        if (Setting.isDated(key)) {
+            java.time.LocalDate on = from != null ? from : sheets.today(sheetId);
+            DatedSetting d = datedRepo.findById(new DatedSetting.Key(sheetId, key, on))
+                    .orElseGet(() -> new DatedSetting(sheetId, key, on, value));
+            d.setValue(value);
+            datedRepo.saveAndFlush(d);
+            events.publishEvent(SettingChanged.setting(user, sheetId, key, value, from));
+        } else {
+            Setting s = settings.findById(new Setting.Key(sheetId, key)).orElseGet(() -> new Setting(sheetId, key, value));
+            s.setValue(value);
+            settings.saveAndFlush(s);
+            events.publishEvent(SettingChanged.setting(user, sheetId, key, value, null));
+        }
         rollup.audit(sheetId, user, before);
-        return saved;
     }
 
     /** The roles the sheet has assigned, by user name. */

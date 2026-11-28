@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.settings.DatedSettings;
 import net.officefloor.hq.app.settings.Setting;
 import net.officefloor.hq.app.settings.SettingRepository;
 import net.officefloor.hq.app.sheet.Sheet;
@@ -18,11 +19,14 @@ public class ClaimFigures {
 
     private final RateRepository rates;
     private final SettingRepository settings;
+    private final DatedSettings dated;
     private final SheetRepository sheets;
     private final ClaimRepository claims;
 
-    public ClaimFigures(RateRepository rates, SettingRepository settings, SheetRepository sheets, ClaimRepository claims) {
+    public ClaimFigures(RateRepository rates, SettingRepository settings, DatedSettings dated, SheetRepository sheets,
+                        ClaimRepository claims) {
         this.rates = rates;
+        this.dated = dated;
         this.settings = settings;
         this.sheets = sheets;
         this.claims = claims;
@@ -48,31 +52,29 @@ public class ClaimFigures {
         return roundDate(claim).isBefore(policyDate(sheetId)) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 
-    /** The sheet's late percent: charged on an overdue claim's figure for every full 30 days overdue (0.00 until set). */
-    public BigDecimal latePct(String sheetId) {
-        String v = settings.findById(new Setting.Key(sheetId, Setting.LATE_PCT)).map(Setting::getValue).orElse(null);
-        return new BigDecimal(v == null ? Setting.DEFAULT_LATE_PCT : v);
+    /** The sheet's late percent in force on a date (a claim's date): charged on an overdue claim's figure for every full
+     *  30 days overdue (0.00 before any is recorded). */
+    public BigDecimal latePct(String sheetId, LocalDate on) {
+        return new BigDecimal(dated.on(sheetId, Setting.LATE_PCT, on).orElse(Setting.DEFAULT_LATE_PCT));
     }
 
-    /** The sheet's terms in days: a claim is due by its date plus these. */
-    public int terms(String sheetId) {
-        String v = settings.findById(new Setting.Key(sheetId, Setting.TERMS)).map(Setting::getValue).orElse(null);
-        return Integer.parseInt(v == null ? Setting.DEFAULT_TERMS : v);
+    /** The sheet's terms in days in force on a date: a claim of that date is due by it plus these (14 before any is recorded). */
+    public int terms(String sheetId, LocalDate on) {
+        return Integer.parseInt(dated.on(sheetId, Setting.TERMS, on).orElse(Setting.DEFAULT_TERMS));
     }
 
-    /** The terms in days of a grade: its own terms when set, otherwise the sheet's terms. */
-    public int terms(String sheetId, net.officefloor.hq.app.people.Grade grade) {
+    /** The terms in days of a grade in force on a date: its own terms when they are set then, otherwise the sheet's terms then. */
+    public int terms(String sheetId, net.officefloor.hq.app.people.Grade grade, LocalDate on) {
         if (grade != null) {
-            String v = settings.findById(new Setting.Key(sheetId, Setting.termsOf(grade))).map(Setting::getValue).orElse(null);
-            if (v != null && !v.isBlank()) return Integer.parseInt(v);
+            var v = dated.on(sheetId, Setting.termsOf(grade), on);
+            if (v.isPresent()) return Integer.parseInt(v.get());
         }
-        return terms(sheetId);
+        return terms(sheetId, on);
     }
 
-    /** The sheet's floor: the least live due a claim has (1.00 until set). */
-    public BigDecimal floor(String sheetId) {
-        String v = settings.findById(new Setting.Key(sheetId, Setting.FLOOR)).map(Setting::getValue).orElse(null);
-        return new BigDecimal(v == null ? Setting.DEFAULT_FLOOR : v);
+    /** The sheet's floor in force on a date (a claim's date): the least live due a claim has (1.00 before any is recorded). */
+    public BigDecimal floor(String sheetId, LocalDate on) {
+        return new BigDecimal(dated.on(sheetId, Setting.FLOOR, on).orElse(Setting.DEFAULT_FLOOR));
     }
 
     /** Whether the claim counts in the live totals (claimed, due-totals, the sheet's totals, a period's total): an OPEN or
@@ -108,7 +110,7 @@ public class ClaimFigures {
         return figure == null ? null : figure.add(lateChargeOf(sheetId, claim, figure));
     }
 
-    /** An OPEN (or PENDING) claim's late charge: the sheet's late percent of {@code figure} for every full 30 days its due-by (fixed
+    /** An OPEN (or PENDING) claim's late charge: the late percent in force on its date of {@code figure} for every full 30 days its due-by (fixed
      *  when it was created) is before the sheet's today, rounded by the claim's {@link #rounding}; never bound by a statement, it follows the
      *  sheet's today. Zero when not overdue. */
     private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
@@ -125,18 +127,18 @@ public class ClaimFigures {
         LocalDate dueBy = claim.getDueBy();
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
         if (periods <= 0) return zero;
-        return figure.multiply(latePct(sheetId)).multiply(BigDecimal.valueOf(periods))
+        return figure.multiply(latePct(sheetId, claim.getDate())).multiply(BigDecimal.valueOf(periods))
                 .movePointLeft(2).setScale(2, rounding(sheetId, claim));
     }
 
     /** The claim's live due: its amount at the person's grade's rate in force on the claim's date, rounded by its {@link #rounding},
-     *  and at least the sheet's floor (a correction has no floor); null when no rate of the grade applies on that date. */
+     *  and at least the sheet's floor in force on that date (a correction has no floor); null when no rate of the grade applies on that date. */
     private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
         BigDecimal amount = claim.getAmount();
         RoundingMode mode = rounding(sheetId, claim);
         return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, mode))
-                .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId)))
+                .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId, claim.getDate())))
                 .orElse(null);
     }
 }

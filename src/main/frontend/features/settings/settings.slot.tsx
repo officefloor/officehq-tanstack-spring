@@ -13,6 +13,7 @@ import {
   FLOOR,
   LIMIT,
   CAP,
+  DATED_KEYS,
   ROLES,
   SETTING_KEYS,
   TERMS,
@@ -28,6 +29,11 @@ import {
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
 const EMPTY: Fields = { 'clerk-limit': '', cap: '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
+type DatedKey = (typeof DATED_KEYS)[number];
+const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
+/** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
+const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '' };
 const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM };
 const DEFAULTS: Record<Key, string | null> = {
   'clerk-limit': null,
@@ -47,11 +53,13 @@ const DEFAULTS: Record<Key, string | null> = {
 // least live due a claim has) and the terms (the days after its date by which a claim is due; a grade may have its own, fixed into a claim's due-by when it is created) and the late percent (charged on an overdue claim's
 // figure for every full 30 days it is overdue) and the policy date (a claim dated before it
 // rounds half up, on or after it half to even; blank: the sheet's today) and period numbering from (while the sheet's
-// today is on or after it, a claim opened is numbered within its period; blank: off). Save saves the settings whose field was visited, each recorded even when unchanged.
+// today is on or after it, a claim opened is numbered within its period; blank: off). Save saves the settings whose field was visited, each recorded even when unchanged; a setting that carries a figure is
+// recorded from its from-date (blank: the sheet's today), and "now" shows its value in force on the sheet's today.
 function SettingsPanel({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const settings = useSettings(sheet);
   const [fields, setFields] = useState<Fields>(EMPTY);
+  const [froms, setFroms] = useState<Record<DatedKey, string>>(NO_FROM);
   const [touched, setTouched] = useState<Set<Key>>(new Set());
   const current = (k: Key) => settings.data?.values[k] ?? DEFAULTS[k];
 
@@ -59,18 +67,20 @@ function SettingsPanel({ sheet }: { sheet: string }) {
 
   const submitOnce = useSubmitOnce();
   const save = useMutation({
-    mutationFn: async (changes: [Key, string][]) => {
-      if (changes.some(([k, v]) => !VALID[k].test(v))) throw new Error('setting');
+    mutationFn: async (changes: [Key, string, string][]) => {
+      if (changes.some(([k, v, from]) => !VALID[k].test(v) || !FROM.test(from))) throw new Error('setting');
       let saved: Settings | undefined;
-      for (const [k, v] of changes) {
+      for (const [k, v, from] of changes) {
         saved = await putJson<Settings>(`/api/sheets/${encodeURIComponent(sheet)}/settings/${k}`, {
           value: v === '' ? null : v,
+          from: from === '' ? null : from,
         });
       }
       return saved;
     },
     onSuccess: async (saved) => {
       setFields(EMPTY);
+      setFroms(NO_FROM);
       setTouched(new Set());
       // the last save answers with every setting as stored, so it is shown as is (no re-read that would leave the
       // sheet half-loaded just as the new value shows)
@@ -96,6 +106,25 @@ function SettingsPanel({ sheet }: { sheet: string }) {
           }}
         />
       </label>{' '}
+      {isDated(k) && (
+        <>
+          <label>
+            from{' '}
+            <input
+              data-testid={`setting-${k}-from`}
+              placeholder="YYYY-MM-DD (blank: today)"
+              value={froms[k]}
+              onFocus={() => touch(k)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setFroms((f) => ({ ...f, [k]: value }));
+                touch(k);
+                save.reset();
+              }}
+            />
+          </label>{' '}
+        </>
+      )}
       now: <span data-testid={`setting-${k}-current`}>{current(k) ?? ''}</span>{' '}
     </>
   );
@@ -106,7 +135,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const changes = SETTING_KEYS.filter((k) => touched.has(k)).map((k): [Key, string] => [k, fields[k].trim()]);
+          const changes = SETTING_KEYS.filter((k) => touched.has(k)).map((k): [Key, string, string] => [k, fields[k].trim(), isDated(k) ? froms[k].trim() : '']);
           submitOnce(() => {
             save.reset();
             return save.mutateAsync(changes);
@@ -128,7 +157,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), and a period-numbering-from date as YYYY-MM-DD (blank: off).
+            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), and any from-date as YYYY-MM-DD (blank: today).
           </span>
         )}
       </form>

@@ -15,7 +15,7 @@ import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.settings.Setting;
-import net.officefloor.hq.app.settings.SettingRepository;
+import net.officefloor.hq.app.settings.DatedSettings;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.context.ApplicationEventPublisher;
@@ -46,11 +46,11 @@ public class Rollup {
     private final RateRepository rates;
     private final SheetRepository sheets;
     private final ClaimFigures figures;
-    private final SettingRepository settings;
+    private final DatedSettings settings;
     private final ApplicationEventPublisher events;
 
     public Rollup(PersonRepository people, ClaimRepository claims, RateRepository rates, SheetRepository sheets,
-                  ClaimFigures figures, SettingRepository settings, ApplicationEventPublisher events) {
+                  ClaimFigures figures, DatedSettings settings, ApplicationEventPublisher events) {
         this.settings = settings;
         this.people = people;
         this.claims = claims;
@@ -69,7 +69,7 @@ public class Rollup {
         BigDecimal claimedTotal = zero();
         BigDecimal dueTotal = zero();
         BigDecimal overdueTotal = zero();
-        var cap = Setting.capOf(settings.findById(new Setting.Key(sheetId, Setting.CAP)).map(Setting::getValue));
+        var cap = Setting.capOf(settings.today(sheetId, Setting.CAP));
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = all.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c)).toList();

@@ -28,15 +28,20 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/sheets/{sheet}")
 public class SettingController {
 
-    /** The settings as the screen shows them, by key; a blank setting is null. */
-    public record SettingsView(Map<String, String> values) {}
+    /** The settings as the screen shows them, by key — a dated setting's value in force on the sheet's today; a blank
+     *  setting is null — and every value recorded for each dated setting, oldest from-date first. */
+    public record SettingsView(Map<String, String> values, Map<String, List<DatedView>> dated) {}
+
+    /** A dated setting's value (null: blank) from a date. */
+    public record DatedView(String from, String value) {}
 
     public record RoleView(String user, String role) {
         static RoleView of(UserRole r) { return new RoleView(r.getUserName(), r.getRole().label()); }
     }
 
-    /** A setting's value: an amount with up to two decimals; the clerk limit may also be blank (null). */
-    public record SettingForm(@Size(max = 200) String value) {}
+    /** A setting's value: an amount with up to two decimals; the clerk limit may also be blank (null). A dated setting
+     *  may carry a from-date (YYYY-MM-DD; blank: the sheet's today). */
+    public record SettingForm(@Size(max = 200) String value, @Size(max = 20) String from) {}
 
     /** A user name and a role: clerk or steward. */
     public record RoleForm(@NotBlank @Size(max = 200) String user, @NotNull String role) {}
@@ -66,7 +71,12 @@ public class SettingController {
         values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
         values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
-        return new SettingsView(values);
+        Map<String, List<DatedView>> dated = new TreeMap<>();
+        for (DatedSetting d : service.history(sheet)) {
+            dated.computeIfAbsent(d.getKey(), k -> new java.util.ArrayList<>())
+                    .add(new DatedView(d.getFromDate().toString(), d.getValue()));
+        }
+        return new SettingsView(values, dated);
     }
 
     @PutMapping("/settings/{key}")
@@ -79,10 +89,20 @@ public class SettingController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
+        String rawFrom = body.from() == null ? "" : body.from().trim();
+        LocalDate from = null;
+        if (!rawFrom.isEmpty()) {
+            if (!Setting.isDated(key)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the setting is not dated");
+            try {
+                from = LocalDate.parse(rawFrom);
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a from-date is a date");
+            }
+        }
         // the terms are always a whole number of days
         if (Setting.TERMS.equals(key)) {
             if (!raw.matches(DAYS)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
-            service.set(sheet, user, key, String.valueOf(Integer.parseInt(raw)));
+            service.set(sheet, user, key, String.valueOf(Integer.parseInt(raw)), from);
             return settings(sheet, session);
         }
         // a grade's terms are a whole number of days, or blank (the sheet's terms)
@@ -90,7 +110,7 @@ public class SettingController {
             if (!raw.isEmpty() && !raw.matches(DAYS)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
             }
-            service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)));
+            service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
             return settings(sheet, session);
         }
         // the policy date is a date, or blank (the sheet's today); period numbering from is a date, or blank (off)
@@ -103,7 +123,7 @@ public class SettingController {
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the setting is a date");
                 }
             }
-            service.set(sheet, user, key, date);
+            service.set(sheet, user, key, date, from);
             return settings(sheet, session);
         }
         // the floor always has a value: an amount with up to two decimals
@@ -113,7 +133,7 @@ public class SettingController {
         // the late percent always has a value: a percent with up to two decimals
         if (Setting.LATE_PCT.equals(key)) {
             if (!raw.matches(PERCENT)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the late percent is a percent");
-            service.set(sheet, user, key, new BigDecimal(raw).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+            service.set(sheet, user, key, new BigDecimal(raw).setScale(2, RoundingMode.UNNECESSARY).toPlainString(), from);
             return settings(sheet, session);
         }
         String value = null;
@@ -121,7 +141,7 @@ public class SettingController {
             if (!raw.matches(AMOUNT)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not an amount");
             value = new BigDecimal(raw).setScale(2, RoundingMode.UNNECESSARY).toPlainString();
         }
-        service.set(sheet, user, key, value);
+        service.set(sheet, user, key, value, from);
         return settings(sheet, session);
     }
 

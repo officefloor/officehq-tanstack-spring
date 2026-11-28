@@ -4,7 +4,7 @@ import { counts, useClaims, type Claim } from '../claims/claims';
 import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
 import { useSheetToday } from '../sheet/today';
 import { useCap, useFloor, useLate } from '../settings/settings';
-import { NA, claimDue, type Late, format, hundredths, rateOn, useRates, type Rate } from './rates';
+import { NA, claimDue, type Late, format, hundredths, rateOn, useRates, type Rate, type OnDate } from './rates';
 
 /** The sum of a person's figures in hundredths, before the cap: the sum of their counted (OPEN, PENDING and SETTLED; not an open one dated within a hold) claims' already-rounded due
  *  figures — a settled claim's fixed figure, else the figure a statement bound it to, otherwise its live due — 0.00
@@ -12,7 +12,7 @@ import { NA, claimDue, type Late, format, hundredths, rateOn, useRates, type Rat
  *  a counted claim has a figure (a fixed one, or a live one at a grade dated before):
  *  then it is the sum of the figures there are. */
 export function personSum(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                   floor: string, late: Late): bigint | undefined {
+                   floor: OnDate, late: Late): bigint | undefined {
   const held = heldOf(person);
   const mine = claims.filter((c) => c.personId === person.id && counts(c, held));
   const rateToday = rateOn(rates, person.grade, today);
@@ -31,20 +31,20 @@ function capped(sum: bigint | undefined, cap: string | undefined): bigint | unde
 /** The sum of a person's figures in hundredths, before the cap: the sum of their figures ({@link personSum}) held to the sheet's cap; undefined
  *  (n/a) when that sum is, which is not capped. Everything that adds up due-totals adds this one. */
 export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                          floor: string, late: Late, cap: string | undefined): bigint | undefined {
+                          floor: OnDate, late: Late, cap: string | undefined): bigint | undefined {
   return capped(personSum(person, claims, rates, today, floor, late), cap);
 }
 
 /** A person's excess in hundredths: how far the sum of their figures is above the cap; 0 otherwise (or n/a). */
 export function personExcess(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                             floor: string, late: Late, cap: string | undefined): bigint {
+                             floor: OnDate, late: Late, cap: string | undefined): bigint {
   const sum = personSum(person, claims, rates, today, floor, late);
   return sum === undefined ? 0n : sum - (capped(sum, cap) ?? sum);
 }
 
 /** The sheet's due-total in hundredths: everyone's (capped) due-total added up, skipping those that are n/a. */
 export function sheetDue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                         floor: string, late: Late, cap: string | undefined): bigint {
+                         floor: OnDate, late: Late, cap: string | undefined): bigint {
   return people.reduce((s, p) => s + (personDue(p, claims, rates, today, floor, late, cap) ?? 0n), 0n);
 }
 

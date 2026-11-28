@@ -1,6 +1,6 @@
 import { counts, isOpen, type Claim } from '../claims/claims';
 import { gradesOf, heldOf, type Person } from '../people/people';
-import { claimDue, type Rate } from '../rates/rates';
+import { claimDue, type Rate, type OnDate } from '../rates/rates';
 
 /** A date (YYYY-MM-DD) plus a number of days, as YYYY-MM-DD; worked in UTC so no time zone shifts it. */
 export function addDays(date: string, days: number): string {
@@ -19,8 +19,8 @@ export function isOverdue(claim: Claim, terms: number, today: string | undefined
 
 /** A person's overdue claims that count (an OPEN claim of a person on hold does not), their number and the sum of
  *  their dues in hundredths, late charges included (an n/a due adds nothing). */
-export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: string, terms: number,
-                              today: string | undefined, latePct: string): { count: number; total: bigint } {
+export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+                              today: string | undefined, latePct: OnDate): { count: number; total: bigint } {
   const held = heldOf(person);
   const late = { pct: latePct, terms, today };
   const overdue = claims.filter((c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today));
@@ -31,8 +31,8 @@ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | u
 }
 
 /** The sheet's overdue count and overdue-total: everyone's added up. */
-export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: string, terms: number,
-                             today: string | undefined, latePct: string): { count: number; total: bigint } {
+export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+                             today: string | undefined, latePct: OnDate): { count: number; total: bigint } {
   let count = 0;
   let total = 0n;
   for (const p of people) {

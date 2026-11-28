@@ -13,7 +13,7 @@ import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.settings.Setting;
-import net.officefloor.hq.app.settings.SettingRepository;
+import net.officefloor.hq.app.settings.DatedSettings;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -31,12 +31,12 @@ public class StatementService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Rollup rollup;
-    private final SettingRepository settings;
+    private final DatedSettings settings;
     private final ApplicationEventPublisher events;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
                             ClaimService claimService, RateRepository rates, SheetService sheets,
-                            Rollup rollup, SettingRepository settings, ApplicationEventPublisher events) {
+                            Rollup rollup, DatedSettings settings, ApplicationEventPublisher events) {
         this.settings = settings;
         this.statements = statements;
         this.people = people;
@@ -89,7 +89,7 @@ public class StatementService {
         }
         // the due-total is held to the sheet's cap (an n/a one is not capped)
         BigDecimal dueTotal = Setting.capped(rateToday || anyFigure ? total : null,
-                Setting.capOf(settings.findById(new Setting.Key(sheetId, Setting.CAP)).map(Setting::getValue)));
+                Setting.capOf(settings.today(sheetId, Setting.CAP)));
         claims.saveAllAndFlush(mine);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, counted.size(), user));
         events.publishEvent(new StatementTaken(sheetId, user, person.getName(),

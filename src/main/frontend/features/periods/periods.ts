@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { counts, type Claim } from '../claims/claims';
 import { gradesOf, heldOf, type Person } from '../people/people';
-import { claimDue, format, hundredths, type Late, type Rate } from '../rates/rates';
+import { claimDue, format, hundredths, type Late, type Rate, type OnDate } from '../rates/rates';
 
 /** A period of the sheet: a name unique on the sheet, from and to dates (YYYY-MM-DD) both inclusive; once closed, its
  *  due-total fixed at that moment (null while open). */
@@ -36,7 +36,7 @@ export function periodOf(periods: Period[] | undefined, date: string): Period | 
 /** A person's due-total for a period, in hundredths: once closed, the figure fixed for them then (0 for a person
  *  added after); otherwise the due figures of their counted claims dated inside it, added up (an n/a figure adding
  *  nothing). */
-export function personPeriodDue(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined, floor: string,
+export function personPeriodDue(p: Period, person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate,
                                 late: Late): bigint {
   if (p.closed) {
     const fixed = p.closedFigures?.[String(person.id)];
@@ -51,6 +51,6 @@ export function personPeriodDue(p: Period, person: Person, claims: Claim[], rate
 
 /** A period's due-total as shown: the sum of the people's due-totals for it ({@link personPeriodDue}). */
 export function periodDueTotal(p: Period, claims: Claim[], people: Person[] | undefined, rates: Rate[] | undefined,
-                               floor: string, late: Late): string {
+                               floor: OnDate, late: Late): string {
   return format((people ?? []).reduce((s, x) => s + personPeriodDue(p, x, claims, rates, floor, late), 0n));
 }

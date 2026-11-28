@@ -80,7 +80,10 @@ export function keepsFigure(claim: { settledDue: string | null; stated: boolean;
 /** What a claim's live figures are worked from: the sheet's late percent (two decimals), its terms (days) and its today
  *  (for the late charge), and its policy date (the sheet's today when blank): a claim whose rounding date is before it
  *  rounds half up, otherwise half to even. */
-export type Late = { pct: string; terms: number; today: string | undefined; policyDate?: string };
+export type Late = { pct: OnDate; terms: number; today: string | undefined; policyDate?: string };
+
+/** A dated setting's value (e.g. the floor, the late percent) in force on a date (YYYY-MM-DD). */
+export type OnDate = (date: string) => string;
 
 /** Whether a claim's live figures round half up: its rounding date (its own date, or for a correction the date of the
  *  claim it corrects) is before the sheet's policy date. */
@@ -107,7 +110,7 @@ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: st
   if (claim.amount !== undefined && hundredths(claim.amount) < 0n) return 0n; // a correction has no late charge
   const overdueDays = claim.dueBy !== undefined ? daysBetween(claim.dueBy, late.today) : daysBetween(claim.date, late.today) - late.terms;
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
-  return periods === 0 ? 0n : dueOn(figure * BigInt(periods), late.pct, roundsHalfUp(claim, late));
+  return periods === 0 ? 0n : dueOn(figure * BigInt(periods), late.pct(claim.date), roundsHalfUp(claim, late));
 }
 
 /** A claim's due in hundredths: the one fixed when it was settled (its late charge frozen in); otherwise its figure —
@@ -118,7 +121,7 @@ export function claimDue(
   claim: { amount: string; date: string; dueBy?: string; roundDate?: string; status?: string; settledDue: string | null; stated: boolean; statedDue: string | null },
   grade: GradeOn | undefined,
   rates: Rate[] | undefined,
-  floor: string,
+  floor: OnDate,
   late?: Late,
 ): bigint | undefined {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
@@ -132,7 +135,7 @@ function boundFigure(
   claim: { amount: string; date: string; status?: string; stated: boolean; statedDue: string | null },
   grade: GradeOn | undefined,
   rates: Rate[] | undefined,
-  floor: string,
+  floor: OnDate,
   halfUp: boolean,
 ): bigint | undefined {
   // a PENDING claim is not bound by a statement: it shows its live figure until approved or rejected
@@ -142,6 +145,6 @@ function boundFigure(
   const amount = hundredths(claim.amount);
   const due = dueOn(amount, rate, halfUp);
   if (amount < 0n) return due; // a correction has no floor
-  const least = hundredths(floor);
+  const least = hundredths(floor(claim.date));
   return due < least ? least : due;
 }
