@@ -1,0 +1,472 @@
+diff --git a/src/main/frontend/features/claims/list.slot.tsx b/src/main/frontend/features/claims/list.slot.tsx
+index 169fc47c..d4a1f9f7 100644
+--- a/src/main/frontend/features/claims/list.slot.tsx
++++ b/src/main/frontend/features/claims/list.slot.tsx
+@@ -3,6 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson, putJson } from '../../api/http';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
++import { usePeople } from '../people/people';
++import { NA, dueOn, format, hundredths, rateByGrade, useRates } from '../rates/rates';
+ 
+ type Fields = { amount: string; date: string; note: string };
+ const EMPTY: Fields = { amount: '', date: '', note: '' };
+@@ -23,6 +25,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const [editingId, setEditingId] = useState<number | undefined>(undefined);
+   const [fields, setFields] = useState<Fields>(EMPTY);
+   const editing = mine.find((c) => c.id === editingId);
++  // A claim's due: its amount times its person's grade's rate; n/a when the grade has no rate.
++  const people = usePeople(sheet);
++  const rates = useRates(sheet);
++  const grade = people.data?.find((p) => p.id === personId)?.grade;
++  const rate = grade === undefined ? undefined : rateByGrade(rates.data).get(grade);
+ 
+   const base = `/api/sheets/${encodeURIComponent(sheet)}`;
+   const save = useMutation({
+@@ -62,6 +69,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+             <span data-testid="claim-amount">{c.amount}</span>{' '}
+             <span data-testid="claim-date">{c.date}</span>{' '}
+             <span data-testid="claim-note">{c.note}</span>{' '}
++            <span data-testid="claim-due">{rate === undefined ? NA : format(dueOn(hundredths(c.amount), rate))}</span>{' '}
+             <button type="button" data-testid="claim-edit" onClick={() => open(c)}>
+               Edit
+             </button>
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+new file mode 100644
+index 00000000..8746b048
+--- /dev/null
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -0,0 +1,47 @@
++import { HomePage } from '../../slots/defs/homePage';
++import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
++import { useClaims, type Claim } from '../claims/claims';
++import { usePeople, type Person } from '../people/people';
++import { NA, dueOn, format, hundredths, rateByGrade, useRates } from './rates';
++
++/** A person's due-total in hundredths — their claimed times their grade's rate, rounded — or
++ *  undefined when their grade has no rate. */
++function personDue(person: Person, claims: Claim[], rates: Map<string, string>): bigint | undefined {
++  const rate = rates.get(person.grade);
++  if (rate === undefined) return undefined;
++  const claimed = claims.filter((c) => c.personId === person.id).reduce((s, c) => s + hundredths(c.amount), 0n);
++  return dueOn(claimed, rate);
++}
++
++function DueHead() {
++  return <th>Due</th>;
++}
++
++// A person's due-total: n/a when their grade has no rate.
++function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
++  const people = usePeople(sheet);
++  const claims = useClaims(sheet);
++  const rates = useRates(sheet);
++  const person = people.data?.find((p) => p.id === personId);
++  const due = person && personDue(person, claims.data ?? [], rateByGrade(rates.data));
++  return <td data-testid="person-due-total">{due === undefined ? NA : format(due)}</td>;
++}
++
++// The sheet's due-total: everyone's due-total added up, skipping those that are n/a.
++function DueTotal({ sheet }: { sheet: string }) {
++  const people = usePeople(sheet);
++  const claims = useClaims(sheet);
++  const rates = rateByGrade(useRates(sheet).data);
++  const total = (people.data ?? []).reduce((s, p) => s + (personDue(p, claims.data ?? [], rates) ?? 0n), 0n);
++  return (
++    <p>
++      Due total: <strong data-testid="rollup-due-total">{format(total)}</strong>
++    </p>
++  );
++}
++
++export const contributions = [
++  PeopleHead.fill({ order: 15, Component: DueHead }),
++  PersonCells.fill({ order: 15, Component: PersonDue }),
++  HomePage.fill({ order: 31, Component: DueTotal }),
++];
+diff --git a/src/main/frontend/features/rates/form.slot.tsx b/src/main/frontend/features/rates/form.slot.tsx
+new file mode 100644
+index 00000000..ca2a9fea
+--- /dev/null
++++ b/src/main/frontend/features/rates/form.slot.tsx
+@@ -0,0 +1,101 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { putJson } from '../../api/http';
++import { HomePage } from '../../slots/defs/homePage';
++import { GRADES, type Grade } from '../people/people';
++import { NA, PERCENT, rateByGrade, ratesKey, useRates, type Rate } from './rates';
++
++// The sheet's rate for each grade: shown per grade, and set (or replaced) through one form.
++function Rates({ sheet }: { sheet: string }) {
++  const qc = useQueryClient();
++  const rates = useRates(sheet);
++  const byGrade = rateByGrade(rates.data);
++  const [grade, setGrade] = useState<Grade>('A');
++  const [pct, setPct] = useState('');
++
++  const save = useMutation({
++    mutationFn: (body: { grade: Grade; rate: string }) => {
++      if (!PERCENT.test(body.rate)) return Promise.reject(new Error('rate'));
++      return putJson<Rate>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${body.grade}`, { rate: body.rate });
++    },
++    onSuccess: async () => {
++      setPct('');
++      await qc.invalidateQueries({ queryKey: ratesKey(sheet) });
++    },
++  });
++
++  return (
++    <section data-testid="rates">
++      <h2>Rates</h2>
++      <table>
++        <thead>
++          <tr>
++            <th>Grade</th>
++            <th>Rate %</th>
++          </tr>
++        </thead>
++        <tbody>
++          {GRADES.map((g) => {
++            const rate = byGrade.get(g);
++            return (
++              <tr key={g} data-testid={rate === undefined ? undefined : `rate-row-${g}-start`}>
++                <td>{g}</td>
++                <td data-testid={`rate-current-${g}`}>
++                  {rate === undefined ? NA : <span data-testid="rate-pct">{rate}</span>}
++                </td>
++              </tr>
++            );
++          })}
++        </tbody>
++      </table>
++      <form
++        data-testid="rate-form"
++        onSubmit={(e) => {
++          e.preventDefault();
++          save.reset();
++          save.mutate({ grade, rate: pct.trim() });
++        }}
++      >
++        <label>
++          Grade{' '}
++          <select
++            data-testid="rate-form-grade"
++            value={grade}
++            onChange={(e) => {
++              setGrade(e.target.value as Grade);
++              save.reset();
++            }}
++          >
++            {GRADES.map((g) => (
++              <option key={g} value={g}>
++                {g}
++              </option>
++            ))}
++          </select>
++        </label>{' '}
++        <label>
++          Rate %{' '}
++          <input
++            data-testid="rate-form-pct"
++            placeholder="0.00"
++            value={pct}
++            onChange={(e) => {
++              setPct(e.target.value);
++              save.reset();
++            }}
++          />
++        </label>{' '}
++        <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
++          Set rate
++        </button>
++        {save.isError && (
++          <span data-testid="rate-form-error" role="alert">
++            Enter a rate of 0.00 or more with up to two decimals.
++          </span>
++        )}
++      </form>
++    </section>
++  );
++}
++
++export const contribution = HomePage.fill({ order: 5, Component: Rates });
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+new file mode 100644
+index 00000000..551938cc
+--- /dev/null
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -0,0 +1,52 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++import type { Grade } from '../people/people';
++
++/** A grade's rate as the store holds it: a percent with two decimals. */
++export type Rate = { grade: Grade; rate: string };
++
++/** Under ['sheet', id], so loading the sheet re-reads it from the store. */
++export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
++
++/** The sheet's rates; a grade without one has no rate. */
++export function useRates(sheet: string) {
++  return useQuery({
++    queryKey: ratesKey(sheet),
++    queryFn: () => getJson<Rate[]>(`/api/sheets/${encodeURIComponent(sheet)}/rates`),
++  });
++}
++
++/** The rate for each grade that has one. */
++export function rateByGrade(rates: Rate[] | undefined): Map<Grade, string> {
++  return new Map((rates ?? []).map((r) => [r.grade, r.rate]));
++}
++
++/** A percent the form accepts: 0.00 or more, up to two decimals. */
++export const PERCENT = /^\d{1,5}(\.\d{1,2})?$/;
++
++export const NA = 'n/a';
++
++/** A two-decimal value (e.g. "10.25") in hundredths, exactly. */
++export function hundredths(value: string): bigint {
++  const [whole, frac = ''] = value.trim().split('.');
++  return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
++}
++
++/** Hundredths shown with two decimals. */
++export function format(h: bigint): string {
++  const sign = h < 0n ? '-' : '';
++  const abs = h < 0n ? -h : h;
++  return `${sign}${abs / 100n}.${(abs % 100n).toString().padStart(2, '0')}`;
++}
++
++/**
++ * The due on an amount (in hundredths) at a rate: amount times rate divided by 100, rounded half
++ * up (away from zero) to two decimals; in hundredths. Exact: worked in whole integers.
++ */
++export function dueOn(amount: bigint, rate: string): bigint {
++  const product = amount * hundredths(rate); // in 1/10000 of a hundredth
++  const neg = product < 0n;
++  const abs = neg ? -product : product;
++  const rounded = (abs + 5000n) / 10000n;
++  return neg ? -rounded : rounded;
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rates/Rate.java b/src/main/java/net/officefloor/hq/app/rates/Rate.java
+new file mode 100644
+index 00000000..7c787a25
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rates/Rate.java
+@@ -0,0 +1,50 @@
++package net.officefloor.hq.app.rates;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.EnumType;
++import jakarta.persistence.Enumerated;
++import jakarta.persistence.Id;
++import jakarta.persistence.IdClass;
++import jakarta.persistence.Table;
++import java.io.Serializable;
++import java.math.BigDecimal;
++import net.officefloor.hq.app.people.Grade;
++
++/** The rate a sheet sets for a grade: a percent with two decimals. */
++@Entity
++@Table(name = "rate")
++@IdClass(Rate.Key.class)
++public class Rate {
++
++    /** A rate is identified by its sheet and grade. */
++    public record Key(String sheetId, Grade grade) implements Serializable {
++        public Key() { this(null, null); }
++    }
++
++    @Id
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Id
++    @Enumerated(EnumType.STRING)
++    @Column(name = "grade", nullable = false)
++    private Grade grade;
++
++    @Column(name = "rate", nullable = false, precision = 7, scale = 2)
++    private BigDecimal rate;
++
++    protected Rate() {}
++
++    public Rate(String sheetId, Grade grade, BigDecimal rate) {
++        this.sheetId = sheetId;
++        this.grade = grade;
++        this.rate = rate;
++    }
++
++    public String getSheetId() { return sheetId; }
++    public Grade getGrade() { return grade; }
++    public BigDecimal getRate() { return rate; }
++
++    public void setRate(BigDecimal rate) { this.rate = rate; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rates/RateChanged.java b/src/main/java/net/officefloor/hq/app/rates/RateChanged.java
+new file mode 100644
+index 00000000..36eb7165
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rates/RateChanged.java
+@@ -0,0 +1,18 @@
++package net.officefloor.hq.app.rates;
++
++import java.math.RoundingMode;
++import net.officefloor.hq.app.audit.SheetChange;
++
++/** A grade's rate set on a sheet: the grade and the rate as shown (two decimals). */
++public record RateChanged(String event, String sheetId, String user, String grade, String rate) implements SheetChange {
++
++    static RateChanged set(String user, Rate r) {
++        return new RateChanged("RATE_SET", r.getSheetId(), user, r.getGrade().name(),
++                r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
++    }
++
++    @Override
++    public String fields() {
++        return "grade=" + grade + " rate=" + rate;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rates/RateController.java b/src/main/java/net/officefloor/hq/app/rates/RateController.java
+new file mode 100644
+index 00000000..5bace313
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rates/RateController.java
+@@ -0,0 +1,56 @@
++package net.officefloor.hq.app.rates;
++
++import jakarta.servlet.http.HttpSession;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.List;
++import net.officefloor.hq.app.people.Grade;
++import net.officefloor.hq.app.session.CurrentUser;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++/** The sheet's rate for each grade: a percent with two decimals, set from the screen. */
++@RestController
++@RequestMapping("/api/sheets/{sheet}/rates")
++public class RateController {
++
++    /** A rate as the screen shows it: the percent with two decimals. */
++    public record RateView(Grade grade, String rate) {
++        static RateView of(Rate r) {
++            return new RateView(r.getGrade(), r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
++        }
++    }
++
++    /** A percent of 0.00 or more with up to two decimals. */
++    public record RateForm(@NotNull @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String rate) {
++        BigDecimal rateValue() { return new BigDecimal(rate.trim()).setScale(2, RoundingMode.UNNECESSARY); }
++    }
++
++    private static final String ID = "[A-Za-z0-9._-]{1,200}";
++
++    private final RateService service;
++
++    public RateController(RateService service) {
++        this.service = service;
++    }
++
++    @GetMapping
++    public List<RateView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
++        CurrentUser.require(session);
++        return service.list(sheet).stream().map(RateView::of).toList();
++    }
++
++    @PutMapping("/{grade}")
++    public RateView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable Grade grade,
++                        @Valid @RequestBody RateForm body, HttpSession session) {
++        String user = CurrentUser.require(session);
++        return RateView.of(service.set(sheet, user, grade, body.rateValue()));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rates/RateRepository.java b/src/main/java/net/officefloor/hq/app/rates/RateRepository.java
+new file mode 100644
+index 00000000..474e9ed7
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rates/RateRepository.java
+@@ -0,0 +1,14 @@
++package net.officefloor.hq.app.rates;
++
++import java.util.List;
++import java.util.Optional;
++import net.officefloor.hq.app.people.Grade;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface RateRepository extends JpaRepository<Rate, Rate.Key> {
++
++    /** The sheet's rates, by grade. */
++    List<Rate> findBySheetIdOrderByGradeAsc(String sheetId);
++
++    Optional<Rate> findBySheetIdAndGrade(String sheetId, Grade grade);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/rates/RateService.java b/src/main/java/net/officefloor/hq/app/rates/RateService.java
+new file mode 100644
+index 00000000..821f02a7
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rates/RateService.java
+@@ -0,0 +1,40 @@
++package net.officefloor.hq.app.rates;
++
++import java.math.BigDecimal;
++import java.util.List;
++import net.officefloor.hq.app.people.Grade;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.context.ApplicationEventPublisher;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++@Service
++public class RateService {
++
++    private final RateRepository rates;
++    private final SheetService sheets;
++    private final ApplicationEventPublisher events;
++
++    public RateService(RateRepository rates, SheetService sheets, ApplicationEventPublisher events) {
++        this.rates = rates;
++        this.sheets = sheets;
++        this.events = events;
++    }
++
++    /** The sheet's rates, by grade; a grade without one has no rate. */
++    @Transactional(readOnly = true)
++    public List<Rate> list(String sheetId) {
++        return rates.findBySheetIdOrderByGradeAsc(sheetId);
++    }
++
++    /** Set (or replace) the rate for a grade on the sheet. */
++    @Transactional
++    public Rate set(String sheetId, String user, Grade grade, BigDecimal rate) {
++        sheets.load(sheetId, user);
++        Rate r = rates.findBySheetIdAndGrade(sheetId, grade).orElseGet(() -> new Rate(sheetId, grade, rate));
++        r.setRate(rate);
++        Rate saved = rates.saveAndFlush(r);
++        events.publishEvent(RateChanged.set(user, saved));
++        return saved;
++    }
++}
+diff --git a/src/main/resources/db/migration/V6__rate.sql b/src/main/resources/db/migration/V6__rate.sql
+new file mode 100644
+index 00000000..858b3259
+--- /dev/null
++++ b/src/main/resources/db/migration/V6__rate.sql
+@@ -0,0 +1,7 @@
++-- The sheet's rate for each grade: a percent with two decimals. A grade with no row has no rate.
++CREATE TABLE rate (
++    sheet_id VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    grade    VARCHAR(1)   NOT NULL CHECK (grade IN ('A', 'B', 'C')),
++    rate     DECIMAL(7, 2) NOT NULL CHECK (rate >= 0),
++    PRIMARY KEY (sheet_id, grade)
++);
