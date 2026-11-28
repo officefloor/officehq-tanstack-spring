@@ -1,0 +1,122 @@
+diff --git a/src/main/frontend/features/crews/crews.slot.tsx b/src/main/frontend/features/crews/crews.slot.tsx
+index b88108f1..bfb8bf22 100644
+--- a/src/main/frontend/features/crews/crews.slot.tsx
++++ b/src/main/frontend/features/crews/crews.slot.tsx
+@@ -5,7 +5,8 @@ import { useSubmitOnce } from '../../query/submitOnce';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { postJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+-import { usePeople } from '../people/people';
++import { shownName, usePeople } from '../people/people';
++import { useSheetToday } from '../sheet/sheet';
+ import { crewsKey, useCrews } from './crews';
+ import { poolsKey } from '../pools/pools';
+ import type { CrewRow } from './crews';
+@@ -106,6 +107,9 @@ function CrewItem({ crew }: { crew: CrewRow }) {
+   const queryClient = useQueryClient();
+   const people = usePeople();
+   const [member, setMember] = useState('');
++  const today = useSheetToday();
++  const leadPerson = (people.data ?? []).find((p) => p.id === crew.leadId);
++  const leadShown = leadPerson ? shownName(leadPerson, today) : crew.lead;
+ 
+   const add = useMutation({
+     mutationFn: (m: string) =>
+@@ -131,7 +135,7 @@ function CrewItem({ crew }: { crew: CrewRow }) {
+ 
+   return (
+     <li data-testid={`crew-row-${crew.name}`}>
+-      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{crew.lead}</span>, due-total{' '}
++      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{leadShown}</span>, due-total{' '}
+       <span data-testid="crew-due-total">{fig(crew.dueTotal)}</span>
+       <ul>
+         {crew.members.map((m) => (
+diff --git a/src/main/frontend/features/patrons/patrons.slot.tsx b/src/main/frontend/features/patrons/patrons.slot.tsx
+index ab910ad2..5253953e 100644
+--- a/src/main/frontend/features/patrons/patrons.slot.tsx
++++ b/src/main/frontend/features/patrons/patrons.slot.tsx
+@@ -5,7 +5,7 @@ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns
+ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../query/submitOnce';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+-import { peopleKey, usePeople } from '../people/people';
++import { peopleKey, shownName, usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+ import { useClaims } from '../claims/claims';
+ import { equalShares, sumKnown, weightedSum } from '../rates/rates';
+@@ -70,11 +70,12 @@ function PersonPatrons({ person }: { person: Person }) {
+   const named = (person.patronIds ?? [])
+     .map((id) => everyone.find((p) => p.id === id))
+     .filter((p): p is Person => p !== undefined);
++  const today = useSheetToday();
+   const shares = equalShares(named.length);
+   const patrons: Patron[] = named.map((p, i) => ({ person: p, share: shares[i] }));
+   const shown = [...patrons]
+     .sort((a, b) => (a.person.name < b.person.name ? -1 : a.person.name > b.person.name ? 1 : 0))
+-    .map((p) => `${p.person.name} ${p.share}`);
++    .map((p) => `${shownName(p.person, today)} ${p.share}`);
+ 
+   const add = useMutation({
+     mutationFn: (patronId: string) =>
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index 3d453fcc..5e4df0c2 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -6,7 +6,7 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
+ import { HttpError, getJson, postJson, putJson } from '../../api/http';
+ import { useSubmitOnce } from '../../query/submitOnce';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+-import { GRADES, SORT_KEYS, gradeOn, nameKey, peopleKey, usePeople, useShowRetired, useSortBy } from './people';
++import { GRADES, SORT_KEYS, gradeOn, nameKey, shownName, peopleKey, usePeople, useShowRetired, useSortBy } from './people';
+ import type { SortKey } from './people';
+ import { personDueTotal } from '../rates/rates.slot';
+ import { useRateByGrade, useRates } from '../rates/rates';
+@@ -292,7 +292,7 @@ function PeoplePanel() {
+           // person's row element, so it belongs to that person)
+           <tbody key={p.id} data-testid={`person-row-${p.id}`}>
+             <tr>
+-              <td data-testid="person-name">{p.name}</td>
++              <td data-testid="person-name">{shownName(p, today)}</td>
+               <td data-testid="person-grade">{gradeOn(p, today)}</td>
+               {!hiddenColumns.has('terms') && <td data-testid="person-terms">{termsText(p)}</td>}
+               {!hiddenColumns.has('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index b9087ba2..19974651 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -72,6 +72,13 @@ export function gradeOn(person: Pick<Person, 'grade' | 'grades'>, date: string):
+   return best?.grade;
+ }
+ 
++/** A person's name as the screen shows it: "<name> (<grade in force on the date>)". Exports, audit
++ *  lines, the import and paste boxes and the selects of names use the plain name instead. */
++export function shownName(person: Pick<Person, 'name' | 'grade' | 'grades'>, date: string): string {
++  const grade = gradeOn(person, date);
++  return grade ? `${person.name} (${grade})` : person.name;
++}
++
+ export const GRADES = ['A', 'B', 'C'] as const;
+ 
+ export const peopleKey = (sheet: string) => ['sheet', sheet, 'people'] as const;
+diff --git a/src/main/frontend/features/search/treeSearch.slot.tsx b/src/main/frontend/features/search/treeSearch.slot.tsx
+index 9983598d..e494dead 100644
+--- a/src/main/frontend/features/search/treeSearch.slot.tsx
++++ b/src/main/frontend/features/search/treeSearch.slot.tsx
+@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query';
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { getJsonLive } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+-import { nameKey } from '../people/people';
++import { nameKey, shownName } from '../people/people';
+ import type { Person } from '../people/people';
+ import type { Claim } from '../claims/claims';
+ import { ratesOn } from '../rates/rates';
+@@ -38,7 +38,7 @@ async function linesOf(id: string, text: string): Promise<Line[]> {
+   const byGrade = ratesOn(rates, info.today);
+   return people
+     .filter((p) => matches(p, text))
+-    .map((p) => ({ key: `${id}/${p.id}`, text: `${id} ${p.name} ${personDueTotal(p, claims, rates, byGrade, info.floor, late)}` }));
++    .map((p) => ({ key: `${id}/${p.id}`, text: `${id} ${shownName(p, info.today)} ${personDueTotal(p, claims, rates, byGrade, info.floor, late)}` }));
+ }
+ 
+ function TreeSearch() {
