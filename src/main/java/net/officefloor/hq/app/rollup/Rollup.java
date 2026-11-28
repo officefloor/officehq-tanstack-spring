@@ -24,7 +24,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The sheet's roll-up — each person's claimed and due-total, and the sheet's claimed-total and due-total — as
+ * The sheet's roll-up — each person's claimed, due-total and overdue-total, and the sheet's claimed-total, due-total
+ * and overdue-total — as
  * the screen shows them. A change takes a {@link #snapshot} before it alters anything and calls {@link #audit}
  * once it has published its own lines; every figure the change moved is then audited after them, in the same
  * transaction (so a refused change writes none).
@@ -35,10 +36,10 @@ public class Rollup {
     private static final String NA = "n/a";
 
     /** One person's figures, as shown. */
-    record Figures(String name, String claimed, String dueTotal) {}
+    record Figures(String name, String claimed, String dueTotal, String overdueTotal) {}
 
     /** The sheet's figures at one moment: people in the order they were added, then the totals. */
-    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {}
+    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal, String overdueTotal) {}
 
     private final PersonRepository people;
     private final ClaimRepository claims;
@@ -67,12 +68,14 @@ public class Rollup {
         Map<Long, Figures> byPerson = new LinkedHashMap<>();
         BigDecimal claimedTotal = zero();
         BigDecimal dueTotal = zero();
+        BigDecimal overdueTotal = zero();
         var cap = Setting.capOf(settings.findById(new Setting.Key(sheetId, Setting.CAP)).map(Setting::getValue));
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = all.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c)).toList();
             BigDecimal claimed = zero();
             BigDecimal due = zero();
+            BigDecimal overdue = zero();
             boolean anyFigure = false;
             for (Claim c : counted) {
                 claimed = claimed.add(c.getAmount());
@@ -80,15 +83,18 @@ public class Rollup {
                 if (f != null) {
                     due = due.add(f);
                     anyFigure = true;
+                    if (isOverdue(c, today)) overdue = overdue.add(f);
                 }
             }
+            overdueTotal = overdueTotal.add(overdue);
             boolean rateToday = rates.inForce(sheetId, p.gradeOn(today), today).isPresent();
             BigDecimal shownDue = Setting.capped(rateToday || anyFigure ? due : null, cap);
             claimedTotal = claimedTotal.add(claimed);
             if (shownDue != null) dueTotal = dueTotal.add(shownDue);
-            byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue)));
+            byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue),
+                    format(overdue)));
         }
-        return new Snapshot(byPerson, format(claimedTotal), format(dueTotal));
+        return new Snapshot(byPerson, format(claimedTotal), format(dueTotal), format(overdueTotal));
     }
 
     /** Publish a ROLLUP line for each person whose figures moved since {@code before} (a person added since counting
@@ -99,14 +105,23 @@ public class Rollup {
         List<RollupChanged> moved = new ArrayList<>();
         after.people().forEach((id, now) -> {
             Figures was = before.people().get(id);
-            if (was == null || !Objects.equals(was.claimed(), now.claimed()) || !Objects.equals(was.dueTotal(), now.dueTotal())) {
-                moved.add(new RollupChanged(sheetId, user, now.name(), now.claimed(), now.dueTotal()));
+            if (was == null || !Objects.equals(was.claimed(), now.claimed()) || !Objects.equals(was.dueTotal(), now.dueTotal())
+                    || !Objects.equals(was.overdueTotal(), now.overdueTotal())) {
+                moved.add(new RollupChanged(sheetId, user, now.name(), now.claimed(), now.dueTotal(),
+                        now.overdueTotal()));
             }
         });
         moved.forEach(events::publishEvent);
-        if (!before.claimedTotal().equals(after.claimedTotal()) || !before.dueTotal().equals(after.dueTotal())) {
-            events.publishEvent(new TotalsChanged(sheetId, user, after.claimedTotal(), after.dueTotal()));
+        if (!before.claimedTotal().equals(after.claimedTotal()) || !before.dueTotal().equals(after.dueTotal())
+                || !before.overdueTotal().equals(after.overdueTotal())) {
+            events.publishEvent(new TotalsChanged(sheetId, user, after.claimedTotal(), after.dueTotal(),
+                    after.overdueTotal()));
         }
+    }
+
+    /** Whether a counted claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
+    private static boolean isOverdue(Claim claim, LocalDate today) {
+        return claim.getStatus().isOpen() && claim.getDueBy() != null && claim.getDueBy().isBefore(today);
     }
 
     private static BigDecimal zero() {
