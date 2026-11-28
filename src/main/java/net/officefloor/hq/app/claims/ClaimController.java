@@ -39,7 +39,7 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
                             String number, String settledDue, String openedBy, boolean stated,
                             String statedDue, String corrects, String roundDate, String dueBy,
-                            List<String> log, boolean deferred, String deferredUntil) {
+                            List<String> log, boolean deferred, String deferredUntil, int proofs) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -48,7 +48,7 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), roundDate.toString(), c.getDueBy().toString(), log,
-                    deferred, deferred ? c.getDeferredUntil().toString() : null);
+                    deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs());
         }
     }
 
@@ -218,6 +218,12 @@ public class ClaimController {
     public ClaimView defer(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                            @Valid @RequestBody DeferForm body, HttpSession session) {
         return view(service.defer(sheet, CurrentUser.require(session), id, body.untilValue()));
+    }
+
+    /** Add a proof to a DRAFT, OPEN or PENDING claim: its proofs count goes up by one. */
+    @PostMapping("/claims/{id}/proof")
+    public ClaimView addProof(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.addProof(sheet, CurrentUser.require(session), id));
     }
 
     /** The person a claim is moved to. */

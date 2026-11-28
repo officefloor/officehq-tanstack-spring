@@ -90,6 +90,10 @@ public class Claim {
     @Column(name = "deferred_until")
     private LocalDate deferredUntil;
 
+    /** How many proofs the claim carries: raised by one at a time while it is DRAFT, OPEN or PENDING. */
+    @Column(name = "proofs", nullable = false)
+    private int proofs;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -117,6 +121,10 @@ public class Claim {
     public BigDecimal getStatedDue() { return statedDue; }
     public String getCorrects() { return corrects; }
     public LocalDate getDeferredUntil() { return deferredUntil; }
+    public int getProofs() { return proofs; }
+
+    /** Raise the claim's proofs count by one. */
+    public void addProof() { this.proofs++; }
     public void setDeferredUntil(LocalDate deferredUntil) { this.deferredUntil = deferredUntil; }
 
     /** Whether the claim is deferred on {@code today}: OPEN and deferred until a date after it. */

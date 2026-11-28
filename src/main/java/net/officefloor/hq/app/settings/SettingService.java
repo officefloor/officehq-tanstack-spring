@@ -52,6 +52,12 @@ public class SettingService {
         return value(sheetId, Setting.CLERK_LIMIT).map(BigDecimal::new);
     }
 
+    /** The proof threshold in force on {@code date}; empty when there is none. */
+    @Transactional(readOnly = true)
+    public Optional<BigDecimal> proofThreshold(String sheetId, java.time.LocalDate date) {
+        return dated.on(sheetId, Setting.PROOF_THRESHOLD, date).map(BigDecimal::new);
+    }
+
     /** The period-numbering-from date; empty when blank (off). */
     @Transactional(readOnly = true)
     public Optional<java.time.LocalDate> periodNumberingFrom(String sheetId) {

@@ -63,6 +63,7 @@ public class SettingController {
         Map<String, String> values = new TreeMap<>();
         values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
         values.put(Setting.CAP, service.value(sheet, Setting.CAP).orElse(null));
+        values.put(Setting.PROOF_THRESHOLD, service.value(sheet, Setting.PROOF_THRESHOLD).orElse(null));
         values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
         values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
         for (net.officefloor.hq.app.people.Grade g : net.officefloor.hq.app.people.Grade.values()) {
@@ -83,7 +84,7 @@ public class SettingController {
     public SettingsView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable String key,
                             @Valid @RequestBody SettingForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.CAP.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
+        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.CAP.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
                 && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.isGradeTerms(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");

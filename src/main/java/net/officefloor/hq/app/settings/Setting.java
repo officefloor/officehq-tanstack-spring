@@ -34,6 +34,10 @@ public class Setting {
         return due.compareTo(cap.get()) > 0 ? cap.get() : due;
     }
 
+    /** The proof threshold: a claim whose due is above the threshold in force on its date cannot be settled or approved
+     *  while it has no proof; blank: none. */
+    public static final String PROOF_THRESHOLD = "proof-threshold";
+
     /** The floor: the least live due (two decimals) a claim has; never set: {@link #DEFAULT_FLOOR}. */
     public static final String FLOOR = "floor";
 
@@ -66,7 +70,7 @@ public class Setting {
      *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date and
      *  period numbering from are not dated. */
     public static boolean isDated(String key) {
-        return CLERK_LIMIT.equals(key) || CAP.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key)
+        return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key)
                 || isGradeTerms(key);
     }
 

@@ -41,8 +41,11 @@ export type Claim = {
   /** Whether it is deferred on the sheet's today: OPEN and deferred until a date after today. While deferred it counts
    *  in no total, is not overdue, cannot be settled and is left unbound by a statement. */
   deferred: boolean;
-  /** The date it is deferred until while deferred; null otherwise. */
+  /** The date it was last deferred until (kept once that date is reached); null when never deferred. */
   deferredUntil: string | null;
+  /** How many proofs it carries. A claim whose due is above the proof threshold in force on its date cannot be settled
+   *  or approved while it has none. */
+  proofs: number;
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */

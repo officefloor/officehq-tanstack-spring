@@ -121,6 +121,8 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
         }
+        // a claim above the proof threshold needs a proof before it is settled, whatever the clerk limit
+        if (next == ClaimStatus.SETTLED) requireProof(sheetId, claim);
         if (next == ClaimStatus.SETTLED && aboveLimit(sheetId, user, claim)) next = ClaimStatus.PENDING;
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         // a claim keeps its number once opened, voided too; a number is never given out again
@@ -175,6 +177,7 @@ public class ClaimService {
         if (user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot approve it");
         }
+        requireProof(sheetId, claim);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = personOf(sheetId, claim.getPersonId());
         BigDecimal settledDue = figureOf(sheetId, person, claim);
@@ -257,6 +260,35 @@ public class ClaimService {
         events.publishEvent(ClaimChanged.resettled(user, person.getName(), saved, old));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /** Add a proof to a claim: its proofs count goes up by one. Refused (409, nothing written) when the claim is SETTLED
+     *  or VOID, or dated inside a closed period. */
+    @Transactional
+    public Claim addProof(String sheetId, String user, long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim takes no proof");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Person person = personOf(sheetId, claim.getPersonId());
+        claim.addProof();
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.proofAdded(user, person.getName(), saved));
+        return saved;
+    }
+
+    /** Refused (409, nothing written) when the claim has no proof and its due is above the proof threshold in force on
+     *  its date (a due of n/a is within any threshold; no threshold: none needed). */
+    private void requireProof(String sheetId, Claim claim) {
+        if (claim.getProofs() > 0) return;
+        BigDecimal threshold = settings.proofThreshold(sheetId, claim.getDate()).orElse(null);
+        if (threshold == null) return;
+        BigDecimal due = figureOf(sheetId, personOf(sheetId, claim.getPersonId()), claim);
+        if (due != null && due.compareTo(threshold) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim above the proof threshold needs a proof");
+        }
     }
 
     /** Write the claim's new status to its log: who, the sheet's today, and its due as computed now. */

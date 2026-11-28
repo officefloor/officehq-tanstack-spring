@@ -10,7 +10,7 @@ import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
 import { useFloor, useLate } from '../settings/settings';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -19,7 +19,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'resettle', label: 'Re-settle' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
@@ -146,7 +146,16 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
-            until <span data-testid="claim-deferred-until">{c.deferred ? c.deferredUntil ?? '' : ''}</span>{' '}
+            until <span data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</span>{' '}
+            proofs <span data-testid="claim-proofs">{c.proofs ?? 0}</span>{' '}
+            <button
+              type="button"
+              data-testid="claim-proof"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'proof')}
+            >
+              Add proof
+            </button>{' '}
             {STATUS_ACTIONS.map(({ action, label }) => (
               <button
                 key={action}
@@ -239,6 +248,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                   ? act.error instanceof HttpError && act.error.status === 400
                     ? 'Enter the date to defer this claim until as YYYY-MM-DD.'
                     : <>Only an OPEN claim, not dated inside a closed period, can be deferred, and only to a date after the sheet&apos;s today.</>
+                  : act.variables.action === 'proof'
+                  ? <>A {c.status} claim, or one dated inside a closed period, cannot be given a proof.</>
+                  : (act.variables.action === 'settle' || act.variables.action === 'approve') && !c.deferred
+                    && (c.proofs ?? 0) === 0 && act.error instanceof HttpError && act.error.status === 409
+                    && (c.status === 'OPEN' || c.status === 'PENDING')
+                  ? 'This claim needs a proof before it can be settled or approved (its due is above the proof threshold), unless it is dated inside a closed period.'
                   : act.variables.action === 'settle' && c.deferred
                   ? `This claim is deferred until ${c.deferredUntil}; it cannot be settled before then.`
                   : act.variables.action === 'reassign'

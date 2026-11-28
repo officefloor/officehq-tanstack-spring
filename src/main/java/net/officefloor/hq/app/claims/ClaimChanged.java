@@ -65,6 +65,12 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "from=" + from + " to=" + to);
     }
 
+    /** A proof added to a claim: its line ends with the claim's proofs count now. */
+    static ClaimChanged proofAdded(String user, String person, Claim c) {
+        return new ClaimChanged("CLAIM_PROOF_ADDED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "proofs=" + c.getProofs());
+    }
+
     /** A SETTLED claim a steward re-settled: its line ends with the due it was settled at before and now. */
     static ClaimChanged resettled(String user, String person, Claim c, java.math.BigDecimal old) {
         return new ClaimChanged("CLAIM_RESETTLED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),

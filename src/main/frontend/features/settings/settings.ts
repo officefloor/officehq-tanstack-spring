@@ -11,7 +11,7 @@ export type DatedValue = { from: string; value: string | null };
 export type Settings = { values: Record<string, string | null>; dated?: Record<string, DatedValue[]> };
 
 /** The settings that carry a figure, and so are saved from a from-date. */
-export const DATED_KEYS = ['clerk-limit', 'cap', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct'] as const;
+export const DATED_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct'] as const;
 
 /** A dated setting's value in force on a date: the one recorded with the latest from-date on or before it; before every
  *  from-date (or when blank) `start`, the sheet's starting value. */
@@ -26,7 +26,7 @@ export function valueOn(settings: Settings | undefined, key: string, date: strin
 /** A role the sheet gives a user name; a name with none is a clerk. */
 export type RoleRow = { user: string; role: string };
 
-export const SETTING_KEYS = ['clerk-limit', 'cap', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
+export const SETTING_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
 
 /** The floor a sheet starts with. */
 export const DEFAULT_FLOOR = '1.00';
@@ -61,6 +61,9 @@ export const LIMIT = /^(\d{1,10}(\.\d{1,2})?)?$/;
 
 /** A cap the form accepts: blank (no cap) or an amount with up to two decimals. */
 export const CAP = LIMIT;
+
+/** A proof threshold the form accepts: blank (none) or an amount with up to two decimals. */
+export const PROOF_THRESHOLD = LIMIT;
 
 /** The sheet's cap: the most a person's due-total comes to (two decimals); undefined when blank (no cap). */
 export function useCap(sheet: string): string | undefined {
