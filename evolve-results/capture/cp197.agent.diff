@@ -1,0 +1,106 @@
+diff --git a/src/main/frontend/features/audit/activity.slot.tsx b/src/main/frontend/features/audit/activity.slot.tsx
+new file mode 100644
+index 00000000..dc1eea2a
+--- /dev/null
++++ b/src/main/frontend/features/audit/activity.slot.tsx
+@@ -0,0 +1,53 @@
++import { useMutation } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { getJson } from '../../api/http';
++import { useCurrentSheet, useCurrentUser } from '../session/session';
++
++// Activity: for every user and every event in the sheet's audit lines, one line
++// "<user> <EVENT> <count>", sorted by user then event. Read from the audit file on each show.
++
++function Activity() {
++  const [sheet] = useCurrentSheet();
++  // nothing shown for each sheet loaded
++  return <ActivityPanel key={sheet} />;
++}
++
++function ActivityPanel() {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const show = useMutation({
++    mutationFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/activity`),
++  });
++
++  if (!user || !sheet) return null;
++
++  return (
++    <section data-testid="activity">
++      <h2>Activity</h2>
++      <button
++        type="button"
++        data-testid="activity-show"
++        disabled={show.isPending}
++        onClick={() => {
++          // the old lines go as soon as show is pressed again
++          show.reset();
++          show.mutate();
++        }}
++      >
++        Show
++      </button>
++      {show.isError && <span data-testid="activity-error">The activity could not be read.</span>}
++      {show.isSuccess && (
++        <ol data-testid="activity-lines">
++          {show.data.map((line) => (
++            <li key={line} data-testid="activity-line">
++              {line}
++            </li>
++          ))}
++        </ol>
++      )}
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 96, Component: Activity });
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
+index 88147ae4..6f57b33b 100644
+--- a/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewController.java
+@@ -28,6 +28,12 @@ public class AuditViewController {
+         return service.lines(sheet.trim(), name);
+     }
+ 
++    /** The sheet's activity: one line "<user> <EVENT> <count>" per user and event, sorted by user then event. */
++    @GetMapping("/activity")
++    public List<String> activity(@PathVariable @NotBlank @Size(max = 100) String sheet) {
++        return service.activity(sheet.trim());
++    }
++
+     /** A claim's timeline: the audit lines about it as the file holds them, newest first. */
+     @GetMapping("/claims/{id}/timeline")
+     public List<String> claimTimeline(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id) {
+diff --git a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+index dd960ac4..2d35f950 100644
+--- a/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
++++ b/src/main/java/net/officefloor/hq/app/audit/AuditViewService.java
+@@ -84,6 +84,25 @@ public class AuditViewService {
+         return out;
+     }
+ 
++    /**
++     * The sheet's activity: for every user (by=) and every event in the sheet's audit lines, one line
++     * "<user> <EVENT> <count>", sorted by user then event.
++     */
++    public List<String> activity(String sheetId) {
++        java.util.TreeMap<String, java.util.TreeMap<String, Integer>> counts = new java.util.TreeMap<>();
++        for (String line : sheetLines(sheetId, "")) {
++            String event = line.split(" ", 2)[0];
++            String by = fields(line).get("by");
++            if (event.isEmpty() || by == null || by.isEmpty()) {
++                continue;
++            }
++            counts.computeIfAbsent(by, k -> new java.util.TreeMap<>()).merge(event, 1, Integer::sum);
++        }
++        List<String> out = new ArrayList<>();
++        counts.forEach((user, events) -> events.forEach((event, n) -> out.add(user + " " + event + " " + n)));
++        return out;
++    }
++
+     /**
+      * A claim's timeline: the sheet's lines about it, newest first, as the file holds them. A claim
+      * with a number has the lines carrying number=<its number>; one with none has the lines naming
