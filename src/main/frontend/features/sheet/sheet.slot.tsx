@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query';
+import { getAsOf } from '../../api/asOf';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { AppBar } from '../../slots/defs/appBar';
@@ -31,7 +32,8 @@ function SheetPicker() {
     onSuccess: async (s) => {
       // Drop whatever was cached for the sheet so it is re-read from the store.
       await qc.invalidateQueries({ queryKey: ['sheet', s.id] });
-      qc.setQueryData(sheetViewKey(s.id), s);
+      // a screen set to an as-of date shows the sheet as it stood then, re-read above: not the live one loaded
+      if (getAsOf() === '') qc.setQueryData(sheetViewKey(s.id), s);
       setCurrent(s.id);
     },
   });

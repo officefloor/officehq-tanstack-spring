@@ -1,3 +1,5 @@
+import { AS_OF_HEADER, getAsOf } from './asOf';
+
 // The app's fetch surface. A non-2xx REJECTS, so useQuery/useMutation surface the failure instead
 // of a silent `if (res.ok)` that leaves the UI showing stale data.
 // The error a non-2xx response rejects with, carrying its HTTP status.
@@ -8,7 +10,12 @@ export class HttpError extends Error {
 }
 
 async function send<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, init);
+  // A screen set to an as-of date says so with every request: reads answer as of then, changes are refused.
+  const asOf = getAsOf();
+  const res = await fetch(
+    path,
+    asOf === '' ? init : { ...init, headers: { ...(init?.headers as Record<string, string>), [AS_OF_HEADER]: asOf } },
+  );
   if (!res.ok) {
     throw new HttpError(`${init?.method ?? 'GET'} ${path} -> ${res.status}`, res.status);
   }

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { getAsOf } from '../../api/asOf';
 import { HttpError, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { AppBar } from '../../slots/defs/appBar';
@@ -90,7 +91,9 @@ function SheetToday() {
       {error && (
         <span data-testid="sheet-error" role="alert">
           {status === 409
-            ? ' The sheet is archived: nothing on it can be changed.'
+            ? getAsOf() !== ''
+              ? ' The sheet is shown as of a past date: nothing on it can be changed.'
+              : ' The sheet is archived: nothing on it can be changed.'
             : status === 403
               ? archive.isError
                 ? ' Only a steward may archive the sheet.'

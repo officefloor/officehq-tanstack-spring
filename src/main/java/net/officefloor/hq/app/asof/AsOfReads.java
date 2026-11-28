@@ -1,0 +1,77 @@
+package net.officefloor.hq.app.asof;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.regex.Matcher;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * A read made by a screen set to an as-of date is answered from the sheet as it stood then. The whole request runs in
+ * one transaction in which {@link SheetHistory#show} has put the sheet as it stood then in place of its live rows; every
+ * controller and service reads it as it would read the live sheet, and the transaction is then rolled back, so nothing
+ * is kept, nothing is audited and no other user sees it (they read the committed rows).
+ */
+@Component
+public class AsOfReads extends OncePerRequestFilter {
+
+    private final SheetHistory history;
+    private final TransactionTemplate transactions;
+    /** One as-of read of a sheet at a time: each one swaps the same live rows. */
+    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
+
+    public AsOfReads(SheetHistory history, PlatformTransactionManager transactionManager) {
+        this.history = history;
+        this.transactions = new TransactionTemplate(transactionManager);
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return !"GET".equals(request.getMethod()) || AsOf.of(request).isEmpty() || !AsOf.sheetPath(request).matches();
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        Optional<LocalDate> asOf = AsOf.of(request);
+        Matcher m = AsOf.sheetPath(request);
+        if (asOf.isEmpty() || !m.matches()) {
+            chain.doFilter(request, response);
+            return;
+        }
+        String sheetId = m.group(1);
+        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
+        lock.lock();
+        try {
+            transactions.executeWithoutResult(status -> {
+                status.setRollbackOnly();
+                history.show(sheetId, asOf.get());
+                try {
+                    chain.doFilter(request, response);
+                } catch (IOException | ServletException e) {
+                    throw new Failed(e);
+                }
+            });
+        } catch (Failed f) {
+            if (f.getCause() instanceof IOException io) throw io;
+            throw (ServletException) f.getCause();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private static final class Failed extends RuntimeException {
+        Failed(Exception cause) {
+            super(cause);
+        }
+    }
+}
