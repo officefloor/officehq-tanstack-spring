@@ -2,11 +2,14 @@ import { Col } from '../people/columns';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
-import { postJson } from '../../api/http';
+import { getJson, postJson } from '../../api/http';
 import { useRowAction } from '../../query/rowAction';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import type { Person } from '../people/people';
 import { claimsKey } from '../claims/claims';
+import type { Claim } from '../claims/claims';
+import { NA } from '../rates/rates';
+import { csvValue, saveFile } from '../export/exportPeople.slot';
 import { statementsKey, useStatements } from './statements';
 import type { Statement } from './statements';
 import { useFig } from '../locale/locale';
@@ -18,6 +21,18 @@ import { useFig } from '../locale/locale';
 // are live again and the row shows the statement before it. A merge or a transfer carries the
 // other person's statements to the receiving person, before their own (their last stays theirs).
 // The row also lists every standing statement, one line each, oldest first by date: <date> <due-total>.
+// A button downloads the person's statement as CSV: number,date,amount,figure,status, one line per
+// claim of theirs bound by their last statement, oldest first, with the bound figure (n/a when it was).
+// The claims are re-read from the store when it is pressed.
+
+/** A person's statement as CSV: a header line, then one line per bound claim, oldest first. */
+export function statementCsv(personId: number, claims: Claim[]): string {
+  // claims come newest first: reversed, oldest first
+  const bound = claims.filter((c) => c.personId === personId && c.stated).reverse();
+  const lines = [['number', 'date', 'amount', 'figure', 'status']];
+  for (const c of bound) lines.push([c.number ?? '', c.date, c.amount, c.statedDue ?? NA, c.status]);
+  return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+}
 
 function StatementHeads() {
   return (
@@ -67,6 +82,12 @@ function PersonStatements({ person }: { person: Person }) {
     },
   });
   const runCancel = useRowAction(`person-${person.id}`, cancel);
+  const exportStatement = useMutation({
+    mutationFn: async () => {
+      const claims = await getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheet)}/claims`);
+      saveFile(`statement-${sheet}-${person.id}.csv`, statementCsv(person.id, claims));
+    },
+  });
 
   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
   const last = mine.length > 0 ? mine[mine.length - 1] : undefined;
@@ -107,6 +128,14 @@ function PersonStatements({ person }: { person: Person }) {
           onClick={() => runCancel(undefined)}
         >
           Cancel statement
+        </button>
+        <button
+          type="button"
+          data-testid="person-export-statement"
+          disabled={exportStatement.isPending}
+          onClick={() => exportStatement.mutate()}
+        >
+          Export statement (CSV)
         </button>
         {take.isError && <span data-testid="person-error">The statement could not be taken (check the date).</span>}
         {cancel.isError && <span data-testid="person-error">The statement could not be cancelled.</span>}
