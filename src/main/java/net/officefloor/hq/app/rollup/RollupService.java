@@ -222,7 +222,7 @@ public class RollupService {
         for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
             List<Claim> counted = sheetClaims.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
-            BigDecimal claimed = counted.stream().map(Claim::getAmount).reduce(zero(), BigDecimal::add)
+            BigDecimal claimed = counted.stream().filter(c -> !corrects(c)).map(Claim::getAmount).reduce(zero(), BigDecimal::add)
                     .setScale(2, RoundingMode.UNNECESSARY);
             boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
             boolean anyFigure = counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims));
@@ -244,6 +244,11 @@ public class RollupService {
         return new Snapshot(figures, claimedTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 trimmedSum(dues).setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                 trimmedSum(overdues).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+    }
+
+    /** Whether a claim corrects another (a correction is left out of claimed, not out of due). */
+    static boolean corrects(Claim c) {
+        return c.isCorrection() || (c.getCorrects() != null && !c.getCorrects().isBlank());
     }
 
     /**

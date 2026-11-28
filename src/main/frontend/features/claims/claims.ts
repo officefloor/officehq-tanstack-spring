@@ -115,9 +115,14 @@ export function tagsOf(c: Claim): string[] {
   return c.tags ? c.tags.split(',') : [];
 }
 
-/** The amounts of the claims that count (SETTLED, and OPEN unless dated within a hold of their person) added up exactly (in cents), shown with two decimals. */
+/** Whether a claim corrects another (a negative amount giving the number of the claim it corrects). */
+export function isCorrection(c: Claim): boolean {
+  return Number(c.amount) < 0 || (c.corrects != null && c.corrects.trim() !== '');
+}
+
+/** The amounts of the claims that count (SETTLED, and OPEN unless dated within a hold of their person), leaving out corrections, added up exactly (in cents), shown with two decimals. */
 export function sumAmounts(claims: Claim[], held: Held = NONE_HELD): string {
-  const cents = claims.filter((c) => counts(c, held)).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
+  const cents = claims.filter((c) => counts(c, held) && !isCorrection(c)).reduce((t, c) => t + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
 }
 
