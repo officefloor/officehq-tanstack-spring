@@ -29,6 +29,8 @@ public final class Settings {
     public static final String ENTRY_DATE = "entry-date";
     /** The pot: an amount (two decimals), not dated; none: no pot (pool members show no cut). */
     public static final String POT = "pot";
+    /** The alert threshold: an amount (two decimals), not dated; none: off (no ALERT lines). */
+    public static final String ALERT_THRESHOLD = "alert-threshold";
     /** The fiscal year start month: 1 to 12, not dated; none: 1 (January). */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";
     public static final int START_FISCAL_START_MONTH = 1;
@@ -171,6 +173,12 @@ public final class Settings {
     /** The sheet's pot (not dated); none: no pot. */
     public BigDecimal pot() {
         String v = valueOn(POT, null);
+        return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The sheet's alert threshold (not dated); none: off. */
+    public BigDecimal alertThreshold() {
+        String v = valueOn(ALERT_THRESHOLD, null);
         return v == null ? null : new BigDecimal(v).setScale(2);
     }
 

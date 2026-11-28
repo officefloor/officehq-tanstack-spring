@@ -43,7 +43,7 @@ public class SheetController {
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
-            Long lastSettleBatch, String pot, String parent, int fiscalStartMonth) {
+            Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -79,7 +79,8 @@ public class SheetController {
                     settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold,
                     s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch(),
                     settings.pot() == null ? null : settings.pot().toPlainString(), s.getParent(),
-                    settings.fiscalStartMonth());
+                    settings.fiscalStartMonth(),
+                    settings.alertThreshold() == null ? null : settings.alertThreshold().toPlainString());
         }
     }
 
@@ -402,6 +403,13 @@ public class SheetController {
     public SheetView setPot(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SettingForm body) {
         return view(service.setUndated(id.trim(), Settings.POT, plain(body.limitValue()), body.by().trim()));
+    }
+
+    /** Change the sheet's alert threshold (an amount, two decimals; blank: off); not dated. */
+    @PutMapping("/{id}/settings/alert-threshold")
+    public SheetView setAlertThreshold(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody SettingForm body) {
+        return view(service.setUndated(id.trim(), Settings.ALERT_THRESHOLD, plain(body.limitValue()), body.by().trim()));
     }
 
     /** Change the sheet's fiscal year start month (1 to 12); not dated. */

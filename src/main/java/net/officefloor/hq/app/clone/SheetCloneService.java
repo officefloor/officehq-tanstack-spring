@@ -277,6 +277,7 @@ public class SheetCloneService {
         }
         audit.change("TOTALS", to, by, "claimed-total", figures.claimedTotal(), "due-total", figures.dueTotal(),
                 "overdue-total", figures.overdueTotal());
+        rollup.alerts(to, by, null, figures);
     }
 
     /** The sheet's today when a claim was opened: its first OPEN log line, else its date. */
