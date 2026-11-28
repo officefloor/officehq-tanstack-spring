@@ -5,6 +5,7 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { asFlag, useSearchParam } from '../../url/useSearchParam';
+import { usePersonRowAction } from './rowAction';
 import { SHOW_RETIRED_PARAM, peopleKey, usePeople, type Person } from './people';
 
 // The "show retired" toggle: off when the screen is first opened; it lives in the URL, so loading a
@@ -46,6 +47,7 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
+  const rowActionTaken = usePersonRowAction(sheet, personId, retire.reset);
   const retiredFrom = person?.retiredFrom ?? null;
 
   return (
@@ -68,6 +70,7 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
         onClick={() =>
           once(() => {
             retire.reset();
+            rowActionTaken();
             return retire.mutateAsync(from.trim());
           })
         }

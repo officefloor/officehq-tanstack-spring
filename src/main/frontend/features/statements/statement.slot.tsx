@@ -4,6 +4,7 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { claimsKey } from '../claims/claims';
 import { NA } from '../rates/rates';
+import { usePersonRowAction } from '../people/rowAction';
 import { statementsKey, useStatements, type Statement } from './statements';
 
 function StatementHead() {
@@ -28,6 +29,7 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
       ]);
     },
   });
+  const rowActionTaken = usePersonRowAction(sheet, personId, take.reset);
 
   return (
     <td>
@@ -41,6 +43,7 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
         onClick={() =>
           once(() => {
             take.reset();
+            rowActionTaken();
             return take.mutateAsync();
           })
         }

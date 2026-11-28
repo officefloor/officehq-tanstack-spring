@@ -18,11 +18,11 @@ export function isOverdue(claim: Claim, terms: number, today: string | undefined
 }
 
 /** A person's overdue claims that count (an OPEN claim of a person on hold does not), their number and the sum of
- *  their dues in hundredths, late charges included (an n/a due adds nothing). */
+ *  their dues in hundredths (rounded by the sheet's policy date, as each claim's due is), late charges included (an n/a due adds nothing). */
 export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
-                              today: string | undefined, latePct: OnDate): { count: number; total: bigint } {
+                              today: string | undefined, latePct: OnDate, policyDate?: string): { count: number; total: bigint } {
   const held = heldOf(person);
-  const late = { pct: latePct, terms, today };
+  const late = { pct: latePct, terms, today, policyDate };
   const overdue = claims.filter((c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today));
   return {
     count: overdue.length,
@@ -32,11 +32,11 @@ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | u
 
 /** The sheet's overdue count and overdue-total: everyone's added up. */
 export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
-                             today: string | undefined, latePct: OnDate): { count: number; total: bigint } {
+                             today: string | undefined, latePct: OnDate, policyDate?: string): { count: number; total: bigint } {
   let count = 0;
   let total = 0n;
   for (const p of people) {
-    const o = personOverdue(p, claims, rates, floor, terms, today, latePct);
+    const o = personOverdue(p, claims, rates, floor, terms, today, latePct, policyDate);
     count += o.count;
     total += o.total;
   }

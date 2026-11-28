@@ -21,7 +21,7 @@ function Header({ sheet }: { sheet: string }) {
   const cap = useCap(sheet);
   const terms = useTerms(sheet);
   const due = sheetDue(people, claims, rates, today, floor, late, cap);
-  const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct);
+  const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate);
   return (
     <header data-testid="header">
       People: <strong data-testid="header-people-count">{people.length}</strong>

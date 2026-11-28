@@ -2,6 +2,7 @@ package net.officefloor.hq.app.claims;
 
 import java.util.Collection;
 import java.util.Set;
+import net.officefloor.hq.app.settings.SettingService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -19,14 +20,18 @@ public class BulkSettleService {
 
     private final BulkOpenService bulkOpen;
     private final ClaimService claimService;
+    private final SettingService settings;
 
-    public BulkSettleService(BulkOpenService bulkOpen, ClaimService claimService) {
+    public BulkSettleService(BulkOpenService bulkOpen, ClaimService claimService, SettingService settings) {
         this.bulkOpen = bulkOpen;
         this.claimService = claimService;
+        this.settings = settings;
     }
 
     public Result settle(String sheetId, String user, Collection<Long> ids) {
         Set<Long> selected = Set.copyOf(ids);
+        // a viewer's bulk action goes through with nothing done: every selected claim refused
+        if (!settings.roleOf(sheetId, user).mayChange()) return new Result(0, selected.size());
         int settled = 0;
         for (Claim c : bulkOpen.inListOrder(sheetId, selected)) {
             try {

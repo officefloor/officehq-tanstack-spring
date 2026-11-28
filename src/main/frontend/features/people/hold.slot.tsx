@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+import { usePersonRowAction } from './rowAction';
 import { peopleKey, usePeople, type Person } from './people';
 
 function HoldHead() {
@@ -28,6 +29,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
+  const rowActionTaken = usePersonRowAction(sheet, personId, hold.reset);
   const holds = person?.holds ?? [];
 
   return (
@@ -67,6 +69,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
         onClick={() =>
           once(() => {
             hold.reset();
+            rowActionTaken();
             return hold.mutateAsync({ from: from.trim(), to: to.trim() });
           })
         }

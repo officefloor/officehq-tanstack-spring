@@ -184,7 +184,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
   );
 }
 
-// The roles the sheet gives user names (any name not listed is a clerk), and a form that assigns one.
+// The roles the sheet gives user names (any name not listed is a clerk; a viewer sees everything and changes nothing), and a form that assigns one.
 function RolesPanel({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const roles = useRoles(sheet);
@@ -250,7 +250,7 @@ function RolesPanel({ sheet }: { sheet: string }) {
           <input
             data-testid="role-form-role"
             list="role-options"
-            placeholder="clerk or steward"
+            placeholder="clerk, steward or viewer"
             value={role}
             onChange={(e) => {
               setRole(e.target.value);
@@ -268,7 +268,7 @@ function RolesPanel({ sheet }: { sheet: string }) {
         </button>
         {save.isError && (
           <span data-testid="role-form-error" role="alert">
-            {' '}Enter a user name and a role: clerk or steward.
+            {' '}Enter a user name and a role: clerk, steward or viewer (a viewer sees everything and changes nothing).
           </span>
         )}
       </form>

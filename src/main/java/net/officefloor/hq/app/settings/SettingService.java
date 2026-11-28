@@ -92,6 +92,7 @@ public class SettingService {
     @Transactional(readOnly = true)
     public boolean may(String sheetId, String user, String action) {
         Role role = roleOf(sheetId, user);
+        if (!role.mayChange()) return false;
         java.util.Set<Role> allowed = value(sheetId, Setting.permOf(action)).filter(v -> !v.isBlank())
                 .map(v -> {
                     java.util.Set<Role> rs = java.util.EnumSet.noneOf(Role.class);

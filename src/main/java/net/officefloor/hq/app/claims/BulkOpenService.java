@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Set;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.settings.SettingService;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,15 +27,20 @@ public class BulkOpenService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final ClaimService claimService;
+    private final SettingService settings;
 
-    public BulkOpenService(ClaimRepository claims, PersonRepository people, ClaimService claimService) {
+    public BulkOpenService(ClaimRepository claims, PersonRepository people, ClaimService claimService,
+                           SettingService settings) {
         this.claims = claims;
         this.people = people;
         this.claimService = claimService;
+        this.settings = settings;
     }
 
     public Result open(String sheetId, String user, Collection<Long> ids) {
         Set<Long> selected = Set.copyOf(ids);
+        // a viewer's bulk action goes through with nothing done: every selected claim refused
+        if (!settings.roleOf(sheetId, user).mayChange()) return new Result(0, selected.size());
         int opened = 0;
         for (Claim c : inListOrder(sheetId, selected)) {
             try {

@@ -164,8 +164,7 @@ public class ClaimService {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = personOf(sheetId, claim.getPersonId());
         claim.setDeferredUntil(until);
-        // a deferred claim is left unbound by a statement
-        claim.bind(false, null);
+        // deferring keeps the figure a statement already bound it to; a statement taken while it is deferred leaves it unbound
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.deferred(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
