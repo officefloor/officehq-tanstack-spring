@@ -8,10 +8,13 @@ import type { Claim } from '../claims/claims';
 import { ratesOn } from '../rates/rates';
 import type { Rate } from '../rates/rates';
 import { personDueTotal } from '../rates/rates.slot';
+import { claimDue } from '../rates/rates';
+import { claimPeriodDate, periodOf } from '../periods/periods';
+import type { Period } from '../periods/periods';
 import { lateOf } from '../sheet/sheet';
 import type { SheetInfo } from '../sheet/sheet';
 
-// Downloads the sheet's people as a CSV file: name, grade in force today, retired-from (or nothing)
+// Downloads the sheet's people (and, by a second button, its claims) as a CSV file: name, grade in force today, retired-from (or nothing)
 // and due-total as shown — one line per person in list order, retired people included. The sheet
 // is re-read from the store when the button is pressed, so the file holds what it holds now.
 
@@ -32,6 +35,31 @@ export function peopleCsv(info: SheetInfo, people: Person[], claims: Claim[], ra
       p.retiredFrom ?? '',
       personDueTotal(p, claims, rates, byGrade, info.floor, late),
     ]);
+  }
+  return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+}
+
+/**
+ * The claims as CSV: a header line, then one line per claim — people in list order (retired people
+ * included), each person's claims oldest first — with number, due and period as the claims list shows them.
+ */
+export function claimsCsv(info: SheetInfo, people: Person[], claims: Claim[], rates: Rate[], periods: Period[]): string {
+  const late = lateOf(info);
+  const lines = [['person', 'number', 'date', 'amount', 'due', 'status', 'period']];
+  for (const p of people) {
+    // claims come newest first: reversed, oldest first
+    const mine = claims.filter((c) => c.personId === p.id).reverse();
+    for (const c of mine) {
+      lines.push([
+        p.name,
+        c.number ?? '',
+        c.date,
+        c.amount,
+        claimDue(c, gradeOn(p, c.date), rates, info.floor, late),
+        c.status,
+        periodOf(periods, claimPeriodDate(c))?.name ?? '',
+      ]);
+    }
   }
   return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
 }
@@ -62,6 +90,19 @@ function ExportPeople() {
       saveFile(`people-${sheet}.csv`, peopleCsv(info, people, claims, rates));
     },
   });
+  const exportClaims = useMutation({
+    mutationFn: async () => {
+      const base = `/api/sheets/${encodeURIComponent(sheet)}`;
+      const [info, people, claims, rates, periods] = await Promise.all([
+        getJson<SheetInfo>(base),
+        getJson<Person[]>(`${base}/people`),
+        getJson<Claim[]>(`${base}/claims`),
+        getJson<Rate[]>(`${base}/rates`),
+        getJson<Period[]>(`${base}/periods`),
+      ]);
+      saveFile(`claims-${sheet}.csv`, claimsCsv(info, people, claims, rates, periods));
+    },
+  });
   if (!user || !sheet) return null;
 
   return (
@@ -73,6 +114,14 @@ function ExportPeople() {
         onClick={() => exportPeople.mutate()}
       >
         Export people (CSV)
+      </button>
+      <button
+        type="button"
+        data-testid="export-claims"
+        disabled={exportClaims.isPending}
+        onClick={() => exportClaims.mutate()}
+      >
+        Export claims (CSV)
       </button>
     </section>
   );

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../query/submitOnce';
@@ -81,6 +81,10 @@ function SettingsPanel() {
   const [values, setValues] = useState<Record<Key, string>>(EMPTY);
   const [froms, setFroms] = useState<Record<Key, string>>(EMPTY);
   const [touched, setTouched] = useState<Set<Key>>(new Set());
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
+  const fromsRef = useRef(froms);
+  fromsRef.current = froms;
 
   const save = useMutation({
     mutationFn: async (changes: Change[]) => {
@@ -95,10 +99,17 @@ function SettingsPanel() {
         await queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
       }
     },
-    onSuccess: () => {
-      setValues(EMPTY);
-      setFroms(EMPTY);
-      setTouched(new Set());
+    onSuccess: (_, changes) => {
+      // clear only the fields that were saved and are unchanged since: a field typed into while
+      // the save ran keeps its value (and stays touched) for the next save
+      const saved = (k: Key, vs: Record<Key, string>, fs: Record<Key, string>) => {
+        const c = changes.find((x) => x.key === k);
+        return c !== undefined && vs[k].trim() === c.value && (c.from === undefined || fs[k].trim() === c.from);
+      };
+      const cleared = new Set(KEYS.filter((k) => saved(k, valuesRef.current, fromsRef.current)));
+      setValues((vs) => ({ ...vs, ...Object.fromEntries([...cleared].map((k) => [k, ''])) }));
+      setFroms((fs) => ({ ...fs, ...Object.fromEntries([...cleared].map((k) => [k, ''])) }));
+      setTouched((ts) => new Set([...ts].filter((k) => !cleared.has(k))));
     },
   });
   const submitSave = useSubmitOnce(save);
