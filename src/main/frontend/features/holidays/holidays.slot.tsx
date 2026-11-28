@@ -12,8 +12,8 @@ const holidaysKey = (sheet: string) => ['sheet', sheet, 'holidays'] as const;
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-// The sheet's holidays, by date, and the entry that adds one. A claim's due-by, fixed when it is created, is moved
-// past the holidays on the sheet then (to the next day that is not one); adding a holiday later leaves it as it is.
+// The sheet's holidays, by date, and the entry that adds one. A claim's due-by, fixed when it is created, counts its
+// terms in business days, skipping weekends and the holidays on the sheet then; adding a holiday later leaves it as it is.
 function Holidays({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const holidays = useQuery({

@@ -54,10 +54,10 @@ public class ClaimService {
         this.events = events;
     }
 
-    /** The due-by a claim of the person dated {@code on} is fixed with when it is created: its date plus the terms it
-     *  gets, moved past the sheet's holidays as they are now (the next day that is not a holiday). */
+    /** The due-by a claim of the person dated {@code on} is fixed with when it is created: the terms-th business day
+     *  after its date, skipping Saturdays, Sundays and the sheet's holidays as they are now. */
     private LocalDate dueByOf(String sheetId, Person person, LocalDate on) {
-        return holidays.pastHolidays(sheetId, on.plusDays(figures.terms(sheetId, person, on)));
+        return holidays.businessDaysAfter(sheetId, on, figures.terms(sheetId, person, on));
     }
 
     /** Every claim on the sheet, newest first. */
@@ -68,7 +68,7 @@ public class ClaimService {
 
     /** Add a claim to a person on the sheet; a blank date takes the sheet's entry date while it is set, otherwise the
      *  sheet's today. Refused (409, nothing written) when
-     *  its due-by (its date plus the terms it gets) falls inside a closed period, or after the person's retirement date. */
+     *  its due-by (the terms it gets, counted in business days after its date) falls inside a closed period, or after the person's retirement date. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note,
                      String corrects) {
