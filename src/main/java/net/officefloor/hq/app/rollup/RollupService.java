@@ -255,6 +255,39 @@ public class RollupService {
                 trimmedSum(overdues).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
     }
 
+    /** A person's score as the screen shows it: name and whole-number score. */
+    public record Score(String name, String score) {
+    }
+
+    /**
+     * Each person's score as the store holds the sheet now, by id in list order: their settled figures
+     * (the due of their counted SETTLED claims; 0.00 while their due-total is n/a) divided by 100, less
+     * 5 for every counted overdue claim, rounded half to even to a whole number.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, Score> scores(String sheetId) {
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElse(null);
+        List<Rate> sheetRates = chainRates(sheetId);
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Late late = late(sheetId);
+        Map<Long, Score> scores = new LinkedHashMap<>();
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            List<Claim> counted = sheetClaims.stream()
+                    .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
+            boolean noRateToday = today == null || inForce(sheetRates, p.gradeOn(today), today).isEmpty();
+            boolean anyFigure = counted.stream().anyMatch(c -> keepsFigure(sheetRates, late, p, c, today, sheetClaims));
+            BigDecimal settled = noRateToday && !anyFigure ? zero()
+                    : counted.stream().filter(c -> c.getStatus() == ClaimStatus.SETTLED)
+                            .map(c -> figure(sheetRates, late, p, c, sheetClaims)).filter(Objects::nonNull)
+                            .reduce(zero(), BigDecimal::add);
+            long overdue = counted.stream().filter(c -> late.overdue(c, p.gradeOn(c.getDate()))).count();
+            BigDecimal score = settled.divide(BigDecimal.valueOf(100))
+                    .subtract(BigDecimal.valueOf(5 * overdue)).setScale(0, RoundingMode.HALF_EVEN);
+            scores.put(p.getId(), new Score(p.getName(), score.toPlainString()));
+        }
+        return scores;
+    }
+
     /** Whether a claim corrects another (a correction is left out of claimed, not out of due). */
     static boolean corrects(Claim c) {
         return c.isCorrection() || (c.getCorrects() != null && !c.getCorrects().isBlank());

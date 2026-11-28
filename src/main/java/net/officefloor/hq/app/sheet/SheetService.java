@@ -169,7 +169,9 @@ public class SheetService {
      * Change the sheet's today. With grace days set, every open period whose to-date plus the grace
      * days is before the new today is then closed (see {@link TodayChanged}). The sheet as it stands
      * before the change is recorded in its history, so a statement can be taken as of a past date,
-     * and a SNAPSHOT line is written per person (in list order) with their due-total on the day left.
+     * and a SNAPSHOT line is written per person (in list order) with their due-total on the day left;
+     * while the score log is on, a SCORE line per person (in list order) with their score on the day
+     * left comes first.
      */
     @Transactional
     public Sheet setToday(String id, LocalDate today, String by) {
@@ -179,6 +181,12 @@ public class SheetService {
             history.record(sheet, sheet.getToday(), today);
             // each person's due-total as it stood on the day being left, before any period closes
             LocalDate left = sheet.getToday();
+            // while the score log is on, each person's score as it stood on the day being left
+            if (settings(id).scoreLog()) {
+                for (RollupService.Score sc : rollup.scores(id).values()) {
+                    audit.change("SCORE", id, by, "name", sc.name(), "score", sc.score());
+                }
+            }
             for (var e : before.people().entrySet()) {
                 RollupService.Figures f = e.getValue();
                 snapshots.save(new PersonSnapshot(id, e.getKey(), left, f.dueTotal()));

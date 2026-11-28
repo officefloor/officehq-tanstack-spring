@@ -35,6 +35,9 @@ public final class Settings {
     public static final String SCORE_MID = "score-mid";
     /** The score bands' high threshold: a whole number (may be negative), not dated; none: no bands. */
     public static final String SCORE_HIGH = "score-high";
+    /** The score log switch: on, or blank (off), not dated. While on, a change of today writes a SCORE line per person. */
+    public static final String SCORE_LOG = "score-log";
+    public static final String ON = "on";
     /** A grade's grace days: grace-&lt;grade&gt;, a whole number, dated; none: no grace. */
     public static final String GRADE_GRACE_PREFIX = "grace-";
     /** Entry date: a date, not dated; none: off (a new claim's default date is the sheet's today). */
@@ -245,6 +248,11 @@ public final class Settings {
     public Integer scoreHigh() {
         String v = valueOn(SCORE_HIGH, null);
         return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** Whether the score log is on (not dated). */
+    public boolean scoreLog() {
+        return ON.equals(valueOn(SCORE_LOG, null));
     }
 
     /** The sheet's entry date (not dated); none: off. */

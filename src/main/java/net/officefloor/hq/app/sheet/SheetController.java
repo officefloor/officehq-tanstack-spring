@@ -45,7 +45,7 @@ public class SheetController {
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
             String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh) {
+            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh, String scoreLog) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -93,7 +93,7 @@ public class SheetController {
                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
                     settings.reviewSla(), String.join(",", settings.proofKinds()),
                     settings.defaultGradeRecorded(), gradeClerkLimit,
-                    settings.scoreMid(), settings.scoreHigh());
+                    settings.scoreMid(), settings.scoreHigh(), settings.scoreLog() ? Settings.ON : null);
         }
     }
 
@@ -538,6 +538,24 @@ public class SheetController {
             @Valid @RequestBody ScoreThresholdForm body) {
         return view(service.setUndated(id.trim(), Settings.SCORE_HIGH,
                 body.thresholdValue() == null ? null : body.thresholdValue().toString(), body.by().trim()));
+    }
+
+    /** The score log switch's new value: on, or blank: off. */
+    public record SwitchForm(
+            @Size(max = 30) @Pattern(regexp = "\\s*(on)?\\s*") String value,
+            @Size(max = 30) String from,
+            @NotBlank @Size(max = 100) String by) {
+
+        String switchValue() {
+            return value == null || value.isBlank() ? null : value.trim();
+        }
+    }
+
+    /** Change the sheet's score log switch (on; blank: off); not dated. */
+    @PutMapping("/{id}/settings/score-log")
+    public SheetView setScoreLog(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody SwitchForm body) {
+        return view(service.setUndated(id.trim(), Settings.SCORE_LOG, body.switchValue(), body.by().trim()));
     }
 
     /** Change the sheet's pot (an amount, two decimals; blank: none); not dated. */
