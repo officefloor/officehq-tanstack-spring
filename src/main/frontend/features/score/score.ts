@@ -14,3 +14,15 @@ export function scoreOf(settled: string, overdueCount: number): string {
   if (twice > unit || (twice === unit && q % 2n !== 0n)) q += n < 0n ? -1n : 1n;
   return q.toString();
 }
+
+/**
+ * A person's band from their score: HIGH at or above the high threshold, MID at or above the mid
+ * one, else LOW; blank while either threshold is blank.
+ */
+export function bandOf(score: string, mid: number | null | undefined, high: number | null | undefined): string {
+  if (mid == null || high == null) return '';
+  const n = BigInt(score);
+  if (n >= BigInt(high)) return 'HIGH';
+  if (n >= BigInt(mid)) return 'MID';
+  return 'LOW';
+}

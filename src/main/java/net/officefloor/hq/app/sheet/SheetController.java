@@ -45,7 +45,7 @@ public class SheetController {
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
             String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds, String defaultGrade,
-            Map<String, String> gradeClerkLimit) {
+            Map<String, String> gradeClerkLimit, Integer scoreMid, Integer scoreHigh) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -92,7 +92,8 @@ public class SheetController {
                     settings.alertThreshold() == null ? null : settings.alertThreshold().toPlainString(),
                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
                     settings.reviewSla(), String.join(",", settings.proofKinds()),
-                    settings.defaultGradeRecorded(), gradeClerkLimit);
+                    settings.defaultGradeRecorded(), gradeClerkLimit,
+                    settings.scoreMid(), settings.scoreHigh());
         }
     }
 
@@ -183,6 +184,17 @@ public class SheetController {
         }
 
         Integer termsValue() {
+            return value == null || value.isBlank() ? null : Integer.valueOf(value.trim());
+        }
+    }
+
+    /** A score threshold's new value: a whole number (may be negative), or blank: none. */
+    public record ScoreThresholdForm(
+            @Size(max = 30) @Pattern(regexp = "\\s*(-?\\d{1,9})?\\s*") String value,
+            @Size(max = 30) String from,
+            @NotBlank @Size(max = 100) String by) {
+
+        Integer thresholdValue() {
             return value == null || value.isBlank() ? null : Integer.valueOf(value.trim());
         }
     }
@@ -510,6 +522,22 @@ public class SheetController {
             @Valid @RequestBody GradeTermsForm body) {
         return view(service.setUndated(id.trim(), Settings.REVIEW_SLA,
                 body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
+    }
+
+    /** Change the sheet's score mid threshold (a whole number; blank: none); not dated. */
+    @PutMapping("/{id}/settings/score-mid")
+    public SheetView setScoreMid(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody ScoreThresholdForm body) {
+        return view(service.setUndated(id.trim(), Settings.SCORE_MID,
+                body.thresholdValue() == null ? null : body.thresholdValue().toString(), body.by().trim()));
+    }
+
+    /** Change the sheet's score high threshold (a whole number; blank: none); not dated. */
+    @PutMapping("/{id}/settings/score-high")
+    public SheetView setScoreHigh(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody ScoreThresholdForm body) {
+        return view(service.setUndated(id.trim(), Settings.SCORE_HIGH,
+                body.thresholdValue() == null ? null : body.thresholdValue().toString(), body.by().trim()));
     }
 
     /** Change the sheet's pot (an amount, two decimals; blank: none); not dated. */

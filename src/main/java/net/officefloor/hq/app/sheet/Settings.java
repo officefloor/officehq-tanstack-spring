@@ -31,6 +31,10 @@ public final class Settings {
     public static final String ESCALATE_AFTER = "escalate-after";
     /** Review SLA: a whole number of days, not dated; none: no SLA (no REVIEW claim is late). */
     public static final String REVIEW_SLA = "review-sla";
+    /** The score bands' mid threshold: a whole number (may be negative), not dated; none: no bands. */
+    public static final String SCORE_MID = "score-mid";
+    /** The score bands' high threshold: a whole number (may be negative), not dated; none: no bands. */
+    public static final String SCORE_HIGH = "score-high";
     /** A grade's grace days: grace-&lt;grade&gt;, a whole number, dated; none: no grace. */
     public static final String GRADE_GRACE_PREFIX = "grace-";
     /** Entry date: a date, not dated; none: off (a new claim's default date is the sheet's today). */
@@ -228,6 +232,18 @@ public final class Settings {
     /** The sheet's review SLA in days (not dated); none: no SLA. */
     public Integer reviewSla() {
         String v = valueOn(REVIEW_SLA, null);
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The sheet's score mid threshold (not dated); none: no bands. */
+    public Integer scoreMid() {
+        String v = valueOn(SCORE_MID, null);
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The sheet's score high threshold (not dated); none: no bands. */
+    public Integer scoreHigh() {
+        String v = valueOn(SCORE_HIGH, null);
         return v == null ? null : Integer.valueOf(v);
     }
 
