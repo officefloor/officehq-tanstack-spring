@@ -1,0 +1,52 @@
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 614732bd..3aaf7860 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -119,7 +119,7 @@ function addDays(date: string, days: number): string {
+ }
+ 
+ /** An OPEN (or PENDING) claim's late charge in hundredths: for every full 30 days its due-by (fixed
+- *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure, rounded by the claim's policy rounding, the charges added up. Never bound by a statement: it follows the
++ *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure plus the charges of the boundaries before it (compounding), rounded by the claim's policy rounding, the charges added up. Never bound by a statement: it follows the
+  *  sheet's today; 0 when not overdue. */
+ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: string; status?: string; amount?: string; deferred?: boolean }, figure: bigint, late: Late | undefined, grace = 0): bigint {
+   if (late === undefined || late.today === undefined || !(claim.status === 'OPEN' || claim.status === 'PENDING')) return 0n;
+@@ -135,7 +135,7 @@ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: st
+   for (let n = 1; n <= periods; n++) {
+     const pct = late.pct(addDays(dueBy, 30 * n));
+     if (hundredths(pct) === 0n) continue;
+-    total += dueOn(figure, pct, halfUp);
++    total += dueOn(figure + total, pct, halfUp); // compounding: on the figure plus the charges before it
+   }
+   return total;
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+index 6adac55a..7bfe140e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+@@ -207,7 +207,7 @@ public class ClaimFigures {
+     }
+ 
+     /** An OPEN (or PENDING) claim's late charge: for every full 30 days its due-by (fixed
+-     *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure},
++     *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure} plus the charges of the boundaries before it (compounding),
+      *  rounded by the claim's {@link #rounding}, the charges added up; never bound by a statement, it follows the
+      *  sheet's today. Zero when not overdue. */
+     private static BigDecimal lateCharge(Book book, Person person, Claim claim, BigDecimal figure) {
+@@ -226,13 +226,14 @@ public class ClaimFigures {
+         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
+         if (periods <= 0) return zero;
+         // one charge per full 30 days overdue: the late percent in force on that boundary (the due-by plus 30, 60, 90 ...
+-        // days) of the figure, each rounded like the claim, the charges added up
++        // days) of the figure plus the charges of the boundaries before it, each rounded like the claim, the charges added up
+         RoundingMode mode = rounding(book, claim);
+         BigDecimal total = zero;
+         for (long n = 1; n <= periods; n++) {
+             BigDecimal pct = latePct(book, dueBy.plusDays(30 * n));
+             if (pct.signum() == 0) continue;
+-            total = total.add(figure.multiply(pct).movePointLeft(2).setScale(2, mode));
++            // compounding: charged on the figure plus the charges of the boundaries before it
++            total = total.add(figure.add(total).multiply(pct).movePointLeft(2).setScale(2, mode));
+         }
+         return total;
+     }
