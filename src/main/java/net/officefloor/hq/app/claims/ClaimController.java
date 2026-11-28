@@ -66,13 +66,19 @@ public class ClaimController {
         BigDecimal amountValue() { return new BigDecimal(amount.trim()); }
     }
 
+    /** The claims selected to open together. */
+    public record BulkOpenForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids) {}
+
     private final ClaimService service;
     private final QuickAddService quickAdd;
+    private final BulkOpenService bulkOpen;
 
     private final ClaimFigures figures;
 
-    public ClaimController(ClaimService service, QuickAddService quickAdd, ClaimFigures figures) {
+    public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
+                           ClaimFigures figures) {
         this.service = service;
+        this.bulkOpen = bulkOpen;
         this.quickAdd = quickAdd;
         this.figures = figures;
     }
@@ -123,6 +129,13 @@ public class ClaimController {
     @PostMapping("/claims/{id}/open")
     public ClaimView open(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.OPEN));
+    }
+
+    /** Open the selected claims together, in list order; each that cannot be opened is left as it is. */
+    @PostMapping("/claims/bulk-open")
+    public BulkOpenService.Result bulkOpen(@PathVariable @Pattern(regexp = ID) String sheet,
+                                           @Valid @RequestBody BulkOpenForm body, HttpSession session) {
+        return bulkOpen.open(sheet, CurrentUser.require(session), body.ids());
     }
 
     /** Settle an OPEN claim. */
