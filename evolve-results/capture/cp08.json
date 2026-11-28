@@ -1,0 +1,80 @@
+{
+  "checkpoint": 8,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp08_workflow",
+  "phase": "early",
+  "type": "mutative",
+  "mutates": [
+    5,
+    6,
+    7
+  ],
+  "replaced_tests": [
+    "cp05_claims.spec.ts::claims",
+    "cp05_claims.spec.ts::claims scenario 1",
+    "cp05_claims.spec.ts::claims scenario 2",
+    "cp05_claims.spec.ts::claims scenario 3",
+    "cp06_audit.spec.ts::audit scenario 1",
+    "cp06_audit.spec.ts::audit scenario 2",
+    "cp06_audit.spec.ts::audit scenario 3",
+    "cp07_rates-and-due.spec.ts::rates and due",
+    "cp07_rates-and-due.spec.ts::rates and due scenario 1",
+    "cp07_rates-and-due.spec.ts::rates and due scenario 2",
+    "cp07_rates-and-due.spec.ts::rates and due scenario 3"
+  ],
+  "request": {
+    "spec": "A claim now has a status. It starts as DRAFT; it can be opened (OPEN) and then settled\n(SETTLED); a DRAFT or OPEN claim can be voided (VOID). A SETTLED or VOID claim cannot change\nstatus, and the buttons for a change that is not allowed are refused with an error on the claim.\nOnly OPEN and SETTLED claims count toward claimed, due-total and every total; drafts and voided\nclaims do not. Show each claim's status. Every status change writes an audit line: CLAIM_OPENED,\nCLAIM_SETTLED or CLAIM_VOIDED, each with person=<name> amount=<amount> date=<date>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA claim now has a status. It starts as DRAFT; it can be opened (OPEN) and then settled\n(SETTLED); a DRAFT or OPEN claim can be voided (VOID). A SETTLED or VOID claim cannot change\nstatus, and the buttons for a change that is not allowed are refused with an error on the claim.\nOnly OPEN and SETTLED claims count toward claimed, due-total and every total; drafts and voided\nclaims do not. Show each claim's status. Every status change writes an audit line: CLAIM_OPENED,\nCLAIM_SETTLED or CLAIM_VOIDED, each with person=<name> amount=<amount> date=<date>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "2e6f005b9e3b72b28b21d1679ca4d73a1262c1cb",
+  "reset_sha": "",
+  "preagent_sha": "5d918c680c4d7df0f813dd63b0b9a509f072fd7c",
+  "prev_sha": "5d918c680c4d7df0f813dd63b0b9a509f072fd7c",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7082054,
+    "input_tokens": 24,
+    "output_tokens": 7018,
+    "cache_read_tokens": 537027,
+    "cache_creation_tokens": 57543,
+    "num_turns": 13,
+    "duration_ms": 187063,
+    "duration_api_ms": 63931,
+    "model": "claude-opus-5-5",
+    "session_id": "81b60a28-2d32-4679-8cfc-3e4bc7797504",
+    "stop_reason": "success",
+    "result_text": "Claims now have a status, and all 4 tests in `bin/e2e` pass.\n\n**How it works:**\n- **Stored data:** a new migration, `V7__claim_status.sql`, adds a `status` column to claims. It defaults to `DRAFT` and only accepts DRAFT, OPEN, SETTLED or VOID.\n- **Server:**\n  - A new `ClaimStatus` enum holds the allowed moves: DRAFT\u2192OPEN, OPEN\u2192SETTLED, and DRAFT or OPEN\u2192VOID.\n  - Three new endpoints, `POST /claims/{id}/open`, `/settle` and `/void`, call `ClaimService.changeStatus`.\n  - A change that isn't allowed is refused with a 409 and writes nothing.\n  - An allowed change writes `CLAIM_OPENED`, `CLAIM_SETTLED` or `CLAIM_VOIDED` with `person=<name> amount=<amount> date=<date>` to the audit file.\n  - The claim data the server returns now includes the status.\n- **Front end:**\n  - Each claim row shows its status and has Open, Settle and Void buttons.\n  - A refused change shows an error on that claim. The error goes away on the next action on that row, including opening its editor.\n  - Claimed, due-total and both overall totals count only OPEN and SETTLED claims. Each claim's own due is still shown whatever its status, because the test expects that.\n\n**Choices to be aware of:**\n- **All three buttons always show.** The server decides whether a change is allowed, so a user looking at an out-of-date page still gets the error rather than a silent change.\n- **Editing isn't locked by status.** The request doesn't say whether SETTLED or VOID claims can still be edited, so they can, as before.\n- **Simultaneous changes aren't guarded.** If two users change the same claim at the same moment, both changes could go through, because claims have no version check.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7082054,
+        "num_turns": 13,
+        "duration_ms": 187063,
+        "duration_api_ms": 63931,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp08.agent.jsonl",
+  "agent_diff_file": "cp08.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
