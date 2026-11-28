@@ -247,7 +247,10 @@ public class PersonService {
         if (termsFrom != null) {
             termsChanged = person.setTermsFrom(terms, termsFrom);
         } else {
-            termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+            // a change of the terms from the beginning of time, or terms other than those the row
+            // showed (in force on the sheet's today), is a change of the person's terms
+            termsChanged = !java.util.Objects.equals(terms, person.getTerms())
+                    || !java.util.Objects.equals(terms, person.termsOn(today));
             person.setTerms(terms);
         }
         boolean contactChanged = !java.util.Objects.equals(contact, person.getContact());
