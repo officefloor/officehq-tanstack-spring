@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson } from '../../api/http';
+import { deleteJson, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { claimsKey } from '../claims/claims';
@@ -29,7 +29,21 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
       ]);
     },
   });
-  const rowActionTaken = usePersonRowAction(sheet, personId, take.reset);
+  // a steward cancels the person's last statement: the claims it bound are live again
+  const cancel = useMutation({
+    mutationFn: () =>
+      deleteJson<Statement>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/statements/last`),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: statementsKey(sheet) }),
+        qc.invalidateQueries({ queryKey: claimsKey(sheet) }),
+      ]);
+    },
+  });
+  const rowActionTaken = usePersonRowAction(sheet, personId, () => {
+    take.reset();
+    cancel.reset();
+  });
 
   return (
     <td>
@@ -43,13 +57,34 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
         onClick={() =>
           once(() => {
             take.reset();
+            cancel.reset();
             rowActionTaken();
             return take.mutateAsync();
           })
         }
       >
         Statement
+      </button>{' '}
+      <button
+        type="button"
+        data-testid="person-unstate"
+        disabled={cancel.isPending}
+        onClick={() =>
+          once(() => {
+            take.reset();
+            cancel.reset();
+            rowActionTaken();
+            return cancel.mutateAsync();
+          })
+        }
+      >
+        Cancel statement
       </button>
+      {cancel.isError && (
+        <span data-testid="person-error" role="alert">
+          {' '}The statement could not be cancelled.
+        </span>
+      )}
       {take.isError && (
         <span data-testid="person-error" role="alert">
           {' '}The statement could not be taken.

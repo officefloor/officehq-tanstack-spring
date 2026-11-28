@@ -12,6 +12,8 @@ import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.rollup.Rollup;
+import net.officefloor.hq.app.settings.Role;
+import net.officefloor.hq.app.settings.SettingService;
 import net.officefloor.hq.app.settings.Setting;
 import net.officefloor.hq.app.settings.DatedSettings;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -33,10 +35,13 @@ public class StatementService {
     private final Rollup rollup;
     private final DatedSettings settings;
     private final ApplicationEventPublisher events;
+    private final SettingService roles;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
                             ClaimService claimService, RateRepository rates, SheetService sheets,
-                            Rollup rollup, DatedSettings settings, ApplicationEventPublisher events) {
+                            Rollup rollup, DatedSettings settings, ApplicationEventPublisher events,
+                            SettingService roles) {
+        this.roles = roles;
         this.settings = settings;
         this.statements = statements;
         this.people = people;
@@ -96,5 +101,33 @@ public class StatementService {
                 dueTotal == null ? "n/a" : dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), counted.size()));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /**
+     * A steward cancels the person's last statement: it is removed, and the claims it bound are live again (a figure
+     * a statement before it bound is not restored). Refused (403, nothing written) when the user is not a steward;
+     * (409) when the person has no statement.
+     */
+    @Transactional
+    public Statement cancel(String sheetId, String user, long personId) {
+        sheets.load(sheetId, user);
+        if (roles.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward cancels a statement");
+        }
+        Person person = people.lockByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Statement last = statements.findFirstBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no statement to cancel"));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        List<Claim> bound = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId).stream()
+                .filter(Claim::isStated).toList();
+        bound.forEach(c -> c.bind(false, null));
+        claims.saveAllAndFlush(bound);
+        statements.delete(last);
+        statements.flush();
+        events.publishEvent(new StatementCancelled(sheetId, user, person.getName(),
+                last.getDueTotal() == null ? "n/a" : last.getDueTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString()));
+        rollup.audit(sheetId, user, before);
+        return last;
     }
 }

@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import java.math.RoundingMode;
 import java.util.List;
 import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,5 +45,12 @@ public class StatementController {
     public StatementView take(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
                               HttpSession session) {
         return StatementView.of(service.take(sheet, CurrentUser.require(session), personId));
+    }
+
+    /** Cancel the person's last statement (steward only). */
+    @DeleteMapping("/people/{personId}/statements/last")
+    public StatementView cancel(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
+                                HttpSession session) {
+        return StatementView.of(service.cancel(sheet, CurrentUser.require(session), personId));
     }
 }
