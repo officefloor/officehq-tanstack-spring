@@ -228,6 +228,17 @@ function ClaimActions({
     },
   });
   const submitRedate = useSubmitOnce(redate);
+  // set a DRAFT, OPEN or PENDING claim's due-by directly (a steward): it stays as set
+  const [newDueBy, setNewDueBy] = useState('');
+  const setDueBy = useMutation({
+    mutationFn: (date: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/due-by`, { by: user, date }),
+    onSuccess: () => setNewDueBy(''),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitDueBy = useSubmitOnce(setDueBy);
   // change a DRAFT's amount in the row: saved through the claim editor's endpoint (same rules, same
   // CLAIM_EDITED record), keeping the claim's date, note and corrects as they are
   const [inlineAmount, setInlineAmount] = useState('');
@@ -290,11 +301,32 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
     assignReview.reset();
     submitRedate(newDate.trim());
+  };
+  const setDueByClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    waive.reset();
+    holdToggle.reset();
+    comment.reset();
+    split.reset();
+    partSettle.reset();
+    redate.reset();
+    setDueBy.reset();
+    inline.reset();
+    lineAdd.reset();
+    shareAdd.reset();
+    assignReview.reset();
+    submitDueBy(newDueBy.trim());
   };
   const splitClaim = () => {
     setEditRefused(false);
@@ -309,6 +341,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -328,6 +361,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -347,6 +381,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -366,6 +401,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -385,6 +421,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -404,6 +441,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -423,6 +461,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -441,6 +480,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -460,6 +500,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -480,6 +521,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -498,6 +540,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -517,6 +560,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -537,6 +581,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -556,6 +601,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -574,6 +620,7 @@ function ClaimActions({
     split.reset();
     partSettle.reset();
     redate.reset();
+    setDueBy.reset();
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
@@ -853,6 +900,18 @@ function ClaimActions({
       <button type="button" data-testid="claim-redate" disabled={redate.isPending} onClick={redateClaim}>
         Re-date
       </button>
+      <input
+        data-testid="claim-due-by-new"
+        placeholder="New due-by yyyy-mm-dd"
+        value={newDueBy}
+        onChange={(e) => {
+          setNewDueBy(e.target.value);
+          setDueBy.reset();
+        }}
+      />
+      <button type="button" data-testid="claim-set-due-by" disabled={setDueBy.isPending} onClick={setDueByClaim}>
+        Set due-by
+      </button>
       {inline.isError && (
         <span data-testid="claim-error">
           Enter an amount (up to two decimals; a negative amount is a correction and must give the number of a settled claim of this person it corrects); only a draft claim whose due-by is outside any closed period can be edited, not by a viewer, and not while another user has its editor open.
@@ -866,6 +925,11 @@ function ClaimActions({
       {redate.isError && (
         <span data-testid="claim-error">
           Only a steward can re-date a claim, and only an open or pending one, to a date (yyyy-mm-dd) not after its person retired; a claim whose due-by is in a closed period cannot be re-dated.
+        </span>
+      )}
+      {setDueBy.isError && (
+        <span data-testid="claim-error">
+          Only a steward can set a claim's due-by, and only a draft, open or pending one's, to a date (yyyy-mm-dd); neither its due-by now nor the new one may be in a closed period.
         </span>
       )}
       {split.isError && (

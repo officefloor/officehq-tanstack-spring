@@ -59,7 +59,8 @@ public class HolidayService {
         Set<LocalDate> on = holidays.findBySheetIdOrderByDateAsc(sheetId).stream().map(Holiday::getDate)
                 .collect(Collectors.toSet());
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
-            if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID) {
+            // a due-by a steward set directly stays as set
+            if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID || c.isDueBySet()) {
                 continue;
             }
             LocalDate dueBy = late.dueBy(c);

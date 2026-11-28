@@ -1106,6 +1106,37 @@ public class ClaimService {
         return saved;
     }
 
+    /**
+     * A steward sets a DRAFT, OPEN or PENDING claim's due-by directly. A due-by set so stays as set (a
+     * holiday added later does not move it); overdue, the late charge, grace and the claim's period
+     * follow it. Refused (409) for a user who is not a steward, a claim of any other status, and a claim
+     * whose due-by now or new due-by is in a closed period.
+     */
+    @Transactional
+    public Claim setDueBy(String sheetId, Long id, LocalDate dueBy, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward sets a claim's due-by");
+        }
+        if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus()
+                    + " claim's due-by cannot be set; only a DRAFT, OPEN or PENDING one's can");
+        }
+        LocalDate old = rollup.late(sheetId).dueBy(claim);
+        periods.requireOpenOn(sheetId, claim.getPeriodDate());
+        periods.requireOpenOn(sheetId, dueBy);
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setDueBy(dueBy);
+        claim.setDueBySet(true);
+        Claim saved = claims.saveAndFlush(claim);
+        auditClaim("CLAIM_DUE_BY_SET", sheetId, by, person, claim, claim.getNumber(), "old", old, "new", dueBy);
+        rollup.report(sheetId, by, before);
+        return saved;
+    }
+
     /** The sheet's today as the store holds it now (none for a sheet not yet stored). */
     @Transactional(readOnly = true)
     public LocalDate todayOf(String sheetId) {

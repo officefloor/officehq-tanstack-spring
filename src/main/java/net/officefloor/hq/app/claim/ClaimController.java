@@ -584,6 +584,13 @@ public class ClaimController {
         return view(sheet, service.redate(sheet.trim(), id, body.dateValue(), body.by().trim()));
     }
 
+    /** Set a DRAFT, OPEN or PENDING claim's due-by directly (a steward). */
+    @PostMapping("/claims/{id}/due-by")
+    public ClaimView setDueBy(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody RedateForm body) {
+        return view(sheet, service.setDueBy(sheet.trim(), id, body.dateValue(), body.by().trim()));
+    }
+
     /** Split an amount off an OPEN claim into a new OPEN claim: the new claim. */
     @PostMapping("/claims/{id}/split")
     public ClaimView split(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
