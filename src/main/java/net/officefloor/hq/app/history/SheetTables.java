@@ -39,6 +39,7 @@ public class SheetTables {
             new Table("pool_member", BY_SHEET),
             new Table("person_patron", BY_PERSON),
             new Table("person_grade", BY_PERSON),
+            new Table("person_terms", BY_PERSON),
             new Table("person_hold", BY_PERSON),
             new Table("person_retirement", BY_PERSON),
             new Table("person_alias", BY_PERSON),

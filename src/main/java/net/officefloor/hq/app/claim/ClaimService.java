@@ -245,9 +245,10 @@ public class ClaimService {
         return saved;
     }
 
-    /** The terms (days) for a person's claim dated on a date: their own, else their grade's then, else the sheet's then. */
+    /** The terms (days) for a person's claim dated on a date: their own in force then, else their grade's then, else the sheet's then. */
     private int termsFor(String sheetId, Person person, LocalDate on) {
-        return person.getTerms() != null ? person.getTerms() : sheets.termsFor(sheetId, person.gradeOn(on), on);
+        Integer own = person.termsOn(on);
+        return own != null ? own : sheets.termsFor(sheetId, person.gradeOn(on), on);
     }
 
     /**

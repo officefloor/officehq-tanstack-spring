@@ -42,9 +42,16 @@ public class Person {
     @JoinColumn(name = "person_id", nullable = false)
     private List<PersonGrade> grades = new ArrayList<>();
 
-    /** The person's own terms (days); none: their grade's, else the sheet's. */
+    /** The person's own terms (days) from the beginning of time; none: their grade's, else the sheet's. */
     @Column(name = "terms")
     private Integer terms;
+
+    /** The person's own terms recorded from a from-date, each in force until the next one. */
+    @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
+    @JoinColumn(name = "person_id", nullable = false)
+    @Fetch(FetchMode.SUBSELECT)
+    @OrderBy("fromDate")
+    private List<PersonTerms> datedTerms = new ArrayList<>();
 
     /** The person's contact (trimmed, lower-cased); none: no contact. Unique on the sheet. */
     @Column(name = "contact")
@@ -154,8 +161,51 @@ public class Person {
     private static final Comparator<PersonGrade> BY_FROM = Comparator.comparing(PersonGrade::getFromDate,
             Comparator.nullsFirst(Comparator.naturalOrder()));
 
+    /** The person's own terms from the beginning of time (none: their grade's, else the sheet's). */
     public Integer getTerms() {
         return terms;
+    }
+
+    /** The person's own terms recorded from a from-date, earliest first. */
+    public List<PersonTerms> getDatedTerms() {
+        return datedTerms.stream().sorted(Comparator.comparing(PersonTerms::getFromDate)).toList();
+    }
+
+    /**
+     * The person's own terms in force on a date: those with the latest from-date on or before it, else
+     * those from the beginning of time; null: none (their grade's, else the sheet's apply).
+     */
+    public Integer termsOn(LocalDate on) {
+        if (on != null) {
+            PersonTerms best = null;
+            for (PersonTerms t : datedTerms) {
+                if (!t.getFromDate().isAfter(on) && (best == null || t.getFromDate().isAfter(best.getFromDate()))) {
+                    best = t;
+                }
+            }
+            if (best != null) {
+                return best.getTerms();
+            }
+        }
+        return terms;
+    }
+
+    /**
+     * Record the person's own terms (none: cleared) from a date, replacing any recorded from that very
+     * date. Whether anything changed.
+     */
+    public boolean setTermsFrom(Integer terms, LocalDate from) {
+        for (PersonTerms t : datedTerms) {
+            if (t.getFromDate().equals(from)) {
+                if (Objects.equals(t.getTerms(), terms)) {
+                    return false;
+                }
+                t.setTerms(terms);
+                return true;
+            }
+        }
+        datedTerms.add(new PersonTerms(terms, from));
+        return true;
     }
 
     public void setTerms(Integer terms) {
@@ -252,6 +302,9 @@ public class Person {
             p.grades.add(new PersonGrade(g.getGrade(), g.getFromDate()));
         }
         p.terms = terms;
+        for (PersonTerms t : getDatedTerms()) {
+            p.datedTerms.add(new PersonTerms(t.getTerms(), t.getFromDate()));
+        }
         p.contact = contact;
         p.tags = tags;
         for (PersonAlias a : aliases) {

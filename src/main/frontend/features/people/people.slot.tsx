@@ -75,14 +75,18 @@ function ColumnChooser() {
 }
 
 // the grade's from-date: blank takes the sheet's today (an add's grade applies from the beginning of time)
-// terms: the person's own terms (days), blank for none
+// terms: the person's own terms (days), blank for none; termsFrom: the date they apply from (blank:
+// from the beginning of time, so the editor shows the terms from the beginning of time)
 // contact: the person's contact, blank for none
 // tags: comma separated (trimmed, lower-cased, repeats dropped by the server), blank for none
-type Form = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string };
-const EMPTY: Form = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
+type Form = { name: string; grade: string; gradeFrom: string; terms: string; termsFrom: string; contact: string; tags: string };
+const EMPTY: Form = { name: '', grade: 'A', gradeFrom: '', terms: '', termsFrom: '', contact: '', tags: '' };
 
-/** The person's own terms as shown and edited: blank for none. */
+/** The person's own terms in force on the sheet's today, as shown: blank for none. */
 const termsText = (p: Person) => (p.terms === null || p.terms === undefined ? '' : String(p.terms));
+
+/** The person's own terms from the beginning of time, as edited with a blank from-date: blank for none. */
+const baseTermsText = (p: Person) => (p.baseTerms === null || p.baseTerms === undefined ? '' : String(p.baseTerms));
 
 /** The person's tags as shown: sorted, comma and space separated; blank for none. */
 const tagsText = (p: Person) => (p.tags ? p.tags.split(',').join(', ') : '');
@@ -141,6 +145,7 @@ function PeoplePanel() {
         return await putJson<Person>(`${base}/${v.editing.id}`, {
           ...body,
           gradeFrom: v.gradeFrom.trim(),
+          termsFrom: v.termsFrom.trim(),
           version: v.editing.version,
         });
       } catch (e) {
@@ -152,7 +157,7 @@ function PeoplePanel() {
           const current = now.find((p) => p.id === v.editing!.id);
           if (current) {
             setEditing({ id: current.id, version: current.version });
-            setForm({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current), contact: current.contact ?? '', tags: tagsText(current) });
+            setForm({ name: current.name, grade: current.grade, gradeFrom: '', terms: baseTermsText(current), termsFrom: '', contact: current.contact ?? '', tags: tagsText(current) });
           }
         }
         throw e;
@@ -192,7 +197,7 @@ function PeoplePanel() {
   const openEditor = (p: Person) => {
     save.reset();
     setEditing({ id: p.id, version: p.version });
-    setForm({ name: p.name, grade: gradeOn(p, today) ?? p.grade, gradeFrom: '', terms: termsText(p), contact: p.contact ?? '', tags: tagsText(p) });
+    setForm({ name: p.name, grade: gradeOn(p, today) ?? p.grade, gradeFrom: '', terms: baseTermsText(p), termsFrom: '', contact: p.contact ?? '', tags: tagsText(p) });
   };
 
   const cancel = () => {
@@ -233,6 +238,12 @@ function PeoplePanel() {
           placeholder="Terms (days; blank: none)"
           value={form.terms}
           onChange={(e) => change({ terms: e.target.value })}
+        />
+        <input
+          data-testid="person-form-terms-from"
+          placeholder="Terms from yyyy-mm-dd (blank: always)"
+          value={form.termsFrom}
+          onChange={(e) => change({ termsFrom: e.target.value })}
         />
         <input
           data-testid="person-form-contact"

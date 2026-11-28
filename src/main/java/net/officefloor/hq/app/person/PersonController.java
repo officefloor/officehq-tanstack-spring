@@ -31,6 +31,10 @@ public class PersonController {
     public record GradeView(String grade, LocalDate from) {
     }
 
+    /** Terms a person has been given from a from-date (null terms: none). */
+    public record TermsView(Integer terms, LocalDate from) {
+    }
+
     /** One hold on a person, from its from-date to its to-date (null: open-ended). */
     public record HoldView(LocalDate from, LocalDate to) {
     }
@@ -43,20 +47,24 @@ public class PersonController {
     public record UnretireForm(@NotBlank @Size(max = 100) String by) {
     }
 
-    /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded. */
+    /** A person; {@code grade} is the grade in force on the sheet's today, {@code grades} every one recorded;
+     *  {@code terms} are their own terms in force on the sheet's today, {@code baseTerms} those from the
+     *  beginning of time and {@code datedTerms} those recorded from a from-date. */
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
             List<GradeView> grades, Integer terms, String contact, List<String> aliases, boolean clashing,
-            String origin, List<RetirementView> pastRetirements, String tags, List<String> snapshots) {
+            String origin, List<RetirementView> pastRetirements, String tags, List<String> snapshots,
+            Integer baseTerms, List<TermsView> datedTerms) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing,
                 List<String> snapshots) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
-                    p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
+                    p.termsOn(today), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFromDate(), r.getToDate()))
-                            .toList(), p.getTags(), snapshots);
+                            .toList(), p.getTags(), snapshots, p.getTerms(),
+                    p.getDatedTerms().stream().map(t -> new TermsView(t.getTerms(), t.getFromDate())).toList());
         }
     }
 
@@ -69,13 +77,15 @@ public class PersonController {
      * from (blank takes the sheet's today; ignored on an add, whose grade applies from the beginning of
      * time). An edit also carries the version of the person its editor loaded (required for an edit,
      * ignored on an add). Terms are the person's own terms: a whole number of days, 0 to 36500, or blank
-     * for none.
+     * for none; the terms from-date (blank: from the beginning of time; ignored on an add) is the date
+     * they apply from.
      */
     public record PersonForm(
             @NotBlank @Size(max = 200) String name,
             @NotNull @Pattern(regexp = "[ABC]") String grade,
             @Size(max = 20) String gradeFrom,
             @Size(max = 20) String terms,
+            @Size(max = 20) String termsFrom,
             @Size(max = 200) String contact,
             @Size(max = 1000) String tags,
             @NotBlank @Size(max = 100) String by,
@@ -107,6 +117,17 @@ public class PersonController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a tag is at most 200 characters");
             }
             return each.isEmpty() ? null : String.join(",", each);
+        }
+
+        LocalDate termsFromValue() {
+            if (termsFrom == null || termsFrom.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(termsFrom.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "termsFrom must be yyyy-mm-dd");
+            }
         }
 
         LocalDate gradeFromValue() {
@@ -267,7 +288,7 @@ public class PersonController {
         }
         LocalDate gradeFrom = body.gradeFromValue();
         return view(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
-                gradeFrom, body.termsValue(), body.contactValue(), body.tagsValue(), body.by().trim()));
+                gradeFrom, body.termsValue(), body.termsFromValue(), body.contactValue(), body.tagsValue(), body.by().trim()));
     }
 
     /**

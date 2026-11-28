@@ -25,8 +25,12 @@ export type Person = {
   holds: PersonHold[];
   patronIds: number[];
   grades: PersonGrade[];
-  /** The person's own terms (days); null: none (their grade's, else the sheet's, apply). */
+  /** The person's own terms (days) in force on the sheet's today; null: none (their grade's, else the sheet's, apply). */
   terms: number | null;
+  /** The person's own terms from the beginning of time; null: none. */
+  baseTerms: number | null;
+  /** The person's own terms recorded from a from-date (terms null: none), earliest first. */
+  datedTerms: { terms: number | null; from: string }[];
   /** The person's contact (trimmed, lower-cased); null: none. */
   contact: string | null;
   /** The person's tags: lower-case, sorted, comma separated; null: none. */

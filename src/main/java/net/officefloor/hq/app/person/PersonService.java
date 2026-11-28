@@ -167,6 +167,17 @@ public class PersonService {
     @Transactional
     public Person edit(String sheetId, Long id, long version, String name, String grade, LocalDate gradeFrom,
             Integer terms, String contact, String personTags, String by) {
+        return edit(sheetId, id, version, name, grade, gradeFrom, terms, null, contact, personTags, by);
+    }
+
+    /**
+     * Edit a person, as above, recording their terms from a from-date: with one, the terms (none:
+     * cleared) are recorded from that date, keeping those already recorded (replacing any from that
+     * very date); without one, they are their terms from the beginning of time, as before.
+     */
+    @Transactional
+    public Person edit(String sheetId, Long id, long version, String name, String grade, LocalDate gradeFrom,
+            Integer terms, LocalDate termsFrom, String contact, String personTags, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -190,16 +201,22 @@ public class PersonService {
         if (gradeFrom != null || !grade.equals(person.gradeOn(today))) {
             person.setGradeFrom(grade, gradeFrom != null ? gradeFrom : today);
         }
-        boolean termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+        boolean termsChanged;
+        if (termsFrom != null) {
+            termsChanged = person.setTermsFrom(terms, termsFrom);
+        } else {
+            termsChanged = !java.util.Objects.equals(terms, person.getTerms());
+            person.setTerms(terms);
+        }
         boolean contactChanged = !java.util.Objects.equals(contact, person.getContact());
-        person.setTerms(terms);
         person.setContact(contact);
         person.setTags(personTags);
         Person saved = save(person);
         useTags(sheetId, personTags);
         List<Object> fields = new ArrayList<>(List.of("name", name, "grade", saved.gradeOn(today)));
         if (termsChanged) {
-            fields.addAll(List.of("terms", terms == null ? "" : terms));
+            Integer inForce = saved.termsOn(today);
+            fields.addAll(List.of("terms", inForce == null ? "" : inForce));
         }
         if (contactChanged) {
             fields.addAll(List.of("contact", contact == null ? "" : contact));
