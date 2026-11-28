@@ -2,7 +2,7 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { heldIds, usePeople } from '../people/people';
 import { total, useClaims } from './claims';
 
-// A person's claimed: the sum of their counted (OPEN or SETTLED) claims' amounts; while held, SETTLED only.
+// A person's claimed: the sum of their counted (OPEN or SETTLED) claims' amounts; an open one dated within a hold of theirs does not count.
 function ClaimedHead() {
   return <th>Claimed</th>;
 }

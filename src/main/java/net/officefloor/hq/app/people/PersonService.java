@@ -110,16 +110,22 @@ public class PersonService {
         return saved;
     }
 
-    /** Put a person on hold, or take them off hold when held: while held, their OPEN claims count in no live total. */
+    /** Add a hold on a person from {@code from} (blank: the sheet's today) to {@code to} (blank: open-ended): their
+     *  OPEN claims dated within it count in no live total. Refused when the to-date is before the from-date. */
     @Transactional
-    public Person toggleHold(String sheetId, String user, long id) {
+    public Person hold(String sheetId, String user, long id, String from, String to) {
         sheets.load(sheetId, user);
         Person person = people.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        LocalDate start = from == null || from.isBlank() ? sheets.today(sheetId) : parseDate(from);
+        LocalDate end = to == null || to.isBlank() ? null : parseDate(to);
+        if (end != null && end.isBefore(start)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "to-date before from-date");
+        }
         Rollup.Snapshot before = rollup.snapshot(sheetId);
-        person.setHeld(!person.isHeld());
+        person.hold(start, end);
         Person saved = people.saveAndFlush(person);
-        events.publishEvent(PersonChanged.held(user, saved));
+        events.publishEvent(PersonChanged.held(user, saved, start));
         rollup.audit(sheetId, user, before);
         return saved;
     }

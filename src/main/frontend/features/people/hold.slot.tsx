@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -8,24 +9,57 @@ function HoldHead() {
   return <th>Hold</th>;
 }
 
-// Whether the person is on hold, and the button that puts them on hold or takes them off it. While held, their OPEN
-// claims count in no live total (their own, the sheet's, a period's); their SETTLED claims still do.
+// Whether the person has any hold, a line per hold, and the form that adds one from a date (blank: the sheet's today)
+// to an optional date (blank: open-ended). Only their OPEN claims dated within a hold count in no live total (their
+// own, the sheet's, a period's); a claim bound by a statement still does. A hold ends on its to-date.
 function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
   const qc = useQueryClient();
   const people = usePeople(sheet);
   const person = people.data?.find((p) => p.id === personId);
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const once = useSubmitOnce();
   const hold = useMutation({
-    mutationFn: () => postJson<Person>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/hold`, {}),
+    mutationFn: (body: { from: string; to: string }) =>
+      postJson<Person>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/hold`, body),
     onSuccess: async () => {
+      setFrom('');
+      setTo('');
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
     },
   });
-  const held = person?.held ?? false;
+  const holds = person?.holds ?? [];
 
   return (
     <td>
-      <span data-testid="person-hold">{held ? 'yes' : 'no'}</span>{' '}
+      <span data-testid="person-hold">{holds.length > 0 ? 'yes' : 'no'}</span>
+      {holds.length > 0 && (
+        <ul>
+          {holds.map((h, i) => (
+            <li key={i} data-testid="person-hold-line">
+              {h.from ?? '…'} – {h.to ?? '…'}
+            </li>
+          ))}
+        </ul>
+      )}{' '}
+      <input
+        data-testid="person-hold-from"
+        placeholder="from YYYY-MM-DD"
+        value={from}
+        onChange={(e) => {
+          setFrom(e.target.value);
+          hold.reset();
+        }}
+      />
+      <input
+        data-testid="person-hold-to"
+        placeholder="to YYYY-MM-DD"
+        value={to}
+        onChange={(e) => {
+          setTo(e.target.value);
+          hold.reset();
+        }}
+      />
       <button
         type="button"
         data-testid="person-hold-toggle"
@@ -33,15 +67,15 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
         onClick={() =>
           once(() => {
             hold.reset();
-            return hold.mutateAsync();
+            return hold.mutateAsync({ from: from.trim(), to: to.trim() });
           })
         }
       >
-        {held ? 'Release' : 'Hold'}
+        Hold
       </button>
       {hold.isError && (
         <span data-testid="person-error" role="alert">
-          {' '}This person could not be put on or taken off hold.
+          {' '}Enter real dates as YYYY-MM-DD, the to-date not before the from-date.
         </span>
       )}
     </td>

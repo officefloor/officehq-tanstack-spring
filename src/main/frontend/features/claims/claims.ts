@@ -40,11 +40,24 @@ export type Claim = {
   log: string[];
 };
 
-/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do — except the
- *  OPEN and PENDING claims of a person on hold (`held`: the ids of the people on hold). */
-export function counts(c: Claim, held?: Set<number>): boolean {
+/** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
+export type Hold = { from: string | null; to: string | null };
+
+/** The holds of the people on the sheet, by person id. */
+export type Held = Map<number, Hold[]>;
+
+/** Whether a hold covers a date (YYYY-MM-DD). */
+export const covers = (h: Hold, date: string): boolean =>
+  (h.from === null || h.from <= date) && (h.to === null || date <= h.to);
+
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do — except an
+ *  OPEN or PENDING claim dated within one of its person's holds (`held`). A claim bound by a statement counts
+ *  whatever its date. */
+export function counts(c: Claim, held?: Held): boolean {
   if (c.status === 'SETTLED') return true;
-  return isOpen(c) && !(held?.has(c.personId) ?? false);
+  if (!isOpen(c)) return false;
+  if (c.stated && c.status !== 'PENDING') return true;
+  return !(held?.get(c.personId) ?? []).some((h) => covers(h, c.date));
 }
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
@@ -65,7 +78,7 @@ export const AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
 export const CLAIM_AMOUNT = /^-?\d{1,10}(\.\d{1,2})?$/;
 
 /** The sum of the counted claims' amounts, with two decimals; added in whole cents so no rounding creeps in. */
-export function total(claims: Claim[], held?: Set<number>): string {
+export function total(claims: Claim[], held?: Held): string {
   const cents = claims.filter((c) => counts(c, held)).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
 }

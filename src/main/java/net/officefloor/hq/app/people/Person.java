@@ -10,11 +10,14 @@ import jakarta.persistence.CascadeType;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /** A person on a sheet. */
 @Entity
@@ -40,9 +43,11 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
-    /** Whether the person is on hold: while held, their OPEN claims count in no live total. */
-    @Column(name = "held", nullable = false)
-    private boolean held;
+    /** The person's holds, over time: their OPEN claims dated within one count in no live total. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    @OrderBy("id")
+    private Set<PersonHold> holds = new LinkedHashSet<>();
 
     /** Raised by the store on every saved change (optimistic locking). */
     @Version
@@ -75,7 +80,12 @@ public class Person {
     }
     public long getVersion() { return version; }
     public LocalDate getRetiredFrom() { return retiredFrom; }
-    public boolean isHeld() { return held; }
+    /** Whether the person has any hold, whatever its dates. */
+    public boolean isHeld() { return !holds.isEmpty(); }
+    /** The person's holds, in the order they were added. */
+    public List<PersonHold> getHolds() { return List.copyOf(holds); }
+    /** Whether a hold of the person covers {@code date}. */
+    public boolean heldOn(LocalDate date) { return holds.stream().anyMatch(h -> h.covers(date)); }
 
     /** Whether the person is retired: a retirement date is set, whatever the date. */
     public boolean isRetired() { return retiredFrom != null; }
@@ -95,5 +105,6 @@ public class Person {
         grades.add(new PersonGrade(from, grade));
     }
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
-    public void setHeld(boolean held) { this.held = held; }
+    /** Add a hold from {@code from} to {@code to} (null: open-ended). */
+    public void hold(LocalDate from, LocalDate to) { holds.add(new PersonHold(from, to)); }
 }

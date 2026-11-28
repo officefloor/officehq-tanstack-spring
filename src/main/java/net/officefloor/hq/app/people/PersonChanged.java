@@ -2,7 +2,7 @@ package net.officefloor.hq.app.people;
 
 import net.officefloor.hq.app.audit.SheetChange;
 
-/** A person added to, edited on, retired from, held or released on, or given a patron on a sheet. */
+/** A person added to, edited on, retired from, held on, or given a patron on a sheet. */
 public record PersonChanged(String event, String sheetId, String user, String fields) implements SheetChange {
 
     /** {@code grade}: the grade in force on the sheet's today. */
@@ -20,8 +20,8 @@ public record PersonChanged(String event, String sheetId, String user, String fi
                 "name=" + p.getName() + " from=" + p.getRetiredFrom());
     }
 
-    static PersonChanged held(String user, Person p) {
-        return new PersonChanged(p.isHeld() ? "PERSON_HELD" : "PERSON_RELEASED", p.getSheetId(), user, "name=" + p.getName());
+    static PersonChanged held(String user, Person p, java.time.LocalDate from) {
+        return new PersonChanged("PERSON_HELD", p.getSheetId(), user, "name=" + p.getName() + " from=" + from);
     }
 
     static PersonChanged patronAdded(String user, Person p, Person patron) {

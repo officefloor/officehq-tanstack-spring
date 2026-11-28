@@ -76,10 +76,12 @@ public class ClaimFigures {
     }
 
     /** Whether the claim counts in the live totals (claimed, due-totals, the sheet's totals, a period's total): an OPEN or
-     *  PENDING or SETTLED claim, except an OPEN or PENDING one of a person on hold. */
+     *  PENDING or SETTLED claim, except an OPEN or PENDING one dated within one of its person's holds; a claim bound by a
+     *  statement counts whatever its date. */
     public static boolean countsLive(Person person, Claim claim) {
         if (!claim.getStatus().counts()) return false;
-        return !(person.isHeld() && claim.getStatus().isOpen());
+        if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) return true;
+        return !(claim.getStatus().isOpen() && person.heldOn(claim.getDate()));
     }
 
     /** The claim's due: the due fixed when it was settled (its late charge frozen in); otherwise its {@link #boundFigureOf

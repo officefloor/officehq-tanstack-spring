@@ -1,5 +1,5 @@
 import { counts, isOpen, type Claim } from '../claims/claims';
-import { gradesOf, type Person } from '../people/people';
+import { gradesOf, heldOf, type Person } from '../people/people';
 import { claimDue, type Rate } from '../rates/rates';
 
 /** A date (YYYY-MM-DD) plus a number of days, as YYYY-MM-DD; worked in UTC so no time zone shifts it. */
@@ -21,7 +21,7 @@ export function isOverdue(claim: Claim, terms: number, today: string | undefined
  *  their dues in hundredths, late charges included (an n/a due adds nothing). */
 export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: string, terms: number,
                               today: string | undefined, latePct: string): { count: number; total: bigint } {
-  const held = person.held ? new Set([person.id]) : undefined;
+  const held = heldOf(person);
   const late = { pct: latePct, terms, today };
   const overdue = claims.filter((c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today));
   return {

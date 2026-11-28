@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import type { Held, Hold } from '../claims/claims';
 
 export const GRADES = ['A', 'B', 'C'] as const;
 export type Grade = (typeof GRADES)[number];
 
 /** `version` rises with every saved change; a save carries the version its editor loaded. `retiredFrom` is the
  *  date the person is retired from (null: not retired); a person with one set counts as retired at once. `held`: the
- *  person is on hold, so their OPEN claims count in no live total (their SETTLED ones still do). `patronIds`: the other
+ *  person has any hold; only their OPEN claims dated within one count in no live total. `patronIds`: the other
  *  people on the sheet this person has named as patrons, in the order named. */
 export type Person = {
   id: number;
@@ -19,6 +20,8 @@ export type Person = {
   version: number;
   retiredFrom: string | null;
   held: boolean;
+  /** The person's holds, in the order added: their OPEN claims dated within one count in no live total. */
+  holds: Hold[];
   patronIds: number[];
 };
 
@@ -38,9 +41,12 @@ export const gradesOf = (person: Pick<Person, 'grade' | 'grades'> | undefined): 
 
 export type GradeOn = (date: string) => Grade;
 
-/** The ids of the people on hold. */
-export const heldIds = (people: Person[] | undefined): Set<number> =>
-  new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
+/** The holds of the people on the sheet, by person id. */
+export const heldIds = (people: Person[] | undefined): Held =>
+  new Map((people ?? []).map((p) => [p.id, p.holds ?? []]));
+
+/** The holds of one person, by their id. */
+export const heldOf = (person: Person): Held => new Map([[person.id, person.holds ?? []]]);
 
 export const isRetired = (p: Person) => p.retiredFrom !== null;
 

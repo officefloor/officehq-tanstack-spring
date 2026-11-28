@@ -35,18 +35,27 @@ public class PersonController {
     /** {@code grade}: the grade in force on the sheet's today; {@code grades}: every grade recorded, each from its
      *  date (null: from the beginning of time). */
     public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held,
-                             List<Long> patronIds, List<GradeView> grades) {
+                             List<Long> patronIds, List<GradeView> grades, List<HoldView> holds) {
         /** {@code today}: the sheet's today, on which the grade shown is in force. */
         static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(),
                     p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(
-                            g.getFromDate() == null ? null : g.getFromDate().toString(), g.getGrade())).toList());
+                            g.getFromDate() == null ? null : g.getFromDate().toString(), g.getGrade())).toList(),
+                    p.getHolds().stream().map(h -> new HoldView(
+                            h.getFromDate() == null ? null : h.getFromDate().toString(),
+                            h.getToDate() == null ? null : h.getToDate().toString())).toList());
         }
     }
 
     /** A grade recorded for a person, in force from {@code from} (null: from the beginning of time). */
     public record GradeView(String from, Grade grade) {}
+
+    /** A hold on a person, from {@code from} (null: from the beginning of time) to {@code to} (null: open-ended). */
+    public record HoldView(String from, String to) {}
+
+    /** A hold to add: from this date (blank: the sheet's today) to this one (blank: open-ended). */
+    public record HoldForm(@Size(max = 20) String from, @Size(max = 20) String to) {}
 
     /** A patron to name: another person on the sheet, by id. */
     public record PatronForm(@NotNull Long patronId) {}
@@ -118,11 +127,12 @@ public class PersonController {
         return view(sheet, service.retire(sheet, user, id, body.from()));
     }
 
-    /** Put the person on hold, or take them off hold when held. */
+    /** Add a hold on the person, from a date to an optional date. */
     @PostMapping("/{id}/hold")
-    public PersonView hold(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+    public PersonView hold(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                           @Valid @RequestBody HoldForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(sheet, service.toggleHold(sheet, user, id));
+        return view(sheet, service.hold(sheet, user, id, body.from(), body.to()));
     }
 
     /** A save that raced another save of the same person: refused as edited by someone else. */
