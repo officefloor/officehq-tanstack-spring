@@ -152,16 +152,17 @@ public class RollupService {
         }
 
         /**
-         * A claim's due from its figure (bound, else the rate figure alone): the greater of the floor in
-         * force on its date and the figure plus its late charge; a correction has neither (none stays none).
+         * A claim's live due from its rate figure: the figure raised to the floor in force on its date,
+         * plus the late charge worked out on that floored figure; a correction has neither (none stays none).
          */
         public BigDecimal due(Claim c, String grade, BigDecimal base) {
-            return floored(c, withCharge(c, grade, base));
+            return withCharge(c, grade, floored(c, base));
         }
 
         /** As {@link #due}, with the late charge the claim would have were it OPEN. */
         public BigDecimal dueAsOpen(Claim c, String grade, BigDecimal base) {
-            return floored(c, base == null ? null : base.add(chargeAsOpen(c, grade, base)));
+            BigDecimal floored = floored(c, base);
+            return floored == null ? null : floored.add(chargeAsOpen(c, grade, floored));
         }
 
         /** A figure raised to the claim's floor when below it; a correction has no floor. */

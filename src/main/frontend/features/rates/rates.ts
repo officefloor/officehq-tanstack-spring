@@ -231,8 +231,8 @@ export function useRateByGrade(): Map<string, string> {
 }
 
 /**
- * An amount's due for a grade on a date at the rate alone (two decimals; the floor is applied last,
- * after the late charge — see `claimDue`): n/a when no rate of the grade applies on that date.
+ * An amount's due for a grade on a date at the rate alone (two decimals; the floor is applied before
+ * the late charge — see `claimDue`): n/a when no rate of the grade applies on that date.
  */
 export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, rounding: Rounding = 'HALF_EVEN', added?: number | null): string {
   const pct = claimRateOn(rates, grade, date, added);
@@ -305,8 +305,8 @@ function floorOn(claim: DueClaim, late: Late, floor: string): string {
 /**
  * A claim's due figure: the one fixed when it was settled (its late charge frozen in), else the one
  * its person's last statement bound as shown then (its late charge included; n/a when it was), else live at
- * the rate on its date (n/a when no rate) — with its late charge on top, then raised to the sheet's floor in force on its date when
- * below it (a correction has no floor and no charge).
+ * the rate on its date (n/a when no rate) raised to the sheet's floor in force on its date when below it, with the late
+ * charge worked out on that floored figure on top (a correction has no floor and no charge).
  */
 export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string, late: Late): string {
   if (claim.settledDue !== null) return claim.settledDue;
@@ -314,8 +314,9 @@ export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate
   if (isBound(claim)) return claim.statedDue ?? NA;
   const base = dueOn(claim.amount, grade, rates, claim.date, roundingOf(claim, late), claim.addedSeq);
   if (base === NA) return NA;
-  const due = sumKnown([base, lateCharge(claim, base, late, grade)]);
-  if (isCorrection(claim)) return due;
+  if (isCorrection(claim)) return sumKnown([base, lateCharge(claim, base, late, grade)]);
+  // the floor first, then the late charge worked out on the floored figure
   const min = floorOn(claim, late, floor);
-  return hundredths(due) < hundredths(min) ? show(hundredths(min)) : due;
+  const floored = hundredths(base) < hundredths(min) ? show(hundredths(min)) : base;
+  return sumKnown([floored, lateCharge(claim, floored, late, grade)]);
 }
