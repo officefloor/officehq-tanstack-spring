@@ -182,7 +182,11 @@ function PeriodActions({ period }: { period: Period }) {
 // start month in the year entered (yyyy). Shows how many were made (gone while the next press runs); a
 // to-date before the from-date, or a year that is not yyyy, is refused with the error, which goes when
 // either form is changed or submitted again.
-type GenerateRequest = { kind: 'range'; from: string; to: string } | { kind: 'fy'; year: string };
+// Or generate a calendar year's four quarters (yyyy-Q1 to yyyy-Q4) the same way.
+type GenerateRequest =
+  | { kind: 'range'; from: string; to: string }
+  | { kind: 'fy'; year: string }
+  | { kind: 'quarters'; year: string };
 
 function GeneratePeriods() {
   const [user] = useCurrentUser();
@@ -190,6 +194,7 @@ function GeneratePeriods() {
   const queryClient = useQueryClient();
   const [range, setRange] = useState({ from: '', to: '' });
   const [year, setYear] = useState('');
+  const [qYear, setQYear] = useState('');
   const gen = useMutation({
     mutationFn: (v: GenerateRequest) =>
       v.kind === 'range'
@@ -198,10 +203,10 @@ function GeneratePeriods() {
             to: v.to.trim(),
             by: user,
           })
-        : postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/generate-fy`, {
-            year: v.year.trim(),
-            by: user,
-          }),
+        : postJson<{ made: number }>(
+            `/api/sheets/${encodeURIComponent(sheet)}/periods/${v.kind === 'fy' ? 'generate-fy' : 'generate-quarters'}`,
+            { year: v.year.trim(), by: user },
+          ),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
     },
@@ -239,6 +244,8 @@ function GeneratePeriods() {
             {' '}
             {gen.variables?.kind === 'fy'
               ? 'Enter a fiscal year as yyyy.'
+              : gen.variables?.kind === 'quarters'
+              ? 'Enter a year as yyyy.'
               : 'Enter a from and to date as yyyy-mm-dd, the to-date not before the from-date.'}
           </span>
         )}
@@ -253,6 +260,27 @@ function GeneratePeriods() {
         <input data-testid="period-generate-fy-year" placeholder="Fiscal year yyyy" inputMode="numeric" value={year} onChange={(e) => changeYear(e.target.value)} />
         <button type="submit" data-testid="period-generate-fy" disabled={gen.isPending}>
           Generate fiscal year
+        </button>
+      </form>
+      <form
+        data-testid="period-generate-quarters-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitGen({ kind: 'quarters', year: qYear });
+        }}
+      >
+        <input
+          data-testid="period-generate-quarters-year"
+          placeholder="Year yyyy"
+          inputMode="numeric"
+          value={qYear}
+          onChange={(e) => {
+            setQYear(e.target.value);
+            if (gen.isError) gen.reset();
+          }}
+        />
+        <button type="submit" data-testid="period-generate-quarters" disabled={gen.isPending}>
+          Generate quarters
         </button>
       </form>
     </>

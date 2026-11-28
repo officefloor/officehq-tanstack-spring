@@ -113,6 +113,34 @@ public class PeriodService {
     }
 
     /**
+     * Generate the four calendar quarters of a year, named yyyy-Q1 to yyyy-Q4, each from the first day
+     * of its first month to the last day of its third, each written as PERIOD_ADDED. A quarter whose
+     * name is already a period of the sheet, or whose days overlap one, is left out. Returns how many
+     * were made.
+     */
+    @Transactional
+    public int generateQuarters(String sheetId, int year, String by) {
+        sheets.load(sheetId);
+        sheetRows.findForUpdate(sheetId).orElseThrow();
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromDateAsc(sheetId));
+        int made = 0;
+        for (int q = 1; q <= 4; q++) {
+            String name = year + "-Q" + q;
+            java.time.YearMonth first = java.time.YearMonth.of(year, 3 * q - 2);
+            LocalDate start = first.atDay(1);
+            LocalDate end = first.plusMonths(2).atEndOfMonth();
+            if (existing.stream().anyMatch(p -> p.getName().equalsIgnoreCase(name) || p.overlaps(start, end))) {
+                continue;
+            }
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, start, end));
+            existing.add(saved);
+            audit.change("PERIOD_ADDED", sheetId, by, "period", name, "from", start, "to", end);
+            made++;
+        }
+        return made;
+    }
+
+    /**
      * Close a period, fixing each person's due-total for it (and so its own) as it is now; later rate changes do not alter it. Refused
      * when the period is already closed. The sheet row is locked meanwhile, so the total is taken
      * against a settled store.

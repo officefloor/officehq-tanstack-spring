@@ -132,6 +132,19 @@ public class PeriodController {
                 body.by().trim()));
     }
 
+    /** The generate-quarters form: a year (yyyy). */
+    public record GenerateQuartersForm(@NotBlank @Size(max = 10) @Pattern(regexp = "\\s*\\d{4}\\s*") String year,
+            @NotBlank @Size(max = 100) String by) {
+    }
+
+    /** Generate the four calendar quarters of a year, named yyyy-Q1 to yyyy-Q4. */
+    @PostMapping("/generate-quarters")
+    public Generated generateQuarters(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody GenerateQuartersForm body) {
+        return new Generated(service.generateQuarters(sheet.trim(), Integer.parseInt(body.year().trim()),
+                body.by().trim()));
+    }
+
     /** Close a period, fixing its due-total. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet,
