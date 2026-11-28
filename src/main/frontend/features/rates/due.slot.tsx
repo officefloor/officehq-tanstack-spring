@@ -3,15 +3,15 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { counts, useClaims, type Claim } from '../claims/claims';
 import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
 import { useSheetToday } from '../sheet/today';
-import { useFloor, useLate } from '../settings/settings';
-import { NA, claimDue, type Late, format, rateOn, useRates, type Rate } from './rates';
+import { useCap, useFloor, useLate } from '../settings/settings';
+import { NA, claimDue, type Late, format, hundredths, rateOn, useRates, type Rate } from './rates';
 
-/** A person's due-total in hundredths: the sum of their counted (OPEN, PENDING and SETTLED; not an open one dated within a hold) claims' already-rounded due
+/** The sum of a person's figures in hundredths, before the cap: the sum of their counted (OPEN, PENDING and SETTLED; not an open one dated within a hold) claims' already-rounded due
  *  figures — a settled claim's fixed figure, else the figure a statement bound it to, otherwise its live due — 0.00
  *  with nothing that counts. It is undefined (n/a) when the grade in force on the sheet's today has no rate then, unless
  *  a counted claim has a figure (a fixed one, or a live one at a grade dated before):
  *  then it is the sum of the figures there are. */
-export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+export function personSum(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                    floor: string, late: Late): bigint | undefined {
   const held = heldOf(person);
   const mine = claims.filter((c) => c.personId === person.id && counts(c, held));
@@ -21,10 +21,31 @@ export function personDue(person: Person, claims: Claim[], rates: Rate[] | undef
   return dues.reduce<bigint>((s, d) => s + (d ?? 0n), 0n);
 }
 
-/** The sheet's due-total in hundredths: everyone's due-total added up, skipping those that are n/a. */
+/** A sum held to the sheet's cap (two decimals; undefined: no cap); an n/a one is not capped. */
+function capped(sum: bigint | undefined, cap: string | undefined): bigint | undefined {
+  if (sum === undefined || cap === undefined) return sum;
+  const most = hundredths(cap);
+  return sum > most ? most : sum;
+}
+
+/** The sum of a person's figures in hundredths, before the cap: the sum of their figures ({@link personSum}) held to the sheet's cap; undefined
+ *  (n/a) when that sum is, which is not capped. Everything that adds up due-totals adds this one. */
+export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+                          floor: string, late: Late, cap: string | undefined): bigint | undefined {
+  return capped(personSum(person, claims, rates, today, floor, late), cap);
+}
+
+/** A person's excess in hundredths: how far the sum of their figures is above the cap; 0 otherwise (or n/a). */
+export function personExcess(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+                             floor: string, late: Late, cap: string | undefined): bigint {
+  const sum = personSum(person, claims, rates, today, floor, late);
+  return sum === undefined ? 0n : sum - (capped(sum, cap) ?? sum);
+}
+
+/** The sheet's due-total in hundredths: everyone's (capped) due-total added up, skipping those that are n/a. */
 export function sheetDue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
-                         floor: string, late: Late): bigint {
-  return people.reduce((s, p) => s + (personDue(p, claims, rates, today, floor, late) ?? 0n), 0n);
+                         floor: string, late: Late, cap: string | undefined): bigint {
+  return people.reduce((s, p) => s + (personDue(p, claims, rates, today, floor, late, cap) ?? 0n), 0n);
 }
 
 function DueHead() {
@@ -40,8 +61,27 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late);
+  const cap = useCap(sheet);
+  const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late, cap);
   return <td data-testid="person-due-total">{due === undefined ? NA : format(due)}</td>;
+}
+
+function ExcessHead() {
+  return <th>Excess</th>;
+}
+
+// A person's excess: how far the sum of their figures is above the sheet's cap; 0.00 when not above it (or no cap).
+function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) {
+  const people = usePeople(sheet);
+  const claims = useClaims(sheet);
+  const rates = useRates(sheet);
+  const person = people.data?.find((p) => p.id === personId);
+  const today = useSheetToday(sheet);
+  const floor = useFloor(sheet);
+  const late = useLate(sheet);
+  const cap = useCap(sheet);
+  const excess = person ? personExcess(person, claims.data ?? [], rates.data, today, floor, late, cap) : 0n;
+  return <td data-testid="person-excess">{format(excess)}</td>;
 }
 
 // The sheet's due-total: everyone's due-total added up, skipping those that are n/a.
@@ -52,7 +92,8 @@ function DueTotal({ sheet }: { sheet: string }) {
   const floor = useFloor(sheet);
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
-  const total = sheetDue(people.data ?? [], claims.data ?? [], rates, today, floor, late);
+  const cap = useCap(sheet);
+  const total = sheetDue(people.data ?? [], claims.data ?? [], rates, today, floor, late, cap);
   return (
     <p>
       Due total: <strong data-testid="rollup-due-total">{format(total)}</strong>
@@ -63,5 +104,7 @@ function DueTotal({ sheet }: { sheet: string }) {
 export const contributions = [
   PeopleHead.fill({ order: 15, Component: DueHead }),
   PersonCells.fill({ order: 15, Component: PersonDue }),
+  PeopleHead.fill({ order: 16, Component: ExcessHead }),
+  PersonCells.fill({ order: 16, Component: PersonExcess }),
   HomePage.fill({ order: 31, Component: DueTotal }),
 ];

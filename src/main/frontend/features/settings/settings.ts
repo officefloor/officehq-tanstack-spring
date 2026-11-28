@@ -9,7 +9,7 @@ export type Settings = { values: Record<string, string | null> };
 /** A role the sheet gives a user name; a name with none is a clerk. */
 export type RoleRow = { user: string; role: string };
 
-export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
+export const SETTING_KEYS = ['clerk-limit', 'cap', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
 
 /** The floor a sheet starts with. */
 export const DEFAULT_FLOOR = '1.00';
@@ -41,6 +41,14 @@ export function useRoles(sheet: string) {
 
 /** A clerk limit the form accepts: blank (no limit) or an amount with up to two decimals. */
 export const LIMIT = /^(\d{1,10}(\.\d{1,2})?)?$/;
+
+/** A cap the form accepts: blank (no cap) or an amount with up to two decimals. */
+export const CAP = LIMIT;
+
+/** The sheet's cap: the most a person's due-total comes to (two decimals); undefined when blank (no cap). */
+export function useCap(sheet: string): string | undefined {
+  return useSettings(sheet).data?.values['cap'] ?? undefined;
+}
 
 /** A floor the form accepts: an amount with up to two decimals. */
 export const FLOOR = /^\d{1,10}(\.\d{1,2})?$/;

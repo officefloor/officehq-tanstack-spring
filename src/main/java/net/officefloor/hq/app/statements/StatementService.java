@@ -12,6 +12,8 @@ import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.rollup.Rollup;
+import net.officefloor.hq.app.settings.Setting;
+import net.officefloor.hq.app.settings.SettingRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -29,11 +31,13 @@ public class StatementService {
     private final RateRepository rates;
     private final SheetService sheets;
     private final Rollup rollup;
+    private final SettingRepository settings;
     private final ApplicationEventPublisher events;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
                             ClaimService claimService, RateRepository rates, SheetService sheets,
-                            Rollup rollup, ApplicationEventPublisher events) {
+                            Rollup rollup, SettingRepository settings, ApplicationEventPublisher events) {
+        this.settings = settings;
         this.statements = statements;
         this.people = people;
         this.claims = claims;
@@ -51,7 +55,7 @@ public class StatementService {
     }
 
     /**
-     * Take a statement for the person: record their due-total now — the sum of their counted claims' figures, n/a when
+     * Take a statement for the person: record their due-total now — the sum of their counted claims' figures (held to the sheet's cap), n/a when
      * the grade in force on the sheet's today has no rate then and none of those claims has a figure (a fixed one, or a
      * live one at a grade dated before) — and bind every claim
      * of theirs that counts (an OPEN claim of a person on hold does not) to the figure it has now; a claim that does not count is unbound (live again).
@@ -83,7 +87,9 @@ public class StatementService {
                 c.bind(false, null);
             }
         }
-        BigDecimal dueTotal = rateToday || anyFigure ? total : null;
+        // the due-total is held to the sheet's cap (an n/a one is not capped)
+        BigDecimal dueTotal = Setting.capped(rateToday || anyFigure ? total : null,
+                Setting.capOf(settings.findById(new Setting.Key(sheetId, Setting.CAP)).map(Setting::getValue)));
         claims.saveAllAndFlush(mine);
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, counted.size(), user));
         events.publishEvent(new StatementTaken(sheetId, user, person.getName(),

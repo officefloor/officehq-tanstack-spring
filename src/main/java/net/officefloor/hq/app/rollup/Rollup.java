@@ -14,6 +14,8 @@ import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.settings.Setting;
+import net.officefloor.hq.app.settings.SettingRepository;
 import net.officefloor.hq.app.sheet.Sheet;
 import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.context.ApplicationEventPublisher;
@@ -43,10 +45,12 @@ public class Rollup {
     private final RateRepository rates;
     private final SheetRepository sheets;
     private final ClaimFigures figures;
+    private final SettingRepository settings;
     private final ApplicationEventPublisher events;
 
     public Rollup(PersonRepository people, ClaimRepository claims, RateRepository rates, SheetRepository sheets,
-                  ClaimFigures figures, ApplicationEventPublisher events) {
+                  ClaimFigures figures, SettingRepository settings, ApplicationEventPublisher events) {
+        this.settings = settings;
         this.people = people;
         this.claims = claims;
         this.rates = rates;
@@ -63,6 +67,7 @@ public class Rollup {
         Map<Long, Figures> byPerson = new LinkedHashMap<>();
         BigDecimal claimedTotal = zero();
         BigDecimal dueTotal = zero();
+        var cap = Setting.capOf(settings.findById(new Setting.Key(sheetId, Setting.CAP)).map(Setting::getValue));
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = all.stream()
                     .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c)).toList();
@@ -78,7 +83,7 @@ public class Rollup {
                 }
             }
             boolean rateToday = rates.inForce(sheetId, p.gradeOn(today), today).isPresent();
-            BigDecimal shownDue = rateToday || anyFigure ? due : null;
+            BigDecimal shownDue = Setting.capped(rateToday || anyFigure ? due : null, cap);
             claimedTotal = claimedTotal.add(claimed);
             if (shownDue != null) dueTotal = dueTotal.add(shownDue);
             byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue)));

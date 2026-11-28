@@ -6,7 +6,7 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { useClaims } from '../claims/claims';
 import { personDue } from '../rates/due.slot';
 import { format, useRates } from '../rates/rates';
-import { useFloor, useLate } from '../settings/settings';
+import { useCap, useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { peopleKey, usePeople, type Person } from './people';
 
@@ -30,6 +30,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
+  const cap = useCap(sheet);
   const [chosen, setChosen] = useState('');
   const once = useSubmitOnce();
   const add = useMutation({
@@ -46,7 +47,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
   const patrons = all.filter((p) => person?.patronIds.includes(p.id));
   const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const backing = patrons.reduce(
-    (s, p) => s + (personDue(p, claims.data ?? [], rates.data, today, floor, late) ?? 0n),
+    (s, p) => s + (personDue(p, claims.data ?? [], rates.data, today, floor, late, cap) ?? 0n),
     0n,
   );
   const others = all.filter((p) => p.id !== personId);

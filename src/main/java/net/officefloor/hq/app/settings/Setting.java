@@ -20,6 +20,20 @@ public class Setting {
     /** The clerk limit: the largest due (two decimals) a clerk may settle; blank: no limit. */
     public static final String CLERK_LIMIT = "clerk-limit";
 
+    /** The cap: the most (two decimals) a person's due-total comes to — any more is their excess; blank: no cap. */
+    public static final String CAP = "cap";
+
+    /** The cap in force: empty when blank or never set. */
+    public static java.util.Optional<java.math.BigDecimal> capOf(java.util.Optional<String> value) {
+        return value.filter(v -> !v.isBlank()).map(java.math.BigDecimal::new);
+    }
+
+    /** A due-total held to the cap (n/a, null, is not capped). */
+    public static java.math.BigDecimal capped(java.math.BigDecimal due, java.util.Optional<java.math.BigDecimal> cap) {
+        if (due == null || cap.isEmpty()) return due;
+        return due.compareTo(cap.get()) > 0 ? cap.get() : due;
+    }
+
     /** The floor: the least live due (two decimals) a claim has; never set: {@link #DEFAULT_FLOOR}. */
     public static final String FLOOR = "floor";
 

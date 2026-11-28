@@ -2,7 +2,7 @@ import { HomePage } from '../../slots/defs/homePage';
 import { useClaims } from '../claims/claims';
 import { NA, format, useRates } from '../rates/rates';
 import { personDue } from '../rates/due.slot';
-import { useFloor, useLate } from '../settings/settings';
+import { useCap, useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { gradeOn, usePeople } from './people';
 
@@ -20,11 +20,12 @@ function ExportPeople({ sheet }: { sheet: string }) {
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
+  const cap = useCap(sheet);
 
   const download = () => {
     const lines = ['name,grade,retired-from,due-total'];
     for (const p of people.data ?? []) {
-      const due = personDue(p, claims.data ?? [], rates, today, floor, late);
+      const due = personDue(p, claims.data ?? [], rates, today, floor, late, cap);
       const grade = today === undefined ? p.grade : gradeOn(p, today);
       lines.push([p.name, grade, p.retiredFrom ?? '', due === undefined ? NA : format(due)].map(csvValue).join(','));
     }

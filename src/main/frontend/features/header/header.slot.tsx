@@ -4,7 +4,7 @@ import { sheetOverdue } from '../overdue/overdue';
 import { usePeople } from '../people/people';
 import { format, useRates } from '../rates/rates';
 import { sheetDue } from '../rates/due.slot';
-import { useFloor, useLate, useTerms } from '../settings/settings';
+import { useCap, useFloor, useLate, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { STATUSES } from '../summary/summary.slot';
 
@@ -18,8 +18,9 @@ function Header({ sheet }: { sheet: string }) {
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
+  const cap = useCap(sheet);
   const terms = useTerms(sheet);
-  const due = sheetDue(people, claims, rates, today, floor, late);
+  const due = sheetDue(people, claims, rates, today, floor, late, cap);
   const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct);
   return (
     <header data-testid="header">

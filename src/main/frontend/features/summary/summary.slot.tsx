@@ -4,7 +4,7 @@ import { GRADES, gradeOn, isRetired, usePeople } from '../people/people';
 import { periodDueTotal, usePeriods } from '../periods/periods';
 import { format, useRates } from '../rates/rates';
 import { personDue } from '../rates/due.slot';
-import { useFloor, useLate } from '../settings/settings';
+import { useCap, useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 
 /** The statuses the summary counts claims by. */
@@ -21,6 +21,7 @@ function Summary({ sheet }: { sheet: string }) {
   const today = useSheetToday(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
+  const cap = useCap(sheet);
   const allClaims = claims.data ?? [];
   const active = (people.data ?? []).filter((p) => !isRetired(p));
 
@@ -39,7 +40,7 @@ function Summary({ sheet }: { sheet: string }) {
           {GRADES.map((g) => {
             const onGrade = active.filter((p) => (today === undefined ? p.grade : gradeOn(p, today)) === g);
             const due = onGrade.reduce(
-              (s, p) => s + (personDue(p, allClaims, rates, today, floor, late) ?? 0n),
+              (s, p) => s + (personDue(p, allClaims, rates, today, floor, late, cap) ?? 0n),
               0n,
             );
             return (

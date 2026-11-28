@@ -12,6 +12,7 @@ import {
   DEFAULT_TERMS,
   FLOOR,
   LIMIT,
+  CAP,
   ROLES,
   SETTING_KEYS,
   TERMS,
@@ -26,10 +27,11 @@ import {
 
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
-const EMPTY: Fields = { 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM };
+const EMPTY: Fields = { 'clerk-limit': '', cap: '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
+const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM };
 const DEFAULTS: Record<Key, string | null> = {
   'clerk-limit': null,
+  cap: null,
   floor: DEFAULT_FLOOR,
   terms: DEFAULT_TERMS,
   'terms-A': null,
@@ -40,7 +42,8 @@ const DEFAULTS: Record<Key, string | null> = {
   'period-numbering-from': null,
 };
 
-// The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit) and the floor (the
+// The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit), the cap (the most a
+// person's due-total comes to; blank: no cap) and the floor (the
 // least live due a claim has) and the terms (the days after its date by which a claim is due; a grade may have its own, fixed into a claim's due-by when it is created) and the late percent (charged on an overdue claim's
 // figure for every full 30 days it is overdue) and the policy date (a claim dated before it
 // rounds half up, on or after it half to even; blank: the sheet's today) and period numbering from (while the sheet's
@@ -69,8 +72,10 @@ function SettingsPanel({ sheet }: { sheet: string }) {
     onSuccess: async (saved) => {
       setFields(EMPTY);
       setTouched(new Set());
+      // the last save answers with every setting as stored, so it is shown as is (no re-read that would leave the
+      // sheet half-loaded just as the new value shows)
       if (saved) qc.setQueryData(settingsKey(sheet), saved);
-      await qc.invalidateQueries({ queryKey: settingsKey(sheet) });
+      else await qc.invalidateQueries({ queryKey: settingsKey(sheet) });
     },
   });
 
@@ -109,6 +114,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         }}
       >
         {field('clerk-limit', 'Clerk limit', '0.00 (blank: no limit)')}
+        {field('cap', 'Cap', '0.00 (blank: no cap)')}
         {field('floor', 'Floor', '0.00')}
         {field('terms', 'Terms (days)', '14')}
         {field('terms-A', 'Terms grade A (days)', 'blank: sheet terms')}
@@ -122,7 +128,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), and a period-numbering-from date as YYYY-MM-DD (blank: off).
+            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), and a period-numbering-from date as YYYY-MM-DD (blank: off).
           </span>
         )}
       </form>
