@@ -1,0 +1,25 @@
+import { useQuery } from '@tanstack/react-query';
+import { getJson } from '../../api/http';
+import { useSession } from '../session/session';
+
+export type SheetView = { id: string; today: string };
+
+export const sheetViewKey = (sheet: string) => ['sheet', sheet, 'view'] as const;
+
+/** The active sheet as the store holds it, including its "today" (YYYY-MM-DD). */
+export function useSheetView(sheet: string) {
+  const session = useSession();
+  return useQuery({
+    queryKey: sheetViewKey(sheet),
+    queryFn: () => getJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}`),
+    enabled: sheet !== '' && !!session.data?.user,
+  });
+}
+
+/**
+ * The sheet's today. Every date-dependent decision and every default date on the screen uses this,
+ * never the browser's clock. Undefined until the sheet has been read.
+ */
+export function useSheetToday(sheet: string): string | undefined {
+  return useSheetView(sheet).data?.today;
+}

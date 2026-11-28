@@ -1,19 +1,30 @@
 package net.officefloor.hq.app.sheet;
 
 import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import java.time.LocalDate;
 import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Loading a sheet by id. A sheet never loaded before starts empty. */
+/** Loading a sheet by id (a sheet never loaded before starts empty), and its "today". */
 @RestController
 @RequestMapping("/api/sheets")
 public class SheetController {
 
-    public record SheetView(String id) {}
+    public record SheetView(String id, LocalDate today) {
+        static SheetView of(Sheet s) { return new SheetView(s.getId(), s.getToday()); }
+    }
+
+    public record SetToday(@NotNull LocalDate today) {}
+
+    private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
     private final SheetService service;
 
@@ -22,9 +33,22 @@ public class SheetController {
     }
 
     @PostMapping("/{id}/load")
-    public SheetView load(@PathVariable @Pattern(regexp = "[A-Za-z0-9._-]{1,200}") String id,
-                          HttpSession session) {
+    public SheetView load(@PathVariable @Pattern(regexp = ID) String id, HttpSession session) {
         String user = CurrentUser.require(session);
-        return new SheetView(service.load(id, user).getId());
+        return SheetView.of(service.load(id, user));
+    }
+
+    /** The sheet as the store holds it now. */
+    @GetMapping("/{id}")
+    public SheetView get(@PathVariable @Pattern(regexp = ID) String id, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return SheetView.of(service.load(id, user));
+    }
+
+    @PostMapping("/{id}/today")
+    public SheetView setToday(@PathVariable @Pattern(regexp = ID) String id,
+                              @Valid @RequestBody SetToday body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return SheetView.of(service.setToday(id, user, body.today()));
     }
 }

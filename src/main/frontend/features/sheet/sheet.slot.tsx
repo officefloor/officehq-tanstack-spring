@@ -5,7 +5,7 @@ import { AppBar } from '../../slots/defs/appBar';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { useSession } from '../session/session';
 
-type SheetView = { id: string };
+import { sheetViewKey, type SheetView } from './today';
 
 /** The active sheet id lives in the URL (`?sheet=`); every per-sheet query keys under it. */
 export function useSheetId(): string {
@@ -25,6 +25,7 @@ function SheetPicker() {
     onSuccess: async (s) => {
       // Drop whatever was cached for the sheet so it is re-read from the store.
       await qc.invalidateQueries({ queryKey: ['sheet', s.id] });
+      qc.setQueryData(sheetViewKey(s.id), s);
       setCurrent(s.id);
     },
   });
