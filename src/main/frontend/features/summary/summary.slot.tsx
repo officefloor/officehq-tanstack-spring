@@ -1,4 +1,5 @@
 import { HomePage } from '../../slots/defs/homePage';
+import { isActive } from '../active/active';
 import { useClaims } from '../claims/claims';
 import { GRADES, gradeOn, isRetired, usePeople } from '../people/people';
 import { periodDueTotal, usePeriods } from '../periods/periods';
@@ -11,7 +12,7 @@ import { useSheetToday } from '../sheet/today';
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
 
 // The sheet's summary, worked from the same figures the lists show: per grade, the people on it on the sheet's today
-// (retired people left out) and their due-totals added up (an n/a one adding nothing); per period, its due-total; per
+// (retired people left out), their due-totals added up (an n/a one adding nothing) and how many of them are active; per period, its due-total; per
 // status, how many claims have it.
 function Summary({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
@@ -23,7 +24,7 @@ function Summary({ sheet }: { sheet: string }) {
   const late = useLate(sheet);
   const cap = useCap(sheet);
   const allClaims = claims.data ?? [];
-  const active = (people.data ?? []).filter((p) => !isRetired(p));
+  const unretired = (people.data ?? []).filter((p) => !isRetired(p));
 
   return (
     <section data-testid="summary">
@@ -34,11 +35,12 @@ function Summary({ sheet }: { sheet: string }) {
             <th>Grade</th>
             <th>People</th>
             <th>Due total</th>
+            <th>Active</th>
           </tr>
         </thead>
         <tbody>
           {GRADES.map((g) => {
-            const onGrade = active.filter((p) => (today === undefined ? p.grade : gradeOn(p, today)) === g);
+            const onGrade = unretired.filter((p) => (today === undefined ? p.grade : gradeOn(p, today)) === g);
             const due = onGrade.reduce(
               (s, p) => s + (personDue(p, allClaims, rates, today, floor, late, cap) ?? 0n),
               0n,
@@ -48,6 +50,9 @@ function Summary({ sheet }: { sheet: string }) {
                 <td>{g}</td>
                 <td data-testid={`summary-grade-${g}-count`}>{onGrade.length}</td>
                 <td data-testid={`summary-grade-${g}-due-total`}>{format(due)}</td>
+                <td data-testid={`summary-grade-${g}-active`}>
+                  {onGrade.filter((p) => isActive(p, allClaims, today)).length}
+                </td>
               </tr>
             );
           })}
