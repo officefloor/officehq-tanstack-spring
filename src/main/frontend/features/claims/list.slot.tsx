@@ -169,6 +169,57 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       });
     },
   });
+  // A DRAFT's amount changed in its row: the claim form's rules, its other fields kept as they are.
+  const [inlineAmount, setInlineAmount] = useState<Record<number, string>>({});
+  const inlineOnce = useSubmitOnce();
+  const inline = useMutation({
+    mutationFn: async ({ c, amount }: { c: Claim; amount: string }) => {
+      if (!CLAIM_AMOUNT.test(amount.trim())) throw new HttpError('amount', 400);
+      return putJson<Claim>(`${base}/claims/${c.id}`, {
+        amount: amount.trim(), date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects),
+      });
+    },
+    onSuccess: async (_c, { c }) => {
+      setInlineAmount((a) => ({ ...a, [c.id]: '' }));
+      await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+    onError: (e, { c }) => {
+      setEditRefused({
+        id: c.id,
+        message: e instanceof HttpError && e.status === 403
+          ? 'Your role is not allowed to change anything on this sheet, so it cannot edit a claim.'
+          : e instanceof HttpError && e.status === 423
+            ? 'Someone else has this claim open for editing; try again once they save or cancel.'
+            : e instanceof HttpError && e.status === 400
+              ? 'Enter an amount with up to two decimals (negative only for a correction).'
+              : 'Only a DRAFT claim, not due inside a closed period, can be edited; a negative amount must correct a SETTLED claim.',
+      });
+    },
+  });
+  const saveInline = (c: Claim) => {
+    inlineOnce(async () => {
+      if (act.variables?.id === c.id) act.reset();
+      const refuse = (message: string) => setEditRefused({ id: c.id, message });
+      if (c.status !== 'DRAFT') {
+        refuse(`Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one instead.`);
+        return;
+      }
+      if (viewer) {
+        refuse('Your role is not allowed to change anything on this sheet, so it cannot edit a claim.');
+        return;
+      }
+      if (periodOf(periods.data, c.dueBy)?.closed) {
+        refuse('This claim is due inside a closed period, so it cannot be edited.');
+        return;
+      }
+      if (c.lockedBy && c.lockedBy !== me) {
+        refuse(`${c.lockedBy} has this claim open for editing; try again once they save or cancel.`);
+        return;
+      }
+      setEditRefused(undefined);
+      await inline.mutateAsync({ c, amount: inlineAmount[c.id] ?? '' }).catch(() => undefined);
+    });
+  };
   const unlock = useMutation({
     mutationFn: (id: number) => postJson<Claim>(`${base}/claims/${id}/unlock`, {}),
     onSuccess: (c) => putClaim(c),
@@ -358,6 +409,24 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               onClick={() => changeStatus(c.id, 'split')}
             >
               Split
+            </button>{' '}
+            <input
+              data-testid="claim-inline-amount"
+              placeholder="Amount"
+              value={inlineAmount[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setInlineAmount((a) => ({ ...a, [c.id]: v }));
+                if (editRefused?.id === c.id) setEditRefused(undefined);
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-inline-save"
+              disabled={inline.isPending && inline.variables?.c.id === c.id}
+              onClick={() => saveInline(c)}
+            >
+              Save amount
             </button>{' '}
             <button type="button" data-testid="claim-edit" onClick={() => open(c)}>
               Edit
