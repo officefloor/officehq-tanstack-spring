@@ -3,11 +3,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
-import { counts, useClaims } from '../claims/claims';
-import { gradesOf, heldIds, usePeople } from '../people/people';
-import { claimDue, format, useRates } from '../rates/rates';
+import { useClaims } from '../claims/claims';
+import { usePeople } from '../people/people';
+import { useRates } from '../rates/rates';
 import { useFloor, useLate } from '../settings/settings';
-import { periodsKey, usePeriods, type Period } from './periods';
+import { periodDueTotal, periodsKey, usePeriods, type Period } from './periods';
 
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -28,15 +28,8 @@ function Periods({ sheet }: { sheet: string }) {
   const late = useLate(sheet);
   const [fields, setFields] = useState<Fields>(EMPTY);
 
-  const dueTotal = (p: Period): string => {
-    if (p.closed && p.closedTotal !== null) return p.closedTotal;
-    const grades = new Map((people.data ?? []).map((x) => [x.id, gradesOf(x)]));
-    const held = heldIds(people.data);
-    const sum = (claims.data ?? [])
-      .filter((c) => counts(c, held) && p.from <= c.date && c.date <= p.to)
-      .reduce((s, c) => s + (claimDue(c, grades.get(c.personId), rates.data, floor, late) ?? 0n), 0n);
-    return format(sum);
-  };
+  const dueTotal = (p: Period): string =>
+    periodDueTotal(p, claims.data ?? [], people.data, rates.data, floor, late);
 
   // Closing or reopening a period (reopening is a steward's only): a refusal is shown as that period's
   // error until the next close or reopen is pressed.
