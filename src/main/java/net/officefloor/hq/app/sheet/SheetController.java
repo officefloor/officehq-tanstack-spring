@@ -43,7 +43,8 @@ public class SheetController {
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
-            Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold) {
+            Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
+            String rounding) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -80,7 +81,8 @@ public class SheetController {
                     s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch(),
                     settings.pot() == null ? null : settings.pot().toPlainString(), s.getParent(),
                     settings.fiscalStartMonth(),
-                    settings.alertThreshold() == null ? null : settings.alertThreshold().toPlainString());
+                    settings.alertThreshold() == null ? null : settings.alertThreshold().toPlainString(),
+                    settings.valueOn(Settings.ROUNDING, today));
         }
     }
 
@@ -357,6 +359,33 @@ public class SheetController {
     public SheetView setFloor(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody FloorForm body) {
         return view(service.setDated(id.trim(), Settings.FLOOR, plain(body.floorValue()), body.fromDate(), body.by().trim()));
+    }
+
+    /** The rounding mode's new value: half-up or half-even, or blank: none (the policy date decides). */
+    public record RoundingForm(
+            @Size(max = 30) @Pattern(regexp = "\\s*(half-up|half-even)?\\s*") String value,
+            @Size(max = 30) @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from,
+            @NotBlank @Size(max = 100) String by) {
+
+        @AssertTrue(message = "the from-date must be a date")
+        public boolean isFromDate() {
+            return isDateOrBlank(from);
+        }
+
+        LocalDate fromDate() {
+            return dateOrNone(from);
+        }
+
+        String roundingValue() {
+            return value == null || value.isBlank() ? null : value.trim();
+        }
+    }
+
+    /** Change the sheet's rounding mode (blank: none); dated like the floor. */
+    @PutMapping("/{id}/settings/rounding")
+    public SheetView setRounding(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody RoundingForm body) {
+        return view(service.setDated(id.trim(), Settings.ROUNDING, body.roundingValue(), body.fromDate(), body.by().trim()));
     }
 
     /** Change the sheet's late percent. */

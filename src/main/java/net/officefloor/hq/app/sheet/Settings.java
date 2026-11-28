@@ -34,6 +34,10 @@ public final class Settings {
     /** The fiscal year start month: 1 to 12, not dated; none: 1 (January). */
     public static final String FISCAL_START_MONTH = "fiscal-start-month";
     public static final int START_FISCAL_START_MONTH = 1;
+    /** The rounding mode: half-up or half-even, dated like the floor; none: the policy date decides. */
+    public static final String ROUNDING = "rounding";
+    public static final String HALF_UP = "half-up";
+    public static final String HALF_EVEN = "half-even";
 
     /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
     public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
@@ -81,6 +85,18 @@ public final class Settings {
     public BigDecimal floorOn(LocalDate on) {
         String v = valueOn(FLOOR, on);
         return v == null ? START_FLOOR : new BigDecimal(v).setScale(2);
+    }
+
+    /** The rounding mode in force on a date; none: none set (the policy date decides). */
+    public java.math.RoundingMode roundingOn(LocalDate on) {
+        String v = on == null ? null : valueOn(ROUNDING, on);
+        if (HALF_UP.equals(v)) {
+            return java.math.RoundingMode.HALF_UP;
+        }
+        if (HALF_EVEN.equals(v)) {
+            return java.math.RoundingMode.HALF_EVEN;
+        }
+        return null;
     }
 
     public BigDecimal latePctOn(LocalDate on) {

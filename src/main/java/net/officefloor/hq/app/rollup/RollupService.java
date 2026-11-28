@@ -80,9 +80,14 @@ public class RollupService {
 
         /**
          * How a live figure of a claim rounding by {@code on} (its date, or for a correction the date
-         * of the claim it corrects) rounds: half up when before the policy date, else half to even.
+         * of the claim it corrects) rounds: by the sheet's rounding mode in force on that date when one is;
+         * else half up when before the policy date, else half to even.
          */
         public RoundingMode rounding(LocalDate on) {
+            RoundingMode mode = settings.roundingOn(on);
+            if (mode != null) {
+                return mode;
+            }
             return policy != null && on != null && on.isBefore(policy) ? RoundingMode.HALF_UP
                     : RoundingMode.HALF_EVEN;
         }

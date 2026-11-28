@@ -54,10 +54,16 @@ export type Rounding = 'HALF_UP' | 'HALF_EVEN';
 
 /**
  * How a claim's live figures round: by its roundOn date (its own date; a correction's is the date of
- * the claim it corrects) — half up when that is before the sheet's policy date, else half to even.
+ * the claim it corrects) — by the sheet's rounding mode in force on that date when one is; else half up
+ * when that is before the sheet's policy date, else half to even.
  */
 export function roundingOf(claim: { date: string; roundOn?: string }, late: Late): Rounding {
-  return (claim.roundOn ?? claim.date) < late.policy ? 'HALF_UP' : 'HALF_EVEN';
+  const on = claim.roundOn ?? claim.date;
+  // the sheet's rounding mode in force on that date, when one is, decides
+  const mode = datedOn(late.roundings, on, '');
+  if (mode === 'half-up') return 'HALF_UP';
+  if (mode === 'half-even') return 'HALF_EVEN';
+  return on < late.policy ? 'HALF_UP' : 'HALF_EVEN';
 }
 
 /**
