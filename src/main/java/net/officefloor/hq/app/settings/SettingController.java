@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The sheet's settings (the clerk limit, the floor) and the role it gives each user name (clerk unless made a steward). */
+/** The sheet's settings (the clerk limit, the floor, the terms) and the role it gives each user name (clerk unless made a steward). */
 @RestController
 @RequestMapping("/api/sheets/{sheet}")
 public class SettingController {
@@ -40,6 +40,7 @@ public class SettingController {
     public record RoleForm(@NotBlank @Size(max = 200) String user, @NotNull String role) {}
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
+    private static final String DAYS = "\\d{1,4}";
     private static final String AMOUNT = "\\d{1,10}(\\.\\d{1,2})?";
 
     private final SettingService service;
@@ -54,6 +55,7 @@ public class SettingController {
         Map<String, String> values = new TreeMap<>();
         values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
         values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
+        values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
         return new SettingsView(values);
     }
 
@@ -61,10 +63,16 @@ public class SettingController {
     public SettingsView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable String key,
                             @Valid @RequestBody SettingForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key)) {
+        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
+        // the terms are always a whole number of days
+        if (Setting.TERMS.equals(key)) {
+            if (!raw.matches(DAYS)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
+            service.set(sheet, user, key, String.valueOf(Integer.parseInt(raw)));
+            return settings(sheet, session);
+        }
         // the floor always has a value: an amount with up to two decimals
         if (Setting.FLOOR.equals(key) && raw.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the floor is an amount");

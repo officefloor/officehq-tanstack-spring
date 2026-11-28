@@ -5,10 +5,12 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import {
   DEFAULT_FLOOR,
+  DEFAULT_TERMS,
   FLOOR,
   LIMIT,
   ROLES,
   SETTING_KEYS,
+  TERMS,
   rolesKey,
   settingsKey,
   useRoles,
@@ -19,17 +21,18 @@ import {
 
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
-const EMPTY: Fields = { 'clerk-limit': '', floor: '' };
-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, floor: FLOOR };
+const EMPTY: Fields = { 'clerk-limit': '', floor: '', terms: '' };
+const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, floor: FLOOR, terms: TERMS };
+const DEFAULTS: Record<Key, string | null> = { 'clerk-limit': null, floor: DEFAULT_FLOOR, terms: DEFAULT_TERMS };
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit) and the floor (the
-// least live due a claim has). Save saves the settings whose field was visited, each recorded even when unchanged.
+// least live due a claim has) and the terms (the days after its date by which a claim is due). Save saves the settings whose field was visited, each recorded even when unchanged.
 function SettingsPanel({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const settings = useSettings(sheet);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [touched, setTouched] = useState<Set<Key>>(new Set());
-  const current = (k: Key) => settings.data?.values[k] ?? (k === 'floor' ? DEFAULT_FLOOR : null);
+  const current = (k: Key) => settings.data?.values[k] ?? DEFAULTS[k];
 
   const touch = (k: Key) => setTouched((t) => (t.has(k) ? t : new Set(t).add(k)));
 
@@ -89,12 +92,13 @@ function SettingsPanel({ sheet }: { sheet: string }) {
       >
         {field('clerk-limit', 'Clerk limit', '0.00 (blank: no limit)')}
         {field('floor', 'Floor', '0.00')}
+        {field('terms', 'Terms (days)', '14')}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), and a floor with up to two decimals.
+            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a floor with up to two decimals, and terms as a whole number of days.
           </span>
         )}
       </form>

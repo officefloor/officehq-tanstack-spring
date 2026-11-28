@@ -23,6 +23,12 @@ public class Setting {
     /** The floor: the least live due (two decimals) a claim has; never set: {@link #DEFAULT_FLOOR}. */
     public static final String FLOOR = "floor";
 
+    /** The terms: the number of days after a claim's date by which it is due; never set: {@link #DEFAULT_TERMS}. */
+    public static final String TERMS = "terms";
+
+    /** The terms a sheet starts with, in days. */
+    public static final String DEFAULT_TERMS = "14";
+
     /** The floor a sheet starts with. */
     public static final String DEFAULT_FLOOR = "1.00";
 

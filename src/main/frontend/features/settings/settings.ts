@@ -7,10 +7,13 @@ export type Settings = { values: Record<string, string | null> };
 /** A role the sheet gives a user name; a name with none is a clerk. */
 export type RoleRow = { user: string; role: string };
 
-export const SETTING_KEYS = ['clerk-limit', 'floor'] as const;
+export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms'] as const;
 
 /** The floor a sheet starts with. */
 export const DEFAULT_FLOOR = '1.00';
+
+/** The terms a sheet starts with: a claim is due by its date plus this many days. */
+export const DEFAULT_TERMS = '14';
 export const ROLES = ['clerk', 'steward'] as const;
 
 /** Under ['sheet', id], so loading the sheet re-reads them from the store. */
@@ -40,4 +43,12 @@ export const FLOOR = /^\d{1,10}(\.\d{1,2})?$/;
 /** The sheet's floor: the least live due a claim has, as shown (two decimals). */
 export function useFloor(sheet: string): string {
   return useSettings(sheet).data?.values['floor'] ?? DEFAULT_FLOOR;
+}
+
+/** Terms the form accepts: a whole number of days. */
+export const TERMS = /^\d{1,4}$/;
+
+/** The sheet's terms in days: a claim is due by its date plus these. */
+export function useTerms(sheet: string): number {
+  return Number(useSettings(sheet).data?.values['terms'] ?? DEFAULT_TERMS);
 }
