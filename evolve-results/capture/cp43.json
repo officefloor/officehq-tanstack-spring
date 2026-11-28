@@ -1,0 +1,64 @@
+{
+  "checkpoint": 43,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp43_cap",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet has a cap (two decimals, settings, blank means none; SETTING_CHANGED key=cap\nvalue=<cap>). A person's due-total is at most the cap: when the sum of their figures is above it,\ntheir due-total shows the cap and their excess shows the difference, otherwise the excess is\n0.00. Everything that adds up due-totals (the sheet's due-total, a grade's, backing, the ROLLUP\nand TOTALS lines, the export) uses the capped figure. A due-total of n/a is not capped.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet has a cap (two decimals, settings, blank means none; SETTING_CHANGED key=cap\nvalue=<cap>). A person's due-total is at most the cap: when the sum of their figures is above it,\ntheir due-total shows the cap and their excess shows the difference, otherwise the excess is\n0.00. Everything that adds up due-totals (the sheet's due-total, a grade's, backing, the ROLLUP\nand TOTALS lines, the export) uses the capped figure. A due-total of n/a is not capped.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9b3f6079ebd1c108428992c106975a3da0e8abfa",
+  "reset_sha": "",
+  "preagent_sha": "904da33df92ccff82ab11408f988a0b8fdd642bf",
+  "prev_sha": "904da33df92ccff82ab11408f988a0b8fdd642bf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.8219074,
+    "input_tokens": 76,
+    "output_tokens": 19576,
+    "cache_read_tokens": 3047217,
+    "cache_creation_tokens": 102580,
+    "num_turns": 39,
+    "duration_ms": 2442695,
+    "duration_api_ms": 199842,
+    "model": "claude-opus-5-5",
+    "session_id": "94bbb935-665b-4c13-9933-a33d64185141",
+    "stop_reason": "success",
+    "result_text": "The cap is in, and all 4 Playwright tests pass: once in `bin/e2e`, then 12 out of 12 when I ran the suite three more times against the same build.\n\n**What the cap does**\n- **Setting:** `cap` sits in the settings panel next to the clerk limit. It takes an amount with up to two decimals, or blank for no cap. Saving it writes `SETTING_CHANGED key=cap value=<cap>`, followed by the ROLLUP and TOTALS lines for any figures it moved.\n- **Per person:** the due-total shows at most the cap, and a new \"Excess\" column (`person-excess`) shows how far the sum of their figures is above it, otherwise `0.00`. An n/a due-total is not capped.\n- **Totals:** the sheet's due-total, the header total, each grade's total in the summary, backing, the ROLLUP and TOTALS audit lines and the CSV export all add up the capped figure.\n- **Statements:** a statement records the capped due-total too (the test expects `STATEMENT \u2026 due-total=8.00`). I left period due-totals uncapped, since they add up individual claims rather than people's due-totals.\n\nOn the server, the cap is applied in `Setting.java`, `SettingController.java`, `Rollup.java` and `StatementService.java`. On the front end, all the figures above come from one capped `personDue` in `features/rates/due.slot.tsx`, which the other screens now call with the cap.\n\n**Two timing fixes outside the feature itself**\nThe tests failed intermittently at first. The cause wasn't the cap logic: whenever anything under the sheet was re-fetching, the sheet id showed blank, and the test's `refresh` happened to read it at that moment.\n- **Saving settings:** the screen used to show the saved values and then fetch them again straight away. The save already returns every setting, so it now skips the second fetch.\n- **Moving a claim (the main cause, in code that was already there):** when a reassigned claim's row appeared under its new person, it re-fetched five of the sheet's queries. I set `staleTime: Infinity` in `query/queryClient.ts`, so cached data counts as fresh until something marks it out of date. Every change already does that for the data it touches, and loading a sheet does it for the whole sheet, so another user's changes still show after a reload.\n\nThe `staleTime` change applies to the whole app, not just this feature. It's safe because every change and every sheet load already refreshes the data it affects. But a future change that saves something without refreshing the related screens would now show old values until the sheet is reloaded.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.8219074,
+        "num_turns": 39,
+        "duration_ms": 2442695,
+        "duration_api_ms": 199842,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp43.agent.jsonl",
+  "agent_diff_file": "cp43.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

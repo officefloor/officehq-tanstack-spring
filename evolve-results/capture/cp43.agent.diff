@@ -1,0 +1,469 @@
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 9bef5644..9fd5aeee 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -4,7 +4,7 @@ import { sheetOverdue } from '../overdue/overdue';
+ import { usePeople } from '../people/people';
+ import { format, useRates } from '../rates/rates';
+ import { sheetDue } from '../rates/due.slot';
+-import { useFloor, useLate, useTerms } from '../settings/settings';
++import { useCap, useFloor, useLate, useTerms } from '../settings/settings';
+ import { useSheetToday } from '../sheet/today';
+ import { STATUSES } from '../summary/summary.slot';
+ 
+@@ -18,8 +18,9 @@ function Header({ sheet }: { sheet: string }) {
+   const today = useSheetToday(sheet);
+   const floor = useFloor(sheet);
+   const late = useLate(sheet);
++  const cap = useCap(sheet);
+   const terms = useTerms(sheet);
+-  const due = sheetDue(people, claims, rates, today, floor, late);
++  const due = sheetDue(people, claims, rates, today, floor, late, cap);
+   const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct);
+   return (
+     <header data-testid="header">
+diff --git a/src/main/frontend/features/people/export.slot.tsx b/src/main/frontend/features/people/export.slot.tsx
+index d2190a88..8ecd90e5 100644
+--- a/src/main/frontend/features/people/export.slot.tsx
++++ b/src/main/frontend/features/people/export.slot.tsx
+@@ -2,7 +2,7 @@ import { HomePage } from '../../slots/defs/homePage';
+ import { useClaims } from '../claims/claims';
+ import { NA, format, useRates } from '../rates/rates';
+ import { personDue } from '../rates/due.slot';
+-import { useFloor, useLate } from '../settings/settings';
++import { useCap, useFloor, useLate } from '../settings/settings';
+ import { useSheetToday } from '../sheet/today';
+ import { gradeOn, usePeople } from './people';
+ 
+@@ -20,11 +20,12 @@ function ExportPeople({ sheet }: { sheet: string }) {
+   const today = useSheetToday(sheet);
+   const floor = useFloor(sheet);
+   const late = useLate(sheet);
++  const cap = useCap(sheet);
+ 
+   const download = () => {
+     const lines = ['name,grade,retired-from,due-total'];
+     for (const p of people.data ?? []) {
+-      const due = personDue(p, claims.data ?? [], rates, today, floor, late);
++      const due = personDue(p, claims.data ?? [], rates, today, floor, late, cap);
+       const grade = today === undefined ? p.grade : gradeOn(p, today);
+       lines.push([p.name, grade, p.retiredFrom ?? '', due === undefined ? NA : format(due)].map(csvValue).join(','));
+     }
+diff --git a/src/main/frontend/features/people/patrons.slot.tsx b/src/main/frontend/features/people/patrons.slot.tsx
+index 12f4e3ac..83aca358 100644
+--- a/src/main/frontend/features/people/patrons.slot.tsx
++++ b/src/main/frontend/features/people/patrons.slot.tsx
+@@ -6,7 +6,7 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { useClaims } from '../claims/claims';
+ import { personDue } from '../rates/due.slot';
+ import { format, useRates } from '../rates/rates';
+-import { useFloor, useLate } from '../settings/settings';
++import { useCap, useFloor, useLate } from '../settings/settings';
+ import { useSheetToday } from '../sheet/today';
+ import { peopleKey, usePeople, type Person } from './people';
+ 
+@@ -30,6 +30,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
+   const today = useSheetToday(sheet);
+   const floor = useFloor(sheet);
+   const late = useLate(sheet);
++  const cap = useCap(sheet);
+   const [chosen, setChosen] = useState('');
+   const once = useSubmitOnce();
+   const add = useMutation({
+@@ -46,7 +47,7 @@ function PersonPatrons({ sheet, personId }: { sheet: string; personId: number })
+   const patrons = all.filter((p) => person?.patronIds.includes(p.id));
+   const names = patrons.map((p) => p.name).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+   const backing = patrons.reduce(
+-    (s, p) => s + (personDue(p, claims.data ?? [], rates.data, today, floor, late) ?? 0n),
++    (s, p) => s + (personDue(p, claims.data ?? [], rates.data, today, floor, late, cap) ?? 0n),
+     0n,
+   );
+   const others = all.filter((p) => p.id !== personId);
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 559f9efa..dc357a8b 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -3,15 +3,15 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { counts, useClaims, type Claim } from '../claims/claims';
+ import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
+ import { useSheetToday } from '../sheet/today';
+-import { useFloor, useLate } from '../settings/settings';
+-import { NA, claimDue, type Late, format, rateOn, useRates, type Rate } from './rates';
++import { useCap, useFloor, useLate } from '../settings/settings';
++import { NA, claimDue, type Late, format, hundredths, rateOn, useRates, type Rate } from './rates';
+ 
+-/** A person's due-total in hundredths: the sum of their counted (OPEN, PENDING and SETTLED; not an open one dated within a hold) claims' already-rounded due
++/** The sum of a person's figures in hundredths, before the cap: the sum of their counted (OPEN, PENDING and SETTLED; not an open one dated within a hold) claims' already-rounded due
+  *  figures — a settled claim's fixed figure, else the figure a statement bound it to, otherwise its live due — 0.00
+  *  with nothing that counts. It is undefined (n/a) when the grade in force on the sheet's today has no rate then, unless
+  *  a counted claim has a figure (a fixed one, or a live one at a grade dated before):
+  *  then it is the sum of the figures there are. */
+-export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
++export function personSum(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+                    floor: string, late: Late): bigint | undefined {
+   const held = heldOf(person);
+   const mine = claims.filter((c) => c.personId === person.id && counts(c, held));
+@@ -21,10 +21,31 @@ export function personDue(person: Person, claims: Claim[], rates: Rate[] | undef
+   return dues.reduce<bigint>((s, d) => s + (d ?? 0n), 0n);
+ }
+ 
+-/** The sheet's due-total in hundredths: everyone's due-total added up, skipping those that are n/a. */
++/** A sum held to the sheet's cap (two decimals; undefined: no cap); an n/a one is not capped. */
++function capped(sum: bigint | undefined, cap: string | undefined): bigint | undefined {
++  if (sum === undefined || cap === undefined) return sum;
++  const most = hundredths(cap);
++  return sum > most ? most : sum;
++}
++
++/** The sum of a person's figures in hundredths, before the cap: the sum of their figures ({@link personSum}) held to the sheet's cap; undefined
++ *  (n/a) when that sum is, which is not capped. Everything that adds up due-totals adds this one. */
++export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
++                          floor: string, late: Late, cap: string | undefined): bigint | undefined {
++  return capped(personSum(person, claims, rates, today, floor, late), cap);
++}
++
++/** A person's excess in hundredths: how far the sum of their figures is above the cap; 0 otherwise (or n/a). */
++export function personExcess(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
++                             floor: string, late: Late, cap: string | undefined): bigint {
++  const sum = personSum(person, claims, rates, today, floor, late);
++  return sum === undefined ? 0n : sum - (capped(sum, cap) ?? sum);
++}
++
++/** The sheet's due-total in hundredths: everyone's (capped) due-total added up, skipping those that are n/a. */
+ export function sheetDue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+-                         floor: string, late: Late): bigint {
+-  return people.reduce((s, p) => s + (personDue(p, claims, rates, today, floor, late) ?? 0n), 0n);
++                         floor: string, late: Late, cap: string | undefined): bigint {
++  return people.reduce((s, p) => s + (personDue(p, claims, rates, today, floor, late, cap) ?? 0n), 0n);
+ }
+ 
+ function DueHead() {
+@@ -40,10 +61,29 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
+   const today = useSheetToday(sheet);
+   const floor = useFloor(sheet);
+   const late = useLate(sheet);
+-  const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late);
++  const cap = useCap(sheet);
++  const due = person && personDue(person, claims.data ?? [], rates.data, today, floor, late, cap);
+   return <td data-testid="person-due-total">{due === undefined ? NA : format(due)}</td>;
+ }
+ 
++function ExcessHead() {
++  return <th>Excess</th>;
++}
++
++// A person's excess: how far the sum of their figures is above the sheet's cap; 0.00 when not above it (or no cap).
++function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) {
++  const people = usePeople(sheet);
++  const claims = useClaims(sheet);
++  const rates = useRates(sheet);
++  const person = people.data?.find((p) => p.id === personId);
++  const today = useSheetToday(sheet);
++  const floor = useFloor(sheet);
++  const late = useLate(sheet);
++  const cap = useCap(sheet);
++  const excess = person ? personExcess(person, claims.data ?? [], rates.data, today, floor, late, cap) : 0n;
++  return <td data-testid="person-excess">{format(excess)}</td>;
++}
++
+ // The sheet's due-total: everyone's due-total added up, skipping those that are n/a.
+ function DueTotal({ sheet }: { sheet: string }) {
+   const people = usePeople(sheet);
+@@ -52,7 +92,8 @@ function DueTotal({ sheet }: { sheet: string }) {
+   const floor = useFloor(sheet);
+   const today = useSheetToday(sheet);
+   const late = useLate(sheet);
+-  const total = sheetDue(people.data ?? [], claims.data ?? [], rates, today, floor, late);
++  const cap = useCap(sheet);
++  const total = sheetDue(people.data ?? [], claims.data ?? [], rates, today, floor, late, cap);
+   return (
+     <p>
+       Due total: <strong data-testid="rollup-due-total">{format(total)}</strong>
+@@ -63,5 +104,7 @@ function DueTotal({ sheet }: { sheet: string }) {
+ export const contributions = [
+   PeopleHead.fill({ order: 15, Component: DueHead }),
+   PersonCells.fill({ order: 15, Component: PersonDue }),
++  PeopleHead.fill({ order: 16, Component: ExcessHead }),
++  PersonCells.fill({ order: 16, Component: PersonExcess }),
+   HomePage.fill({ order: 31, Component: DueTotal }),
+ ];
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 5a3ad76c..8738b137 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -12,6 +12,7 @@ import {
+   DEFAULT_TERMS,
+   FLOOR,
+   LIMIT,
++  CAP,
+   ROLES,
+   SETTING_KEYS,
+   TERMS,
+@@ -26,10 +27,11 @@ import {
+ 
+ type Key = (typeof SETTING_KEYS)[number];
+ type Fields = Record<Key, string>;
+-const EMPTY: Fields = { 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
+-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM };
++const EMPTY: Fields = { 'clerk-limit': '', cap: '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
++const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM };
+ const DEFAULTS: Record<Key, string | null> = {
+   'clerk-limit': null,
++  cap: null,
+   floor: DEFAULT_FLOOR,
+   terms: DEFAULT_TERMS,
+   'terms-A': null,
+@@ -40,7 +42,8 @@ const DEFAULTS: Record<Key, string | null> = {
+   'period-numbering-from': null,
+ };
+ 
+-// The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit) and the floor (the
++// The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit), the cap (the most a
++// person's due-total comes to; blank: no cap) and the floor (the
+ // least live due a claim has) and the terms (the days after its date by which a claim is due; a grade may have its own, fixed into a claim's due-by when it is created) and the late percent (charged on an overdue claim's
+ // figure for every full 30 days it is overdue) and the policy date (a claim dated before it
+ // rounds half up, on or after it half to even; blank: the sheet's today) and period numbering from (while the sheet's
+@@ -69,8 +72,10 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+     onSuccess: async (saved) => {
+       setFields(EMPTY);
+       setTouched(new Set());
++      // the last save answers with every setting as stored, so it is shown as is (no re-read that would leave the
++      // sheet half-loaded just as the new value shows)
+       if (saved) qc.setQueryData(settingsKey(sheet), saved);
+-      await qc.invalidateQueries({ queryKey: settingsKey(sheet) });
++      else await qc.invalidateQueries({ queryKey: settingsKey(sheet) });
+     },
+   });
+ 
+@@ -109,6 +114,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+         }}
+       >
+         {field('clerk-limit', 'Clerk limit', '0.00 (blank: no limit)')}
++        {field('cap', 'Cap', '0.00 (blank: no cap)')}
+         {field('floor', 'Floor', '0.00')}
+         {field('terms', 'Terms (days)', '14')}
+         {field('terms-A', 'Terms grade A (days)', 'blank: sheet terms')}
+@@ -122,7 +128,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+         </button>
+         {save.isError && (
+           <span data-testid="settings-error" role="alert">
+-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), and a period-numbering-from date as YYYY-MM-DD (blank: off).
++            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), and a period-numbering-from date as YYYY-MM-DD (blank: off).
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 4b59c289..f75fa898 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -9,7 +9,7 @@ export type Settings = { values: Record<string, string | null> };
+ /** A role the sheet gives a user name; a name with none is a clerk. */
+ export type RoleRow = { user: string; role: string };
+ 
+-export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
++export const SETTING_KEYS = ['clerk-limit', 'cap', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
+ 
+ /** The floor a sheet starts with. */
+ export const DEFAULT_FLOOR = '1.00';
+@@ -42,6 +42,14 @@ export function useRoles(sheet: string) {
+ /** A clerk limit the form accepts: blank (no limit) or an amount with up to two decimals. */
+ export const LIMIT = /^(\d{1,10}(\.\d{1,2})?)?$/;
+ 
++/** A cap the form accepts: blank (no cap) or an amount with up to two decimals. */
++export const CAP = LIMIT;
++
++/** The sheet's cap: the most a person's due-total comes to (two decimals); undefined when blank (no cap). */
++export function useCap(sheet: string): string | undefined {
++  return useSettings(sheet).data?.values['cap'] ?? undefined;
++}
++
+ /** A floor the form accepts: an amount with up to two decimals. */
+ export const FLOOR = /^\d{1,10}(\.\d{1,2})?$/;
+ 
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index a4faf53f..24091f67 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -4,7 +4,7 @@ import { GRADES, gradeOn, isRetired, usePeople } from '../people/people';
+ import { periodDueTotal, usePeriods } from '../periods/periods';
+ import { format, useRates } from '../rates/rates';
+ import { personDue } from '../rates/due.slot';
+-import { useFloor, useLate } from '../settings/settings';
++import { useCap, useFloor, useLate } from '../settings/settings';
+ import { useSheetToday } from '../sheet/today';
+ 
+ /** The statuses the summary counts claims by. */
+@@ -21,6 +21,7 @@ function Summary({ sheet }: { sheet: string }) {
+   const today = useSheetToday(sheet);
+   const floor = useFloor(sheet);
+   const late = useLate(sheet);
++  const cap = useCap(sheet);
+   const allClaims = claims.data ?? [];
+   const active = (people.data ?? []).filter((p) => !isRetired(p));
+ 
+@@ -39,7 +40,7 @@ function Summary({ sheet }: { sheet: string }) {
+           {GRADES.map((g) => {
+             const onGrade = active.filter((p) => (today === undefined ? p.grade : gradeOn(p, today)) === g);
+             const due = onGrade.reduce(
+-              (s, p) => s + (personDue(p, allClaims, rates, today, floor, late) ?? 0n),
++              (s, p) => s + (personDue(p, allClaims, rates, today, floor, late, cap) ?? 0n),
+               0n,
+             );
+             return (
+diff --git a/src/main/frontend/query/queryClient.ts b/src/main/frontend/query/queryClient.ts
+index d8c10235..6325617a 100644
+--- a/src/main/frontend/query/queryClient.ts
++++ b/src/main/frontend/query/queryClient.ts
+@@ -3,10 +3,12 @@ import { QueryClient } from '@tanstack/react-query';
+ // Server data is NEVER copied into component state. A feature reads it with useQuery under its own
+ // key (e.g. ['clients'] / ['project', id, 'notes']) and changes it with useMutation +
+ // invalidateQueries. Two features share data by sharing a KEY, never by a parent holding it.
+-// retry:false + no focus refetching keep the e2e runs deterministic.
++// retry:false + no focus refetching keep the e2e runs deterministic. Data is fresh until a change invalidates it
++// (every mutation invalidates what it moved, and loading a sheet invalidates everything under it), so a component
++// that mounts later — a claim row moved to another person, say — reads the cache instead of re-fetching it.
+ export const queryClient = new QueryClient({
+   defaultOptions: {
+-    queries: { retry: false, refetchOnWindowFocus: false },
++    queries: { retry: false, refetchOnWindowFocus: false, staleTime: Infinity },
+     mutations: { retry: false },
+   },
+ });
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+index c067cbaf..52b7f433 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+@@ -14,6 +14,8 @@ import net.officefloor.hq.app.claims.ClaimRepository;
+ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.people.PersonRepository;
+ import net.officefloor.hq.app.rates.RateRepository;
++import net.officefloor.hq.app.settings.Setting;
++import net.officefloor.hq.app.settings.SettingRepository;
+ import net.officefloor.hq.app.sheet.Sheet;
+ import net.officefloor.hq.app.sheet.SheetRepository;
+ import org.springframework.context.ApplicationEventPublisher;
+@@ -43,10 +45,12 @@ public class Rollup {
+     private final RateRepository rates;
+     private final SheetRepository sheets;
+     private final ClaimFigures figures;
++    private final SettingRepository settings;
+     private final ApplicationEventPublisher events;
+ 
+     public Rollup(PersonRepository people, ClaimRepository claims, RateRepository rates, SheetRepository sheets,
+-                  ClaimFigures figures, ApplicationEventPublisher events) {
++                  ClaimFigures figures, SettingRepository settings, ApplicationEventPublisher events) {
++        this.settings = settings;
+         this.people = people;
+         this.claims = claims;
+         this.rates = rates;
+@@ -63,6 +67,7 @@ public class Rollup {
+         Map<Long, Figures> byPerson = new LinkedHashMap<>();
+         BigDecimal claimedTotal = zero();
+         BigDecimal dueTotal = zero();
++        var cap = Setting.capOf(settings.findById(new Setting.Key(sheetId, Setting.CAP)).map(Setting::getValue));
+         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+             List<Claim> counted = all.stream()
+                     .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c)).toList();
+@@ -78,7 +83,7 @@ public class Rollup {
+                 }
+             }
+             boolean rateToday = rates.inForce(sheetId, p.gradeOn(today), today).isPresent();
+-            BigDecimal shownDue = rateToday || anyFigure ? due : null;
++            BigDecimal shownDue = Setting.capped(rateToday || anyFigure ? due : null, cap);
+             claimedTotal = claimedTotal.add(claimed);
+             if (shownDue != null) dueTotal = dueTotal.add(shownDue);
+             byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue)));
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Setting.java b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+index fef0ede3..3f261f91 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Setting.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+@@ -20,6 +20,20 @@ public class Setting {
+     /** The clerk limit: the largest due (two decimals) a clerk may settle; blank: no limit. */
+     public static final String CLERK_LIMIT = "clerk-limit";
+ 
++    /** The cap: the most (two decimals) a person's due-total comes to — any more is their excess; blank: no cap. */
++    public static final String CAP = "cap";
++
++    /** The cap in force: empty when blank or never set. */
++    public static java.util.Optional<java.math.BigDecimal> capOf(java.util.Optional<String> value) {
++        return value.filter(v -> !v.isBlank()).map(java.math.BigDecimal::new);
++    }
++
++    /** A due-total held to the cap (n/a, null, is not capped). */
++    public static java.math.BigDecimal capped(java.math.BigDecimal due, java.util.Optional<java.math.BigDecimal> cap) {
++        if (due == null || cap.isEmpty()) return due;
++        return due.compareTo(cap.get()) > 0 ? cap.get() : due;
++    }
++
+     /** The floor: the least live due (two decimals) a claim has; never set: {@link #DEFAULT_FLOOR}. */
+     public static final String FLOOR = "floor";
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index df2bd801..d7ddd1ec 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -57,6 +57,7 @@ public class SettingController {
+         CurrentUser.require(session);
+         Map<String, String> values = new TreeMap<>();
+         values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
++        values.put(Setting.CAP, service.value(sheet, Setting.CAP).orElse(null));
+         values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
+         values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
+         for (net.officefloor.hq.app.people.Grade g : net.officefloor.hq.app.people.Grade.values()) {
+@@ -72,7 +73,7 @@ public class SettingController {
+     public SettingsView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable String key,
+                             @Valid @RequestBody SettingForm body, HttpSession session) {
+         String user = CurrentUser.require(session);
+-        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
++        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.CAP.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
+                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
+                 && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.isGradeTerms(key)) {
+             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementService.java b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+index d434105f..cd1be6f9 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+@@ -12,6 +12,8 @@ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.people.PersonRepository;
+ import net.officefloor.hq.app.rates.RateRepository;
+ import net.officefloor.hq.app.rollup.Rollup;
++import net.officefloor.hq.app.settings.Setting;
++import net.officefloor.hq.app.settings.SettingRepository;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.http.HttpStatus;
+@@ -29,11 +31,13 @@ public class StatementService {
+     private final RateRepository rates;
+     private final SheetService sheets;
+     private final Rollup rollup;
++    private final SettingRepository settings;
+     private final ApplicationEventPublisher events;
+ 
+     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
+                             ClaimService claimService, RateRepository rates, SheetService sheets,
+-                            Rollup rollup, ApplicationEventPublisher events) {
++                            Rollup rollup, SettingRepository settings, ApplicationEventPublisher events) {
++        this.settings = settings;
+         this.statements = statements;
+         this.people = people;
+         this.claims = claims;
+@@ -51,7 +55,7 @@ public class StatementService {
+     }
+ 
+     /**
+-     * Take a statement for the person: record their due-total now — the sum of their counted claims' figures, n/a when
++     * Take a statement for the person: record their due-total now — the sum of their counted claims' figures (held to the sheet's cap), n/a when
+      * the grade in force on the sheet's today has no rate then and none of those claims has a figure (a fixed one, or a
+      * live one at a grade dated before) — and bind every claim
+      * of theirs that counts (an OPEN claim of a person on hold does not) to the figure it has now; a claim that does not count is unbound (live again).
+@@ -83,7 +87,9 @@ public class StatementService {
+                 c.bind(false, null);
+             }
+         }
+-        BigDecimal dueTotal = rateToday || anyFigure ? total : null;
++        // the due-total is held to the sheet's cap (an n/a one is not capped)
++        BigDecimal dueTotal = Setting.capped(rateToday || anyFigure ? total : null,
++                Setting.capOf(settings.findById(new Setting.Key(sheetId, Setting.CAP)).map(Setting::getValue)));
+         claims.saveAllAndFlush(mine);
+         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, counted.size(), user));
+         events.publishEvent(new StatementTaken(sheetId, user, person.getName(),
