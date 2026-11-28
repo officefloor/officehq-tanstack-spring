@@ -1,0 +1,219 @@
+diff --git a/src/main/frontend/features/holidays/holidays.slot.tsx b/src/main/frontend/features/holidays/holidays.slot.tsx
+index 246e7faa..11d04779 100644
+--- a/src/main/frontend/features/holidays/holidays.slot.tsx
++++ b/src/main/frontend/features/holidays/holidays.slot.tsx
+@@ -13,7 +13,8 @@ const holidaysKey = (sheet: string) => ['sheet', sheet, 'holidays'] as const;
+ const DATE = /^\d{4}-\d{2}-\d{2}$/;
+ 
+ // The sheet's holidays, by date, and the entry that adds one. A claim's due-by, fixed when it is created, counts its
+-// terms in business days, skipping weekends and the holidays on the sheet then; adding a holiday later leaves it as it is.
++// terms in business days, skipping weekends and the sheet's holidays; adding a holiday re-fixes the due-by of every claim
++// not SETTLED or VOID due on or after it, so the whole sheet is re-read.
+ function Holidays({ sheet }: { sheet: string }) {
+   const qc = useQueryClient();
+   const holidays = useQuery({
+@@ -30,6 +31,12 @@ function Holidays({ sheet }: { sheet: string }) {
+     },
+     onSuccess: async () => {
+       setDate('');
++      // the rest of the sheet first (claims' due-bys may have moved), then the list, so the new holiday shows once
++      // the sheet is read again
++      await qc.invalidateQueries({
++        queryKey: ['sheet', sheet],
++        predicate: (q) => q.queryKey[2] !== holidaysKey(sheet)[2],
++      });
+       await qc.invalidateQueries({ queryKey: holidaysKey(sheet) });
+     },
+   });
+diff --git a/src/main/java/db/migration/V52__claim_terms.java b/src/main/java/db/migration/V52__claim_terms.java
+new file mode 100644
+index 00000000..9fef62b7
+--- /dev/null
++++ b/src/main/java/db/migration/V52__claim_terms.java
+@@ -0,0 +1,54 @@
++package db.migration;
++
++import java.sql.PreparedStatement;
++import java.sql.ResultSet;
++import java.sql.Statement;
++import java.time.LocalDate;
++import java.util.HashMap;
++import java.util.HashSet;
++import java.util.Map;
++import java.util.Set;
++import net.officefloor.hq.app.holidays.HolidayService;
++import org.flywaydb.core.api.migration.BaseJavaMigration;
++import org.flywaydb.core.api.migration.Context;
++
++/**
++ * A claim keeps the terms its due-by was fixed with (the business days after its date), so a holiday added later can
++ * work its due-by out again. Every claim already on a sheet takes the business days from its date to the due-by it
++ * holds, skipping Saturdays, Sundays and the holidays on its sheet now.
++ */
++public class V52__claim_terms extends BaseJavaMigration {
++
++    @Override
++    public void migrate(Context context) throws Exception {
++        var conn = context.getConnection();
++        try (Statement st = conn.createStatement()) {
++            st.execute("ALTER TABLE claim ADD COLUMN terms INT NOT NULL DEFAULT 0");
++        }
++        Map<String, Set<LocalDate>> holidays = new HashMap<>();
++        try (Statement st = conn.createStatement();
++             ResultSet rs = st.executeQuery("select sheet_id, holiday_date from holiday")) {
++            while (rs.next()) {
++                holidays.computeIfAbsent(rs.getString(1), k -> new HashSet<>()).add(rs.getDate(2).toLocalDate());
++            }
++        }
++        try (Statement st = conn.createStatement();
++             ResultSet rs = st.executeQuery("select id, sheet_id, claim_date, due_by from claim");
++             PreparedStatement up = conn.prepareStatement("update claim set terms = ? where id = ?")) {
++            while (rs.next()) {
++                LocalDate date = rs.getDate(3).toLocalDate();
++                LocalDate dueBy = rs.getDate(4).toLocalDate();
++                Set<LocalDate> days = holidays.getOrDefault(rs.getString(2), Set.of());
++                int terms = 0;
++                for (LocalDate d = date.plusDays(1); !d.isAfter(dueBy); d = d.plusDays(1)) {
++                    if (HolidayService.isBusinessDay(d, days)) terms++;
++                }
++                if (terms > 0) {
++                    up.setInt(1, terms);
++                    up.setLong(2, rs.getLong(1));
++                    up.executeUpdate();
++                }
++            }
++        }
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index 161f3f67..a78cbe06 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -90,6 +90,10 @@ public class Claim {
+     @Column(name = "due_by", nullable = false)
+     private LocalDate dueBy;
+ 
++    /** The terms the due-by was fixed with: the business days after the claim's date. */
++    @Column(name = "terms", nullable = false)
++    private int terms;
++
+     /** The date the claim is deferred until (set while OPEN); null when never deferred. */
+     @Column(name = "deferred_until")
+     private LocalDate deferredUntil;
+@@ -151,6 +155,13 @@ public class Claim {
+     public BigDecimal getAmount() { return amount; }
+     public LocalDate getDate() { return date; }
+     public LocalDate getDueBy() { return dueBy; }
++    public int getTerms() { return terms; }
++
++    /** Fix the claim's due-by with {@code terms} business days after its date. */
++    public void fixDueBy(LocalDate dueBy, int terms) {
++        this.dueBy = dueBy;
++        this.terms = terms;
++    }
+     public String getNote() { return note; }
+     public ClaimStatus getStatus() { return status; }
+     public String getNumber() { return number; }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 96749af0..6348ad1e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -64,7 +64,12 @@ public class ClaimService {
+     /** The due-by a claim of the person dated {@code on} is fixed with when it is created: the terms-th business day
+      *  after its date, skipping Saturdays, Sundays and the sheet's holidays as they are now. */
+     private LocalDate dueByOf(String sheetId, Person person, LocalDate on) {
+-        return holidays.businessDaysAfter(sheetId, on, figures.terms(sheetId, person, on));
++        return holidays.businessDaysAfter(sheetId, on, termsOf(sheetId, person, on));
++    }
++
++    /** The terms a claim of the person dated {@code on} is fixed with when it is created. */
++    private int termsOf(String sheetId, Person person, LocalDate on) {
++        return figures.terms(sheetId, person, on);
+     }
+ 
+     /** Every claim on the sheet, newest first. */
+@@ -102,6 +107,7 @@ public class ClaimService {
+         String reference = refOf(ref);
+         requireRefFree(sheetId, reference, null);
+         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note), dueBy);
++        claim.fixDueBy(dueBy, termsOf(sheetId, person, on));
+         claim.setCorrects(correctsNumber);
+         claim.setRef(reference);
+         claim.setTags(tagsOf(tags));
+@@ -331,6 +337,7 @@ public class ClaimService {
+         Claim kept = claims.saveAndFlush(claim);
+         Claim part = new Claim(sheetId, person.getId(), amount, on, claim.getNote(),
+                 dueByOf(sheetId, person, on));
++        part.fixDueBy(part.getDueBy(), termsOf(sheetId, person, on));
+         // a late entry when the period of the due-by it is fixed with is soft-closed
+         part.setLateEntry(periods.softClosedOn(sheetId, part.getDueBy()));
+         number(sheetId, part);
+diff --git a/src/main/java/net/officefloor/hq/app/holidays/HolidayService.java b/src/main/java/net/officefloor/hq/app/holidays/HolidayService.java
+index 307f39e5..8da22d88 100644
+--- a/src/main/java/net/officefloor/hq/app/holidays/HolidayService.java
++++ b/src/main/java/net/officefloor/hq/app/holidays/HolidayService.java
+@@ -4,6 +4,10 @@ import java.time.LocalDate;
+ import java.util.List;
+ import java.util.Set;
+ import java.util.stream.Collectors;
++import net.officefloor.hq.app.claims.Claim;
++import net.officefloor.hq.app.claims.ClaimRepository;
++import net.officefloor.hq.app.claims.ClaimStatus;
++import net.officefloor.hq.app.rollup.Rollup;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.http.HttpStatus;
+@@ -17,10 +21,15 @@ public class HolidayService {
+ 
+     private final HolidayRepository holidays;
+     private final SheetService sheets;
++    private final ClaimRepository claims;
++    private final Rollup rollup;
+     private final ApplicationEventPublisher events;
+ 
+-    public HolidayService(HolidayRepository holidays, SheetService sheets, ApplicationEventPublisher events) {
++    public HolidayService(HolidayRepository holidays, SheetService sheets, ClaimRepository claims, Rollup rollup,
++                          ApplicationEventPublisher events) {
+         this.holidays = holidays;
++        this.claims = claims;
++        this.rollup = rollup;
+         this.sheets = sheets;
+         this.events = events;
+     }
+@@ -39,14 +48,35 @@ public class HolidayService {
+         if (holidays.existsBySheetIdAndDate(sheetId, date)) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "that date is already a holiday");
+         }
++        Rollup.Snapshot before = rollup.snapshot(sheetId);
+         Holiday saved = holidays.saveAndFlush(new Holiday(sheetId, date));
++        redate(sheetId, date);
+         events.publishEvent(HolidayChanged.added(user, saved));
++        rollup.audit(sheetId, user, before);
+         return saved;
+     }
+ 
++    /** Re-fix the due-by of every claim on the sheet that is not SETTLED or VOID and is due on or after the new
++     *  holiday {@code added}: worked out again from its date, with the terms it was fixed with, over the sheet's
++     *  holidays now. */
++    private void redate(String sheetId, LocalDate added) {
++        Set<LocalDate> days = holidays.findBySheetIdOrderByDateAsc(sheetId).stream().map(Holiday::getDate)
++                .collect(Collectors.toSet());
++        for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
++            if (c.getStatus() == ClaimStatus.SETTLED || c.getStatus() == ClaimStatus.VOID) continue;
++            if (c.getDueBy().isBefore(added)) continue;
++            LocalDate dueBy = businessDaysAfter(c.getDate(), c.getTerms(), days);
++            if (!dueBy.equals(c.getDueBy())) {
++                c.fixDueBy(dueBy, c.getTerms());
++                claims.save(c);
++            }
++        }
++        claims.flush();
++    }
++
+     /** A due-by counted in business days: the {@code terms}-th day after {@code date} (counting forward from the day
+      *  after it) that is not a Saturday, a Sunday or one of the sheet's holidays as they are now. Terms of 0 leave the
+-     *  date itself. Fixed when a claim is created; a holiday added later leaves it. */
++     *  date itself. Fixed when a claim is created; worked out again when a holiday is added on or before it. */
+     @Transactional(propagation = Propagation.MANDATORY)
+     public LocalDate businessDaysAfter(String sheetId, LocalDate date, int terms) {
+         Set<LocalDate> days = holidays.findBySheetIdOrderByDateAsc(sheetId).stream().map(Holiday::getDate)
