@@ -1,0 +1,64 @@
+diff --git a/src/main/frontend/features/export/exportPeople.slot.tsx b/src/main/frontend/features/export/exportPeople.slot.tsx
+index 30876a3a..6d1c153b 100644
+--- a/src/main/frontend/features/export/exportPeople.slot.tsx
++++ b/src/main/frontend/features/export/exportPeople.slot.tsx
+@@ -13,8 +13,9 @@ import { claimPeriodDate, periodOf } from '../periods/periods';
+ import type { Period } from '../periods/periods';
+ import { lateOf } from '../sheet/sheet';
+ import type { SheetInfo } from '../sheet/sheet';
++import type { PoolRow } from '../pools/pools';
+ 
+-// Downloads the sheet's people (and, by a second button, its claims) as a CSV file: name, grade in force today, retired-from (or nothing)
++// Downloads the sheet's people (and, by further buttons, its claims and its pools) as a CSV file: name, grade in force today, retired-from (or nothing)
+ // and due-total as shown — one line per person in list order, retired people included. The sheet
+ // is re-read from the store when the button is pressed, so the file holds what it holds now.
+ 
+@@ -64,6 +65,20 @@ export function claimsCsv(info: SheetInfo, people: Person[], claims: Claim[], ra
+   return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+ }
+ 
++/**
++ * The pools as CSV: a header line, then one line per member — pools in the order added, each pool's
++ * members in the order added — a pool member as pool:<name>, and the cut as shown (empty when none).
++ */
++export function poolsCsv(pools: PoolRow[]): string {
++  const lines = [['pool', 'member', 'share', 'cut']];
++  for (const p of pools) {
++    for (const m of p.members) {
++      lines.push([p.name, m.poolId != null ? `pool:${m.name}` : m.name, m.share, m.cut ?? '']);
++    }
++  }
++  return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
++}
++
+ function saveFile(name: string, text: string) {
+   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+   const a = document.createElement('a');
+@@ -103,6 +118,12 @@ function ExportPeople() {
+       saveFile(`claims-${sheet}.csv`, claimsCsv(info, people, claims, rates, periods));
+     },
+   });
++  const exportPools = useMutation({
++    mutationFn: async () => {
++      const pools = await getJson<PoolRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/pools`);
++      saveFile(`pools-${sheet}.csv`, poolsCsv(pools));
++    },
++  });
+   if (!user || !sheet) return null;
+ 
+   return (
+@@ -123,6 +144,14 @@ function ExportPeople() {
+       >
+         Export claims (CSV)
+       </button>
++      <button
++        type="button"
++        data-testid="export-pools"
++        disabled={exportPools.isPending}
++        onClick={() => exportPools.mutate()}
++      >
++        Export pools (CSV)
++      </button>
+     </section>
+   );
+ }
