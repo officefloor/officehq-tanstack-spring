@@ -122,8 +122,9 @@ public class PeriodService {
     }
 
     /** Close, as {@link #close} does, every open period whose to-date plus the sheet's grace days is before its today,
-     *  in order of their to-dates, each audited with auto=yes. Nothing when the grace days are blank, or when the user's
-     *  role may not close a period. Runs inside the change of the sheet's today, under the sheet row's lock. */
+     *  in order of their to-dates, each audited with auto=yes. Nothing when the grace days are blank. The close is the
+     *  sheet's own (the grace days set it), so it does not follow the permission matrix's close roles; it is done for
+     *  any user who may change the sheet. Runs inside the change of the sheet's today, under the sheet row's lock. */
     @org.springframework.context.event.EventListener
     public void onTodayChanged(net.officefloor.hq.app.sheet.TodayChanged changed) {
         autoClose(changed.sheetId(), changed.user());
@@ -134,7 +135,7 @@ public class PeriodService {
         java.util.Optional<Integer> grace = settings.graceDays(sheetId);
         if (grace.isEmpty()) return;
         sheets.lock(sheetId);
-        if (!settings.may(sheetId, user, "close")) return;
+        if (!settings.roleOf(sheetId, user).mayChange()) return;
         LocalDate today = sheets.today(sheetId);
         List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
                 .filter(p -> !p.isClosed() && p.getTo().plusDays(grace.get()).isBefore(today))

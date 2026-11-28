@@ -117,16 +117,18 @@ public class ClaimFigures {
         return !(status.isOpen() && claim.getStatus().isOpen() && person.heldOn(claim.getDate()));
     }
 
-    /** The claim's due: the due fixed when it was settled (its late charge frozen in); otherwise its {@link #boundFigureOf
-     *  figure} plus its {@link #lateCharge late charge}. Null when the figure is n/a. */
+    /** The claim's due: the due fixed when it was settled (its late charge frozen in); otherwise the greater of the
+     *  sheet's floor in force on its date and its {@link #boundFigureOf figure} plus its {@link #lateCharge late charge}
+     *  (a correction: its figure alone, no floor and no charge). Null when the figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) return claim.getSettledDue();
         BigDecimal figure = boundFigureOf(sheetId, person, claim);
-        return figure == null ? null : figure.add(lateCharge(sheetId, claim, figure));
+        if (figure == null) return null;
+        return floored(sheetId, claim, figure.add(lateCharge(sheetId, claim, figure)));
     }
 
     /** The figure under a claim's due, which a statement binds: the figure its person's latest statement bound it to;
-     *  otherwise its live due, raised to the sheet's floor. Null when that figure is n/a. (A settled claim: its settled due.) */
+     *  otherwise its rate figure (no floor). Null when that figure is n/a. (A settled claim: its settled due.) */
     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) return claim.getSettledDue();
         // a PENDING claim is not bound by a statement: it shows its live figure until approved or rejected
@@ -134,11 +136,16 @@ public class ClaimFigures {
         return dueOn(sheetId, person, claim);
     }
 
-    /** The due the claim would have today as an OPEN claim bound by no statement: its live due at today's rates, grades
-     *  and floor, plus the late charge it would carry today. Null when that figure is n/a. */
+    /** The due the claim would have today as an OPEN claim bound by no statement: the greater of the floor in force on
+     *  its date and its rate figure plus the late charge it would carry today. Null when that figure is n/a. */
     public BigDecimal openFigureOf(String sheetId, Person person, Claim claim) {
         BigDecimal figure = dueOn(sheetId, person, claim);
-        return figure == null ? null : figure.add(lateChargeOf(sheetId, claim, figure));
+        return figure == null ? null : floored(sheetId, claim, figure.add(lateChargeOf(sheetId, claim, figure)));
+    }
+
+    /** A due raised to the sheet's floor in force on the claim's date (a correction has no floor). */
+    private BigDecimal floored(String sheetId, Claim claim, BigDecimal due) {
+        return claim.isCorrection() ? due : due.max(floor(sheetId, claim.getDate()));
     }
 
     /** An OPEN (or PENDING) claim's late charge: for every full 30 days its due-by (fixed
@@ -172,14 +179,13 @@ public class ClaimFigures {
         return total;
     }
 
-    /** The claim's live due: its amount at the person's grade's rate in force on the claim's date, rounded by its {@link #rounding},
-     *  and at least the sheet's floor in force on that date (a correction has no floor); null when no rate of the grade applies on that date. */
+    /** The claim's rate figure: its amount at the person's grade's rate in force on the claim's date, rounded by its
+     *  {@link #rounding} (no floor); null when no rate of the grade applies on that date. */
     private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
         BigDecimal amount = claim.getAmount();
         RoundingMode mode = rounding(sheetId, claim);
         return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, mode))
-                .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId, claim.getDate())))
                 .orElse(null);
     }
 }
