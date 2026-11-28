@@ -1,0 +1,672 @@
+diff --git a/src/main/frontend/features/claims/list.slot.tsx b/src/main/frontend/features/claims/list.slot.tsx
+index 3260da07..e958eeeb 100644
+--- a/src/main/frontend/features/claims/list.slot.tsx
++++ b/src/main/frontend/features/claims/list.slot.tsx
+@@ -7,6 +7,7 @@ import { ClaimCells } from '../../slots/defs/claimRow';
+ import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
+ import { usePeople } from '../people/people';
+ import { NA, claimDue, format, useRates } from '../rates/rates';
++import { useSession } from '../session/session';
+ 
+ type StatusAction = 'open' | 'settle' | 'void';
+ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
+@@ -42,6 +43,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const people = usePeople(sheet);
+   const rates = useRates(sheet);
+   const grade = people.data?.find((p) => p.id === personId)?.grade;
++  const me = useSession().data?.user;
+ 
+   const submitOnce = useSubmitOnce();
+   const actOnce = useSubmitOnce();
+@@ -141,7 +143,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+             ) : act.isError && act.variables?.id === c.id && (
+               <span data-testid="claim-error" role="alert">
+                 {' '}{act.error instanceof HttpError && act.error.status === 403
+-                  ? 'You opened this claim, so someone else must settle it.'
++                  ? c.openedBy === me
++                    ? 'You opened this claim, so someone else must settle it.'
++                    : 'Its due is above the clerk limit, so only a steward can settle it.'
+                   : <>A {c.status} claim, or one dated inside a closed period, cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.</>}
+               </span>
+             )}
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+new file mode 100644
+index 00000000..e87f6dc5
+--- /dev/null
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -0,0 +1,163 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { putJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { HomePage } from '../../slots/defs/homePage';
++import { LIMIT, ROLES, rolesKey, settingsKey, useRoles, useSettings, type RoleRow, type Settings } from './settings';
++
++// The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit).
++function SettingsPanel({ sheet }: { sheet: string }) {
++  const qc = useQueryClient();
++  const settings = useSettings(sheet);
++  const [limit, setLimit] = useState('');
++  const current = settings.data?.values['clerk-limit'] ?? null;
++
++  const submitOnce = useSubmitOnce();
++  const save = useMutation({
++    mutationFn: (value: string) => {
++      if (!LIMIT.test(value)) return Promise.reject(new Error('limit'));
++      return putJson<Settings>(`/api/sheets/${encodeURIComponent(sheet)}/settings/clerk-limit`, {
++        value: value === '' ? null : value,
++      });
++    },
++    onSuccess: async (saved) => {
++      setLimit('');
++      qc.setQueryData(settingsKey(sheet), saved);
++      await qc.invalidateQueries({ queryKey: settingsKey(sheet) });
++    },
++  });
++
++  return (
++    <section data-testid="settings">
++      <h2>Settings</h2>
++      <form
++        onSubmit={(e) => {
++          e.preventDefault();
++          submitOnce(() => {
++            save.reset();
++            return save.mutateAsync(limit.trim());
++          });
++        }}
++      >
++        <label>
++          Clerk limit{' '}
++          <input
++            data-testid="setting-clerk-limit"
++            placeholder="0.00 (blank: no limit)"
++            value={limit}
++            onChange={(e) => {
++              setLimit(e.target.value);
++              save.reset();
++            }}
++          />
++        </label>{' '}
++        now: <span data-testid="setting-clerk-limit-current">{current ?? ''}</span>{' '}
++        <button type="submit" data-testid="settings-save" disabled={save.isPending}>
++          Save settings
++        </button>
++        {save.isError && (
++          <span data-testid="settings-error" role="alert">
++            {' '}Enter a clerk limit with up to two decimals, or leave it blank for no limit.
++          </span>
++        )}
++      </form>
++    </section>
++  );
++}
++
++// The roles the sheet gives user names (any name not listed is a clerk), and a form that assigns one.
++function RolesPanel({ sheet }: { sheet: string }) {
++  const qc = useQueryClient();
++  const roles = useRoles(sheet);
++  const [user, setUser] = useState('');
++  const [role, setRole] = useState('');
++
++  const submitOnce = useSubmitOnce();
++  const save = useMutation({
++    mutationFn: (body: { user: string; role: string }) => {
++      if (body.user === '' || !(ROLES as readonly string[]).includes(body.role)) return Promise.reject(new Error('role'));
++      return putJson<RoleRow>(`/api/sheets/${encodeURIComponent(sheet)}/roles`, body);
++    },
++    onSuccess: async () => {
++      setUser('');
++      setRole('');
++      await qc.invalidateQueries({ queryKey: rolesKey(sheet) });
++    },
++  });
++
++  return (
++    <section data-testid="roles">
++      <h2>Roles</h2>
++      <p>Anyone not listed is a clerk.</p>
++      <table>
++        <thead>
++          <tr>
++            <th>User</th>
++            <th>Role</th>
++          </tr>
++        </thead>
++        <tbody>
++          {(roles.data ?? []).map((r) => (
++            <tr key={r.user} data-testid={`role-row-${r.user}`}>
++              <td data-testid="role-user">{r.user}</td>
++              <td data-testid="role-value">{r.role}</td>
++            </tr>
++          ))}
++        </tbody>
++      </table>
++      <form
++        data-testid="role-form"
++        onSubmit={(e) => {
++          e.preventDefault();
++          submitOnce(() => {
++            save.reset();
++            return save.mutateAsync({ user: user.trim(), role: role.trim() });
++          });
++        }}
++      >
++        <label>
++          User{' '}
++          <input
++            data-testid="role-form-user"
++            value={user}
++            onChange={(e) => {
++              setUser(e.target.value);
++              save.reset();
++            }}
++          />
++        </label>{' '}
++        <label>
++          Role{' '}
++          <input
++            data-testid="role-form-role"
++            list="role-options"
++            placeholder="clerk or steward"
++            value={role}
++            onChange={(e) => {
++              setRole(e.target.value);
++              save.reset();
++            }}
++          />
++          <datalist id="role-options">
++            {ROLES.map((r) => (
++              <option key={r} value={r} />
++            ))}
++          </datalist>
++        </label>{' '}
++        <button type="submit" data-testid="role-form-submit" disabled={save.isPending}>
++          Set role
++        </button>
++        {save.isError && (
++          <span data-testid="role-form-error" role="alert">
++            {' '}Enter a user name and a role: clerk or steward.
++          </span>
++        )}
++      </form>
++    </section>
++  );
++}
++
++export const contributions = [
++  HomePage.fill({ order: 6, Component: SettingsPanel }),
++  HomePage.fill({ order: 7, Component: RolesPanel }),
++];
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+new file mode 100644
+index 00000000..5720c3f2
+--- /dev/null
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -0,0 +1,32 @@
++import { useQuery } from '@tanstack/react-query';
++import { getJson } from '../../api/http';
++
++/** The sheet's settings by key; a blank setting is null (a blank clerk limit: no limit). */
++export type Settings = { values: Record<string, string | null> };
++
++/** A role the sheet gives a user name; a name with none is a clerk. */
++export type RoleRow = { user: string; role: string };
++
++export const SETTING_KEYS = ['clerk-limit'] as const;
++export const ROLES = ['clerk', 'steward'] as const;
++
++/** Under ['sheet', id], so loading the sheet re-reads them from the store. */
++export const settingsKey = (sheet: string) => ['sheet', sheet, 'settings'] as const;
++export const rolesKey = (sheet: string) => ['sheet', sheet, 'roles'] as const;
++
++export function useSettings(sheet: string) {
++  return useQuery({
++    queryKey: settingsKey(sheet),
++    queryFn: () => getJson<Settings>(`/api/sheets/${encodeURIComponent(sheet)}/settings`),
++  });
++}
++
++export function useRoles(sheet: string) {
++  return useQuery({
++    queryKey: rolesKey(sheet),
++    queryFn: () => getJson<RoleRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/roles`),
++  });
++}
++
++/** A clerk limit the form accepts: blank (no limit) or an amount with up to two decimals. */
++export const LIMIT = /^(\d{1,10}(\.\d{1,2})?)?$/;
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 1cc0dbcb..e05e8786 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -8,6 +8,8 @@ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.people.PersonRepository;
+ import net.officefloor.hq.app.periods.PeriodService;
+ import net.officefloor.hq.app.rollup.Rollup;
++import net.officefloor.hq.app.settings.Role;
++import net.officefloor.hq.app.settings.SettingService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.http.HttpStatus;
+@@ -24,10 +26,13 @@ public class ClaimService {
+     private final ClaimFigures figures;
+     private final Rollup rollup;
+     private final PeriodService periods;
++    private final SettingService settings;
+     private final ApplicationEventPublisher events;
+ 
+     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
+-                        ClaimFigures figures, Rollup rollup, PeriodService periods, ApplicationEventPublisher events) {
++                        ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
++                        ApplicationEventPublisher events) {
++        this.settings = settings;
+         this.periods = periods;
+         this.claims = claims;
+         this.people = people;
+@@ -85,7 +90,8 @@ public class ClaimService {
+ 
+     /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it, and
+      *  (403, nothing written) when the user settling it is the one who opened it, and (409) when it is dated inside a
+-     *  closed period. */
++     *  closed period, and (403, nothing written) when a clerk settles a claim whose due is above the sheet's clerk
++     *  limit (a due of n/a is within any limit; a steward settles anything). */
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+@@ -99,6 +105,7 @@ public class ClaimService {
+         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
+         }
++        if (next == ClaimStatus.SETTLED) requireWithinLimit(sheetId, user, claim);
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         // a claim keeps its number once opened, voided too; a number is never given out again
+         if (next == ClaimStatus.OPEN) {
+@@ -121,6 +128,17 @@ public class ClaimService {
+         return figures.figureOf(sheetId, person, claim);
+     }
+ 
++    /** Refused (403) when a clerk would settle a claim whose due is above the sheet's clerk limit. */
++    private void requireWithinLimit(String sheetId, String user, Claim claim) {
++        if (settings.roleOf(sheetId, user) == Role.STEWARD) return;
++        BigDecimal limit = settings.clerkLimit(sheetId).orElse(null);
++        if (limit == null) return;
++        BigDecimal due = figureOf(sheetId, personOf(sheetId, claim.getPersonId()), claim);
++        if (due != null && due.compareTo(limit) > 0) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the claim's due is above the clerk limit");
++        }
++    }
++
+     /** Whether a claim's figure is fixed — by settling or by a statement — rather than live. */
+     public static boolean fixed(Claim claim) {
+         return claim.getSettledDue() != null || claim.isStated();
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Role.java b/src/main/java/net/officefloor/hq/app/settings/Role.java
+new file mode 100644
+index 00000000..dce7d3c4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/Role.java
+@@ -0,0 +1,18 @@
++package net.officefloor.hq.app.settings;
++
++import java.util.Arrays;
++import java.util.Optional;
++
++/** The role a sheet gives a user name: every name is a clerk unless made a steward. */
++public enum Role {
++    CLERK, STEWARD;
++
++    /** As shown and stored: lower case. */
++    public String label() {
++        return name().toLowerCase();
++    }
++
++    public static Optional<Role> of(String label) {
++        return Arrays.stream(values()).filter(r -> r.label().equals(label)).findFirst();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Setting.java b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+new file mode 100644
+index 00000000..515ee6d0
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+@@ -0,0 +1,47 @@
++package net.officefloor.hq.app.settings;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.IdClass;
++import jakarta.persistence.Table;
++import java.io.Serializable;
++
++/** One of a sheet's settings: its value as shown (null: blank). */
++@Entity
++@Table(name = "sheet_setting")
++@IdClass(Setting.Key.class)
++public class Setting {
++
++    public record Key(String sheetId, String key) implements Serializable {
++        public Key() { this(null, null); }
++    }
++
++    /** The clerk limit: the largest due (two decimals) a clerk may settle; blank: no limit. */
++    public static final String CLERK_LIMIT = "clerk-limit";
++
++    @Id
++    @Column(name = "sheet_id")
++    private String sheetId;
++
++    @Id
++    @Column(name = "setting_key")
++    private String key;
++
++    @Column(name = "setting_value")
++    private String value;
++
++    protected Setting() {}
++
++    public Setting(String sheetId, String key, String value) {
++        this.sheetId = sheetId;
++        this.key = key;
++        this.value = value;
++    }
++
++    public String getSheetId() { return sheetId; }
++    public String getKey() { return key; }
++    public String getValue() { return value; }
++
++    public void setValue(String value) { this.value = value; }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingChanged.java b/src/main/java/net/officefloor/hq/app/settings/SettingChanged.java
+new file mode 100644
+index 00000000..154ed4c9
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingChanged.java
+@@ -0,0 +1,17 @@
++package net.officefloor.hq.app.settings;
++
++import net.officefloor.hq.app.audit.SheetChange;
++
++/** A sheet setting saved (its key and value, blank when cleared), or a role assigned to a user name. */
++public record SettingChanged(String event, String sheetId, String user, String fields) implements SheetChange {
++
++    static SettingChanged setting(String user, Setting s) {
++        return new SettingChanged("SETTING_CHANGED", s.getSheetId(), user,
++                "key=" + s.getKey() + " value=" + (s.getValue() == null ? "" : s.getValue()));
++    }
++
++    static SettingChanged role(String user, UserRole r) {
++        return new SettingChanged("ROLE_SET", r.getSheetId(), user,
++                "user=" + r.getUserName() + " role=" + r.getRole().label());
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+new file mode 100644
+index 00000000..b83c797b
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -0,0 +1,88 @@
++package net.officefloor.hq.app.settings;
++
++import jakarta.servlet.http.HttpSession;
++import jakarta.validation.Valid;
++import jakarta.validation.constraints.NotBlank;
++import jakarta.validation.constraints.NotNull;
++import jakarta.validation.constraints.Pattern;
++import jakarta.validation.constraints.Size;
++import java.math.BigDecimal;
++import java.math.RoundingMode;
++import java.util.List;
++import java.util.Map;
++import java.util.TreeMap;
++import net.officefloor.hq.app.session.CurrentUser;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.bind.annotation.GetMapping;
++import org.springframework.web.bind.annotation.PathVariable;
++import org.springframework.web.bind.annotation.PutMapping;
++import org.springframework.web.bind.annotation.RequestBody;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++import org.springframework.web.server.ResponseStatusException;
++
++/** The sheet's settings (the clerk limit) and the role it gives each user name (clerk unless made a steward). */
++@RestController
++@RequestMapping("/api/sheets/{sheet}")
++public class SettingController {
++
++    /** The settings as the screen shows them, by key; a blank setting is null. */
++    public record SettingsView(Map<String, String> values) {}
++
++    public record RoleView(String user, String role) {
++        static RoleView of(UserRole r) { return new RoleView(r.getUserName(), r.getRole().label()); }
++    }
++
++    /** A setting's value: blank (null) or, for the clerk limit, an amount with up to two decimals. */
++    public record SettingForm(@Size(max = 200) String value) {}
++
++    /** A user name and a role: clerk or steward. */
++    public record RoleForm(@NotBlank @Size(max = 200) String user, @NotNull String role) {}
++
++    private static final String ID = "[A-Za-z0-9._-]{1,200}";
++    private static final String AMOUNT = "\\d{1,10}(\\.\\d{1,2})?";
++
++    private final SettingService service;
++
++    public SettingController(SettingService service) {
++        this.service = service;
++    }
++
++    @GetMapping("/settings")
++    public SettingsView settings(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
++        CurrentUser.require(session);
++        Map<String, String> values = new TreeMap<>();
++        values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
++        return new SettingsView(values);
++    }
++
++    @PutMapping("/settings/{key}")
++    public SettingsView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable String key,
++                            @Valid @RequestBody SettingForm body, HttpSession session) {
++        String user = CurrentUser.require(session);
++        if (!Setting.CLERK_LIMIT.equals(key)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
++        String raw = body.value() == null ? "" : body.value().trim();
++        String value = null;
++        if (!raw.isEmpty()) {
++            if (!raw.matches(AMOUNT)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not an amount");
++            value = new BigDecimal(raw).setScale(2, RoundingMode.UNNECESSARY).toPlainString();
++        }
++        service.set(sheet, user, key, value);
++        return settings(sheet, session);
++    }
++
++    @GetMapping("/roles")
++    public List<RoleView> roles(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
++        CurrentUser.require(session);
++        return service.roles(sheet).stream().map(RoleView::of).toList();
++    }
++
++    @PutMapping("/roles")
++    public RoleView setRole(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody RoleForm body,
++                            HttpSession session) {
++        String user = CurrentUser.require(session);
++        Role role = Role.of(body.role().trim())
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "a role is clerk or steward"));
++        return RoleView.of(service.setRole(sheet, user, body.user().trim(), role));
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingRepository.java b/src/main/java/net/officefloor/hq/app/settings/SettingRepository.java
+new file mode 100644
+index 00000000..b3c17c52
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingRepository.java
+@@ -0,0 +1,6 @@
++package net.officefloor.hq.app.settings;
++
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface SettingRepository extends JpaRepository<Setting, Setting.Key> {
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingService.java b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+new file mode 100644
+index 00000000..2f597ddb
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+@@ -0,0 +1,72 @@
++package net.officefloor.hq.app.settings;
++
++import java.math.BigDecimal;
++import java.util.List;
++import java.util.Optional;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.context.ApplicationEventPublisher;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Transactional;
++
++/** A sheet's settings (the clerk limit) and the roles it gives user names. */
++@Service
++public class SettingService {
++
++    private final SettingRepository settings;
++    private final UserRoleRepository roles;
++    private final SheetService sheets;
++    private final ApplicationEventPublisher events;
++
++    public SettingService(SettingRepository settings, UserRoleRepository roles, SheetService sheets,
++                          ApplicationEventPublisher events) {
++        this.settings = settings;
++        this.roles = roles;
++        this.sheets = sheets;
++        this.events = events;
++    }
++
++    /** A setting's value; empty when blank or never set. */
++    @Transactional(readOnly = true)
++    public Optional<String> value(String sheetId, String key) {
++        return settings.findById(new Setting.Key(sheetId, key)).map(Setting::getValue);
++    }
++
++    /** The clerk limit; empty when there is none. */
++    @Transactional(readOnly = true)
++    public Optional<BigDecimal> clerkLimit(String sheetId) {
++        return value(sheetId, Setting.CLERK_LIMIT).map(BigDecimal::new);
++    }
++
++    /** Save a setting (null: blank); recorded even when the value is unchanged. */
++    @Transactional
++    public Setting set(String sheetId, String user, String key, String value) {
++        sheets.load(sheetId, user);
++        Setting s = settings.findById(new Setting.Key(sheetId, key)).orElseGet(() -> new Setting(sheetId, key, value));
++        s.setValue(value);
++        Setting saved = settings.saveAndFlush(s);
++        events.publishEvent(SettingChanged.setting(user, saved));
++        return saved;
++    }
++
++    /** The roles the sheet has assigned, by user name. */
++    @Transactional(readOnly = true)
++    public List<UserRole> roles(String sheetId) {
++        return roles.findBySheetIdOrderByUserNameAsc(sheetId);
++    }
++
++    /** A user name's role on the sheet: a clerk unless assigned otherwise. */
++    @Transactional(readOnly = true)
++    public Role roleOf(String sheetId, String userName) {
++        return roles.findById(new UserRole.Key(sheetId, userName)).map(UserRole::getRole).orElse(Role.CLERK);
++    }
++
++    @Transactional
++    public UserRole setRole(String sheetId, String user, String userName, Role role) {
++        sheets.load(sheetId, user);
++        UserRole r = roles.findById(new UserRole.Key(sheetId, userName)).orElseGet(() -> new UserRole(sheetId, userName, role));
++        r.setRole(role);
++        UserRole saved = roles.saveAndFlush(r);
++        events.publishEvent(SettingChanged.role(user, saved));
++        return saved;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/UserRole.java b/src/main/java/net/officefloor/hq/app/settings/UserRole.java
+new file mode 100644
+index 00000000..59dc37da
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/UserRole.java
+@@ -0,0 +1,44 @@
++package net.officefloor.hq.app.settings;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.Id;
++import jakarta.persistence.IdClass;
++import jakarta.persistence.Table;
++import java.io.Serializable;
++
++/** The role a sheet assigns to a user name. */
++@Entity
++@Table(name = "sheet_role")
++@IdClass(UserRole.Key.class)
++public class UserRole {
++
++    public record Key(String sheetId, String userName) implements Serializable {
++        public Key() { this(null, null); }
++    }
++
++    @Id
++    @Column(name = "sheet_id")
++    private String sheetId;
++
++    @Id
++    @Column(name = "user_name")
++    private String userName;
++
++    @Column(name = "role", nullable = false)
++    private String role;
++
++    protected UserRole() {}
++
++    public UserRole(String sheetId, String userName, Role role) {
++        this.sheetId = sheetId;
++        this.userName = userName;
++        this.role = role.label();
++    }
++
++    public String getSheetId() { return sheetId; }
++    public String getUserName() { return userName; }
++    public Role getRole() { return Role.of(role).orElse(Role.CLERK); }
++
++    public void setRole(Role role) { this.role = role.label(); }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/UserRoleRepository.java b/src/main/java/net/officefloor/hq/app/settings/UserRoleRepository.java
+new file mode 100644
+index 00000000..bb2613a3
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/UserRoleRepository.java
+@@ -0,0 +1,9 @@
++package net.officefloor.hq.app.settings;
++
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface UserRoleRepository extends JpaRepository<UserRole, UserRole.Key> {
++
++    List<UserRole> findBySheetIdOrderByUserNameAsc(String sheetId);
++}
+diff --git a/src/main/resources/db/migration/V18__settings_roles.sql b/src/main/resources/db/migration/V18__settings_roles.sql
+new file mode 100644
+index 00000000..e615c68f
+--- /dev/null
++++ b/src/main/resources/db/migration/V18__settings_roles.sql
+@@ -0,0 +1,15 @@
++-- A sheet's settings: one value per key (NULL: the setting is blank, e.g. no clerk limit).
++CREATE TABLE sheet_setting (
++    sheet_id      VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    setting_key   VARCHAR(50)  NOT NULL,
++    setting_value VARCHAR(200),
++    PRIMARY KEY (sheet_id, setting_key)
++);
++
++-- The role a sheet assigns to a user name. A name with no row is a clerk.
++CREATE TABLE sheet_role (
++    sheet_id  VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    user_name VARCHAR(200) NOT NULL,
++    role      VARCHAR(20)  NOT NULL CHECK (role IN ('clerk', 'steward')),
++    PRIMARY KEY (sheet_id, user_name)
++);
