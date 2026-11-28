@@ -65,6 +65,12 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "from=" + from + " to=" + to);
     }
 
+    /** An OPEN claim split: named with its remaining amount, its line ends with the number of the new claim. */
+    static ClaimChanged split(String user, String person, Claim c, String into) {
+        return new ClaimChanged("CLAIM_SPLIT", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "into=" + into);
+    }
+
     /** A proof added to a claim: its line ends with the claim's proofs count now. */
     static ClaimChanged proofAdded(String user, String person, Claim c) {
         return new ClaimChanged("CLAIM_PROOF_ADDED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),

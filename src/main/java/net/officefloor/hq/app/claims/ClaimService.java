@@ -171,6 +171,48 @@ public class ClaimService {
         return saved;
     }
 
+    /** Split {@code amount} (more than 0.00, less than the claim's amount) off an OPEN claim: the claim keeps the rest
+     *  and loses any figure a statement bound it to; a new OPEN claim of the amount, with the same date and note, the
+     *  next number, opened by the user and due by its date plus the terms in force then, records the number it was
+     *  split from. Refused (403, nothing written) when the user's role may not open a claim; (409) when the claim is
+     *  not OPEN, is deferred, is dated inside a closed period, or the amount is out of range. */
+    @Transactional
+    public Claim split(String sheetId, String user, long id, BigDecimal amount) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        // the new claim is opened by the user, so only a role that may open a claim splits one
+        settings.requireMay(sheetId, user, "open");
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be split");
+        }
+        if (claim.deferredOn(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a deferred claim cannot be split");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        if (amount.signum() <= 0 || amount.compareTo(claim.getAmount()) >= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a split is more than 0.00 and less than the claim's amount");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        LocalDate on = claim.getDate();
+        claim.setAmount(claim.getAmount().subtract(amount));
+        claim.bind(false, null);
+        Claim kept = claims.saveAndFlush(claim);
+        Claim part = new Claim(sheetId, person.getId(), amount, on, claim.getNote(),
+                on.plusDays(figures.terms(sheetId, person.gradeOn(on), on)));
+        number(sheetId, part);
+        part.setStatus(ClaimStatus.OPEN);
+        part.setOpenedBy(user);
+        part.setSplitFrom(kept.getNumber());
+        Claim saved = claims.saveAndFlush(part);
+        logStatus(sheetId, user, person, saved);
+        events.publishEvent(ClaimChanged.split(user, person.getName(), kept, saved.getNumber()));
+        events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
     /** A steward approves a PENDING claim: it becomes SETTLED, its due fixed at its (live) figure now. Refused (403,
      *  nothing written) when the user is not a steward or opened the claim; (409) when it is not PENDING or is dated
      *  inside a closed period. */

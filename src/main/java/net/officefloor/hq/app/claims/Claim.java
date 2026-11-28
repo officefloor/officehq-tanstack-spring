@@ -94,6 +94,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** A claim split off another: the number of the claim it was split from; else null. */
+    @Column(name = "split_from")
+    private String splitFrom;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -122,6 +126,8 @@ public class Claim {
     public String getCorrects() { return corrects; }
     public LocalDate getDeferredUntil() { return deferredUntil; }
     public int getProofs() { return proofs; }
+    public String getSplitFrom() { return splitFrom; }
+    public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
 
     /** Raise the claim's proofs count by one. */
     public void addProof() { this.proofs++; }

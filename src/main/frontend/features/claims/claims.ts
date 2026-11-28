@@ -46,6 +46,8 @@ export type Claim = {
   /** How many proofs it carries. A claim whose due is above the proof threshold in force on its date cannot be settled
    *  or approved while it has none. */
   proofs: number;
+  /** A claim split off another: the number of the claim it was split from; else null. */
+  splitFrom: string | null;
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */

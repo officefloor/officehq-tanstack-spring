@@ -39,7 +39,8 @@ public class ClaimController {
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
                             String number, String settledDue, String openedBy, boolean stated,
                             String statedDue, String corrects, String roundDate, String dueBy,
-                            List<String> log, boolean deferred, String deferredUntil, int proofs) {
+                            List<String> log, boolean deferred, String deferredUntil, int proofs,
+                            String splitFrom) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -48,7 +49,8 @@ public class ClaimController {
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), roundDate.toString(), c.getDueBy().toString(), log,
-                    deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs());
+                    deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
+                    c.getSplitFrom());
         }
     }
 
@@ -234,6 +236,18 @@ public class ClaimController {
     public ClaimView reassign(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                               @Valid @RequestBody ReassignForm body, HttpSession session) {
         return view(service.reassign(sheet, CurrentUser.require(session), id, body.personId()));
+    }
+
+    /** The amount split off a claim: more than 0.00 and less than the claim's amount, up to two decimals. */
+    public record SplitForm(@NotNull @Pattern(regexp = "\\s*\\d{1,10}(\\.\\d{1,2})?\\s*") String amount) {
+        BigDecimal amountValue() { return new BigDecimal(amount.trim()); }
+    }
+
+    /** Split an amount off an OPEN claim into a new OPEN claim; the new claim is returned. */
+    @PostMapping("/claims/{id}/split")
+    public ClaimView split(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                           @Valid @RequestBody SplitForm body, HttpSession session) {
+        return view(service.split(sheet, CurrentUser.require(session), id, body.amountValue()));
     }
 
     /** Void a DRAFT, OPEN or PENDING claim. */
