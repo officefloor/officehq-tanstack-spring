@@ -394,6 +394,13 @@ public class ClaimService {
      *  inside a closed period, or dated after the new person's retirement. */
     @Transactional
     public Claim reassign(String sheetId, String user, long id, long toPersonId) {
+        return reassign(sheetId, user, id, toPersonId, false);
+    }
+
+    /** Moves a claim as {@link #reassign(String, String, long, long)} does; when {@code sameAllowed} (moving selected
+     *  claims together) a claim already that person's is moved to them again, listed as their newest claim. */
+    @Transactional
+    public Claim reassign(String sheetId, String user, long id, long toPersonId, boolean sameAllowed) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         // the permission matrix: which roles may move a claim (blank: a steward's only)
@@ -401,7 +408,7 @@ public class ClaimService {
         if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot move");
         }
-        if (claim.getPersonId() == toPersonId) {
+        if (!sameAllowed && claim.getPersonId() == toPersonId) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is already that person's");
         }
         periods.requireOpen(sheetId, claim.getDueBy());

@@ -22,7 +22,7 @@ public class ArchiveGuard implements WebMvcConfigurer, HandlerInterceptor {
     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
 
     /** Requests still made on an archived sheet: loading it, and the bulk actions (which do nothing on it). */
-    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle");
+    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign");
 
     private final SheetArchiveService archives;
 

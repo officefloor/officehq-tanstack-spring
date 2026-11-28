@@ -85,17 +85,19 @@ public class ClaimController {
     private final QuickAddService quickAdd;
     private final BulkOpenService bulkOpen;
     private final BulkSettleService bulkSettle;
+    private final BulkReassignService bulkReassign;
     private final PasteClaimsService paste;
 
     private final ClaimFigures figures;
     private final SheetService sheets;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
-                           BulkSettleService bulkSettle, ClaimFigures figures, PasteClaimsService paste,
+                           BulkSettleService bulkSettle, BulkReassignService bulkReassign, ClaimFigures figures, PasteClaimsService paste,
                            SheetService sheets) {
         this.sheets = sheets;
         this.paste = paste;
         this.bulkSettle = bulkSettle;
+        this.bulkReassign = bulkReassign;
         this.service = service;
         this.bulkOpen = bulkOpen;
         this.quickAdd = quickAdd;
@@ -200,6 +202,16 @@ public class ClaimController {
     public BulkSettleService.Result bulkSettle(@PathVariable @Pattern(regexp = ID) String sheet,
                                                @Valid @RequestBody BulkOpenForm body, HttpSession session) {
         return bulkSettle.settle(sheet, CurrentUser.require(session), body.ids());
+    }
+
+    public record BulkReassignForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull Long personId) {}
+
+    /** Move the selected claims to one person together, in list order, each by the rules of moving one claim; each
+     *  that cannot be moved is left as it is. */
+    @PostMapping("/claims/bulk-reassign")
+    public BulkReassignService.Result bulkReassign(@PathVariable @Pattern(regexp = ID) String sheet,
+                                                   @Valid @RequestBody BulkReassignForm body, HttpSession session) {
+        return bulkReassign.reassign(sheet, CurrentUser.require(session), body.ids(), body.personId());
     }
 
     /** Settle an OPEN claim (PENDING instead when a clerk settles it above the clerk limit). */

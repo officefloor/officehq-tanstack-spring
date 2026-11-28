@@ -23,7 +23,7 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
 
     /** Requests a viewer may still make: reading (loading) a sheet, and the bulk actions (which do nothing for one). */
-    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/people/bulk-grade");
+    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/people/bulk-grade");
 
     private final SettingService settings;
 
