@@ -6,6 +6,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { peopleKey } from '../people/people';
+import { markAddedHere } from '../people/addedHere';
 import { claimsKey } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 
@@ -33,7 +34,10 @@ function QuickAddBar() {
         amount: v.amount.trim(),
         by: user,
       }),
-    onSuccess: async () => {
+    onSuccess: async (claim) => {
+      // a name not on the sheet added that person: this screen added them
+      const known = queryClient.getQueryData<{ id: number }[]>(peopleKey(sheet));
+      if (known && !known.some((p) => p.id === claim.personId)) markAddedHere(sheet, claim.personId);
       setForm(EMPTY);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),

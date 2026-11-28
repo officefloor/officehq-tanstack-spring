@@ -16,6 +16,7 @@ export const COLUMN_KEYS = [
   'statement-date',
   'overdue-count',
   'overdue-total',
+  'score',
   'patrons',
   'backing',
   'hold',

@@ -18,24 +18,28 @@ import type { Person } from './people';
 import { COLUMN_KEYS, setColumnShown, useHiddenColumns } from './columns';
 import { useMyRole } from '../roles/roles';
 import { useCrews } from '../crews/crews';
+import { markAddedHere, useAddedHere } from './addedHere';
 
 /**
  * Who of the people the signed-in user may see on the list: everyone, unless their role is restricted —
  * then only the person with the user's name and the people (leads and members) of the crews that person
  * leads or belongs to. Nobody while the role (or, for a restricted user, the crews) is still loading.
- * Only the list is narrowed: every other figure stays over everyone on the sheet.
+ * Only the list is narrowed: every other figure stays over everyone on the sheet. A restricted user
+ * also keeps seeing the people this screen added since the sheet was loaded (see `addedHere`).
  */
 function useVisibleTo(): (p: Person) => boolean {
   const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
   const role = useMyRole();
   const people = usePeople();
   const crews = useCrews();
+  const added = useAddedHere(sheet);
   if (role === undefined) return () => false;
   if (role !== 'restricted') return () => true;
   if (!people.isSuccess || !crews.isSuccess) return () => false;
   const me = people.data.find((p) => nameKey(p.name) === nameKey(user.trim()));
-  if (!me) return () => false;
-  const ids = new Set<number>([me.id]);
+  if (!me) return (p) => added.has(p.id);
+  const ids = new Set<number>([me.id, ...added]);
   for (const c of crews.data) {
     if (c.leadId === me.id || c.members.some((m) => m.personId === me.id)) {
       if (c.leadId !== null) ids.add(c.leadId);
@@ -200,7 +204,8 @@ function PeoplePanel() {
         setEditing(null);
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (saved, v) => {
+      if (v.editing === null) markAddedHere(sheet, saved.id);
       setForm(EMPTY);
       setEditing(null);
       await Promise.all([

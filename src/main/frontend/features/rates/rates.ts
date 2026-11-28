@@ -52,7 +52,7 @@ export function useRates() {
 export const NA = 'n/a';
 
 /** A two-decimal amount ("12.34", "-0.30") as exact hundredths. */
-function hundredths(v: string): bigint {
+export function hundredths(v: string): bigint {
   const t = v.trim();
   const negative = t.startsWith('-');
   const [whole, frac = ''] = (negative ? t.slice(1) : t).split('.');
