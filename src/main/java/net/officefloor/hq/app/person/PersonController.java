@@ -54,7 +54,8 @@ public class PersonController {
             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
             List<GradeView> grades, Integer terms, String contact, List<String> aliases, boolean clashing,
             String origin, List<RetirementView> pastRetirements, String tags, List<String> snapshots,
-            Integer baseTerms, List<TermsView> datedTerms) {
+            Integer baseTerms, List<TermsView> datedTerms, String flagShown, String flagReason,
+            LocalDate flagUntil) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing,
                 List<String> snapshots) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
@@ -64,7 +65,8 @@ public class PersonController {
                     p.termsOn(today), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFromDate(), r.getToDate()))
                             .toList(), p.getTags(), snapshots, p.getTerms(),
-                    p.getDatedTerms().stream().map(t -> new TermsView(t.getTerms(), t.getFromDate())).toList());
+                    p.getDatedTerms().stream().map(t -> new TermsView(t.getTerms(), t.getFromDate())).toList(),
+                    p.flagShownOn(today), p.getFlagReason(), p.getFlagUntil());
         }
     }
 
@@ -188,6 +190,15 @@ public class PersonController {
 
         LocalDate toValue() {
             return date(to, "to");
+        }
+    }
+
+    /** The flag form: a reason (required), the date it lasts until (blank: the sheet's today) and who acts. */
+    public record FlagForm(@Size(max = 200) String reason, @Size(max = 20) String until,
+            @NotBlank @Size(max = 100) String by) {
+
+        LocalDate untilValue() {
+            return date(until, "until");
         }
     }
 
@@ -366,6 +377,14 @@ public class PersonController {
         LocalDate from = body.fromValue();
         LocalDate to = body.toValue();
         return view(service.hold(sheet.trim(), id, from, to, body.by().trim()));
+    }
+
+    /** Flag a person with a reason until a date: a steward only. */
+    @PostMapping("/{id}/flag")
+    public PersonView flag(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody FlagForm body) {
+        LocalDate until = body.untilValue();
+        return view(service.flag(sheet.trim(), id, body.reason(), until, body.by().trim()));
     }
 
     private PersonView view(Person p) {

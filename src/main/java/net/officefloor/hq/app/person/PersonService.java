@@ -12,6 +12,8 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.rollup.RollupService;
+import net.officefloor.hq.app.role.Role;
+import net.officefloor.hq.app.role.RoleService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
@@ -29,9 +31,12 @@ public class PersonService {
     private final PersonPatronRepository patrons;
     private final SheetTagRepository sheetTags;
     private final PersonSnapshotRepository snapshots;
+    private final RoleService roles;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
-            PersonPatronRepository patrons, SheetTagRepository sheetTags, PersonSnapshotRepository snapshots) {
+            PersonPatronRepository patrons, SheetTagRepository sheetTags, PersonSnapshotRepository snapshots,
+            RoleService roles) {
+        this.roles = roles;
         this.snapshots = snapshots;
         this.patrons = patrons;
         this.sheetTags = sheetTags;
@@ -329,6 +334,28 @@ public class PersonService {
         Person saved = save(person);
         audit.change("PERSON_UNRETIRED", sheetId, by, "name", person.getName(), "on", on);
         rollup.report(sheetId, by, before);
+        return saved;
+    }
+
+    /**
+     * Flag a person with a reason until a date (a missing date takes the sheet's today), replacing any
+     * flag they had. Refused (409) for a user who is not a steward, and (400) for a blank reason.
+     */
+    @Transactional
+    public Person flag(String sheetId, Long id, String reason, LocalDate until, String by) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may flag a person");
+        }
+        String why = reason == null ? "" : reason.trim();
+        if (why.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a flag needs a reason");
+        }
+        LocalDate on = until != null ? until : sheets.today(sheetId);
+        person.flag(why, on);
+        Person saved = save(person);
+        audit.change("PERSON_FLAGGED", sheetId, by, "name", person.getName(), "reason", why, "until", on);
         return saved;
     }
 

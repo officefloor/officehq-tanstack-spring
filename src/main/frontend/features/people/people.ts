@@ -45,6 +45,11 @@ export type Person = {
   pastRetirements: PersonRetirement[];
   /** The person's snapshot lines, oldest first: "<the day left> <due-total>", one per SNAPSHOT written for them. */
   snapshots: string[];
+  /** The reason of the person's flag while it is in force on the sheet's today; empty otherwise. */
+  flagShown: string;
+  /** The reason of the person's latest flag (null: never flagged) and the last day it is in force. */
+  flagReason: string | null;
+  flagUntil: string | null;
 };
 
 /** One past retirement: from its from-date to the day the person was unretired. */

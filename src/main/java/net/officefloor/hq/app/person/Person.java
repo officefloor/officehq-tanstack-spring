@@ -72,6 +72,14 @@ public class Person {
     @OrderBy("id")
     private List<PersonHold> holds = new ArrayList<>();
 
+    /** The reason of a steward's flag on the person; none: never flagged. */
+    @Column(name = "flag_reason", length = 200)
+    private String flagReason;
+
+    /** The last day (inclusive) the person's flag is in force. */
+    @Column(name = "flag_until")
+    private LocalDate flagUntil;
+
     /** The person's past retirements, each from its from-date to the day they were unretired. */
     @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "person_id", nullable = false)
@@ -260,6 +268,30 @@ public class Person {
         holds.add(new PersonHold(from, to));
     }
 
+    public String getFlagReason() {
+        return flagReason;
+    }
+
+    public LocalDate getFlagUntil() {
+        return flagUntil;
+    }
+
+    /** Flag the person with a reason until a date (inclusive), replacing any flag they had. */
+    public void flag(String reason, LocalDate until) {
+        this.flagReason = reason;
+        this.flagUntil = until;
+    }
+
+    /** Whether the person's flag is in force on a date: on or before its until-date. */
+    public boolean flaggedOn(LocalDate on) {
+        return flagReason != null && flagUntil != null && on != null && !on.isAfter(flagUntil);
+    }
+
+    /** The reason of the flag in force on a date; empty when none is. */
+    public String flagShownOn(LocalDate on) {
+        return flaggedOn(on) ? flagReason : "";
+    }
+
     public boolean isRetired() {
         return retiredFrom != null;
     }
@@ -327,6 +359,8 @@ public class Person {
         p.arrivedOn = arrivedOn;
         p.position = position;
         p.retiredFrom = retiredFrom;
+        p.flagReason = flagReason;
+        p.flagUntil = flagUntil;
         for (PersonHold h : holds) {
             p.holds.add(new PersonHold(h.getFromDate(), h.getToDate()));
         }

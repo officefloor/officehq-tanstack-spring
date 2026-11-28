@@ -545,6 +545,12 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) {
             requireProofs(sheetId, person, claim, due);
         }
+        if (next == ClaimStatus.OPEN && person.flaggedOn(sheets.today(sheetId))
+                && roles.roleOf(sheetId, by) != Role.STEWARD) {
+            // a flag in force: only a steward may open a claim of the person
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "the person is flagged (" + person.getFlagReason() + "): only a steward may open their claim");
+        }
         if (next == ClaimStatus.OPEN) {
             BigDecimal openDue = dueNow(sheetId, person, claim);
             requireNote(sheetId, claim, openDue);
