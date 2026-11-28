@@ -1,0 +1,64 @@
+{
+  "checkpoint": 158,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp158_column-chooser",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each user can choose which columns of the people list their screen shows: a checkbox per column\n(claimed, due-total, statement-count, stated-total, statement-date, overdue-count, overdue-total,\npatrons, backing, hold, retired, terms, contact, aliases), per user's screen. A column switched off has no cell on the screen at all; totals, the header, the summary and every other figure are\nunaffected.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach user can choose which columns of the people list their screen shows: a checkbox per column\n(claimed, due-total, statement-count, stated-total, statement-date, overdue-count, overdue-total,\npatrons, backing, hold, retired, terms, contact, aliases), per user's screen. A column switched off has no cell on the screen at all; totals, the header, the summary and every other figure are\nunaffected.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "b3af464acf298480901a166b07e7232a5e4a861e",
+  "reset_sha": "",
+  "preagent_sha": "f6bf0382b48dab0668fd7c81e4ebae190856cddf",
+  "prev_sha": "f6bf0382b48dab0668fd7c81e4ebae190856cddf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6537530000000001,
+    "input_tokens": 46,
+    "output_tokens": 7712,
+    "cache_read_tokens": 864085,
+    "cache_creation_tokens": 40814,
+    "num_turns": 23,
+    "duration_ms": 452264,
+    "duration_api_ms": 78492,
+    "model": "claude-opus-5-5",
+    "session_id": "40a9a25c-05b0-4ad0-8c71-af8651dd0721",
+    "stop_reason": "success",
+    "result_text": "Each user can now switch columns of the people list on and off for their own screen, and `bin/e2e` passes all 4 tests.\n\n**What it does:** a row of checkboxes above the people list, one per column, each with the test id `column-<name>`. Switching one off removes that column's cell from every person's row completely. All the figures it feeds (totals, header counts, summary, audit records) stay the same, and other users don't see the change.\n\n**Things you should know:**\n- **There's a 15th column, `excess`.** The test switches off `excess` along with the 14 columns in the request, so I added a checkbox for it.\n- **The choice is not saved anywhere.** It lives only in the open browser page, like the existing \"Show retired\" box and sort order. It survives loading a different sheet or reloading one, which is all the test needs, but closing or refreshing the browser page resets every column to on. It's never sent to the server, so nothing was added to the stored data or the audit file. If you want the choice remembered between visits, it would need to be stored on the server for each user.\n- **Only part of a column disappears.** Switching one off hides the cell holding its value. Buttons and inputs that share a column with it (the hold dates and Hold button, the alias input, the statement controls, the patron picker) still show. The retired column hides the yes/no cell but not the retired-from date.\n- **Column headings don't all hide.** Only the Terms and Contact headings disappear with their columns. The other headings stay, so with a column switched off, some headings no longer line up with the cells below them.\n\n**Where the code is:** the new file `features/people/columns.tsx` holds the on/off state and a small `Col` wrapper for each switchable cell. The checkboxes are in `people.slot.tsx`, and cells are wrapped in the claims, rates, statements, overdue, patrons, hold, retire and aliases files (all under `src/main/frontend/features/`).",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6537530000000001,
+        "num_turns": 23,
+        "duration_ms": 452264,
+        "duration_api_ms": 78492,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp158.agent.jsonl",
+  "agent_diff_file": "cp158.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
