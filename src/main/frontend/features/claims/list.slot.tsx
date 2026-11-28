@@ -23,8 +23,8 @@ const DONE: Record<StatusAction, string> = {
   open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded',
 };
 
-type Fields = { amount: string; date: string; note: string; corrects: string };
-const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
+type Fields = { amount: string; date: string; note: string; corrects: string; ref: string };
+const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '' };
 
 function ClaimsHead() {
   return <th>Claims</th>;
@@ -73,7 +73,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // re-loaded) has its editor open; once the lock is gone (saved, cancelled, or the sheet's today
   // changed) the editor is closed.
   const fill = (c: Claim) =>
-    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
+    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects), ref: c.ref ?? '' });
   useEffect(() => {
     if (!claims.data || !me) return;
     const held = mine.find((c) => c.lockedBy === me);
@@ -177,6 +177,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (!CLAIM_AMOUNT.test(amount.trim())) throw new HttpError('amount', 400);
       return putJson<Claim>(`${base}/claims/${c.id}`, {
         amount: amount.trim(), date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects),
+        ref: c.ref ?? '',
       });
     },
     onSuccess: async (_c, { c }) => {
@@ -278,6 +279,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-date">{c.date}</span>{' '}
             <ClaimCells.Slot sheet={sheet} claimId={c.id} date={c.date} dueBy={c.dueBy} />{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
+            ref <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
@@ -521,13 +523,14 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         <input data-testid="claim-form-date" placeholder="YYYY-MM-DD" value={fields.date} onChange={set('date')} />{' '}
         <input data-testid="claim-form-note" placeholder="Note" value={fields.note} onChange={set('note')} />{' '}
         <input data-testid="claim-form-corrects" placeholder="Corrects no." value={fields.corrects} onChange={set('corrects')} />{' '}
+        <input data-testid="claim-form-ref" placeholder="Reference" value={fields.ref} onChange={set('ref')} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing ? 'Save claim' : 'Add claim'}
         </button>
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
             {save.error instanceof HttpError && save.error.status === 409
-              ? 'A claim due inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed; a negative amount (a correction) must name, by number, a SETTLED claim of this person.'
+              ? 'A claim due inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed; a negative amount (a correction) must name, by number, a SETTLED claim of this person; and a reference may be used only once on the sheet (whatever its case).'
               : 'Enter an amount with up to two decimals (negative for a correction), a real date as YYYY-MM-DD, and a claim number to correct.'}
           </span>
         )}

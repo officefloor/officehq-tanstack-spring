@@ -114,6 +114,14 @@ public class Claim {
     @Column(name = "late_entry", nullable = false)
     private boolean lateEntry;
 
+    /** The claim's external reference (trimmed); null when none. Used at most once on a sheet, ignoring case. */
+    @Column(name = "ext_ref", length = 200)
+    private String ref;
+
+    /** The reference lower-cased, the key it is kept unique on within the sheet; null when none. */
+    @Column(name = "ext_ref_key", length = 200)
+    private String refKey;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -150,6 +158,18 @@ public class Claim {
     public Integer getNumberInSeq() { return numberInSeq; }
     public String getSplitFrom() { return splitFrom; }
     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
+    public String getRef() { return ref; }
+
+    /** Give the claim the external reference {@code ref} (already trimmed; null: none). */
+    public void setRef(String ref) {
+        this.ref = ref;
+        this.refKey = keyOf(ref);
+    }
+
+    /** The key a reference is compared by: lower-cased, ignoring the locale; null for none. */
+    public static String keyOf(String ref) {
+        return ref == null ? null : ref.toLowerCase(java.util.Locale.ROOT);
+    }
 
     /** Raise the claim's proofs count by one. */
     public void addProof() { this.proofs++; }

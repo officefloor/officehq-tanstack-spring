@@ -55,6 +55,8 @@ export type Claim = {
   lateEntry: boolean;
   /** The last day (the sheet's today then) a reminder was written for it; null when never reminded. */
   remindedOn: string | null;
+  /** Its external reference (trimmed), used at most once on the sheet whatever its case; null when none. */
+  ref: string | null;
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */

@@ -12,8 +12,12 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                            String number, String tail)
         implements SheetChange {
 
+    /** A claim added: its line ends with {@code ref=<reference>} when it was given one. */
     static ClaimChanged added(String user, String person, Claim c) {
-        return of("CLAIM_ADDED", user, person, c, c.getNumber());
+        ClaimChanged change = of("CLAIM_ADDED", user, person, c, c.getNumber());
+        if (c.getRef() == null) return change;
+        return new ClaimChanged(change.event(), change.sheetId(), user, person, change.amount(), change.date(),
+                change.number(), "ref=" + c.getRef());
     }
 
     /** A claim added while its period is soft-closed: named like its CLAIM_ADDED line. */

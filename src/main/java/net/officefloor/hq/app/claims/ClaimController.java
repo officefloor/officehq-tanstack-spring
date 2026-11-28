@@ -40,7 +40,7 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated,
                             String statedDue, String corrects, String roundDate, String dueBy,
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
-                            String splitFrom, String lockedBy, boolean lateEntry, String remindedOn) {
+                            String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -51,16 +51,18 @@ public class ClaimController {
                     c.getCorrects(), roundDate.toString(), c.getDueBy().toString(), log,
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
-                    c.getRemindedOn() == null ? null : c.getRemindedOn().toString());
+                    c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef());
         }
     }
 
     /** An amount with up to two decimals — negative for a correction, which names by number the claim it corrects in
-     *  {@code corrects} (blank: none); a blank date takes the sheet's today. */
+     *  {@code corrects} (blank: none); a blank date takes the sheet's today; an external reference (trimmed; blank:
+     *  none; absent on an edit: kept as it is). */
     public record ClaimForm(@NotNull @Pattern(regexp = "\\s*-?\\d{1,10}(\\.\\d{1,2})?\\s*") String amount,
                             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
                             @Size(max = 1000) String note,
-                            @Size(max = 220) String corrects) {
+                            @Size(max = 220) String corrects,
+                            @Size(max = 200) String ref) {
         BigDecimal amountValue() { return new BigDecimal(amount.trim()); }
         String correctsValue() { return corrects == null || corrects.isBlank() ? null : corrects.trim(); }
     }
@@ -146,14 +148,14 @@ public class ClaimController {
     public ClaimView add(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
                          @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note(), body.correctsValue()));
+        return view(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note(), body.correctsValue(), body.ref()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                             @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue()));
+        return view(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue(), body.ref()));
     }
 
     /** Open a claim's editor: lock it for every other user until it is saved or cancelled, or today changes. */

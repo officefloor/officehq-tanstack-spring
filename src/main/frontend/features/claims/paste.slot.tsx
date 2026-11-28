@@ -59,7 +59,8 @@ function PasteClaims({ sheet }: { sheet: string }) {
       {run.isError && (
         <span data-testid="paste-error" role="alert">
           {' '}Nothing was added: every line needs a name on the sheet and an amount of up to two decimals, and
-          may not be due inside a closed period or after the person's retirement.
+          may not be due inside a closed period or after the person's retirement; a reference (a note ending in
+          " #reference") may not already be used on the sheet or twice in the paste.
         </span>
       )}
     </form>

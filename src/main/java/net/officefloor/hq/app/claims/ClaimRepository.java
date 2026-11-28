@@ -23,6 +23,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
 
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
 
+    /** The sheet's claim carrying the reference with the given key (references are unique on a sheet, ignoring case). */
+    Optional<Claim> findFirstBySheetIdAndRefKey(String sheetId, String refKey);
+
     /** The sheet's claim with the given number (numbers are unique on a sheet). */
     Optional<Claim> findFirstBySheetIdAndNumber(String sheetId, String number);
 

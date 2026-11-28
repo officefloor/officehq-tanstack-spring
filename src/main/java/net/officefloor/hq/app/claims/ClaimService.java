@@ -68,10 +68,11 @@ public class ClaimService {
 
     /** Add a claim to a person on the sheet; a blank date takes the sheet's entry date while it is set, otherwise the
      *  sheet's today. Refused (409, nothing written) when
-     *  its due-by (the terms it gets, counted in business days after its date) falls inside a closed period, or after the person's retirement date. */
+     *  its due-by (the terms it gets, counted in business days after its date) falls inside a closed period, or after the person's retirement date,
+     *  or its external reference (trimmed; blank: none) is already used on the sheet, ignoring case. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note,
-                     String corrects) {
+                     String corrects, String ref) {
         sheets.load(sheetId, user);
         LocalDate on = date == null || date.isBlank()
                 ? settings.entryDate(sheetId).orElseGet(() -> sheets.today(sheetId))
@@ -83,8 +84,11 @@ public class ClaimService {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         requireNotRetired(person, on);
         String correctsNumber = correctsOf(sheetId, personId, amount, corrects);
+        String reference = refOf(ref);
+        requireRefFree(sheetId, reference, null);
         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note), dueBy);
         claim.setCorrects(correctsNumber);
+        claim.setRef(reference);
         // added while its period is soft-closed: a late entry
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
         Claim saved = claims.saveAndFlush(claim);
@@ -97,10 +101,11 @@ public class ClaimService {
 
     /** Change a DRAFT claim's amount, date and note; a blank date takes the sheet's today. Refused (409, nothing
      *  written) when the claim is not a DRAFT — an open claim is changed by voiding it and adding a new one — or is
-     *  dated, or would be moved, inside a closed period. */
+     *  dated, or would be moved, inside a closed period, or would take an external reference another claim on the sheet
+     *  uses (ignoring case). A null {@code ref} keeps the claim's reference; a blank one removes it. */
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note,
-                        String corrects) {
+                        String corrects, String ref) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         if (claim.getStatus() != ClaimStatus.DRAFT) {
@@ -112,7 +117,10 @@ public class ClaimService {
         periods.requireOpen(sheetId, claim.getDueBy());
         requireNotRetired(personOf(sheetId, claim.getPersonId()), on);
         String correctsNumber = correctsOf(sheetId, claim.getPersonId(), amount, corrects);
+        String reference = ref == null ? claim.getRef() : refOf(ref);
+        requireRefFree(sheetId, reference, claim.getId());
         Rollup.Snapshot before = rollup.snapshot(sheetId);
+        claim.setRef(reference);
         claim.setAmount(amount);
         claim.setDate(on);
         claim.setNote(noteOf(note));
@@ -633,6 +641,21 @@ public class ClaimService {
         } catch (DateTimeParseException e) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
         }
+    }
+
+    /** A claim's external reference as kept: trimmed, and none (null) when blank. */
+    public static String refOf(String ref) {
+        return ref == null || ref.isBlank() ? null : ref.trim();
+    }
+
+    /** Refused (409, nothing written) when another claim on the sheet than {@code self} uses {@code ref}, ignoring case. */
+    private void requireRefFree(String sheetId, String ref, Long self) {
+        if (ref == null) return;
+        claims.findFirstBySheetIdAndRefKey(sheetId, Claim.keyOf(ref))
+                .filter(c -> !c.getId().equals(self))
+                .ifPresent(c -> {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "that reference is already used on the sheet");
+                });
     }
 
     private static String noteOf(String note) {
