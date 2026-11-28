@@ -75,6 +75,8 @@ function ClaimActions({
   // the reason a void is made with, chosen from the sheet's list (needed while the list is not empty)
   const voidReasons = useVoidReasons();
   const [voidReason, setVoidReason] = useState('');
+  // settle as of a date (blank: now): the frozen figure is the claim's due as it stood at the end of that day
+  const [settleOn, setSettleOn] = useState('');
   const act = useMutation({
     mutationFn: (action: StatusAction) =>
       postJson<Claim>(
@@ -83,11 +85,14 @@ function ClaimActions({
           ? { by: user, reason: reason.trim() }
           : action === 'void'
             ? { by: user, reason: voidReason }
-            : { by: user },
+            : action === 'settle' && settleOn.trim()
+              ? { by: user, on: settleOn.trim() }
+              : { by: user },
       ),
     onSuccess: (_data, action) => {
       if (action === 'reject') setReason('');
       if (action === 'void') setVoidReason('');
+      if (action === 'settle') setSettleOn('');
     },
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
@@ -501,6 +506,15 @@ function ClaimActions({
       <button type="button" data-testid="claim-review" disabled={act.isPending} onClick={() => run('review')}>
         Review
       </button>
+      <input
+        data-testid="claim-settle-date"
+        placeholder="Settle as of (yyyy-mm-dd)"
+        value={settleOn}
+        onChange={(e) => {
+          setSettleOn(e.target.value);
+          act.reset();
+        }}
+      />
       <button type="button" data-testid="claim-settle" disabled={act.isPending} onClick={() => run('settle')}>
         Settle
       </button>
@@ -772,7 +786,7 @@ function ClaimActions({
       )}
       {act.isError && (
         <span data-testid="claim-error">
-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a draft claim can be deleted, and a deleted claim restored to a draft only on the sheet's today it was deleted; a void or deleted claim cannot otherwise change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. While the sheet has void reasons, a claim is voided only with a reason chosen from them. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty. A claim whose due is above the review threshold goes to review when opened: only a steward can review it, which opens it; while in review it cannot be edited, settled or split, but it can be voided.
+          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a draft claim can be deleted, and a deleted claim restored to a draft only on the sheet's today it was deleted; a void or deleted claim cannot otherwise change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. While the sheet has void reasons, a claim is voided only with a reason chosen from them. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty. A claim whose due is above the review threshold goes to review when opened: only a steward can review it, which opens it; while in review it cannot be edited, settled or split, but it can be voided. A claim settled as of a date is settled at its due as it stood at the end of that date: the date (yyyy-mm-dd) must be on or before the sheet's today, and the claim must have existed then.
         </span>
       )}
     </>

@@ -11,6 +11,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
+import net.officefloor.hq.app.history.AsOfRunner;
 import net.officefloor.hq.app.role.ViewerGoesThrough;
 import org.springframework.http.HttpStatus;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -233,8 +234,10 @@ public class ClaimController {
 
     private final ClaimService service;
     private final ClaimBulkService bulk;
+    private final AsOfRunner asOf;
 
-    public ClaimController(ClaimService service, ClaimBulkService bulk) {
+    public ClaimController(ClaimService service, ClaimBulkService bulk, AsOfRunner asOf) {
+        this.asOf = asOf;
         this.service = service;
         this.bulk = bulk;
     }
@@ -373,11 +376,44 @@ public class ClaimController {
         return view(sheet, service.restore(sheet.trim(), id, body.by().trim()));
     }
 
-    /** Settle an OPEN claim (a clerk above the clerk limit makes it PENDING). */
+    /** Who is settling a claim, and the date it is settled as of (blank: now). */
+    public record SettleForm(@NotBlank @Size(max = 100) String by, @Size(max = 20) String on) {
+
+        LocalDate onValue() {
+            if (on == null || on.isBlank()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(on.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the date must be yyyy-mm-dd");
+            }
+        }
+    }
+
+    /**
+     * Settle an OPEN claim (a clerk above the clerk limit makes it PENDING). As of a date on or before
+     * the sheet's today, the frozen figure is the claim's due as it stood at the end of that date, as
+     * the as-of view works it out; a date after today, or a claim not on the sheet then, is refused (409).
+     */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
-            @Valid @RequestBody ByForm body) {
-        return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.SETTLED, body.by().trim()));
+            @Valid @RequestBody SettleForm body) {
+        String sheetId = sheet.trim();
+        LocalDate on = body.onValue();
+        if (on == null) {
+            return view(sheet, service.changeStatus(sheetId, id, ClaimStatus.SETTLED, body.by().trim()));
+        }
+        LocalDate today = service.todayOf(sheetId);
+        if (today == null || on.isAfter(today)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the date is after the sheet's today");
+        }
+        ClaimService.DueThen then = asOf.run(sheetId, on, () -> service.dueThen(sheetId, id))
+                .orElse(new ClaimService.DueThen(false, null));
+        if (!then.existed()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim was not on the sheet then");
+        }
+        return view(sheet, service.settleAsOf(sheetId, id, body.by().trim(), on, then.due()));
     }
 
     /** A proof's kind (receipt or photo; blank: none chosen, a receipt) and who adds it. */

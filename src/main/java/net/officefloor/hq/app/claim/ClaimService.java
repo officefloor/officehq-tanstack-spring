@@ -518,6 +518,51 @@ public class ClaimService {
      */
     private Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by, String reason,
             boolean judgedElsewhere) {
+        return changeStatus(sheetId, id, next, by, reason, judgedElsewhere, null);
+    }
+
+    /** A claim's due as it stood at the end of a date (see {@link #dueThen}): whether it existed then, and its due. */
+    public record DueThen(boolean existed, BigDecimal due) {
+    }
+
+    /**
+     * The claim's due as the sheet stands within the caller's transaction (an as-of read puts the
+     * sheet as it stood at the end of a date in place, that date as its today): whether the claim
+     * was on the sheet, and its due then (null: n/a).
+     */
+    @Transactional
+    public DueThen dueThen(String sheetId, Long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId).orElse(null);
+        if (claim == null || claim.getStatus() == ClaimStatus.DELETED) {
+            return new DueThen(false, null);
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId).orElse(null);
+        if (person == null) {
+            return new DueThen(false, null);
+        }
+        return new DueThen(true, dueNow(sheetId, person, claim));
+    }
+
+    /**
+     * Settle an OPEN claim as of a date on or before the sheet's today, exactly as a settle does but
+     * frozen at {@code due} — the claim's due as it stood at the end of that date (see
+     * {@link #dueThen}) — and its CLAIM_SETTLED line ending with {@code on=<date>}. Refused (409) for
+     * a date after the sheet's today.
+     */
+    @Transactional
+    public Claim settleAsOf(String sheetId, Long id, String by, LocalDate on, BigDecimal due) {
+        if (on.isAfter(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the date is after the sheet's today");
+        }
+        return changeStatus(sheetId, id, ClaimStatus.SETTLED, by, null, false, new SettleAsOf(on, due));
+    }
+
+    /** A settle as of a date: the date, and the claim's due then. */
+    private record SettleAsOf(LocalDate on, BigDecimal due) {
+    }
+
+    private Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by, String reason,
+            boolean judgedElsewhere, SettleAsOf asOf) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -553,7 +598,8 @@ public class ClaimService {
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         // the due the claim has now, while still OPEN (so with its late charge)
-        BigDecimal due = next == ClaimStatus.SETTLED ? dueNow(sheetId, person, claim) : null;
+        BigDecimal due = next != ClaimStatus.SETTLED ? null
+                : asOf != null ? asOf.due() : dueNow(sheetId, person, claim);
         if (next == ClaimStatus.SETTLED && !judgedElsewhere) {
             requireProofs(sheetId, person, claim, due);
         }
@@ -604,7 +650,12 @@ public class ClaimService {
         };
         logStatus(sheetId, person, saved, by);
         if (next == ClaimStatus.SETTLED) {
-            auditClaim(event, sheetId, by, person, claim, number, "due", shown(claim.getSettledDue()));
+            if (asOf != null) {
+                auditClaim(event, sheetId, by, person, claim, number, "due", shown(claim.getSettledDue()),
+                        "on", asOf.on());
+            } else {
+                auditClaim(event, sheetId, by, person, claim, number, "due", shown(claim.getSettledDue()));
+            }
             watches.notifyWatchers(sheetId, by, person, number);
         } else {
             List<Object> extra = new ArrayList<>();

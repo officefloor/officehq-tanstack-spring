@@ -10,13 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
-import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -33,19 +28,10 @@ public class AsOfFilter extends OncePerRequestFilter {
     public static final String HEADER = "X-As-Of";
     private static final String PREFIX = "/api/sheets/";
 
-    private final HistoryService history;
-    private final SheetTables tables;
-    private final SheetRepository sheets;
-    private final TransactionTemplate tx;
-    /** One as-of read of a sheet at a time: each puts the same rows in place. */
-    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
+    private final AsOfRunner runner;
 
-    public AsOfFilter(HistoryService history, SheetTables tables, SheetRepository sheets,
-            PlatformTransactionManager transactions) {
-        this.history = history;
-        this.tables = tables;
-        this.sheets = sheets;
-        this.tx = new TransactionTemplate(transactions);
+    public AsOfFilter(AsOfRunner runner) {
+        this.runner = runner;
     }
 
     @Override
@@ -76,41 +62,23 @@ public class AsOfFilter extends OncePerRequestFilter {
             response.sendError(HttpStatus.CONFLICT.value(), "the sheet is shown as of a date: nothing can be changed");
             return;
         }
-        Optional<LocalDate> today = sheets.findById(sheetId).map(s -> s.getToday());
-        if (today.isEmpty()) {
-            chain.doFilter(request, response);
+        Optional<Exception> failed = runner.run(sheetId, asOf, () -> {
+            try {
+                chain.doFilter(request, response);
+                return Optional.<Exception>empty();
+            } catch (IOException | ServletException e) {
+                return Optional.<Exception>of(e);
+            }
+        }).orElse(null);
+        if (failed == null) {
+            chain.doFilter(request, response); // no such sheet: nothing to show as of a date
             return;
         }
-        // today not past the date: the sheet as it stands; else its rows as they stood then (none: empty)
-        boolean live = !today.get().isAfter(asOf);
-        String dumped = live ? null : history.tablesAsOf(sheetId, asOf).orElse(null);
-        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
-        lock.lock();
-        AsOfContext.set(asOf);
-        try {
-            Exception failed = tx.execute(status -> {
-                status.setRollbackOnly();
-                if (live) {
-                    tables.moveToday(sheetId, asOf);
-                } else {
-                    tables.restore(sheetId, dumped, asOf);
-                }
-                try {
-                    chain.doFilter(request, response);
-                    return null;
-                } catch (IOException | ServletException e) {
-                    return e;
-                }
-            });
-            if (failed instanceof IOException io) {
+        if (failed.isPresent()) {
+            if (failed.get() instanceof IOException io) {
                 throw io;
             }
-            if (failed instanceof ServletException se) {
-                throw se;
-            }
-        } finally {
-            AsOfContext.clear();
-            lock.unlock();
+            throw (ServletException) failed.get();
         }
     }
 
