@@ -1,0 +1,64 @@
+{
+  "checkpoint": 201,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp201_consolidated-grades",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The consolidated figures gain, per grade on any sheet of the tree, the due-totals of the people on\nthat grade (retired people left out) added up over the tree, and per status the count of claims in\nthat status over the tree.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe consolidated figures gain, per grade on any sheet of the tree, the due-totals of the people on\nthat grade (retired people left out) added up over the tree, and per status the count of claims in\nthat status over the tree.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ae7e625fe32bd8a7f40c04556012cbc288324914",
+  "reset_sha": "",
+  "preagent_sha": "b6fa1a5dbebda5c14c8e599011e7e20c693d2edf",
+  "prev_sha": "b6fa1a5dbebda5c14c8e599011e7e20c693d2edf",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.43154499999999996,
+    "input_tokens": 26,
+    "output_tokens": 5055,
+    "cache_read_tokens": 364865,
+    "cache_creation_tokens": 32171,
+    "num_turns": 13,
+    "duration_ms": 283654,
+    "duration_api_ms": 46166,
+    "model": "claude-opus-5-5",
+    "session_id": "d8c69654-f4f6-416b-8e83-d058a70e74e4",
+    "stop_reason": "success",
+    "result_text": "The consolidated figures now show, for the whole sheet tree, a due-total for each grade and a claim count for each status. All 4 acceptance tests pass with `bin/e2e`. I couldn't run a separate TypeScript check because `tsc` isn't installed here, but the build inside `bin/e2e` succeeded.\n\nThe whole change is in `src/main/frontend/features/consolidated/consolidated.slot.tsx`; the server and stored data didn't need to change.\n\n- **Grade due-totals** (`consolidated-grade-{A,B,C}-due-total`): each sheet works these out the way its own summary table already does. It takes the people on that grade on the sheet's today, leaves out anyone retired, and adds up their due-totals, skipping n/a. The consolidated figure adds those up across the tree.\n- **Status counts** (`consolidated-status-{DRAFT,OPEN,PENDING,SETTLED,VOID,REVIEW}-count`): the number of claims in each status on each sheet, added up across the tree.\n\nThe new figures follow the same rules as the existing people, due and overdue totals. When the screen is shown as of a date, they're the figures as of that date. A sheet with no child sheets shows only its own figures.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.43154499999999996,
+        "num_turns": 13,
+        "duration_ms": 283654,
+        "duration_api_ms": 46166,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp201.agent.jsonl",
+  "agent_diff_file": "cp201.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
