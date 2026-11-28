@@ -24,8 +24,14 @@ function SheetToday() {
       return postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/today`, { today });
     },
     onSuccess: async (s) => {
-      qc.setQueryData(sheetViewKey(s.id), s);
-      await qc.invalidateQueries({ queryKey: ['sheet', s.id] });
+      // Re-read the rest of the sheet first, and only then show the new today, so the date shown
+      // means the sheet has been read again (nothing of it is still fetching).
+      const view = sheetViewKey(s.id);
+      await qc.invalidateQueries({
+        queryKey: ['sheet', s.id],
+        predicate: (q) => JSON.stringify(q.queryKey) !== JSON.stringify(view),
+      });
+      qc.setQueryData(view, s);
     },
   });
 

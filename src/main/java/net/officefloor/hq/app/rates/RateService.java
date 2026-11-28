@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import net.officefloor.hq.app.people.Grade;
+import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -15,11 +16,13 @@ public class RateService {
 
     private final RateRepository rates;
     private final SheetService sheets;
+    private final Rollup rollup;
     private final ApplicationEventPublisher events;
 
-    public RateService(RateRepository rates, SheetService sheets, ApplicationEventPublisher events) {
+    public RateService(RateRepository rates, SheetService sheets, Rollup rollup, ApplicationEventPublisher events) {
         this.rates = rates;
         this.sheets = sheets;
+        this.rollup = rollup;
         this.events = events;
     }
 
@@ -37,6 +40,7 @@ public class RateService {
     @Transactional
     public Rate set(String sheetId, String user, Grade grade, LocalDate from, BigDecimal rate) {
         sheets.load(sheetId, user);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         Rate r = (from == null
                 ? rates.findBySheetIdAndGradeAndFromDateIsNull(sheetId, grade)
                 : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from))
@@ -44,6 +48,7 @@ public class RateService {
         r.setRate(rate);
         Rate saved = rates.saveAndFlush(r);
         events.publishEvent(RateChanged.set(user, saved));
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 }

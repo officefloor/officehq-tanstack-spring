@@ -2,6 +2,7 @@ package net.officefloor.hq.app.sheet;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import net.officefloor.hq.app.rollup.Rollup;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -10,9 +11,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class SheetService {
 
     private final SheetRepository sheets;
+    private final Rollup rollup;
 
-    public SheetService(SheetRepository sheets) {
+    public SheetService(SheetRepository sheets, Rollup rollup) {
         this.sheets = sheets;
+        this.rollup = rollup;
     }
 
     /** The sheet with this id, started empty (today = the real date) the first time it is loaded. */
@@ -37,12 +40,15 @@ public class SheetService {
         return sheets.findById(id).map(Sheet::getToday).orElseGet(LocalDate::now);
     }
 
-    /** Change the sheet's today. */
+    /** Change the sheet's today; it has no audit line of its own, but the figures it moves are audited. */
     @Transactional
     public Sheet setToday(String id, String user, LocalDate today) {
         Sheet sheet = load(id, user);
+        Rollup.Snapshot before = rollup.snapshot(id);
         sheet.setToday(today);
-        return sheets.saveAndFlush(sheet);
+        Sheet saved = sheets.saveAndFlush(sheet);
+        rollup.audit(id, user, before);
+        return saved;
     }
 
     /**

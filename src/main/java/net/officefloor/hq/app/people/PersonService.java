@@ -1,6 +1,7 @@
 package net.officefloor.hq.app.people;
 
 import java.util.List;
+import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -13,11 +14,13 @@ public class PersonService {
 
     private final PersonRepository people;
     private final SheetService sheets;
+    private final Rollup rollup;
     private final ApplicationEventPublisher events;
 
-    public PersonService(PersonRepository people, SheetService sheets, ApplicationEventPublisher events) {
+    public PersonService(PersonRepository people, SheetService sheets, Rollup rollup, ApplicationEventPublisher events) {
         this.people = people;
         this.sheets = sheets;
+        this.rollup = rollup;
         this.events = events;
     }
 
@@ -31,9 +34,11 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, Grade grade) {
         sheets.load(sheetId, user);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = uniqueName(sheetId, name, null);
         Person saved = people.saveAndFlush(new Person(sheetId, trimmed, grade));
         events.publishEvent(PersonChanged.added(user, saved));
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 
@@ -43,6 +48,7 @@ public class PersonService {
     public Person update(String sheetId, String user, long id, long version, String name, Grade grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         if (person.getVersion() != version) {
             throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "edited by someone else");
         }
@@ -50,6 +56,7 @@ public class PersonService {
         person.setGrade(grade);
         Person saved = people.saveAndFlush(person);
         events.publishEvent(PersonChanged.edited(user, saved));
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 

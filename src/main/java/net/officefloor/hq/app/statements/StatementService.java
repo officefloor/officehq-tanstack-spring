@@ -10,6 +10,7 @@ import net.officefloor.hq.app.claims.ClaimService;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -26,17 +27,19 @@ public class StatementService {
     private final ClaimService claimService;
     private final RateRepository rates;
     private final SheetService sheets;
+    private final Rollup rollup;
     private final ApplicationEventPublisher events;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
                             ClaimService claimService, RateRepository rates, SheetService sheets,
-                            ApplicationEventPublisher events) {
+                            Rollup rollup, ApplicationEventPublisher events) {
         this.statements = statements;
         this.people = people;
         this.claims = claims;
         this.claimService = claimService;
         this.rates = rates;
         this.sheets = sheets;
+        this.rollup = rollup;
         this.events = events;
     }
 
@@ -54,6 +57,7 @@ public class StatementService {
     @Transactional
     public Statement take(String sheetId, String user, long personId) {
         sheets.load(sheetId, user);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.lockByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate today = sheets.today(sheetId);
@@ -77,6 +81,7 @@ public class StatementService {
         Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, counted.size(), user));
         events.publishEvent(new StatementTaken(sheetId, user, person.getName(),
                 dueTotal == null ? "n/a" : dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), counted.size()));
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 }

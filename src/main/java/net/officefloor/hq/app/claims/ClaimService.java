@@ -1,13 +1,12 @@
 package net.officefloor.hq.app.claims;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
-import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -21,15 +20,17 @@ public class ClaimService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final SheetService sheets;
-    private final RateRepository rates;
+    private final ClaimFigures figures;
+    private final Rollup rollup;
     private final ApplicationEventPublisher events;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
-                        RateRepository rates, ApplicationEventPublisher events) {
+                        ClaimFigures figures, Rollup rollup, ApplicationEventPublisher events) {
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
-        this.rates = rates;
+        this.figures = figures;
+        this.rollup = rollup;
         this.events = events;
     }
 
@@ -43,9 +44,11 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note) {
         sheets.load(sheetId, user);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = personOf(sheetId, personId);
         Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, dateOr(sheetId, date), noteOf(note)));
         events.publishEvent(ClaimChanged.added(user, person.getName(), saved));
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 
@@ -54,12 +57,14 @@ public class ClaimService {
     public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         LocalDate on = dateOr(sheetId, date);
         claim.setAmount(amount);
         claim.setDate(on);
         claim.setNote(noteOf(note));
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.edited(user, personOf(sheetId, saved.getPersonId()).getName(), saved));
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 
@@ -77,6 +82,7 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
         }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         // the audit line carries the number the claim had, even when voiding clears it
         Integer number = claim.getNumber();
         if (next == ClaimStatus.OPEN) {
@@ -90,29 +96,19 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED) claim.setSettledDue(figureOf(sheetId, person, claim));
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved, number));
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 
     /** The figure a claim shows and totals: the due fixed when it was settled; otherwise the figure its person's latest
      *  statement bound it to; otherwise its live due. Null when that figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
-        if (claim.getSettledDue() != null) return claim.getSettledDue();
-        if (claim.isStated()) return claim.getStatedDue();
-        return dueOn(sheetId, person, claim);
+        return figures.figureOf(sheetId, person, claim);
     }
 
     /** Whether a claim's figure is fixed — by settling or by a statement — rather than live. */
     public static boolean fixed(Claim claim) {
         return claim.getSettledDue() != null || claim.isStated();
-    }
-
-    /** The claim's due: its amount at the person's grade's rate in force on the claim's date, rounded half to even; null when
-     *  no rate of the grade applies on that date. */
-    private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
-        BigDecimal amount = claim.getAmount();
-        return rates.inForce(sheetId, person.getGrade(), claim.getDate())
-                .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                .orElse(null);
     }
 
     private Person personOf(String sheetId, long personId) {

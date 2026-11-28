@@ -1,0 +1,112 @@
+package net.officefloor.hq.app.rollup;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimFigures;
+import net.officefloor.hq.app.claims.ClaimRepository;
+import net.officefloor.hq.app.people.Person;
+import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.rates.RateRepository;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetRepository;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The sheet's roll-up — each person's claimed and due-total, and the sheet's claimed-total and due-total — as
+ * the screen shows them. A change takes a {@link #snapshot} before it alters anything and calls {@link #audit}
+ * once it has published its own lines; every figure the change moved is then audited after them, in the same
+ * transaction (so a refused change writes none).
+ */
+@Service
+public class Rollup {
+
+    private static final String NA = "n/a";
+
+    /** One person's figures, as shown. */
+    record Figures(String name, String claimed, String dueTotal) {}
+
+    /** The sheet's figures at one moment: people in the order they were added, then the totals. */
+    public record Snapshot(Map<Long, Figures> people, String claimedTotal, String dueTotal) {}
+
+    private final PersonRepository people;
+    private final ClaimRepository claims;
+    private final RateRepository rates;
+    private final SheetRepository sheets;
+    private final ClaimFigures figures;
+    private final ApplicationEventPublisher events;
+
+    public Rollup(PersonRepository people, ClaimRepository claims, RateRepository rates, SheetRepository sheets,
+                  ClaimFigures figures, ApplicationEventPublisher events) {
+        this.people = people;
+        this.claims = claims;
+        this.rates = rates;
+        this.sheets = sheets;
+        this.figures = figures;
+        this.events = events;
+    }
+
+    /** The sheet's figures now. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Snapshot snapshot(String sheetId) {
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
+        List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
+        Map<Long, Figures> byPerson = new LinkedHashMap<>();
+        BigDecimal claimedTotal = zero();
+        BigDecimal dueTotal = zero();
+        for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
+            List<Claim> counted = all.stream()
+                    .filter(c -> c.getPersonId().equals(p.getId()) && c.getStatus().counts()).toList();
+            BigDecimal claimed = zero();
+            BigDecimal due = zero();
+            boolean anyFixed = false;
+            for (Claim c : counted) {
+                claimed = claimed.add(c.getAmount());
+                BigDecimal f = figures.figureOf(sheetId, p, c);
+                if (f != null) due = due.add(f);
+                anyFixed |= c.getSettledDue() != null || c.isStated();
+            }
+            boolean rateToday = rates.inForce(sheetId, p.getGrade(), today).isPresent();
+            BigDecimal shownDue = rateToday || anyFixed ? due : null;
+            claimedTotal = claimedTotal.add(claimed);
+            if (shownDue != null) dueTotal = dueTotal.add(shownDue);
+            byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue)));
+        }
+        return new Snapshot(byPerson, format(claimedTotal), format(dueTotal));
+    }
+
+    /** Publish a ROLLUP line for each person whose figures moved since {@code before} (a person added since counting
+     *  as moved), then a TOTALS line when the sheet's totals moved. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void audit(String sheetId, String user, Snapshot before) {
+        Snapshot after = snapshot(sheetId);
+        List<RollupChanged> moved = new ArrayList<>();
+        after.people().forEach((id, now) -> {
+            Figures was = before.people().get(id);
+            if (was == null || !Objects.equals(was.claimed(), now.claimed()) || !Objects.equals(was.dueTotal(), now.dueTotal())) {
+                moved.add(new RollupChanged(sheetId, user, now.name(), now.claimed(), now.dueTotal()));
+            }
+        });
+        moved.forEach(events::publishEvent);
+        if (!before.claimedTotal().equals(after.claimedTotal()) || !before.dueTotal().equals(after.dueTotal())) {
+            events.publishEvent(new TotalsChanged(sheetId, user, after.claimedTotal(), after.dueTotal()));
+        }
+    }
+
+    private static BigDecimal zero() {
+        return BigDecimal.ZERO.setScale(2);
+    }
+
+    private static String format(BigDecimal v) {
+        return v.setScale(2, RoundingMode.HALF_EVEN).toPlainString();
+    }
+}

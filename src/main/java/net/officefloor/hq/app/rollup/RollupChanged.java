@@ -1,0 +1,17 @@
+package net.officefloor.hq.app.rollup;
+
+import net.officefloor.hq.app.audit.SheetChange;
+
+/** A person's figures after a change moved them: ROLLUP person=… claimed=… due-total=… */
+record RollupChanged(String sheetId, String user, String person, String claimed, String dueTotal) implements SheetChange {
+
+    @Override
+    public String event() {
+        return "ROLLUP";
+    }
+
+    @Override
+    public String fields() {
+        return "person=" + person + " claimed=" + claimed + " due-total=" + dueTotal;
+    }
+}
