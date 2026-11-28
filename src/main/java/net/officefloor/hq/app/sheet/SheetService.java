@@ -404,6 +404,33 @@ public class SheetService {
         return number;
     }
 
+    /**
+     * Give out the next sheet-wide claim number within a fiscal year (1, 2, ... from the start of each
+     * fiscal year). The sheets of a tree share one sequence per fiscal year: the number is the one after
+     * the last given in that fiscal year anywhere in the tree, never reused. Every sheet row of the tree
+     * is locked (in id order) until the caller's transaction ends.
+     */
+    @Transactional
+    public long nextFiscalClaimNumber(String id, int fiscalYear) {
+        load(id);
+        String seqKey = "fy:" + fiscalYear;
+        java.util.TreeSet<String> tree = new java.util.TreeSet<>(wholeTree(id));
+        tree.add(id);
+        long lastInTree = 0;
+        for (String member : tree) {
+            if (sheets.findForUpdate(member).isEmpty() || member.equals(id)) {
+                continue;
+            }
+            lastInTree = Math.max(lastInTree, sequences.findById(new ClaimSequence.Key(member, seqKey))
+                    .map(ClaimSequence::getLastNumber).orElse(0L));
+        }
+        ClaimSequence seq = sequences.findById(new ClaimSequence.Key(id, seqKey))
+                .orElseGet(() -> new ClaimSequence(id, seqKey));
+        long number = seq.takeNextAfter(lastInTree);
+        sequences.saveAndFlush(seq);
+        return number;
+    }
+
     private Sheet create(String id) {
         try {
             return sheets.saveAndFlush(new Sheet(id));

@@ -10,7 +10,8 @@ import java.util.Objects;
 
 /**
  * One of a sheet's per-period claim number sequences: the last number given out in it. Keyed by the
- * period ({@code period:<id>}), or {@code none} for claims in no period.
+ * period ({@code period:<id>}), {@code none} for claims in no period, or the fiscal year
+ * ({@code fy:<year>}) of the sheet-wide sequence shared across the sheet's tree.
  */
 @Entity
 @Table(name = "claim_sequence")
@@ -57,6 +58,20 @@ public class ClaimSequence {
     public ClaimSequence(String sheetId, String seqKey) {
         this.sheetId = sheetId;
         this.seqKey = seqKey;
+    }
+
+    /** The last number given out in this sequence (0: none yet). */
+    public long getLastNumber() {
+        return lastNumber;
+    }
+
+    /**
+     * Give out the next number of a sequence shared with other sheets: the one after the larger of
+     * this sequence's last number and the last given anywhere else in the share.
+     */
+    public long takeNextAfter(long lastElsewhere) {
+        lastNumber = Math.max(lastNumber, lastElsewhere) + 1;
+        return lastNumber;
     }
 
     /** Give out the next number of this sequence. */

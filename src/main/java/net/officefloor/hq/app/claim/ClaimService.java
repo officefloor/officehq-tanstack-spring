@@ -1021,13 +1021,16 @@ public class ClaimService {
     }
 
     /**
-     * The number an opened claim takes: the next sheet-wide one, or, while period numbering is in force
+     * The number an opened claim takes: the next sheet-wide one within the fiscal year of the claim's
+     * period date ({@code FY<year>-<n>}, the year the fiscal year starts in, counting from 1 in each
+     * fiscal year, shared across the sheet's tree), or, while period numbering is in force
      * (its from-date set and the sheet's today on or after it), the next in the claim's period
      * ({@code <period name>-<n>}), or for a claim in no period the next of its own sequence ({@code X-<n>}).
      */
     public String nextNumber(String sheetId, LocalDate periodDate) {
         if (!sheets.periodNumberingInForce(sheetId)) {
-            return Long.toString(sheets.nextClaimNumber(sheetId));
+            int fiscalYear = sheets.settings(sheetId).fiscalYearOf(periodDate);
+            return "FY" + fiscalYear + "-" + sheets.nextFiscalClaimNumber(sheetId, fiscalYear);
         }
         return periods.periodOn(sheetId, periodDate)
                 .map(p -> p.getName() + "-" + sheets.nextSequenceNumber(sheetId, "period:" + p.getId()))
