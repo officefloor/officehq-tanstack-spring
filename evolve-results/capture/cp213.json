@@ -1,0 +1,64 @@
+{
+  "checkpoint": 213,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp213_parent-plans",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A plan on a sheet may name one of the sheet's descendants (a sheet id on the plan form; PLAN_ADDED\ngains sheet=<id> at its end; a sheet that is not a descendant is refused). Its claims are then\ngenerated for the person of the same name on that sheet (none when there is no such person), by\nthat sheet's rules and written in that sheet's audit; the plan still counts what it made.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA plan on a sheet may name one of the sheet's descendants (a sheet id on the plan form; PLAN_ADDED\ngains sheet=<id> at its end; a sheet that is not a descendant is refused). Its claims are then\ngenerated for the person of the same name on that sheet (none when there is no such person), by\nthat sheet's rules and written in that sheet's audit; the plan still counts what it made.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "870de7e9b511a84a817d91b3583a27d0d4121f6a",
+  "reset_sha": "",
+  "preagent_sha": "6b4978d82f169ab110ce10e2f18a8b683e95c958",
+  "prev_sha": "6b4978d82f169ab110ce10e2f18a8b683e95c958",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8160008,
+    "input_tokens": 40,
+    "output_tokens": 9825,
+    "cache_read_tokens": 897224,
+    "cache_creation_tokens": 54987,
+    "num_turns": 21,
+    "duration_ms": 328350,
+    "duration_api_ms": 94352,
+    "model": "claude-opus-5-5",
+    "session_id": "c4ea0ab0-2d14-42ff-87dc-820f354c946b",
+    "stop_reason": "success",
+    "result_text": "A plan can now name one of its sheet's descendants, and its claims are made on that sheet. `bin/e2e` passes all 4 tests in the acceptance spec. The only change after that run was a doc comment.\n\n**What changed:**\n- **Stored data:** a new migration, `V98__plan_target_sheet.sql`, adds an optional `target_sheet_id` column to `plan`. `Plan` has a matching field.\n- **Adding a plan:** the plan form takes an optional sheet id. If it's filled in and that sheet isn't a descendant of this one, the plan is refused with 409. \"Descendant\" means this sheet appears somewhere up the other sheet's parent chain, so the sheet itself doesn't count. When a sheet is named, `PLAN_ADDED` gets ` sheet=<id>` at the end of the line. Plans without a sheet log exactly as before.\n- **Generating:** for a plan with a sheet, claims are added on that sheet for the person with the same name there, through the normal claim rules, so they appear in that sheet's audit. If no person on that sheet has the name, nothing is made. The plan's dates and count stay with the plan on its own sheet, so `plan-generated` still shows what it made.\n- **Front end** (`plans.slot.tsx`, `plans.ts`): a new `plan-form-sheet` input, and each plan row shows the sheet it targets.\n\n**Choices the request didn't settle:**\n- Dates come from the plan's own sheet's today, not the target's. The test expects this: with the target sheet's today still at 2026-03-01, a later generate makes the claims for 2026-03-06 and 2026-03-11.\n- The name match ignores case, using the existing lookup.\n- A plan aimed at an archived sheet makes nothing, the same as generating on an archived sheet.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8160008,
+        "num_turns": 21,
+        "duration_ms": 328350,
+        "duration_api_ms": 94352,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp213.agent.jsonl",
+  "agent_diff_file": "cp213.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
