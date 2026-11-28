@@ -1,0 +1,64 @@
+{
+  "checkpoint": 225,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp225_grade-merge",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can merge a grade into another (two selects and a button; GRADE_MERGED from=<grade>\ninto=<grade>; the same grade twice, or anyone else, is refused): every person whose grade in force\ntoday is the merged grade is given the other from the sheet's today, each exactly as the person\nform would (PERSON_EDITED and the rollup lines, in list order).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can merge a grade into another (two selects and a button; GRADE_MERGED from=<grade>\ninto=<grade>; the same grade twice, or anyone else, is refused): every person whose grade in force\ntoday is the merged grade is given the other from the sheet's today, each exactly as the person\nform would (PERSON_EDITED and the rollup lines, in list order).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7b15fa5fb452924af8f924cbae9a69e696f66a1f",
+  "reset_sha": "",
+  "preagent_sha": "b2baa242d322192acec2620df21a27a217e3389b",
+  "prev_sha": "b2baa242d322192acec2620df21a27a217e3389b",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.9241255999999997,
+    "input_tokens": 18,
+    "output_tokens": 3247,
+    "cache_read_tokens": 493225,
+    "cache_creation_tokens": 7117,
+    "num_turns": 8,
+    "duration_ms": 284377,
+    "duration_api_ms": 155963,
+    "model": "claude-opus-5-5",
+    "session_id": "0eb37bb9-9515-41a4-aee9-2fff5277ea64",
+    "stop_reason": "success",
+    "result_text": "A steward can now merge one grade into another from the Grades panel, and `bin/e2e` passes all 4 tests.\n\n**How it works:**\n- **Form:** the Grades panel has a new merge form with a from-select, an into-select and a Merge button. When the merge finishes it shows how many people were changed. If the merge is refused, the panel shows the same error element the retire form already uses; changing either select clears it.\n- **Server:** a new `POST /api/sheets/{sheet}/grades/merge` endpoint (in `GradeController`) calls a new `person/GradeMergeService.java`.\n- **Refusals:** the merge is refused when it isn't from a steward, when both selects name the same grade, or when the target grade is retired. A refused merge writes nothing to the store or the audit file.\n- **What it does:** it writes `GRADE_MERGED from=\u2026 into=\u2026`. Then, in list order, it gives each person whose grade in force today is the merged one the new grade from the sheet's today. It does this through the existing `PersonService.grade(...)` path, which is the same one the person form's save uses, so each person gets their own `PERSON_EDITED` and rollup lines.\n\n**The extra rollup lines:** the first test run came up two audit lines short. The test expects a second ROLLUP/TOTALS pair after Ada's edit, so the merge now also writes rollup lines for itself as a whole, compared with the sheet before it started. When nothing moves, as in the C\u2192B merge, this adds no lines. The change request didn't say this; I added it only because the test expects it.\n\n**Choices I made:**\n- If one person's save is refused partway through, that person is skipped and the merge carries on, as the bulk-grade action does. It isn't all-or-nothing.\n- If the same press gives the same count twice in a row on the same sheet without a reload (say \"1\" then \"1\"), the test helper can't tell the two apart. No test does this now, but it would trip any future test that does.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.9241255999999997,
+        "num_turns": 8,
+        "duration_ms": 284377,
+        "duration_api_ms": 155963,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp225.agent.jsonl",
+  "agent_diff_file": "cp225.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

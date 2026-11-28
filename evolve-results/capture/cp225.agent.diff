@@ -1,0 +1,226 @@
+diff --git a/src/main/frontend/features/grades/grades.slot.tsx b/src/main/frontend/features/grades/grades.slot.tsx
+index 143da1c4..94344e5f 100644
+--- a/src/main/frontend/features/grades/grades.slot.tsx
++++ b/src/main/frontend/features/grades/grades.slot.tsx
+@@ -10,8 +10,11 @@ import { GRADES } from '../people/people';
+ // Grades: the sheet's grades and whether each is retired. A retired grade cannot be chosen for a new
+ // person or in an edit (by the person form, the quick-add bar's default grade, which then falls back
+ // to A, or an import); people already on it keep it. Retiring a grade already retired is refused.
++// A steward can merge a grade into another: everyone on the merged grade today is given the other from
++// the sheet's today, as the person form would; the same grade twice, or anyone else, is refused.
+ 
+ type GradeRow = { grade: string; retired: boolean };
++type MergeResult = { merged: number };
+ 
+ const gradesKey = (sheet: string) => ['sheet', sheet, 'grades'] as const;
+ 
+@@ -41,13 +44,31 @@ function GradesPanel() {
+   });
+   const submitRetire = useSubmitOnce(retire);
+ 
++  const [mergeFrom, setMergeFrom] = useState<string>(GRADES[0]);
++  const [mergeInto, setMergeInto] = useState<string>(GRADES[1]);
++  const merge = useMutation({
++    mutationFn: (v: { from: string; into: string }) =>
++      postJson<MergeResult>(`/api/sheets/${encodeURIComponent(sheet)}/grades/merge`, { ...v, by: user }),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++  const submitMerge = useSubmitOnce(merge);
++
+   if (!user || !sheet) return null;
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
++    merge.reset();
+     submitRetire(grade);
+   };
+ 
++  const submitMergeForm = (e: FormEvent) => {
++    e.preventDefault();
++    retire.reset();
++    submitMerge({ from: mergeFrom, into: mergeInto });
++  };
++
+   return (
+     <section data-testid="grades">
+       <h2>Grades</h2>
+@@ -71,6 +92,46 @@ function GradesPanel() {
+         </button>
+         {retire.isError && <span data-testid="grade-error">That grade is already retired.</span>}
+       </form>
++      <form onSubmit={submitMergeForm} data-testid="grade-merge-form">
++        <select
++          data-testid="grade-merge-from"
++          value={mergeFrom}
++          onChange={(e) => {
++            setMergeFrom(e.target.value);
++            merge.reset();
++          }}
++        >
++          {GRADES.map((g) => (
++            <option key={g} value={g}>
++              {g}
++            </option>
++          ))}
++        </select>
++        {' into '}
++        <select
++          data-testid="grade-merge-into"
++          value={mergeInto}
++          onChange={(e) => {
++            setMergeInto(e.target.value);
++            merge.reset();
++          }}
++        >
++          {GRADES.map((g) => (
++            <option key={g} value={g}>
++              {g}
++            </option>
++          ))}
++        </select>
++        <button type="submit" data-testid="grade-merge" disabled={merge.isPending}>
++          Merge grade
++        </button>
++        {merge.isSuccess && (
++          <span>
++            {' '}Changed <strong data-testid="grade-merged">{merge.data.merged}</strong>
++          </span>
++        )}
++        {merge.isError && <span data-testid="grade-error">That merge was refused.</span>}
++      </form>
+       <table data-testid="grade-rows">
+         <thead>
+           <tr>
+diff --git a/src/main/java/net/officefloor/hq/app/grade/GradeController.java b/src/main/java/net/officefloor/hq/app/grade/GradeController.java
+index 4e582c3f..09845d7f 100644
+--- a/src/main/java/net/officefloor/hq/app/grade/GradeController.java
++++ b/src/main/java/net/officefloor/hq/app/grade/GradeController.java
+@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
+ import jakarta.validation.constraints.NotBlank;
+ import jakarta.validation.constraints.Size;
+ import java.util.List;
++import net.officefloor.hq.app.person.GradeMergeService;
+ import org.springframework.validation.annotation.Validated;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+@@ -25,10 +26,21 @@ public class GradeController {
+     public record RetireForm(@NotBlank @Size(max = 10) String grade, @NotBlank @Size(max = 100) String by) {
+     }
+ 
++    /** The merge-grade form: the grade merged, the grade it is merged into, and who acts. */
++    public record MergeForm(@NotBlank @Size(max = 10) String from, @NotBlank @Size(max = 10) String into,
++            @NotBlank @Size(max = 100) String by) {
++    }
++
++    /** How many people a merge gave the other grade. */
++    public record MergeResult(int merged) {
++    }
++
+     private final GradeService service;
++    private final GradeMergeService merges;
+ 
+-    public GradeController(GradeService service) {
++    public GradeController(GradeService service, GradeMergeService merges) {
+         this.service = service;
++        this.merges = merges;
+     }
+ 
+     @GetMapping
+@@ -43,4 +55,10 @@ public class GradeController {
+         service.retire(sheet.trim(), body.grade().trim(), body.by().trim());
+         return list(sheet);
+     }
++
++    @PostMapping("/merge")
++    public MergeResult merge(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @Valid @RequestBody MergeForm body) {
++        return new MergeResult(merges.merge(sheet.trim(), body.from().trim(), body.into().trim(), body.by().trim()));
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+new file mode 100644
+index 00000000..44d7ff77
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/GradeMergeService.java
+@@ -0,0 +1,79 @@
++package net.officefloor.hq.app.person;
++
++import java.time.LocalDate;
++import net.officefloor.hq.app.Audit;
++import net.officefloor.hq.app.grade.GradeService;
++import net.officefloor.hq.app.role.Role;
++import net.officefloor.hq.app.role.RoleService;
++import net.officefloor.hq.app.rollup.RollupService;
++import net.officefloor.hq.app.sheet.SheetService;
++import org.springframework.http.HttpStatus;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Merge a grade into another: every person whose grade in force on the sheet's today is the merged
++ * grade is given the other from the sheet's today, in list order, each exactly as saving the person
++ * form would (its own PERSON_EDITED and rollup lines, in its own transaction); then the rollup lines
++ * of the merge as a whole.
++ */
++@Service
++public class GradeMergeService {
++
++    private final PersonService service;
++    private final PersonRepository people;
++    private final GradeService grades;
++    private final RoleService roles;
++    private final SheetService sheets;
++    private final Audit audit;
++    private final RollupService rollup;
++
++    public GradeMergeService(PersonService service, PersonRepository people, GradeService grades, RoleService roles,
++            SheetService sheets, Audit audit, RollupService rollup) {
++        this.rollup = rollup;
++        this.service = service;
++        this.people = people;
++        this.grades = grades;
++        this.roles = roles;
++        this.sheets = sheets;
++        this.audit = audit;
++    }
++
++    /**
++     * Merge {@code from} into {@code into}; returns how many people were given {@code into}. Refused
++     * (400) for a grade not on the sheet or the same grade twice, (409) for a user who is not a steward
++     * or when {@code into} is retired.
++     */
++    public int merge(String sheetId, String from, String into, String by) {
++        if (!GradeService.GRADES.contains(from) || !GradeService.GRADES.contains(into)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such grade");
++        }
++        if (from.equals(into)) {
++            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a grade cannot be merged into itself");
++        }
++        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward may merge grades");
++        }
++        grades.requireChoosable(sheetId, into);
++        sheets.load(sheetId);
++        LocalDate today = sheets.today(sheetId);
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        audit.change("GRADE_MERGED", sheetId, by, "from", from, "into", into);
++        int changed = 0;
++        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++            if (!from.equals(p.gradeOn(today))) {
++                continue;
++            }
++            try {
++                service.grade(sheetId, p.getId(), p.getVersion(), into, by);
++                changed++;
++            } catch (ResponseStatusException refused) {
++                // left as it is
++            }
++        }
++        // the merge as a whole, against the sheet as it was before it: its rollup lines (none when
++        // nothing moved)
++        rollup.report(sheetId, by, before);
++        return changed;
++    }
++}
