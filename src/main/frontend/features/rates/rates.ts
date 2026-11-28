@@ -2,8 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import type { Grade } from '../people/people';
 
-/** A grade's rate as the store holds it: a percent with two decimals. */
-export type Rate = { grade: Grade; rate: string };
+/** A grade's rate as the store holds it: a percent with two decimals, in force from its from-date
+ *  (YYYY-MM-DD; null: from the beginning of time) until the grade's next one. */
+export type Rate = { grade: Grade; rate: string; from: string | null };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
 export const ratesKey = (sheet: string) => ['sheet', sheet, 'rates'] as const;
@@ -16,9 +17,26 @@ export function useRates(sheet: string) {
   });
 }
 
-/** The rate for each grade that has one. */
-export function rateByGrade(rates: Rate[] | undefined): Map<Grade, string> {
-  return new Map((rates ?? []).map((r) => [r.grade, r.rate]));
+/** A grade's rate in force on a date (YYYY-MM-DD): the one whose from-date is the latest on or
+ *  before it, a rate with no from-date applying from the beginning; undefined when none applies. */
+export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | undefined): string | undefined {
+  if (date === undefined) return undefined;
+  let best: Rate | undefined;
+  for (const r of rates ?? []) {
+    if (r.grade !== grade || (r.from !== null && r.from > date)) continue;
+    if (best === undefined || (best.from ?? '') < (r.from ?? '')) best = r;
+  }
+  return best?.rate;
+}
+
+/** The rate in force on a date for each grade that has one then. */
+export function rateByGrade(rates: Rate[] | undefined, date: string | undefined): Map<Grade, string> {
+  const out = new Map<Grade, string>();
+  for (const r of rates ?? []) {
+    const rate = rateOn(rates, r.grade, date);
+    if (rate !== undefined) out.set(r.grade, rate);
+  }
+  return out;
 }
 
 /** A percent the form accepts: 0.00 or more, up to two decimals. */

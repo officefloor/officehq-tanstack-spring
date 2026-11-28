@@ -6,31 +6,46 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.people.Grade;
 import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 /** The sheet's rate for each grade: a percent with two decimals, set from the screen. */
 @RestController
 @RequestMapping("/api/sheets/{sheet}/rates")
 public class RateController {
 
-    /** A rate as the screen shows it: the percent with two decimals. */
-    public record RateView(Grade grade, String rate) {
+    /** A rate as the screen shows it: the percent with two decimals, and its from-date as YYYY-MM-DD (null: from the beginning). */
+    public record RateView(Grade grade, String rate, String from) {
         static RateView of(Rate r) {
-            return new RateView(r.getGrade(), r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+            return new RateView(r.getGrade(), r.getRate().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    r.getFrom() == null ? null : r.getFrom().toString());
         }
     }
 
-    /** A percent of 0.00 or more with up to two decimals. */
-    public record RateForm(@NotNull @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String rate) {
+    /** A percent of 0.00 or more with up to two decimals; a blank from-date means from the beginning. */
+    public record RateForm(@NotNull @Pattern(regexp = "\\s*\\d{1,5}(\\.\\d{1,2})?\\s*") String rate,
+                           @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String from) {
         BigDecimal rateValue() { return new BigDecimal(rate.trim()).setScale(2, RoundingMode.UNNECESSARY); }
+
+        LocalDate fromValue() {
+            if (from == null || from.isBlank()) return null;
+            try {
+                return LocalDate.parse(from.trim());
+            } catch (DateTimeParseException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
+            }
+        }
     }
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
@@ -51,6 +66,6 @@ public class RateController {
     public RateView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable Grade grade,
                         @Valid @RequestBody RateForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return RateView.of(service.set(sheet, user, grade, body.rateValue()));
+        return RateView.of(service.set(sheet, user, grade, body.fromValue(), body.rateValue()));
     }
 }

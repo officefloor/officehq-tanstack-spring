@@ -3,23 +3,33 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
 import { HomePage } from '../../slots/defs/homePage';
 import { GRADES, type Grade } from '../people/people';
-import { NA, PERCENT, rateByGrade, ratesKey, useRates, type Rate } from './rates';
+import { useSheetToday } from '../sheet/today';
+import { NA, PERCENT, rateOn, ratesKey, useRates, type Rate } from './rates';
 
-// The sheet's rate for each grade: shown per grade, and set (or replaced) through one form.
+/** A from-date the form accepts: blank (from the beginning) or YYYY-MM-DD. */
+const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+
+// The sheet's rates: each grade's rate in force on the sheet's today, every rate with its
+// from-date, and one form that sets a rate for a grade and from-date (replacing one already set).
 function Rates({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const rates = useRates(sheet);
-  const byGrade = rateByGrade(rates.data);
+  const today = useSheetToday(sheet);
   const [grade, setGrade] = useState<Grade>('A');
   const [pct, setPct] = useState('');
+  const [from, setFrom] = useState('');
 
   const save = useMutation({
-    mutationFn: (body: { grade: Grade; rate: string }) => {
-      if (!PERCENT.test(body.rate)) return Promise.reject(new Error('rate'));
-      return putJson<Rate>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${body.grade}`, { rate: body.rate });
+    mutationFn: (body: { grade: Grade; rate: string; from: string }) => {
+      if (!PERCENT.test(body.rate) || !FROM.test(body.from)) return Promise.reject(new Error('rate'));
+      return putJson<Rate>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${body.grade}`, {
+        rate: body.rate,
+        from: body.from === '' ? null : body.from,
+      });
     },
     onSuccess: async () => {
       setPct('');
+      setFrom('');
       await qc.invalidateQueries({ queryKey: ratesKey(sheet) });
     },
   });
@@ -31,21 +41,34 @@ function Rates({ sheet }: { sheet: string }) {
         <thead>
           <tr>
             <th>Grade</th>
+            <th>Rate % today</th>
+          </tr>
+        </thead>
+        <tbody>
+          {GRADES.map((g) => (
+            <tr key={g}>
+              <td>{g}</td>
+              <td data-testid={`rate-current-${g}`}>{rateOn(rates.data, g, today) ?? NA}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table data-testid="rate-list">
+        <thead>
+          <tr>
+            <th>Grade</th>
+            <th>From</th>
             <th>Rate %</th>
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
-            const rate = byGrade.get(g);
-            return (
-              <tr key={g} data-testid={rate === undefined ? undefined : `rate-row-${g}-start`}>
-                <td>{g}</td>
-                <td data-testid={`rate-current-${g}`}>
-                  {rate === undefined ? NA : <span data-testid="rate-pct">{rate}</span>}
-                </td>
-              </tr>
-            );
-          })}
+          {(rates.data ?? []).map((r) => (
+            <tr key={`${r.grade}-${r.from ?? 'start'}`} data-testid={`rate-row-${r.grade}-${r.from ?? 'start'}`}>
+              <td>{r.grade}</td>
+              <td data-testid="rate-from">{r.from ?? 'start'}</td>
+              <td data-testid="rate-pct">{r.rate}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
       <form
@@ -53,7 +76,7 @@ function Rates({ sheet }: { sheet: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           save.reset();
-          save.mutate({ grade, rate: pct.trim() });
+          save.mutate({ grade, rate: pct.trim(), from: from.trim() });
         }}
       >
         <label>
@@ -85,12 +108,24 @@ function Rates({ sheet }: { sheet: string }) {
             }}
           />
         </label>{' '}
+        <label>
+          From{' '}
+          <input
+            data-testid="rate-form-from"
+            placeholder="YYYY-MM-DD (blank: from the start)"
+            value={from}
+            onChange={(e) => {
+              setFrom(e.target.value);
+              save.reset();
+            }}
+          />
+        </label>{' '}
         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
           Set rate
         </button>
         {save.isError && (
           <span data-testid="rate-form-error" role="alert">
-            Enter a rate of 0.00 or more with up to two decimals.
+            Enter a rate of 0.00 or more with up to two decimals, and a from-date as YYYY-MM-DD or blank.
           </span>
         )}
       </form>

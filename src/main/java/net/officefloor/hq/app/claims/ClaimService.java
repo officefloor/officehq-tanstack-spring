@@ -79,15 +79,17 @@ public class ClaimService {
         claim.setStatus(next);
         Person person = personOf(sheetId, claim.getPersonId());
         // settling fixes the due at its figure now; later rate or grade changes do not alter it
-        if (next == ClaimStatus.SETTLED) claim.setSettledDue(dueNow(sheetId, person, claim.getAmount()));
+        if (next == ClaimStatus.SETTLED) claim.setSettledDue(dueOn(sheetId, person, claim));
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved, number));
         return saved;
     }
 
-    /** The due on {@code amount} at the person's grade's rate now, rounded half up; null when the grade has no rate. */
-    private BigDecimal dueNow(String sheetId, Person person, BigDecimal amount) {
-        return rates.findBySheetIdAndGrade(sheetId, person.getGrade())
+    /** The claim's due: its amount at the person's grade's rate in force on the claim's date, rounded half up; null when
+     *  no rate of the grade applies on that date. */
+    private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
+        BigDecimal amount = claim.getAmount();
+        return rates.inForce(sheetId, person.getGrade(), claim.getDate())
                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
                 .orElse(null);
     }

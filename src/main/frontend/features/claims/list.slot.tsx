@@ -4,7 +4,7 @@ import { postJson, putJson } from '../../api/http';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { usePeople } from '../people/people';
-import { NA, dueOn, format, hundredths, rateByGrade, useRates } from '../rates/rates';
+import { NA, dueOn, format, hundredths, rateOn, useRates } from '../rates/rates';
 
 type StatusAction = 'open' | 'settle' | 'void';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
@@ -32,12 +32,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const editing = mine.find((c) => c.id === editingId);
-  // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate, n/a
-  // when the grade has no rate.
+  // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate in
+  // force on the claim's date, n/a when no rate of the grade applies on that date.
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const grade = people.data?.find((p) => p.id === personId)?.grade;
-  const rate = grade === undefined ? undefined : rateByGrade(rates.data).get(grade);
 
   const base = `/api/sheets/${encodeURIComponent(sheet)}`;
   const save = useMutation({
@@ -87,7 +86,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   return (
     <td>
       <ul data-testid="claims">
-        {mine.map((c) => (
+        {mine.map((c) => {
+          const rate = grade === undefined ? undefined : rateOn(rates.data, grade, c.date);
+          return (
           <li key={c.id} data-testid={`claim-row-${c.id}`}>
             <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
             <span data-testid="claim-amount">{c.amount}</span>{' '}
@@ -120,7 +121,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               </span>
             )}
           </li>
-        ))}
+          );
+        })}
       </ul>
       <form
         data-testid="claim-form"

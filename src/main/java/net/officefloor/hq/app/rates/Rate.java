@@ -4,47 +4,55 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
-import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
-import java.io.Serializable;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import net.officefloor.hq.app.people.Grade;
 
-/** The rate a sheet sets for a grade: a percent with two decimals. */
+/** A rate a sheet sets for a grade: a percent with two decimals, in force from its from-date (null: from the beginning). */
 @Entity
 @Table(name = "rate")
-@IdClass(Rate.Key.class)
 public class Rate {
 
-    /** A rate is identified by its sheet and grade. */
-    public record Key(String sheetId, Grade grade) implements Serializable {
-        public Key() { this(null, null); }
-    }
-
     @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
     @Column(name = "sheet_id", nullable = false)
     private String sheetId;
 
-    @Id
     @Enumerated(EnumType.STRING)
     @Column(name = "grade", nullable = false)
     private Grade grade;
+
+    @Column(name = "from_date")
+    private LocalDate fromDate;
 
     @Column(name = "rate", nullable = false, precision = 7, scale = 2)
     private BigDecimal rate;
 
     protected Rate() {}
 
-    public Rate(String sheetId, Grade grade, BigDecimal rate) {
+    public Rate(String sheetId, Grade grade, LocalDate from, BigDecimal rate) {
         this.sheetId = sheetId;
         this.grade = grade;
+        this.fromDate = from;
         this.rate = rate;
     }
 
+    public Long getId() { return id; }
     public String getSheetId() { return sheetId; }
     public Grade getGrade() { return grade; }
+    public LocalDate getFrom() { return fromDate; }
     public BigDecimal getRate() { return rate; }
 
     public void setRate(BigDecimal rate) { this.rate = rate; }
+
+    /** Whether this rate could apply on {@code on}: it has no from-date, or its from-date is on or before it. */
+    public boolean appliesOn(LocalDate on) {
+        return fromDate == null || !fromDate.isAfter(on);
+    }
 }

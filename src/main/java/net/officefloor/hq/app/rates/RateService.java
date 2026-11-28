@@ -1,6 +1,8 @@
 package net.officefloor.hq.app.rates;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
 import net.officefloor.hq.app.people.Grade;
 import net.officefloor.hq.app.sheet.SheetService;
@@ -21,17 +23,24 @@ public class RateService {
         this.events = events;
     }
 
-    /** The sheet's rates, by grade; a grade without one has no rate. */
+    /** The sheet's rates, by grade and then from-date (one with no from-date first); a grade without one has no rate. */
     @Transactional(readOnly = true)
     public List<Rate> list(String sheetId) {
-        return rates.findBySheetIdOrderByGradeAsc(sheetId);
+        return rates.findBySheetIdOrderByGradeAsc(sheetId).stream()
+                .sorted(Comparator.comparing(Rate::getGrade)
+                        .thenComparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .toList();
     }
 
-    /** Set (or replace) the rate for a grade on the sheet. */
+    /** Set the rate for a grade from a from-date (null: from the beginning); one already set for that grade and
+     *  from-date is replaced. */
     @Transactional
-    public Rate set(String sheetId, String user, Grade grade, BigDecimal rate) {
+    public Rate set(String sheetId, String user, Grade grade, LocalDate from, BigDecimal rate) {
         sheets.load(sheetId, user);
-        Rate r = rates.findBySheetIdAndGrade(sheetId, grade).orElseGet(() -> new Rate(sheetId, grade, rate));
+        Rate r = (from == null
+                ? rates.findBySheetIdAndGradeAndFromDateIsNull(sheetId, grade)
+                : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from))
+                .orElseGet(() -> new Rate(sheetId, grade, from, rate));
         r.setRate(rate);
         Rate saved = rates.saveAndFlush(r);
         events.publishEvent(RateChanged.set(user, saved));
