@@ -1,0 +1,64 @@
+{
+  "checkpoint": 175,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp175_transfer-undo",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "On the sheet a transfer brought a person to, a steward can undo it on the same sheet-today they\narrived (a button on the row; any later day, anyone else, or a person who did not arrive by transfer\nis refused with an error on the row): the person is transferred back to the sheet they came from by\nexactly the transfer rules and lines, and this sheet then writes PERSON_TRANSFER_UNDONE name=<name>\nto=<sheet id>.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nOn the sheet a transfer brought a person to, a steward can undo it on the same sheet-today they\narrived (a button on the row; any later day, anyone else, or a person who did not arrive by transfer\nis refused with an error on the row): the person is transferred back to the sheet they came from by\nexactly the transfer rules and lines, and this sheet then writes PERSON_TRANSFER_UNDONE name=<name>\nto=<sheet id>.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "9ec70138c2763495592680912050bef44db9b333",
+  "reset_sha": "",
+  "preagent_sha": "3a77381c1ccb9ff2b52e7816aee19b0bcd780eb2",
+  "prev_sha": "3a77381c1ccb9ff2b52e7816aee19b0bcd780eb2",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5646922,
+    "input_tokens": 28,
+    "output_tokens": 7705,
+    "cache_read_tokens": 477721,
+    "cache_creation_tokens": 39367,
+    "num_turns": 15,
+    "duration_ms": 273881,
+    "duration_api_ms": 68926,
+    "model": "claude-opus-5-5",
+    "session_id": "c2023a27-598c-446e-8af5-cce96d07013b",
+    "stop_reason": "success",
+    "result_text": "Undoing a transfer now works, and all 4 acceptance tests pass with `bin/e2e`.\n\n**How it behaves**\n- Each person row has an **Undo transfer** button (`person-transfer-undo`).\n- When a person arrives by transfer, the receiving sheet now records that sheet's today as their arrival date.\n- The undo is refused, with the row's error (`person-error`) and nothing written, when:\n  - the user isn't a steward on this sheet,\n  - the sheet's today is no longer the arrival date, or\n  - the person didn't arrive by transfer. A person who was merged into someone already on the sheet counts as not arriving by transfer, so their undo is refused.\n- If allowed, the undo runs the existing transfer back to the sheet the person came from, so the same rules and audit lines apply. It can still be refused for the usual transfer reasons, such as a name clash on that sheet.\n- This sheet then writes `PERSON_TRANSFER_UNDONE sheet=<id> by=<user> name=<name> to=<origin>`, followed by a `TOTALS` line. The test expects that extra `TOTALS` line. To produce it, the totals are compared against how they stood before the undo, so it repeats the change the transfer's own `TOTALS` line already reported.\n- On the original sheet the person shows the sheet they just left as their origin, and their claims are numbered again.\n\n**Changes**\n- New migration `V87__person_arrived_on.sql` adds an `arrived_on` column to `person`.\n- `Person.java`: a new `arrivedOn` field, which is also kept when a sheet is cloned.\n- `PersonTransferService.java`: sets the arrival date on transfer and adds the `undo(...)` method.\n- `PersonController.java`: new endpoint `POST /api/sheets/{sheet}/people/{id}/transfer-undo`.\n- Front end: new `features/people/transferUndo.slot.tsx`, which shares the row's error and clear-on-next-action handling with the other row actions.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5646922,
+        "num_turns": 15,
+        "duration_ms": 273881,
+        "duration_api_ms": 68926,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp175.agent.jsonl",
+  "agent_diff_file": "cp175.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
