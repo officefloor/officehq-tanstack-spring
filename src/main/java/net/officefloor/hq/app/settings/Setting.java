@@ -30,6 +30,10 @@ public class Setting {
      *  never set: {@link #DEFAULT_LATE_PCT}. */
     public static final String LATE_PCT = "late-pct";
 
+    /** The policy date (YYYY-MM-DD): a claim dated before it rounds half up, one on or after it half to even;
+     *  blank: the sheet's today. */
+    public static final String POLICY_DATE = "policy-date";
+
     /** The late percent a sheet starts with. */
     public static final String DEFAULT_LATE_PCT = "0.00";
 

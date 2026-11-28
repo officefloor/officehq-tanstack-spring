@@ -25,6 +25,8 @@ export type Claim = {
   statedDue: string | null;
   /** A correction (a negative amount): the number of the SETTLED claim of the same person it corrects; else null. */
   corrects: number | null;
+  /** The date that decides how its live figures round: its own date, or for a correction that of the claim it corrects. */
+  roundDate: string;
 };
 
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do — except the OPEN

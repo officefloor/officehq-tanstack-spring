@@ -8,6 +8,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -21,7 +23,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The sheet's settings (the clerk limit, the floor, the terms, the late percent) and the role it gives each user name (clerk unless made a steward). */
+/** The sheet's settings (the clerk limit, the floor, the terms, the late percent, the policy date) and the role it gives each user name (clerk unless made a steward). */
 @RestController
 @RequestMapping("/api/sheets/{sheet}")
 public class SettingController {
@@ -58,6 +60,7 @@ public class SettingController {
         values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
         values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
         values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
+        values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
         return new SettingsView(values);
     }
 
@@ -66,7 +69,7 @@ public class SettingController {
                             @Valid @RequestBody SettingForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
-                && !Setting.LATE_PCT.equals(key)) {
+                && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -74,6 +77,19 @@ public class SettingController {
         if (Setting.TERMS.equals(key)) {
             if (!raw.matches(DAYS)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
             service.set(sheet, user, key, String.valueOf(Integer.parseInt(raw)));
+            return settings(sheet, session);
+        }
+        // the policy date is a date, or blank (the sheet's today)
+        if (Setting.POLICY_DATE.equals(key)) {
+            String date = null;
+            if (!raw.isEmpty()) {
+                try {
+                    date = LocalDate.parse(raw).toString();
+                } catch (DateTimeParseException e) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the policy date is a date");
+                }
+            }
+            service.set(sheet, user, key, date);
             return settings(sheet, session);
         }
         // the floor always has a value: an amount with up to two decimals

@@ -8,7 +8,10 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -30,17 +33,18 @@ public class ClaimController {
     /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status, its number (null when none),
      *  the due fixed when it was settled (null when not settled, or settled while its grade had no rate), and who opened it
      *  (null when never opened), whether its person's latest statement bound it and the figure it bound it to
-     *  (null when unbound, or bound while n/a). */
+     *  (null when unbound, or bound while n/a), and the date that decides how its live figures round (its own date, or for a
+     *  correction the date of the claim it corrects). */
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
                             Integer number, String settledDue, String openedBy, boolean stated,
-                            String statedDue, Integer corrects) {
-        static ClaimView of(Claim c) {
+                            String statedDue, Integer corrects, String roundDate) {
+        static ClaimView of(Claim c, LocalDate roundDate) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getCorrects());
+                    c.getCorrects(), roundDate.toString());
         }
     }
 
@@ -65,9 +69,16 @@ public class ClaimController {
     private final ClaimService service;
     private final QuickAddService quickAdd;
 
-    public ClaimController(ClaimService service, QuickAddService quickAdd) {
+    private final ClaimFigures figures;
+
+    public ClaimController(ClaimService service, QuickAddService quickAdd, ClaimFigures figures) {
         this.service = service;
         this.quickAdd = quickAdd;
+        this.figures = figures;
+    }
+
+    private ClaimView view(Claim c) {
+        return ClaimView.of(c, figures.roundDate(c));
     }
 
     /** Quick-add a DRAFT claim, dated the sheet's today with an empty note, for the named person. */
@@ -75,7 +86,7 @@ public class ClaimController {
     public ClaimView quickAdd(@PathVariable @Pattern(regexp = ID) String sheet,
                               @Valid @RequestBody QuickAddForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return ClaimView.of(quickAdd.quickAdd(sheet, user, body.name(), body.amountValue()));
+        return view(quickAdd.quickAdd(sheet, user, body.name(), body.amountValue()));
     }
 
     /** A quick-add that raced another to add the same new name is caught by the store's unique key: refused. */
@@ -87,38 +98,42 @@ public class ClaimController {
     @GetMapping("/claims")
     public List<ClaimView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
-        return service.list(sheet).stream().map(ClaimView::of).toList();
+        List<Claim> all = service.list(sheet);
+        Map<Integer, LocalDate> dateByNumber = new HashMap<>();
+        all.stream().filter(c -> c.getNumber() != null).forEach(c -> dateByNumber.put(c.getNumber(), c.getDate()));
+        return all.stream().map(c -> ClaimView.of(c, c.getCorrects() == null ? c.getDate()
+                : dateByNumber.getOrDefault(c.getCorrects(), c.getDate()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
     public ClaimView add(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
                          @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return ClaimView.of(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note(), body.correctsValue()));
+        return view(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note(), body.correctsValue()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                             @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return ClaimView.of(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue()));
+        return view(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue()));
     }
 
     /** Open a DRAFT claim. */
     @PostMapping("/claims/{id}/open")
     public ClaimView open(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
-        return ClaimView.of(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.OPEN));
+        return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.OPEN));
     }
 
     /** Settle an OPEN claim. */
     @PostMapping("/claims/{id}/settle")
     public ClaimView settle(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
-        return ClaimView.of(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.SETTLED));
+        return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.SETTLED));
     }
 
     /** Void a DRAFT or OPEN claim. */
     @PostMapping("/claims/{id}/void")
     public ClaimView voidClaim(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
-        return ClaimView.of(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.VOID));
+        return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.VOID));
     }
 }

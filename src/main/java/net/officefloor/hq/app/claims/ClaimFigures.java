@@ -19,11 +19,33 @@ public class ClaimFigures {
     private final RateRepository rates;
     private final SettingRepository settings;
     private final SheetRepository sheets;
+    private final ClaimRepository claims;
 
-    public ClaimFigures(RateRepository rates, SettingRepository settings, SheetRepository sheets) {
+    public ClaimFigures(RateRepository rates, SettingRepository settings, SheetRepository sheets, ClaimRepository claims) {
         this.rates = rates;
         this.settings = settings;
         this.sheets = sheets;
+        this.claims = claims;
+    }
+
+    /** The sheet's policy date: the date set, or (blank) the sheet's today. */
+    public LocalDate policyDate(String sheetId) {
+        String v = settings.findById(new Setting.Key(sheetId, Setting.POLICY_DATE)).map(Setting::getValue).orElse(null);
+        if (v != null && !v.isBlank()) return LocalDate.parse(v);
+        return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
+    }
+
+    /** The date that decides how a claim rounds: its own date, or for a correction the date of the claim it corrects. */
+    public LocalDate roundDate(Claim claim) {
+        if (claim.getCorrects() == null) return claim.getDate();
+        return claims.findFirstBySheetIdAndNumber(claim.getSheetId(), claim.getCorrects())
+                .map(Claim::getDate).orElse(claim.getDate());
+    }
+
+    /** How the claim's live figures round: half up when its {@link #roundDate rounding date} is before the sheet's
+     *  policy date, otherwise half to even. */
+    public RoundingMode rounding(String sheetId, Claim claim) {
+        return roundDate(claim).isBefore(policyDate(sheetId)) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 
     /** The sheet's late percent: charged on an overdue claim's figure for every full 30 days overdue (0.00 until set). */
@@ -68,7 +90,7 @@ public class ClaimFigures {
     }
 
     /** An OPEN claim's late charge: the sheet's late percent of {@code figure} for every full 30 days its due-by (its date
-     *  plus the terms) is before the sheet's today, rounded half to even; never bound by a statement, it follows the
+     *  plus the terms) is before the sheet's today, rounded by the claim's {@link #rounding}; never bound by a statement, it follows the
      *  sheet's today. Zero when not overdue. */
     private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
@@ -78,15 +100,16 @@ public class ClaimFigures {
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
         if (periods <= 0) return zero;
         return figure.multiply(latePct(sheetId)).multiply(BigDecimal.valueOf(periods))
-                .movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
+                .movePointLeft(2).setScale(2, rounding(sheetId, claim));
     }
 
-    /** The claim's live due: its amount at the person's grade's rate in force on the claim's date, rounded half to even,
+    /** The claim's live due: its amount at the person's grade's rate in force on the claim's date, rounded by its {@link #rounding},
      *  and at least the sheet's floor (a correction has no floor); null when no rate of the grade applies on that date. */
     private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
         BigDecimal amount = claim.getAmount();
+        RoundingMode mode = rounding(sheetId, claim);
         return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
-                .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, mode))
                 .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId)))
                 .orElse(null);
     }

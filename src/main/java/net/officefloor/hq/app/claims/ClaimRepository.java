@@ -13,4 +13,7 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     List<Claim> findBySheetIdAndPersonIdOrderByIdAsc(String sheetId, Long personId);
 
     Optional<Claim> findByIdAndSheetId(Long id, String sheetId);
+
+    /** The sheet's claim with the given number (numbers are unique on a sheet). */
+    Optional<Claim> findFirstBySheetIdAndNumber(String sheetId, Integer number);
 }
