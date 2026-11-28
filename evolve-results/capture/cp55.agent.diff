@@ -1,0 +1,264 @@
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 84195b95..c983b721 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -9,6 +9,7 @@ import {
+   LATE_PCT,
+   POLICY_DATE,
+   PERIOD_NUMBERING_FROM,
++  GRACE_DAYS,
+   DEFAULT_TERMS,
+   FLOOR,
+   LIMIT,
+@@ -30,13 +31,13 @@ import {
+ 
+ type Key = (typeof SETTING_KEYS)[number];
+ type Fields = Record<Key, string>;
+-const EMPTY: Fields = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
++const EMPTY: Fields = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'grace-days': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
+ type DatedKey = (typeof DATED_KEYS)[number];
+ const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
+ /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
+ const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+ const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '' };
+-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
++const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'grace-days': GRACE_DAYS, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
+ const DEFAULTS: Record<Key, string | null> = {
+   'clerk-limit': null,
+   cap: null,
+@@ -49,6 +50,7 @@ const DEFAULTS: Record<Key, string | null> = {
+   'late-pct': DEFAULT_LATE_PCT,
+   'policy-date': null,
+   'period-numbering-from': null,
++  'grace-days': null,
+   'perm-open': null,
+   'perm-settle': null,
+   'perm-void': null,
+@@ -62,7 +64,8 @@ const DEFAULTS: Record<Key, string | null> = {
+ // least live due a claim has) and the terms (the days after its date by which a claim is due; a grade may have its own, fixed into a claim's due-by when it is created) and the late percent (charged on an overdue claim's
+ // figure for every full 30 days it is overdue) and the policy date (a claim dated before it
+ // rounds half up, on or after it half to even; blank: the sheet's today) and period numbering from (while the sheet's
+-// today is on or after it, a claim opened is numbered within its period; blank: off). Save saves the settings whose field was visited, each recorded even when unchanged; a setting that carries a figure is
++// today is on or after it, a claim opened is numbered within its period; blank: off) and the grace days (when the
++// sheet's today is changed, an open period whose to-date plus them is before it is closed; blank: off). Save saves the settings whose field was visited, each recorded even when unchanged; a setting that carries a figure is
+ // recorded from its from-date (blank: the sheet's today), and "now" shows its value in force on the sheet's today.
+ function SettingsPanel({ sheet }: { sheet: string }) {
+   const qc = useQueryClient();
+@@ -162,6 +165,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+         {field('late-pct', 'Late percent', '0.00')}
+         {field('policy-date', 'Policy date', 'YYYY-MM-DD (blank: today)')}
+         {field('period-numbering-from', 'Period numbering from', 'YYYY-MM-DD (blank: off)')}
++        {field('grace-days', 'Grace days', 'days (blank: off)')}
+         <fieldset>
+           <legend>Permissions (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
+           {field('perm-open', 'Open', 'clerk,steward')}
+@@ -176,7 +180,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+         </button>
+         {save.isError && (
+           <span data-testid="settings-error" role="alert">
+-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
++            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), grace days as a whole number of days (blank: off), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 932a1e27..ec6ebc98 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -29,7 +29,7 @@ export type RoleRow = { user: string; role: string };
+ /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
+ export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
+ 
+-export const SETTING_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', ...PERM_KEYS] as const;
++export const SETTING_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'grace-days', ...PERM_KEYS] as const;
+ 
+ /** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
+ export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
+@@ -105,6 +105,9 @@ export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
+ /** A period-numbering-from date the form accepts: blank (off) or a date YYYY-MM-DD. */
+ export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+ 
++/** Grace days the form accepts: blank (off) or a whole number of days. */
++export const GRACE_DAYS = /^(\d{1,4})?$/;
++
+ /** What a claim's live figures are worked from: the sheet's late percent (in force on the claim's date), terms and today (for its late charge), and its
+  *  policy date (blank: the sheet's today), which decides how each claim rounds. */
+ export function useLate(sheet: string): Late {
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodChanged.java b/src/main/java/net/officefloor/hq/app/periods/PeriodChanged.java
+index 4fe7f091..42e54eb8 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodChanged.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodChanged.java
+@@ -10,9 +10,10 @@ public record PeriodChanged(String event, String sheetId, String user, String fi
+                 "period=" + p.getName() + " from=" + p.getFrom() + " to=" + p.getTo());
+     }
+ 
+-    static PeriodChanged closed(String user, Period p) {
++    /** A period closed; {@code auto}: closed by a change of the sheet's today past its grace days (auto=yes). */
++    static PeriodChanged closed(String user, Period p, boolean auto) {
+         return new PeriodChanged("PERIOD_CLOSED", p.getSheetId(), user,
+-                "period=" + p.getName() + " total=" + p.getClosedTotal().toPlainString());
++                "period=" + p.getName() + " total=" + p.getClosedTotal().toPlainString() + (auto ? " auto=yes" : ""));
+     }
+ 
+     static PeriodChanged reopened(String user, Period p) {
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index 2f959698..f2636e9e 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -90,6 +90,33 @@ public class PeriodService {
+         if (period.isClosed()) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
+         }
++        return fix(sheetId, user, period, false);
++    }
++
++    /** Close, as {@link #close} does, every open period whose to-date plus the sheet's grace days is before its today,
++     *  in order of their to-dates, each audited with auto=yes. Nothing when the grace days are blank, or when the user's
++     *  role may not close a period. Runs inside the change of the sheet's today, under the sheet row's lock. */
++    @org.springframework.context.event.EventListener
++    public void onTodayChanged(net.officefloor.hq.app.sheet.TodayChanged changed) {
++        autoClose(changed.sheetId(), changed.user());
++    }
++
++    @Transactional(propagation = Propagation.MANDATORY)
++    public void autoClose(String sheetId, String user) {
++        java.util.Optional<Integer> grace = settings.graceDays(sheetId);
++        if (grace.isEmpty()) return;
++        sheets.lock(sheetId);
++        if (!settings.may(sheetId, user, "close")) return;
++        LocalDate today = sheets.today(sheetId);
++        List<Period> due = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
++                .filter(p -> !p.isClosed() && p.getTo().plusDays(grace.get()).isBefore(today))
++                .sorted(java.util.Comparator.comparing(Period::getTo))
++                .toList();
++        for (Period period : due) fix(sheetId, user, period, true);
++    }
++
++    /** Fix an open period's due-totals and close it. */
++    private Period fix(String sheetId, String user, Period period, boolean auto) {
+         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
+                 .collect(Collectors.toMap(Person::getId, Function.identity()));
+         Map<Long, BigDecimal> totals = new java.util.LinkedHashMap<>();
+@@ -107,7 +134,7 @@ public class PeriodService {
+         totals.replaceAll((k, v) -> v.setScale(2));
+         period.close(totals);
+         Period saved = periods.saveAndFlush(period);
+-        events.publishEvent(PeriodChanged.closed(user, saved));
++        events.publishEvent(PeriodChanged.closed(user, saved, auto));
+         return saved;
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Setting.java b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+index fd2e3a7e..5413f43f 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Setting.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+@@ -66,6 +66,10 @@ public class Setting {
+      *  its period; blank: off (sheet-wide numbers). */
+     public static final String PERIOD_NUMBERING_FROM = "period-numbering-from";
+ 
++    /** Grace days: a whole number of days after a period's to-date it stays open once the sheet's today moves past it;
++     *  when the today is changed, every open period whose to-date plus the grace days is before it is closed; blank: off. */
++    public static final String GRACE_DAYS = "grace-days";
++
+     /** Whether a key is dated (a setting that carries a figure: the clerk limit, the cap, the floor, the terms and each
+      *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date and
+      *  period numbering from are not dated. */
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index 1550b68f..dd799906 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -72,6 +72,7 @@ public class SettingController {
+         values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
+         values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
+         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
++        values.put(Setting.GRACE_DAYS, service.value(sheet, Setting.GRACE_DAYS).orElse(null));
+         for (String action : Setting.PERM_ACTIONS) {
+             values.put(Setting.permOf(action), service.value(sheet, Setting.permOf(action)).orElse(null));
+         }
+@@ -89,7 +90,7 @@ public class SettingController {
+         String user = CurrentUser.require(session);
+         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.CAP.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
+                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
+-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.isGradeTerms(key) && !Setting.isPerm(key)) {
++                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.isGradeTerms(key) && !Setting.isPerm(key)) {
+             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
+         }
+         String raw = body.value() == null ? "" : body.value().trim();
+@@ -109,6 +110,14 @@ public class SettingController {
+             service.set(sheet, user, key, String.valueOf(Integer.parseInt(raw)), from);
+             return settings(sheet, session);
+         }
++        // the grace days are a whole number of days, or blank (off)
++        if (Setting.GRACE_DAYS.equals(key)) {
++            if (!raw.isEmpty() && !raw.matches(DAYS)) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the grace days are a number of days");
++            }
++            service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
++            return settings(sheet, session);
++        }
+         // a grade's terms are a whole number of days, or blank (the sheet's terms)
+         if (Setting.isGradeTerms(key)) {
+             if (!raw.isEmpty() && !raw.matches(DAYS)) {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingService.java b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+index c9c69f64..6d028dde 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+@@ -64,6 +64,12 @@ public class SettingService {
+         return value(sheetId, Setting.PERIOD_NUMBERING_FROM).filter(v -> !v.isBlank()).map(java.time.LocalDate::parse);
+     }
+ 
++    /** The grace days; empty when blank (off). */
++    @Transactional(readOnly = true)
++    public Optional<Integer> graceDays(String sheetId) {
++        return value(sheetId, Setting.GRACE_DAYS).filter(v -> !v.isBlank()).map(Integer::valueOf);
++    }
++
+     /** Save a setting (null: blank); recorded even when the value is unchanged. A dated setting is recorded from
+      *  {@code from} (null: the sheet's today), keeping the values recorded from other dates and replacing one recorded
+      *  from the same date; {@code from} is ignored for an undated setting. A change of the floor moves live dues, so the
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 8fb73cea..c4a245c2 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -12,10 +12,12 @@ public class SheetService {
+ 
+     private final SheetRepository sheets;
+     private final Rollup rollup;
++    private final org.springframework.context.ApplicationEventPublisher events;
+ 
+-    public SheetService(SheetRepository sheets, Rollup rollup) {
++    public SheetService(SheetRepository sheets, Rollup rollup, org.springframework.context.ApplicationEventPublisher events) {
+         this.sheets = sheets;
+         this.rollup = rollup;
++        this.events = events;
+     }
+ 
+     /** The sheet with this id, started empty (today = the real date) the first time it is loaded. */
+@@ -40,13 +42,15 @@ public class SheetService {
+         return sheets.findById(id).map(Sheet::getToday).orElseGet(LocalDate::now);
+     }
+ 
+-    /** Change the sheet's today; it has no audit line of its own, but the figures it moves are audited. */
++    /** Change the sheet's today; it has no audit line of its own, but the figures it moves are audited. What the new
++     *  today brings with it (periods closed past their grace days) is done, and audited, before those figures. */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
+         Sheet sheet = load(id, user);
+         Rollup.Snapshot before = rollup.snapshot(id);
+         sheet.setToday(today);
+         Sheet saved = sheets.saveAndFlush(sheet);
++        events.publishEvent(new TodayChanged(id, user));
+         rollup.audit(id, user, before);
+         return saved;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/TodayChanged.java b/src/main/java/net/officefloor/hq/app/sheet/TodayChanged.java
+new file mode 100644
+index 00000000..6b589831
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/TodayChanged.java
+@@ -0,0 +1,5 @@
++package net.officefloor.hq.app.sheet;
++
++/** The sheet's today has been changed (not yet committed): published inside the change, before the figures it moved
++ *  are audited, so listeners may make the changes a new today brings with it in the same transaction. */
++public record TodayChanged(String sheetId, String user) {}
