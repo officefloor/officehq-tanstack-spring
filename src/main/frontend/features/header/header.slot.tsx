@@ -1,0 +1,39 @@
+import { HomePage } from '../../slots/defs/homePage';
+import { useClaims } from '../claims/claims';
+import { sheetOverdue } from '../overdue/overdue';
+import { usePeople } from '../people/people';
+import { format, useRates } from '../rates/rates';
+import { sheetDue } from '../rates/due.slot';
+import { useFloor, useLate, useTerms } from '../settings/settings';
+import { useSheetToday } from '../sheet/today';
+import { STATUSES } from '../summary/summary.slot';
+
+// The sheet's header, shown at the top at all times: how many people are on the sheet (retired ones included), how
+// many claims are in each status, and the sheet's due-total and overdue-total — each worked by the same function as
+// the figure it repeats (the summary's status counts, the rollup totals).
+function Header({ sheet }: { sheet: string }) {
+  const people = usePeople(sheet).data ?? [];
+  const claims = useClaims(sheet).data ?? [];
+  const rates = useRates(sheet).data;
+  const today = useSheetToday(sheet);
+  const floor = useFloor(sheet);
+  const late = useLate(sheet);
+  const terms = useTerms(sheet);
+  const due = sheetDue(people, claims, rates, today, floor, late);
+  const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct);
+  return (
+    <header data-testid="header">
+      People: <strong data-testid="header-people-count">{people.length}</strong>
+      {STATUSES.map((s) => (
+        <span key={s}>
+          {' · '}
+          {s}: <strong data-testid={`header-claims-${s}-count`}>{claims.filter((c) => c.status === s).length}</strong>
+        </span>
+      ))}
+      {' · '}Due total: <strong data-testid="header-due-total">{format(due)}</strong>
+      {' · '}Overdue total: <strong data-testid="header-overdue-total">{format(overdue.total)}</strong>
+    </header>
+  );
+}
+
+export const contribution = HomePage.fill({ order: -100, Component: Header });

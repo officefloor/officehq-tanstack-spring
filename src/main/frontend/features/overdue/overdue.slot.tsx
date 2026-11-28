@@ -6,7 +6,7 @@ import { usePeople } from '../people/people';
 import { format, useRates } from '../rates/rates';
 import { useFloor, useLate, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
-import { dueBy, isOverdue, personOverdue } from './overdue';
+import { dueBy, isOverdue, personOverdue, sheetOverdue } from './overdue';
 
 // A claim's due-by (fixed when it was created) and whether it is overdue (OPEN, and due-by before the sheet's today).
 function ClaimOverdue({ sheet, claimId, date }: { sheet: string; claimId: number; date: string }) {
@@ -57,13 +57,7 @@ function OverdueTotals({ sheet }: { sheet: string }) {
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
-  let count = 0;
-  let total = 0n;
-  for (const p of people) {
-    const o = personOverdue(p, claims, rates, floor, terms, today, late.pct);
-    count += o.count;
-    total += o.total;
-  }
+  const { count, total } = sheetOverdue(people, claims, rates, floor, terms, today, late.pct);
   return (
     <p>
       Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, overdue total:{' '}

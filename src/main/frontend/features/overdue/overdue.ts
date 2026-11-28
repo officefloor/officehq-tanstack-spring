@@ -29,3 +29,16 @@ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | u
     total: overdue.reduce((s, c) => s + (claimDue(c, gradesOf(person), rates, floor, late) ?? 0n), 0n),
   };
 }
+
+/** The sheet's overdue count and overdue-total: everyone's added up. */
+export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: string, terms: number,
+                             today: string | undefined, latePct: string): { count: number; total: bigint } {
+  let count = 0;
+  let total = 0n;
+  for (const p of people) {
+    const o = personOverdue(p, claims, rates, floor, terms, today, latePct);
+    count += o.count;
+    total += o.total;
+  }
+  return { count, total };
+}

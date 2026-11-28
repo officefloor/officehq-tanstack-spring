@@ -21,6 +21,12 @@ export function personDue(person: Person, claims: Claim[], rates: Rate[] | undef
   return dues.reduce<bigint>((s, d) => s + (d ?? 0n), 0n);
 }
 
+/** The sheet's due-total in hundredths: everyone's due-total added up, skipping those that are n/a. */
+export function sheetDue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+                         floor: string, late: Late): bigint {
+  return people.reduce((s, p) => s + (personDue(p, claims, rates, today, floor, late) ?? 0n), 0n);
+}
+
 function DueHead() {
   return <th>Due</th>;
 }
@@ -46,7 +52,7 @@ function DueTotal({ sheet }: { sheet: string }) {
   const floor = useFloor(sheet);
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
-  const total = (people.data ?? []).reduce((s, p) => s + (personDue(p, claims.data ?? [], rates, today, floor, late) ?? 0n), 0n);
+  const total = sheetDue(people.data ?? [], claims.data ?? [], rates, today, floor, late);
   return (
     <p>
       Due total: <strong data-testid="rollup-due-total">{format(total)}</strong>

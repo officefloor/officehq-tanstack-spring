@@ -8,7 +8,7 @@ import { useFloor, useLate } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 
 /** The statuses the summary counts claims by. */
-const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
 
 // The sheet's summary, worked from the same figures the lists show: per grade, the people on it on the sheet's today
 // (retired people left out) and their due-totals added up (an n/a one adding nothing); per period, its due-total; per
