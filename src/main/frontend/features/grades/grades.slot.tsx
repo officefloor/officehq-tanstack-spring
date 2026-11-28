@@ -10,8 +10,11 @@ import { GRADES } from '../people/people';
 // Grades: the sheet's grades and whether each is retired. A retired grade cannot be chosen for a new
 // person or in an edit (by the person form, the quick-add bar's default grade, which then falls back
 // to A, or an import); people already on it keep it. Retiring a grade already retired is refused.
+// A steward can merge a grade into another: everyone on the merged grade today is given the other from
+// the sheet's today, as the person form would; the same grade twice, or anyone else, is refused.
 
 type GradeRow = { grade: string; retired: boolean };
+type MergeResult = { merged: number };
 
 const gradesKey = (sheet: string) => ['sheet', sheet, 'grades'] as const;
 
@@ -41,11 +44,29 @@ function GradesPanel() {
   });
   const submitRetire = useSubmitOnce(retire);
 
+  const [mergeFrom, setMergeFrom] = useState<string>(GRADES[0]);
+  const [mergeInto, setMergeInto] = useState<string>(GRADES[1]);
+  const merge = useMutation({
+    mutationFn: (v: { from: string; into: string }) =>
+      postJson<MergeResult>(`/api/sheets/${encodeURIComponent(sheet)}/grades/merge`, { ...v, by: user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
+    },
+  });
+  const submitMerge = useSubmitOnce(merge);
+
   if (!user || !sheet) return null;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    merge.reset();
     submitRetire(grade);
+  };
+
+  const submitMergeForm = (e: FormEvent) => {
+    e.preventDefault();
+    retire.reset();
+    submitMerge({ from: mergeFrom, into: mergeInto });
   };
 
   return (
@@ -70,6 +91,46 @@ function GradesPanel() {
           Retire grade
         </button>
         {retire.isError && <span data-testid="grade-error">That grade is already retired.</span>}
+      </form>
+      <form onSubmit={submitMergeForm} data-testid="grade-merge-form">
+        <select
+          data-testid="grade-merge-from"
+          value={mergeFrom}
+          onChange={(e) => {
+            setMergeFrom(e.target.value);
+            merge.reset();
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+        {' into '}
+        <select
+          data-testid="grade-merge-into"
+          value={mergeInto}
+          onChange={(e) => {
+            setMergeInto(e.target.value);
+            merge.reset();
+          }}
+        >
+          {GRADES.map((g) => (
+            <option key={g} value={g}>
+              {g}
+            </option>
+          ))}
+        </select>
+        <button type="submit" data-testid="grade-merge" disabled={merge.isPending}>
+          Merge grade
+        </button>
+        {merge.isSuccess && (
+          <span>
+            {' '}Changed <strong data-testid="grade-merged">{merge.data.merged}</strong>
+          </span>
+        )}
+        {merge.isError && <span data-testid="grade-error">That merge was refused.</span>}
       </form>
       <table data-testid="grade-rows">
         <thead>
