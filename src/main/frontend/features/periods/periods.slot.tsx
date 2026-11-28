@@ -11,7 +11,7 @@ import { countsAsOf, heldIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
 import { NA, claimDue, fixedDue, sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
-import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+import { fiscalYearOf, useSheetFloor, useSheetInfo, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import { claimPeriodDate, periodsKey, usePeriods } from './periods';
 import type { Period } from './periods';
@@ -115,20 +115,30 @@ function PeriodActions({ period }: { period: Period }) {
 
 // Generate monthly periods: one per calendar month from the from-date's month to the to-date's month,
 // named yyyy-mm, first to last day; a month whose name is taken or whose days overlap a period is left
-// out. Shows how many were made (gone while the next press runs); a to-date before the from-date is
-// refused with the error, which goes when the form is changed or submitted again.
+// out. Or generate a fiscal year's twelve months the same way, from the first day of the sheet's fiscal
+// start month in the year entered (yyyy). Shows how many were made (gone while the next press runs); a
+// to-date before the from-date, or a year that is not yyyy, is refused with the error, which goes when
+// either form is changed or submitted again.
+type GenerateRequest = { kind: 'range'; from: string; to: string } | { kind: 'fy'; year: string };
+
 function GeneratePeriods() {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
   const [range, setRange] = useState({ from: '', to: '' });
+  const [year, setYear] = useState('');
   const gen = useMutation({
-    mutationFn: (v: { from: string; to: string }) =>
-      postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/generate`, {
-        from: v.from.trim(),
-        to: v.to.trim(),
-        by: user,
-      }),
+    mutationFn: (v: GenerateRequest) =>
+      v.kind === 'range'
+        ? postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/generate`, {
+            from: v.from.trim(),
+            to: v.to.trim(),
+            by: user,
+          })
+        : postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/generate-fy`, {
+            year: v.year.trim(),
+            by: user,
+          }),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
     },
@@ -138,28 +148,51 @@ function GeneratePeriods() {
     setRange((r) => ({ ...r, ...patch }));
     if (gen.isError) gen.reset();
   };
+  const changeYear = (value: string) => {
+    setYear(value);
+    if (gen.isError) gen.reset();
+  };
   return (
-    <form
-      data-testid="period-generate-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submitGen(range);
-      }}
-    >
-      <input data-testid="period-generate-from" placeholder="From yyyy-mm-dd" value={range.from} onChange={(e) => change({ from: e.target.value })} />
-      <input data-testid="period-generate-to" placeholder="To yyyy-mm-dd" value={range.to} onChange={(e) => change({ to: e.target.value })} />
-      <button type="submit" data-testid="period-generate" disabled={gen.isPending}>
-        Generate monthly periods
-      </button>
-      {gen.isSuccess && (
-        <span>
-          {' '}Made <strong data-testid="period-generated">{gen.data.made}</strong>
-        </span>
-      )}
-      {gen.isError && (
-        <span data-testid="period-generate-error"> Enter a from and to date as yyyy-mm-dd, the to-date not before the from-date.</span>
-      )}
-    </form>
+    <>
+      <form
+        data-testid="period-generate-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitGen({ kind: 'range', ...range });
+        }}
+      >
+        <input data-testid="period-generate-from" placeholder="From yyyy-mm-dd" value={range.from} onChange={(e) => change({ from: e.target.value })} />
+        <input data-testid="period-generate-to" placeholder="To yyyy-mm-dd" value={range.to} onChange={(e) => change({ to: e.target.value })} />
+        <button type="submit" data-testid="period-generate" disabled={gen.isPending}>
+          Generate monthly periods
+        </button>
+        {gen.isSuccess && (
+          <span>
+            {' '}Made <strong data-testid="period-generated">{gen.data.made}</strong>
+          </span>
+        )}
+        {gen.isError && (
+          <span data-testid="period-generate-error">
+            {' '}
+            {gen.variables?.kind === 'fy'
+              ? 'Enter a fiscal year as yyyy.'
+              : 'Enter a from and to date as yyyy-mm-dd, the to-date not before the from-date.'}
+          </span>
+        )}
+      </form>
+      <form
+        data-testid="period-generate-fy-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submitGen({ kind: 'fy', year });
+        }}
+      >
+        <input data-testid="period-generate-fy-year" placeholder="Fiscal year yyyy" inputMode="numeric" value={year} onChange={(e) => changeYear(e.target.value)} />
+        <button type="submit" data-testid="period-generate-fy" disabled={gen.isPending}>
+          Generate fiscal year
+        </button>
+      </form>
+    </>
   );
 }
 
@@ -174,6 +207,7 @@ function PeriodsPanel() {
   const today = useSheetToday();
   const late = useSheetLate();
   const floor = useSheetFloor();
+  const fiscalStart = useSheetInfo().data?.fiscalStartMonth;
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
 
@@ -232,6 +266,7 @@ function PeriodsPanel() {
             <th>To</th>
             <th>Due</th>
             <th>Closed</th>
+            <th>FY</th>
             <th></th>
           </tr>
         </thead>
@@ -249,6 +284,7 @@ function PeriodsPanel() {
                     : ''}
               </td>
               <td data-testid="period-closed">{p.soft ? 'soft' : p.closed ? 'yes' : 'no'}</td>
+              <td data-testid="period-fy">{fiscalStart === undefined ? '' : fiscalYearOf(p.from, fiscalStart)}</td>
               <td>
                 <PeriodActions period={p} />
               </td>

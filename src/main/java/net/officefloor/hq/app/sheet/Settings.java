@@ -29,6 +29,9 @@ public final class Settings {
     public static final String ENTRY_DATE = "entry-date";
     /** The pot: an amount (two decimals), not dated; none: no pot (pool members show no cut). */
     public static final String POT = "pot";
+    /** The fiscal year start month: 1 to 12, not dated; none: 1 (January). */
+    public static final String FISCAL_START_MONTH = "fiscal-start-month";
+    public static final int START_FISCAL_START_MONTH = 1;
 
     /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
     public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
@@ -169,5 +172,16 @@ public final class Settings {
     public BigDecimal pot() {
         String v = valueOn(POT, null);
         return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The sheet's fiscal year start month, 1 to 12 (not dated); none: 1. */
+    public int fiscalStartMonth() {
+        String v = valueOn(FISCAL_START_MONTH, null);
+        return v == null ? START_FISCAL_START_MONTH : Integer.parseInt(v);
+    }
+
+    /** The calendar year in which the first day of the fiscal year containing this date falls. */
+    public int fiscalYearOf(LocalDate on) {
+        return on.getMonthValue() >= fiscalStartMonth() ? on.getYear() : on.getYear() - 1;
     }
 }

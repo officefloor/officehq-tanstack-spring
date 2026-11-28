@@ -11,7 +11,7 @@ export type Dated = { from: string; value: string | null };
  * decimals), each grade's own terms (null: the sheet's terms) and its cap — with its policy date (null:
  * the sheet's today); and every dated value recorded, by key (floor, late-pct, terms, ...), in from-date order.
  */
-export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; noteThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null };
+export type SheetInfo = { id: string; today: string; clerkLimit: string | null; floor: string; terms: number; latePct: string; policyDate: string | null; periodNumberingFrom: string | null; gradeTerms: Record<string, number | null>; gradeGrace?: Record<string, number | null>; cap: string | null; proofThreshold?: string | null; gradeProofThreshold?: Record<string, string | null>; noteThreshold?: string | null; perms?: Record<string, string>; graceDays?: number | null; entryDate?: string | null; dated?: Record<string, Dated[]>; archived?: boolean; lastSettleBatch?: number | null; pot?: string | null; parent?: string | null; fiscalStartMonth?: number };
 
 /** The sheet's starting floor and late percent: in force before every from-date recorded. */
 export const START_FLOOR = '1.00';
@@ -25,6 +25,13 @@ export function datedOn(entries: Dated[] | undefined, date: string, start: strin
     value = e.value;
   }
   return value == null || value === '' ? start : value;
+}
+
+/** The fiscal year (FY<yyyy>, by the calendar year its first day falls in) a date falls in, given the start month (1 to 12). */
+export function fiscalYearOf(date: string, startMonth: number): string {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  return `FY${month >= startMonth ? year : year - 1}`;
 }
 
 export const sheetInfoKey = (sheet: string) => ['sheet', sheet, 'info'] as const;

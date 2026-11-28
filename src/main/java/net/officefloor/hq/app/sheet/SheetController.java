@@ -43,7 +43,7 @@ public class SheetController {
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
-            Long lastSettleBatch, String pot, String parent) {
+            Long lastSettleBatch, String pot, String parent, int fiscalStartMonth) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -78,7 +78,8 @@ public class SheetController {
                     noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
                     settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold,
                     s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch(),
-                    settings.pot() == null ? null : settings.pot().toPlainString(), s.getParent());
+                    settings.pot() == null ? null : settings.pot().toPlainString(), s.getParent(),
+                    settings.fiscalStartMonth());
         }
     }
 
@@ -228,6 +229,16 @@ public class SheetController {
 
     private static LocalDate dateOrNone(String value) {
         return value == null || value.isBlank() ? null : LocalDate.parse(value.trim());
+    }
+
+    /** The fiscal year start month's new value: a whole number, 1 to 12. */
+    public record MonthForm(
+            @NotNull @Size(max = 30) @Pattern(regexp = "\\s*(0?[1-9]|1[0-2])\\s*") String value,
+            @NotBlank @Size(max = 100) String by) {
+
+        int monthValue() {
+            return Integer.parseInt(value.trim());
+        }
     }
 
     /** The sheet's new parent: a sheet id, or blank: none. */
@@ -391,6 +402,14 @@ public class SheetController {
     public SheetView setPot(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SettingForm body) {
         return view(service.setUndated(id.trim(), Settings.POT, plain(body.limitValue()), body.by().trim()));
+    }
+
+    /** Change the sheet's fiscal year start month (1 to 12); not dated. */
+    @PutMapping("/{id}/settings/fiscal-start-month")
+    public SheetView setFiscalStartMonth(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody MonthForm body) {
+        return view(service.setUndated(id.trim(), Settings.FISCAL_START_MONTH,
+                Integer.toString(body.monthValue()), body.by().trim()));
     }
 
     /** Change the sheet's entry date (blank: off — a new claim defaults to the sheet's today); not dated. */

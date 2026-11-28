@@ -95,6 +95,25 @@ public class PeriodController {
         return new Generated(service.generate(id, from, to, body.by().trim()));
     }
 
+    /** The generate-fiscal-year form: a year (yyyy). */
+    public record GenerateFyForm(@NotBlank @Size(max = 10) @Pattern(regexp = "\\s*\\d{4}\\s*") String year,
+            @NotBlank @Size(max = 100) String by) {
+    }
+
+    /**
+     * Generate the twelve monthly periods of fiscal year FY&lt;year&gt;: from the first day of the sheet's
+     * fiscal start month in that year, exactly as the period generator does.
+     */
+    @PostMapping("/generate-fy")
+    public Generated generateFy(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody GenerateFyForm body) {
+        String id = sheet.trim();
+        int month = sheets.settings(id).fiscalStartMonth();
+        java.time.YearMonth first = java.time.YearMonth.of(Integer.parseInt(body.year().trim()), month);
+        return new Generated(service.generate(id, first.atDay(1), first.plusMonths(11).atEndOfMonth(),
+                body.by().trim()));
+    }
+
     /** Close a period, fixing its due-total. */
     @PostMapping("/{name}/close")
     public PeriodView close(@PathVariable @NotBlank @Size(max = 100) String sheet,
