@@ -27,7 +27,7 @@ public class RoleController {
         }
     }
 
-    /** The role form: a user name and a role (clerk, steward or viewer). */
+    /** The role form: a user name and a role (clerk, steward, viewer or restricted). */
     public record RoleForm(
             @NotBlank @Size(max = 100) String user,
             @NotNull @Size(max = 20) String role,
@@ -35,7 +35,7 @@ public class RoleController {
 
         Role roleValue() {
             return Role.parse(role.trim())
-                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "role must be clerk, steward or viewer"));
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "role must be clerk, steward, viewer or restricted"));
         }
     }
 

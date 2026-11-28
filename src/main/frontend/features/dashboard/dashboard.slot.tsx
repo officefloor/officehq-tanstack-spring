@@ -1,7 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
-import { getJson } from '../../api/http';
-import { useCurrentSheet, useCurrentUser } from '../session/session';
+import { useMyRole } from '../roles/roles';
 import { useClaims } from '../claims/claims';
 import { useSheetOverdue } from '../overdue/overdue.slot';
 
@@ -9,23 +7,6 @@ import { useSheetOverdue } from '../overdue/overdue.slot';
 // many in REVIEW, and how many claims that count are overdue. Shown to a steward only (by role or a
 // delegation in force); anyone else sees the cells empty. Under an as-of date every figure, and the
 // user's role, is as it stood then.
-
-// kept under the roles' key, so setting a role re-reads it
-const myRoleKey = (sheet: string, user: string) => ['sheet', sheet, 'roles', 'of', user] as const;
-
-function useMyRole(): string | undefined {
-  const [sheet] = useCurrentSheet();
-  const [user] = useCurrentUser();
-  const role = useQuery({
-    queryKey: myRoleKey(sheet, user),
-    queryFn: () =>
-      getJson<{ user: string; role: string }>(
-        `/api/sheets/${encodeURIComponent(sheet)}/roles/of/${encodeURIComponent(user)}`,
-      ),
-    enabled: sheet !== '' && user !== '',
-  });
-  return role.data?.role;
-}
 
 function Dashboard() {
   const role = useMyRole();

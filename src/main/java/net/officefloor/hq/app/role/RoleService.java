@@ -51,11 +51,13 @@ public class RoleService {
     /**
      * Whether a user may take an action of the permission matrix (open, settle, void, reassign, close,
      * reopen): their role is among those the sheet's matrix gives it, or, with none given, the standing
-     * rule — open, settle, void and close by clerk and steward; reassign and reopen by steward.
+     * rule — open, settle, void and close by clerk and steward; reassign and reopen by steward. A
+     * restricted user acts as a clerk.
      */
     @Transactional(readOnly = true)
     public boolean may(String sheetId, String user, String action) {
-        Role role = roleOf(sheetId, user);
+        Role actual = roleOf(sheetId, user);
+        Role role = actual == Role.RESTRICTED ? Role.CLERK : actual;
         if (role == Role.VIEWER) {
             return false;
         }

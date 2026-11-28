@@ -7,7 +7,8 @@ import { getJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 
 // The sheet's roles: a user name given a role, clerk (the default for any name), steward or
-// viewer (sees everything, changes nothing). A
+// viewer (sees everything, changes nothing) or restricted (a clerk who sees on the people list only
+// the people of the crews they lead or belong to, and themselves). A
 // steward settles any claim; a clerk only one whose due is within the sheet's clerk limit.
 
 type RoleRow = { user: string; role: string };
@@ -72,7 +73,7 @@ function RolesPanel() {
         />
         <input
           data-testid="role-form-role"
-          placeholder="Role (clerk, steward or viewer)"
+          placeholder="Role (clerk, steward, viewer or restricted)"
           list="role-options"
           value={form.role}
           onChange={(e) => change({ role: e.target.value })}
@@ -81,12 +82,13 @@ function RolesPanel() {
           <option value="clerk" />
           <option value="steward" />
           <option value="viewer" />
+          <option value="restricted" />
         </datalist>
         <button type="submit" data-testid="role-form-submit" disabled={save.isPending}>
           Set role
         </button>
         {save.isError && (
-          <span data-testid="role-form-error">Enter a user name and a role: clerk, steward or viewer.</span>
+          <span data-testid="role-form-error">Enter a user name and a role: clerk, steward, viewer or restricted.</span>
         )}
       </form>
       <table data-testid="role-rows">

@@ -16,6 +16,34 @@ import { useSheetToday } from '../sheet/sheet';
 import { tagsKey } from '../claims/claims';
 import type { Person } from './people';
 import { COLUMN_KEYS, setColumnShown, useHiddenColumns } from './columns';
+import { useMyRole } from '../roles/roles';
+import { useCrews } from '../crews/crews';
+
+/**
+ * Who of the people the signed-in user may see on the list: everyone, unless their role is restricted —
+ * then only the person with the user's name and the people (leads and members) of the crews that person
+ * leads or belongs to. Nobody while the role (or, for a restricted user, the crews) is still loading.
+ * Only the list is narrowed: every other figure stays over everyone on the sheet.
+ */
+function useVisibleTo(): (p: Person) => boolean {
+  const [user] = useCurrentUser();
+  const role = useMyRole();
+  const people = usePeople();
+  const crews = useCrews();
+  if (role === undefined) return () => false;
+  if (role !== 'restricted') return () => true;
+  if (!people.isSuccess || !crews.isSuccess) return () => false;
+  const me = people.data.find((p) => nameKey(p.name) === nameKey(user.trim()));
+  if (!me) return () => false;
+  const ids = new Set<number>([me.id]);
+  for (const c of crews.data) {
+    if (c.leadId === me.id || c.members.some((m) => m.personId === me.id)) {
+      if (c.leadId !== null) ids.add(c.leadId);
+      c.members.forEach((m) => ids.add(m.personId));
+    }
+  }
+  return (p) => ids.has(p.id);
+}
 
 // The people on the sheet: one form that adds a person, or — once a person's editor is opened —
 // saves that person; and the list of everyone, in the order they were added (retired people only
@@ -130,7 +158,8 @@ function PeoplePanel() {
   const today = useSheetToday();
   const [showRetired] = useShowRetired();
   const hiddenColumns = useHiddenColumns();
-  const shown = useSorted((people.data ?? []).filter((p) => showRetired || !p.retired), today);
+  const visible = useVisibleTo();
+  const shown = useSorted((people.data ?? []).filter((p) => (showRetired || !p.retired) && visible(p)), today);
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
   // the person whose editor is open, and the version of them it loaded
