@@ -1,0 +1,64 @@
+{
+  "checkpoint": 182,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp182_claim-hold",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "An OPEN or PENDING claim can be held and released with a toggle on the claim (CLAIM_HELD and\nCLAIM_RELEASED naming the claim; any other status is refused with an error on the claim). A held\nclaim leaves every live total exactly as a held person's claims do (a figure bound by a statement\nstays in). Show held yes/no on the claim.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAn OPEN or PENDING claim can be held and released with a toggle on the claim (CLAIM_HELD and\nCLAIM_RELEASED naming the claim; any other status is refused with an error on the claim). A held\nclaim leaves every live total exactly as a held person's claims do (a figure bound by a statement\nstays in). Show held yes/no on the claim.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "278c687348375219d4408ceb709c027cb1e68e70",
+  "reset_sha": "",
+  "preagent_sha": "b5ad106abfc2194a68e0909a7f8e5978220886ed",
+  "prev_sha": "b5ad106abfc2194a68e0909a7f8e5978220886ed",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8536592000000001,
+    "input_tokens": 52,
+    "output_tokens": 8211,
+    "cache_read_tokens": 1252036,
+    "cache_creation_tokens": 54853,
+    "num_turns": 27,
+    "duration_ms": 291626,
+    "duration_api_ms": 89821,
+    "model": "claude-opus-5-5",
+    "session_id": "2291f694-798a-4350-b228-e806639aee89",
+    "stop_reason": "success",
+    "result_text": "Claims can now be held and released. `bin/e2e` passes all 4 tests in the spec.\n\n**How it behaves**\n- Each claim row has a Hold/Release button (`claim-hold`) and shows `claim-held` as yes or no.\n- Pressing the button on an OPEN or PENDING claim holds it, or releases it if it's already held. It writes `CLAIM_HELD` or `CLAIM_RELEASED` to the audit file with the claim's person, amount, date and number, then any ROLLUP/TOTALS lines if the figures moved.\n- A claim in any other status is refused with a 409. It shows `claim-error`, and nothing is saved or audited.\n- A held claim drops out of the live totals the same way a held person's claims do. If a statement has bound its figure, it stays in.\n\n**What changed**\n- **Data:** a new migration, `V91__claim_held.sql`, adds a `held` column to the claim table. Copying or cloning a sheet carries the flag over.\n- **Server:**\n  - `ClaimService.toggleHold` does the check, the save, the audit line and the rollup report.\n  - The new endpoint is `POST /claims/{id}/hold`, and the claim view now includes `held`.\n  - In `RollupService`, the rule that leaves a claim out of the totals now also checks `held`, so the sheet totals, statements and period totals all pick it up.\n- **Front end:** most of the totals on screen are worked out in the browser, so the same rule had to change there too. In `features/claims/claims.ts`, `counts` and `countsAsOf` now also leave out a held claim. The button, the yes/no cell and the error are in `personClaims.slot.tsx`.\n\nThe request didn't say who may hold a claim, so I added no role check. Viewers should still be blocked like they are for other changes, but no test covers that case.\n\nAfter a hold, the screen reloads only the claims data, the same as the other claim actions do. Figures the server works out, such as period totals, update when the sheet is reloaded.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8536592000000001,
+        "num_turns": 27,
+        "duration_ms": 291626,
+        "duration_api_ms": 89821,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp182.agent.jsonl",
+  "agent_diff_file": "cp182.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
