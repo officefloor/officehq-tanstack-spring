@@ -29,7 +29,7 @@ export type RoleRow = { user: string; role: string };
 /** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
 export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
 
-export const SETTING_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'grace-days', ...PERM_KEYS] as const;
+export const SETTING_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'note-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', 'grace-days', 'entry-date', ...PERM_KEYS] as const;
 
 /** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
 export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
@@ -121,6 +121,9 @@ export const POLICY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** A period-numbering-from date the form accepts: blank (off) or a date YYYY-MM-DD. */
 export const PERIOD_NUMBERING_FROM = /^(\d{4}-\d{2}-\d{2})?$/;
+
+/** An entry date the form accepts: blank (off: new claims default to the sheet's today) or a date YYYY-MM-DD. */
+export const ENTRY_DATE = /^(\d{4}-\d{2}-\d{2})?$/;
 
 /** Grace days the form accepts: blank (off) or a whole number of days. */
 export const GRACE_DAYS = /^(\d{1,4})?$/;

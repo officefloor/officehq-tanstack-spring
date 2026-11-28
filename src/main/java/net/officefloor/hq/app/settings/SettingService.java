@@ -73,6 +73,12 @@ public class SettingService {
         return value(sheetId, Setting.PERIOD_NUMBERING_FROM).filter(v -> !v.isBlank()).map(java.time.LocalDate::parse);
     }
 
+    /** The entry date; empty when blank (off). */
+    @Transactional(readOnly = true)
+    public Optional<java.time.LocalDate> entryDate(String sheetId) {
+        return value(sheetId, Setting.ENTRY_DATE).filter(v -> !v.isBlank()).map(java.time.LocalDate::parse);
+    }
+
     /** The grace days; empty when blank (off). */
     @Transactional(readOnly = true)
     public Optional<Integer> graceDays(String sheetId) {

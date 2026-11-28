@@ -57,13 +57,16 @@ public class ClaimService {
         return claims.findBySheetIdOrderByListedDesc(sheetId);
     }
 
-    /** Add a claim to a person on the sheet; a blank date takes the sheet's today. Refused (409, nothing written) when
+    /** Add a claim to a person on the sheet; a blank date takes the sheet's entry date while it is set, otherwise the
+     *  sheet's today. Refused (409, nothing written) when
      *  dated inside a closed period, or after the person's retirement date. */
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note,
                      String corrects) {
         sheets.load(sheetId, user);
-        LocalDate on = dateOr(sheetId, date);
+        LocalDate on = date == null || date.isBlank()
+                ? settings.entryDate(sheetId).orElseGet(() -> sheets.today(sheetId))
+                : dateOr(sheetId, date);
         periods.requireOpen(sheetId, on);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = personOf(sheetId, personId);

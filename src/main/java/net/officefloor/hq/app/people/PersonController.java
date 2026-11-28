@@ -77,10 +77,13 @@ public class PersonController {
 
     private final PersonService service;
     private final SheetService sheets;
+    private final net.officefloor.hq.app.settings.SettingService settings;
 
-    public PersonController(PersonService service, SheetService sheets) {
+    public PersonController(PersonService service, SheetService sheets,
+                            net.officefloor.hq.app.settings.SettingService settings) {
         this.service = service;
         this.sheets = sheets;
+        this.settings = settings;
     }
 
     @GetMapping
@@ -148,6 +151,8 @@ public class PersonController {
     public BulkGradeResult bulkGrade(@PathVariable @Pattern(regexp = ID) String sheet,
                                      @Valid @RequestBody BulkGradeForm body, HttpSession session) {
         String user = CurrentUser.require(session);
+        // a viewer's bulk action goes through with nothing done
+        if (!settings.roleOf(sheet, user).mayChange()) return new BulkGradeResult(0);
         return new BulkGradeResult(service.bulkGrade(sheet, user, body.ids(), body.grade(), body.from()));
     }
 

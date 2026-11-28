@@ -74,9 +74,13 @@ public class Setting {
      *  when the today is changed, every open period whose to-date plus the grace days is before it is closed; blank: off. */
     public static final String GRACE_DAYS = "grace-days";
 
+    /** The entry date (YYYY-MM-DD): while set, the default date of a new claim (the claim form, the quick-add bar, a
+     *  pasted line with a blank date, a correction) in place of the sheet's today; blank: off. Not dated. */
+    public static final String ENTRY_DATE = "entry-date";
+
     /** Whether a key is dated (a setting that carries a figure: the clerk limit, the cap, the floor, the terms and each
-     *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date and
-     *  period numbering from are not dated. */
+     *  grade's, the late percent): its values are recorded from a from-date, in {@link DatedSetting}. The policy date,
+     *  period numbering from and the entry date are not dated. */
     public static boolean isDated(String key) {
         return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key)
                 || isGradeTerms(key);
