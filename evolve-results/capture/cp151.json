@@ -1,0 +1,64 @@
+{
+  "checkpoint": 151,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp151_rounding-mode",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The sheet gains a rounding mode (settings, dated like the floor; SETTING_CHANGED key=rounding\nvalue=<half-up or half-even>; anything else is refused with an error on the settings; blank means\nnone). A claim whose date has a rounding mode in force rounds every live figure by that mode; a\nclaim with none in force on its date rounds by the policy date as before.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe sheet gains a rounding mode (settings, dated like the floor; SETTING_CHANGED key=rounding\nvalue=<half-up or half-even>; anything else is refused with an error on the settings; blank means\nnone). A claim whose date has a rounding mode in force rounds every live figure by that mode; a\nclaim with none in force on its date rounds by the policy date as before.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "ce1e0b54ffde154684b81498b453be2341783b8f",
+  "reset_sha": "",
+  "preagent_sha": "79817b91d3d7c151b7bb4227314eed17bdf878bd",
+  "prev_sha": "79817b91d3d7c151b7bb4227314eed17bdf878bd",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.809577,
+    "input_tokens": 38,
+    "output_tokens": 7433,
+    "cache_read_tokens": 845105,
+    "cache_creation_tokens": 61468,
+    "num_turns": 21,
+    "duration_ms": 253322,
+    "duration_api_ms": 70978,
+    "model": "claude-opus-5-5",
+    "session_id": "242661d1-e7df-42e6-9ed7-24a4b4d2bf83",
+    "stop_reason": "success",
+    "result_text": "The sheet now has a rounding mode, and all 4 tests in `bin/e2e` pass.\n\n**How it works:**\n- **Stored data:** no migration was needed. The mode is saved under the key `rounding` in the existing table of dated settings, the same way as the floor. A blank value means no mode is set.\n- **Server:**\n  - `Settings.roundingOn(date)` returns the mode in force on a date, if there is one.\n  - `RollupService.Late.rounding(on)` uses that mode first and falls back to the policy-date rule when none is set. Every live figure (rate figures, late charges, corrections) already goes through this method, so they all follow the mode.\n  - The new endpoint `PUT /api/sheets/{id}/settings/rounding` only accepts `half-up`, `half-even` or blank. Anything else gets a 400, which the screen shows as `settings-error`, and nothing is written to the store or the audit file.\n  - Saving goes through the existing `setDated`, which writes `SETTING_CHANGED key=rounding value=\u2026 from=\u2026` and a ROLLUP/TOTALS line when figures change.\n  - The sheet view now also returns the mode in force on the sheet's today.\n- **Front end:**\n  - The settings form has a rounding field with its own from-date, and the mode in force today is shown in `setting-rounding-current`.\n  - The screen also works out claim figures itself. `roundingOf` in `rates.ts` now checks the dated rounding entries before falling back to the policy date, so it gives the same figures as the server.\n\nClaims that are already on a statement keep their frozen figures, because only live figures are re-rounded. The test expects this: clearing the mode from 2026-03-01 leaves those claims' figures as they were.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.809577,
+        "num_turns": 21,
+        "duration_ms": 253322,
+        "duration_api_ms": 70978,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp151.agent.jsonl",
+  "agent_diff_file": "cp151.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
