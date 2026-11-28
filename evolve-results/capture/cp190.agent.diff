@@ -1,0 +1,147 @@
+diff --git a/src/main/frontend/features/claims/bulkVoid.slot.tsx b/src/main/frontend/features/claims/bulkVoid.slot.tsx
+new file mode 100644
+index 00000000..9a953dff
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkVoid.slot.tsx
+@@ -0,0 +1,72 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { HomeMain } from '../../slots/defs/homeMain';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../query/submitOnce';
++import { useCurrentSheet, useCurrentUser } from '../session/session';
++import { useVoidReasons } from '../voidReasons/voidReasons';
++import { useSelectedClaims } from './selection';
++
++type Result = { voided: number; refused: number };
++
++// Void the selected claims together, each in list order (the order of people, newest claim first
++// within a person) by exactly the rules of voiding one claim, with the reason chosen here (offered
++// when the sheet has void reasons); one that cannot be voided is left as it is. Shows how many were
++// voided and how many refused; the counts are gone while the next press runs.
++function BulkVoid() {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const queryClient = useQueryClient();
++  const selected = useSelectedClaims();
++  const voidReasons = useVoidReasons();
++  const [reason, setReason] = useState('');
++  const voidAll = useMutation({
++    mutationFn: (v: { ids: number[]; reason: string }) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/claims/bulk-void`, { ...v, by: user }),
++    onSuccess: async () => {
++      selected.clear();
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++  const submit = useSubmitOnce(voidAll);
++  if (!user || !sheet) return null;
++  const reasons = voidReasons.data ?? [];
++  return (
++    <section data-testid="bulk-void-section">
++      {reasons.length > 0 && (
++        <select
++          data-testid="bulk-void-reason"
++          value={reason}
++          onChange={(e) => {
++            setReason(e.target.value);
++            voidAll.reset();
++          }}
++        >
++          <option value="">Void reason</option>
++          {reasons.map((r) => (
++            <option key={r.id} value={r.reason}>
++              {r.reason}
++            </option>
++          ))}
++        </select>
++      )}
++      <button
++        type="button"
++        data-testid="bulk-void"
++        disabled={voidAll.isPending}
++        onClick={() => submit({ ids: [...selected.ids], reason: reasons.some((r) => r.reason === reason) ? reason : '' })}
++      >
++        Void selected ({selected.ids.size})
++      </button>
++      {voidAll.isSuccess && (
++        <span>
++          {' '}Voided <strong data-testid="bulk-voided">{voidAll.data.voided}</strong>, refused{' '}
++          <strong data-testid="bulk-void-refused">{voidAll.data.refused}</strong>
++        </span>
++      )}
++      {voidAll.isError && <span data-testid="bulk-void-error"> The selected claims could not be voided.</span>}
++    </section>
++  );
++}
++
++export const contribution = HomeMain.fill({ order: 18.5, Component: BulkVoid });
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+index 46832a32..7da694f1 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimBulkService.java
+@@ -134,6 +134,28 @@ public class ClaimBulkService {
+         return new Result(done, selected.size() - done);
+     }
+ 
++    /**
++     * Void each selected claim by exactly the rules of voiding one claim (with the reason chosen from
++     * the sheet's list; blank: none), in list order (as listed when the action starts); each that
++     * cannot be voided is left as it is.
++     */
++    public Result voidAll(String sheetId, Collection<Long> ids, String reason, String by) {
++        Set<Long> selected = new LinkedHashSet<>(ids);
++        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
++            return new Result(0, selected.size());
++        }
++        int done = 0;
++        for (Claim c : inListOrder(sheetId, selected)) {
++            try {
++                service.changeStatus(sheetId, c.getId(), ClaimStatus.VOID, by, reason);
++                done++;
++            } catch (ResponseStatusException refused) {
++                // left as it is
++            }
++        }
++        return new Result(done, selected.size() - done);
++    }
++
+     private Map<Long, Integer> personOrder(String sheetId) {
+         Map<Long, Integer> personOrder = new HashMap<>();
+         List<Person> all = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 7ed48318..9daf0d91 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -222,6 +222,15 @@ public class ClaimController {
+     public record BulkRedateResult(int redated, int refused) {
+     }
+ 
++    /** The claims selected to void together, the reason chosen from the sheet's list (blank: none), and who voids them. */
++    public record BulkVoidForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 200) String reason,
++            @NotBlank @Size(max = 100) String by) {
++    }
++
++    /** What a bulk void did: how many it voided and how many it refused. */
++    public record BulkVoidResult(int voided, int refused) {
++    }
++
+     private final ClaimService service;
+     private final ClaimBulkService bulk;
+ 
+@@ -266,6 +275,15 @@ public class ClaimController {
+         return new BulkRedateResult(r.done(), r.refused());
+     }
+ 
++    /** Void the selected claims together, in list order; each that cannot be voided is refused. */
++    @ViewerGoesThrough
++    @PostMapping("/claims/bulk-void")
++    public BulkVoidResult bulkVoid(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @Valid @RequestBody BulkVoidForm body) {
++        ClaimBulkService.Result r = bulk.voidAll(sheet.trim(), body.ids(), body.reason(), body.by().trim());
++        return new BulkVoidResult(r.done(), r.refused());
++    }
++
+     /** Every claim on the sheet, newest first. */
+     @GetMapping("/claims")
+     public List<ClaimView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
