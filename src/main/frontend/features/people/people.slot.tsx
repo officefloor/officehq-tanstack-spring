@@ -6,7 +6,7 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { HttpError, getJson, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES, SORT_KEYS, gradeOn, nameKey, shownName, peopleKey, usePeople, useShowRetired, useSortBy } from './people';
+import { useGrades, SORT_KEYS, gradeOn, nameKey, shownName, peopleKey, usePeople, useShowRetired, useSortBy } from './people';
 import type { SortKey } from './people';
 import { personDueTotal } from '../rates/rates.slot';
 import { useRateByGrade, useRates } from '../rates/rates';
@@ -156,6 +156,7 @@ function useSorted(people: Person[], today: string | undefined): Person[] {
 }
 
 function PeoplePanel() {
+  const grades = useGrades();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const people = usePeople();
@@ -255,7 +256,7 @@ function PeoplePanel() {
           value={form.grade}
           onChange={(e) => change({ grade: e.target.value })}
         >
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

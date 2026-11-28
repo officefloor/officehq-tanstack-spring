@@ -21,7 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class RateImportService {
 
     /** The rate form's rules: a grade, and a percent of 0.00 or more with up to two decimals. */
-    private static final Pattern GRADE = Pattern.compile("[ABC]");
+    private static final Pattern GRADE = Pattern.compile("[A-Z]{1,3}");
     private static final Pattern PCT = Pattern.compile("\\d{1,7}(\\.\\d{1,2})?");
 
     private record Line(String grade, BigDecimal pct, LocalDate from, LocalDate to) {
@@ -61,7 +61,7 @@ public class RateImportService {
         }
         String grade = f[0].trim();
         if (!GRADE.matcher(grade).matches()) {
-            throw refused(n, "the grade must be A, B or C");
+            throw refused(n, "the grade must be one of the sheet's grades");
         }
         String pctText = f[1].trim();
         if (!PCT.matcher(pctText).matches()) {

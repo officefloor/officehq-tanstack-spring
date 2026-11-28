@@ -45,7 +45,7 @@ public class GradeMergeService {
      * or when {@code into} is retired.
      */
     public int merge(String sheetId, String from, String into, String by) {
-        if (!GradeService.GRADES.contains(from) || !GradeService.GRADES.contains(into)) {
+        if (!grades.exists(sheetId, from) || !grades.exists(sheetId, into)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "no such grade");
         }
         if (from.equals(into)) {

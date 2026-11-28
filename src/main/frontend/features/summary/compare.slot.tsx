@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { getJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
-import { GRADES, usePeople } from '../people/people';
+import { GRADES, gradeOn, useGrades, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
@@ -33,11 +33,12 @@ async function readOther(id: string): Promise<Other> {
   const late = lateOf(info);
   const byGrade = ratesOn(rates, info.today);
   return {
-    dues: new Map(GRADES.map((g) => [g, gradeDueTotal(g, people, claims, rates, byGrade, info.floor, late)])),
+    dues: new Map([...new Set([...GRADES, ...people.map((p) => gradeOn(p, late.today) ?? '').filter((g) => g !== '')])].map((g) => [g, gradeDueTotal(g, people, claims, rates, byGrade, info.floor, late)])),
   };
 }
 
 function CompareSheet() {
+  const grades = useGrades();
   const fig = useFig();
   const [id, setId] = useState('');
   const people = usePeople();
@@ -77,7 +78,7 @@ function CompareSheet() {
       </form>
       {other && ready && (
         <ul data-testid="compare-lines">
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <li key={g} data-testid="compare-line">
               {`${g} ${fig(gradeDueTotal(g, people.data, claims.data, rates.data, byGrade, floor, late))} ${fig(other.dues.get(g) ?? '0.00')}`}
             </li>

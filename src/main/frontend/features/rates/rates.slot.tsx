@@ -7,7 +7,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
 import { postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES, usePeople } from '../people/people';
+import { useGrades, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { counts, heldIds, retiredIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
@@ -34,6 +34,7 @@ type Form = { grade: string; pct: string; from: string; to: string };
 const EMPTY: Form = { grade: 'A', pct: '', from: '', to: '' };
 
 function RatesPanel() {
+  const grades = useGrades();
   const fig = useFig();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
@@ -75,7 +76,7 @@ function RatesPanel() {
       <h2>Rates</h2>
       <form onSubmit={submit} data-testid="rate-form">
         <select data-testid="rate-form-grade" value={form.grade} onChange={(e) => change({ grade: e.target.value })}>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -118,7 +119,7 @@ function RatesPanel() {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => (
+          {grades.map((g) => (
             <tr key={g} data-testid={`rate-current-row-${g}`}>
               <td>{g}</td>
               <td data-testid={`rate-current-${g}`}>{fig(rates.isSuccess && today ? (byGrade.get(g) ?? NA) : '')}</td>
@@ -161,6 +162,7 @@ const MONTHS = ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11'
  * force on the first day of that month (n/a when none).
  */
 function RateCalendar() {
+  const grades = useGrades();
   const fig = useFig();
   const rates = useRates();
   const today = useSheetToday();
@@ -177,7 +179,7 @@ function RateCalendar() {
         </tr>
       </thead>
       <tbody>
-        {GRADES.map((g) => (
+        {grades.map((g) => (
           <tr key={g} data-testid={`rate-calendar-row-${g}`}>
             <td>{g}</td>
             {MONTHS.map((m) => (

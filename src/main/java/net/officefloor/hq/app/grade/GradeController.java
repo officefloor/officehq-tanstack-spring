@@ -26,6 +26,10 @@ public class GradeController {
     public record RetireForm(@NotBlank @Size(max = 10) String grade, @NotBlank @Size(max = 100) String by) {
     }
 
+    /** The add-grade form: the grade's code and who acts. */
+    public record AddForm(@NotBlank @Size(max = 10) String grade, @NotBlank @Size(max = 100) String by) {
+    }
+
     /** The merge-grade form: the grade merged, the grade it is merged into, and who acts. */
     public record MergeForm(@NotBlank @Size(max = 10) String from, @NotBlank @Size(max = 10) String into,
             @NotBlank @Size(max = 100) String by) {
@@ -46,7 +50,14 @@ public class GradeController {
     @GetMapping
     public List<GradeView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
         List<String> retired = service.retired(sheet.trim());
-        return GradeService.GRADES.stream().map(g -> new GradeView(g, retired.contains(g))).toList();
+        return service.grades(sheet.trim()).stream().map(g -> new GradeView(g, retired.contains(g))).toList();
+    }
+
+    @PostMapping
+    public List<GradeView> add(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody AddForm body) {
+        service.add(sheet.trim(), body.grade().trim(), body.by().trim());
+        return list(sheet);
     }
 
     @PostMapping("/retire")

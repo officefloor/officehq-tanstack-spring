@@ -3,7 +3,7 @@ import { HomeMain } from '../../slots/defs/homeMain';
 import { getJson, getJsonLive } from '../../api/http';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES, gradeOn, nameKey, usePeople } from '../people/people';
+import { gradeOn, nameKey, useGrades, usePeople } from '../people/people';
 import { useClaims } from '../claims/claims';
 import { STATUSES } from '../summary/summary.slot';
 import type { Person } from '../people/people';
@@ -35,7 +35,8 @@ type Figures = {
   /** Each person's due-total and overdue-total, as their sheet shows them. */
   due: string[];
   overdue: string[];
-  grades: string[];
+  /** Each grade's due-total, by grade (a grade no one on the sheet is on is left out: none due). */
+  grades: Map<string, string>;
   statuses: number[];
 };
 
@@ -55,11 +56,17 @@ function distinctPeople(people: string[][]): number {
   return people.filter((_, i) => find(i) === i).length;
 }
 
-/** One sheet's per-grade due-totals (in GRADES order) and per-status claim counts (in STATUSES order). */
+/** One sheet's per-grade due-totals (by grade) and per-status claim counts (in STATUSES order). */
 function breakdownOf(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late) {
   const active = people.filter((p) => !p.retired);
-  const grades = GRADES.map((g) => sumKnown(active.filter((p) => gradeOn(p, late.today) === g)
-    .map((p) => personDueTotal(p, claims, rates, byGrade, floor, late))));
+  const grades = new Map<string, string>();
+  const onGrade = new Map<string, string[]>();
+  for (const p of active) {
+    const g = gradeOn(p, late.today);
+    if (!g) continue;
+    onGrade.set(g, [...(onGrade.get(g) ?? []), personDueTotal(p, claims, rates, byGrade, floor, late)]);
+  }
+  onGrade.forEach((dues, g) => grades.set(g, sumKnown(dues)));
   const statuses = STATUSES.map((st) => claims.filter((c) => c.status === st).length);
   return { grades, statuses };
 }
@@ -123,6 +130,7 @@ function Consolidated() {
   const floor = useSheetFloor();
   const late = useSheetLate();
   const live = useLiveFigures(asOf);
+  const gradeList = useGrades();
   if (!user || !sheet) return null;
   // shown as of a date: the sheet's own figures are read as of it, with the descendants'
   const ready = live.isSuccess && (asOf !== '' || (people.isSuccess && claims.isSuccess && rates.isSuccess
@@ -136,10 +144,10 @@ function Consolidated() {
       {', '}due <strong data-testid="consolidated-due-total">{fig(ready ? trimmedSum(all.flatMap((f) => f.due)) : '')}</strong>
       {', '}overdue{' '}
       <strong data-testid="consolidated-overdue-total">{fig(ready ? trimmedSum(all.flatMap((f) => f.overdue)) : '')}</strong>
-      {GRADES.map((g, i) => (
+      {gradeList.map((g) => (
         <span key={g}>
           {', '}grade {g} due{' '}
-          <strong data-testid={`consolidated-grade-${g}-due-total`}>{fig(ready ? sumKnown(all.map((f) => f.grades[i])) : '')}</strong>
+          <strong data-testid={`consolidated-grade-${g}-due-total`}>{fig(ready ? sumKnown(all.flatMap((f) => f.grades.get(g) ?? [])) : '')}</strong>
         </span>
       ))}
       {STATUSES.map((st, i) => (

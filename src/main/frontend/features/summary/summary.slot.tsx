@@ -1,5 +1,5 @@
 import { HomeMain } from '../../slots/defs/homeMain';
-import { GRADES, gradeOn, usePeople } from '../people/people';
+import { useGrades, gradeOn, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import type { Claim } from '../claims/claims';
 import type { Rate } from '../rates/rates';
@@ -32,6 +32,7 @@ export function gradeDueTotal(grade: string, people: Person[], claims: Claim[], 
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 function Summary() {
+  const grades = useGrades();
   const fig = useFig();
   const people = usePeople();
   const claims = useClaims();
@@ -69,7 +70,7 @@ function Summary() {
           </tr>
         </thead>
         <tbody>
-          {GRADES.map((g) => {
+          {grades.map((g) => {
             const onGrade = active.filter((p) => gradeOn(p, late.today) === g);
             const due = gradeDueTotal(g, people.data, claims.data, rates.data, byGrade, floor, late);
             return (

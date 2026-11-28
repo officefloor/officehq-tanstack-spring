@@ -77,7 +77,7 @@ public class PersonController {
     }
 
     /**
-     * The person form: a name (required), a grade, one of A, B or C, and the date the grade applies
+     * The person form: a name (required), a grade, one of the sheet's grades, and the date the grade applies
      * from (blank takes the sheet's today; ignored on an add, whose grade applies from the beginning of
      * time). An edit also carries the version of the person its editor loaded (required for an edit,
      * ignored on an add). Terms are the person's own terms: a whole number of days, 0 to 36500, or blank
@@ -86,7 +86,7 @@ public class PersonController {
      */
     public record PersonForm(
             @NotBlank @Size(max = 200) String name,
-            @NotNull @Pattern(regexp = "[ABC]") String grade,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade,
             @Size(max = 20) String gradeFrom,
             @Size(max = 20) String terms,
             @Size(max = 20) String termsFrom,
@@ -221,7 +221,7 @@ public class PersonController {
 
     /** The bulk grade form: the people selected, the grade, its from-date (blank: the sheet's today) and who acts. */
     public record BulkGradeForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids,
-            @NotNull @Pattern(regexp = "[ABC]") String grade, @Size(max = 20) String from,
+            @NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade, @Size(max = 20) String from,
             @NotBlank @Size(max = 100) String by) {
 
         LocalDate fromValue() {
@@ -230,7 +230,7 @@ public class PersonController {
     }
 
     /** The inline grade form: the grade, the version of the person the row loaded, and who acts. */
-    public record InlineGradeForm(@NotNull @Pattern(regexp = "[ABC]") String grade, @NotNull Long version,
+    public record InlineGradeForm(@NotNull @Pattern(regexp = "[A-Z]{1,3}") String grade, @NotNull Long version,
             @NotBlank @Size(max = 100) String by) {
     }
 

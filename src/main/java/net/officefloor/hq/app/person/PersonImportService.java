@@ -119,8 +119,8 @@ public class PersonImportService {
         String grade = f[1].trim();
         if (grade.isEmpty()) {
             grade = null;
-        } else if (!grade.matches("[ABC]")) {
-            throw refused(n, "the grade must be A, B or C, or blank for the sheet's default grade");
+        } else if (!grade.matches("[A-Z]{1,3}")) {
+            throw refused(n, "the grade must be one of the sheet's grades, or blank for the sheet's default grade");
         }
         Integer terms = null;
         if (f.length > 2 && !f[2].isBlank()) {

@@ -81,7 +81,29 @@ export function shownName(person: Pick<Person, 'name' | 'grade' | 'grades'>, dat
   return grade ? `${person.name} (${grade})` : person.name;
 }
 
+/** The grades every sheet has; a sheet's own list (useGrades) adds those added to it. */
 export const GRADES = ['A', 'B', 'C'] as const;
+
+export const gradesKey = (sheet: string) => ['sheet', sheet, 'grades'] as const;
+
+/** A grade as the server lists it: its code and whether it is retired on the sheet. */
+export type GradeRow = { grade: string; retired: boolean };
+
+/** The active sheet's grades, as rows: A, B and C, then those added to it, in the order added. */
+export function useGradeRows() {
+  const [sheet] = useCurrentSheet();
+  return useQuery({
+    queryKey: gradesKey(sheet),
+    queryFn: () => getJson<GradeRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/grades`),
+    enabled: sheet !== '',
+  });
+}
+
+/** The active sheet's grade codes (A, B and C until the sheet's list is read). */
+export function useGrades(): readonly string[] {
+  const rows = useGradeRows();
+  return rows.data ? rows.data.map((g) => g.grade) : GRADES;
+}
 
 export const peopleKey = (sheet: string) => ['sheet', sheet, 'people'] as const;
 

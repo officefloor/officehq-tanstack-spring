@@ -1,22 +1,22 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { HomeMain } from '../../slots/defs/homeMain';
-import { getJson, postJson } from '../../api/http';
+import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES } from '../people/people';
+import { GRADES, gradesKey, useGradeRows } from '../people/people';
+import type { GradeRow } from '../people/people';
 
-// Grades: the sheet's grades and whether each is retired. A retired grade cannot be chosen for a new
+// Grades: the sheet's grades (A, B and C, then those added, in the order added) and whether each is
+// retired. A grade can be added: a code of one to three capital letters (trimmed) not yet a grade on
+// the sheet; anything else is refused. A retired grade cannot be chosen for a new
 // person or in an edit (by the person form, the quick-add bar's default grade, which then falls back
 // to A, or an import); people already on it keep it. Retiring a grade already retired is refused.
 // A steward can merge a grade into another: everyone on the merged grade today is given the other from
 // the sheet's today, as the person form would; the same grade twice, or anyone else, is refused.
 
-type GradeRow = { grade: string; retired: boolean };
 type MergeResult = { merged: number };
-
-const gradesKey = (sheet: string) => ['sheet', sheet, 'grades'] as const;
 
 function Grades() {
   const [sheet] = useCurrentSheet();
@@ -29,11 +29,19 @@ function GradesPanel() {
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
   const [grade, setGrade] = useState<string>(GRADES[0]);
-  const grades = useQuery({
-    queryKey: gradesKey(sheet),
-    queryFn: () => getJson<GradeRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/grades`),
-    enabled: sheet !== '',
+  const grades = useGradeRows();
+  const codes: readonly string[] = grades.data ? grades.data.map((g) => g.grade) : GRADES;
+
+  const [code, setCode] = useState('');
+  const add = useMutation({
+    mutationFn: (g: string) =>
+      postJson<GradeRow[]>(`/api/sheets/${encodeURIComponent(sheet)}/grades`, { grade: g, by: user }),
+    onSuccess: (rows) => {
+      queryClient.setQueryData(gradesKey(sheet), rows);
+      setCode('');
+    },
   });
+  const submitAdd = useSubmitOnce(add);
 
   const retire = useMutation({
     mutationFn: (g: string) =>
@@ -57,14 +65,24 @@ function GradesPanel() {
 
   if (!user || !sheet) return null;
 
+  const submitAddForm = (e: FormEvent) => {
+    e.preventDefault();
+    retire.reset();
+    merge.reset();
+    // a code that is not one to three capital letters is refused by the server, which writes nothing
+    submitAdd(code.trim());
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    add.reset();
     merge.reset();
     submitRetire(grade);
   };
 
   const submitMergeForm = (e: FormEvent) => {
     e.preventDefault();
+    add.reset();
     retire.reset();
     submitMerge({ from: mergeFrom, into: mergeInto });
   };
@@ -72,6 +90,21 @@ function GradesPanel() {
   return (
     <section data-testid="grades">
       <h2>Grades</h2>
+      <form onSubmit={submitAddForm} data-testid="grade-add-form">
+        <input
+          data-testid="grade-add-code"
+          value={code}
+          placeholder="Code (1 to 3 capital letters)"
+          onChange={(e) => {
+            setCode(e.target.value);
+            add.reset();
+          }}
+        />
+        <button type="submit" data-testid="grade-add" disabled={add.isPending}>
+          Add grade
+        </button>
+        {add.isError && <span data-testid="grade-error">That grade cannot be added.</span>}
+      </form>
       <form onSubmit={submit} data-testid="grade-retire-form">
         <select
           data-testid="grade-retire-select"
@@ -81,7 +114,7 @@ function GradesPanel() {
             retire.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {codes.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -101,7 +134,7 @@ function GradesPanel() {
             merge.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {codes.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>
@@ -116,7 +149,7 @@ function GradesPanel() {
             merge.reset();
           }}
         >
-          {GRADES.map((g) => (
+          {codes.map((g) => (
             <option key={g} value={g}>
               {g}
             </option>

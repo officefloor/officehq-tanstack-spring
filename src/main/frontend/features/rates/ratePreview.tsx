@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { GRADES, gradeOn, usePeople } from '../people/people';
+import { useGrades, gradeOn, usePeople } from '../people/people';
 import { isOpen, useClaims } from '../claims/claims';
 import { lateOf, useSheetInfo } from '../sheet/sheet';
 import { NA, claimDue, isBound, useRates } from './rates';
@@ -34,6 +34,7 @@ const PCT = /^\s*\d{1,7}(\.\d{1,2})?\s*$/;
  * a statement keeps its figure; a settled one is not counted. Nothing is saved.
  */
 export function RatePreview() {
+  const grades = useGrades();
   const fig = useFig();
   const claims = useClaims();
   const people = usePeople();
@@ -98,7 +99,7 @@ export function RatePreview() {
           clear();
         }}
       >
-        {GRADES.map((g) => (
+        {grades.map((g) => (
           <option key={g} value={g}>
             {g}
           </option>

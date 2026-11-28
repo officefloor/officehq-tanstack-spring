@@ -111,7 +111,7 @@ public class RateController {
 
     @PutMapping("/{grade}")
     public RateView set(@PathVariable @NotBlank @Size(max = 100) String sheet,
-            @PathVariable @Pattern(regexp = "[ABC]") String grade, @Valid @RequestBody RateForm body) {
+            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade, @Valid @RequestBody RateForm body) {
         return RateView.of(service.set(sheet.trim(), grade, body.pctValue(), body.fromValue(), body.toValue(), body.by().trim()));
     }
 }

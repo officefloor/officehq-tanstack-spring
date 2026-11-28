@@ -5,7 +5,7 @@ import { postJson } from '../../api/http';
 import { useRowAction } from '../../query/rowAction';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { useSheetToday } from '../sheet/sheet';
-import { GRADES, gradeOn } from './people';
+import { useGrades, gradeOn } from './people';
 import type { Person } from './people';
 
 // Inline grade: a grade select and a save button on each person's row. Saving records the chosen
@@ -17,6 +17,7 @@ function InlineGradeHead() {
 }
 
 function PersonInlineGrade({ person }: { person: Person }) {
+  const grades = useGrades();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const today = useSheetToday();
@@ -47,7 +48,7 @@ function PersonInlineGrade({ person }: { person: Person }) {
           save.reset();
         }}
       >
-        {GRADES.map((g) => (
+        {grades.map((g) => (
           <option key={g} value={g}>
             {g}
           </option>

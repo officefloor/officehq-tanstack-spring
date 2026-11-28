@@ -5,7 +5,7 @@ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES } from './people';
+import { useGrades } from './people';
 import type { Person } from './people';
 import { useSelectedPeople } from './selection';
 
@@ -37,6 +37,7 @@ function PersonSelect({ person }: { person: Person }) {
 type Form = { grade: string; from: string };
 
 function BulkGrade() {
+  const grades = useGrades();
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const queryClient = useQueryClient();
@@ -65,7 +66,7 @@ function BulkGrade() {
   return (
     <section data-testid="bulk-grade-section">
       <select data-testid="bulk-grade" value={form.grade} onChange={(e) => change({ grade: e.target.value })}>
-        {GRADES.map((g) => (
+        {grades.map((g) => (
           <option key={g} value={g}>
             {g}
           </option>

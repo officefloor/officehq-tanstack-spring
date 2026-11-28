@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.claim.ClaimRepository;
+import net.officefloor.hq.app.grade.GradeService;
 import net.officefloor.hq.app.sheet.SheetService;
 import net.officefloor.hq.app.rollup.RollupService;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -30,10 +31,12 @@ public class RateService {
     private final Audit audit;
     private final RollupService rollup;
     private final ClaimRepository claims;
+    private final GradeService grades;
 
     public RateService(RateRepository rates, RateVersionRepository versions, SheetService sheets, Audit audit,
-            RollupService rollup, ClaimRepository claims) {
+            RollupService rollup, ClaimRepository claims, GradeService grades) {
         this.claims = claims;
+        this.grades = grades;
         this.versions = versions;
         this.rollup = rollup;
         this.rates = rates;
@@ -92,6 +95,7 @@ public class RateService {
      */
     @Transactional
     public Rate set(String sheetId, String grade, BigDecimal pct, LocalDate from, LocalDate to, String by) {
+        grades.requireExists(sheetId, grade);
         if (to != null && from != null && to.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "to-date is before the from-date");
         }
