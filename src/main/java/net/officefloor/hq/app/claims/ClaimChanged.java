@@ -40,6 +40,12 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 "due=" + settledDueOf(c));
     }
 
+    /** A SETTLED claim a steward voided: its line ends with the frozen figure it reversed (n/a when none). */
+    static ClaimChanged voidedSettled(String user, String person, Claim c) {
+        return new ClaimChanged("CLAIM_VOIDED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "reversed=" + settledDueOf(c));
+    }
+
     /** An OPEN claim deferred: its line ends with the date it is deferred until. */
     static ClaimChanged deferred(String user, String person, Claim c) {
         return new ClaimChanged("CLAIM_DEFERRED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),

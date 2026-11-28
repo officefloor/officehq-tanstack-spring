@@ -294,6 +294,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                       : <>A {c.status} claim, or one dated inside a closed period or after the chosen person&apos;s retirement, cannot be moved.</>
                   : act.variables.action === 'resettle' && act.error instanceof HttpError && act.error.status === 403
                   ? 'Only a steward can re-settle a claim.'
+                  : act.variables.action === 'void' && c.status === 'SETTLED'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Only a steward can void a settled claim.'
+                    : 'A settled claim can be voided only within 7 days of its settlement, and not when dated inside a closed period.'
                   : act.error instanceof HttpError && act.error.status === 403
                   ? (act.variables.action === 'open' || act.variables.action === 'void')
                     ? `Your role is not allowed to ${act.variables.action} a claim.`

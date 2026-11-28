@@ -111,6 +111,7 @@ public class ClaimService {
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (next == ClaimStatus.VOID && claim.getStatus() == ClaimStatus.SETTLED) return voidSettled(sheetId, user, claim);
         // the permission matrix: which roles may open, settle or void a claim
         if (next == ClaimStatus.OPEN) settings.requireMay(sheetId, user, "open");
         else if (next == ClaimStatus.SETTLED) settings.requireMay(sheetId, user, "settle");
@@ -147,6 +148,37 @@ public class ClaimService {
         logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
         if (saved.getStatus() == ClaimStatus.SETTLED) notices.notifyWatchers(sheetId, user, person, saved.getNumber());
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** How many days after its settlement (the status log's latest SETTLED date) a steward may still void a claim. */
+    static final int VOID_SETTLED_DAYS = 7;
+
+    /** A steward voids a SETTLED claim within {@link #VOID_SETTLED_DAYS} days of its settlement, by the sheet's today:
+     *  its frozen figure leaves every total, it keeps its number, and CLAIM_VOIDED ends with reversed=the frozen figure.
+     *  Refused (403, nothing written) when the user is not a steward; (409) when it is dated inside a closed period or
+     *  the sheet's today is more than the window after its settlement. */
+    private Claim voidSettled(String sheetId, String user, Claim claim) {
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward voids a settled claim");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        LocalDate settledOn = null;
+        for (ClaimLogEntry e : log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claim.getId())) {
+            if (e.getStatus() == ClaimStatus.SETTLED) settledOn = e.getOnDate();
+        }
+        LocalDate today = sheets.today(sheetId);
+        if (settledOn == null || today.isAfter(settledOn.plusDays(VOID_SETTLED_DAYS))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a settled claim may be voided only within " + VOID_SETTLED_DAYS + " days of its settlement");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        claim.setStatus(ClaimStatus.VOID);
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, saved);
+        events.publishEvent(ClaimChanged.voidedSettled(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
     }

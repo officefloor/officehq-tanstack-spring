@@ -3,7 +3,7 @@ package net.officefloor.hq.app.claims;
 /**
  * Where a claim is in its life: added as DRAFT, opened, then settled; a clerk settling one whose due is above the clerk
  * limit puts it PENDING instead, until a steward approves it (SETTLED) or rejects it (back to OPEN). A DRAFT, OPEN or
- * PENDING claim may be voided. SETTLED and VOID are final. Only OPEN, PENDING and SETTLED claims count toward the totals.
+ * PENDING claim may be voided, and a steward may void a SETTLED one within days of its settlement. VOID is final. Only OPEN, PENDING and SETTLED claims count toward the totals.
  */
 public enum ClaimStatus {
     DRAFT, OPEN, PENDING, SETTLED, VOID;
