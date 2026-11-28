@@ -74,11 +74,13 @@ public class ClaimController {
     private final QuickAddService quickAdd;
     private final BulkOpenService bulkOpen;
     private final BulkSettleService bulkSettle;
+    private final PasteClaimsService paste;
 
     private final ClaimFigures figures;
 
     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
-                           BulkSettleService bulkSettle, ClaimFigures figures) {
+                           BulkSettleService bulkSettle, ClaimFigures figures, PasteClaimsService paste) {
+        this.paste = paste;
         this.bulkSettle = bulkSettle;
         this.service = service;
         this.bulkOpen = bulkOpen;
@@ -96,6 +98,19 @@ public class ClaimController {
                               @Valid @RequestBody QuickAddForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         return view(quickAdd.quickAdd(sheet, user, body.name(), body.amountValue()));
+    }
+
+    /** The paste box: lines of name,amount,date,note. */
+    public record PasteForm(@NotNull @Size(max = 200000) String text) {}
+
+    /** How many claims a paste added. */
+    public record PasteResult(int added) {}
+
+    /** Paste lines of claims: a DRAFT claim per line, in order; any refused line refuses them all. */
+    @PostMapping("/claims/paste")
+    public PasteResult paste(@PathVariable @Pattern(regexp = ID) String sheet,
+                             @Valid @RequestBody PasteForm body, HttpSession session) {
+        return new PasteResult(paste.paste(sheet, CurrentUser.require(session), body.text()));
     }
 
     /** A quick-add that raced another to add the same new name is caught by the store's unique key: refused. */
