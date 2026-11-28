@@ -59,6 +59,16 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "from=" + from + " to=" + to);
     }
 
+    /** A SETTLED claim a steward re-settled: its line ends with the due it was settled at before and now. */
+    static ClaimChanged resettled(String user, String person, Claim c, java.math.BigDecimal old) {
+        return new ClaimChanged("CLAIM_RESETTLED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "old=" + dueOf(old) + " new=" + settledDueOf(c));
+    }
+
+    private static String dueOf(java.math.BigDecimal due) {
+        return due == null ? "n/a" : due.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+    }
+
     // a settled claim's due; n/a when its grade had no rate
     private static String settledDueOf(Claim c) {
         return c.getSettledDue() == null ? "n/a" : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString();

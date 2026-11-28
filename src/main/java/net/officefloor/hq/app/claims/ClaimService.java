@@ -205,6 +205,31 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward re-settles a SETTLED claim: its due is fixed again at the figure it would have today as an OPEN claim
+     *  bound by no statement (today's rates, grades, floor and late charge). Refused (403, nothing written) when the
+     *  user is not a steward; (409) when the claim is not SETTLED or is dated inside a closed period. */
+    @Transactional
+    public Claim resettle(String sheetId, String user, long id) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward re-settles a claim");
+        }
+        if (claim.getStatus() != ClaimStatus.SETTLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be re-settled");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        BigDecimal old = claim.getSettledDue();
+        claim.setSettledDue(figures.openFigureOf(sheetId, person, claim));
+        Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, saved);
+        events.publishEvent(ClaimChanged.resettled(user, person.getName(), saved, old));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
     /** Write the claim's new status to its log: who, the sheet's today, and its due as computed now. */
     private void logStatus(String sheetId, String user, Person person, Claim claim) {
         log.save(new ClaimLogEntry(sheetId, claim.getId(), claim.getStatus(), user, sheets.today(sheetId),

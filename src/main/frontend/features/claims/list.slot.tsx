@@ -10,15 +10,16 @@ import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
 import { useFloor, useLate } from '../settings/settings';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
   { action: 'void', label: 'Void' },
   { action: 'approve', label: 'Approve' },
+  { action: 'resettle', label: 'Re-settle' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
@@ -215,6 +216,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Choose the person to move this claim to.'
                       : <>A {c.status} claim, or one dated inside a closed period or after the chosen person&apos;s retirement, cannot be moved.</>
+                  : act.variables.action === 'resettle' && act.error instanceof HttpError && act.error.status === 403
+                  ? 'Only a steward can re-settle a claim.'
                   : act.error instanceof HttpError && act.error.status === 403
                   ? c.openedBy === me
                     ? `You opened this claim, so someone else must ${act.variables.action === 'approve' ? 'approve' : 'settle'} it.`

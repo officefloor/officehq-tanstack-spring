@@ -101,12 +101,26 @@ public class ClaimFigures {
         return dueOn(sheetId, person, claim);
     }
 
+    /** The due the claim would have today as an OPEN claim bound by no statement: its live due at today's rates, grades
+     *  and floor, plus the late charge it would carry today. Null when that figure is n/a. */
+    public BigDecimal openFigureOf(String sheetId, Person person, Claim claim) {
+        BigDecimal figure = dueOn(sheetId, person, claim);
+        return figure == null ? null : figure.add(lateChargeOf(sheetId, claim, figure));
+    }
+
     /** An OPEN (or PENDING) claim's late charge: the sheet's late percent of {@code figure} for every full 30 days its due-by (fixed
      *  when it was created) is before the sheet's today, rounded by the claim's {@link #rounding}; never bound by a statement, it follows the
      *  sheet's today. Zero when not overdue. */
     private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (!claim.getStatus().isOpen() || claim.isCorrection()) return zero;
+        if (!claim.getStatus().isOpen()) return zero;
+        return lateChargeOf(sheetId, claim, figure);
+    }
+
+    /** The late charge on {@code figure} as though the claim were open (none on a correction). */
+    private BigDecimal lateChargeOf(String sheetId, Claim claim, BigDecimal figure) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        if (claim.isCorrection()) return zero;
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
         LocalDate dueBy = claim.getDueBy();
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;

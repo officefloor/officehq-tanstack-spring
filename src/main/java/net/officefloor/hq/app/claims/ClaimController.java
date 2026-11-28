@@ -156,6 +156,12 @@ public class ClaimController {
         return view(service.changeStatus(sheet, CurrentUser.require(session), id, ClaimStatus.SETTLED));
     }
 
+    /** A steward re-settles a SETTLED claim at its figure today. */
+    @PostMapping("/claims/{id}/resettle")
+    public ClaimView resettle(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.resettle(sheet, CurrentUser.require(session), id));
+    }
+
     /** A steward's rejection of a PENDING claim: the reason it is sent back. */
     public record RejectForm(@NotBlank @Size(max = 500) String reason) {}
 
