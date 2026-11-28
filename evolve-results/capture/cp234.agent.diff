@@ -1,0 +1,87 @@
+diff --git a/src/main/frontend/features/export/exportPeople.slot.tsx b/src/main/frontend/features/export/exportPeople.slot.tsx
+index b9d32fb6..997c95bb 100644
+--- a/src/main/frontend/features/export/exportPeople.slot.tsx
++++ b/src/main/frontend/features/export/exportPeople.slot.tsx
+@@ -106,6 +106,22 @@ export function periodsCsv(info: SheetInfo, people: Person[], claims: Claim[], r
+   return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
+ }
+ 
++/**
++ * The people of the whole tree as CSV: a header line, then one line per person — each sheet's people
++ * in its list order, with their grade on that sheet's today and due-total as that sheet shows them.
++ */
++export function treeCsv(sheets: { id: string; info: SheetInfo; people: Person[]; claims: Claim[]; rates: Rate[] }[]): string {
++  const lines = [['sheet', 'name', 'grade', 'due-total']];
++  for (const s of sheets) {
++    const late = lateOf(s.info);
++    const byGrade = ratesOn(s.rates, s.info.today);
++    for (const p of s.people) {
++      lines.push([s.id, p.name, gradeOn(p, s.info.today) ?? '', personDueTotal(p, s.claims, s.rates, byGrade, s.info.floor, late)]);
++    }
++  }
++  return lines.map((l) => l.map(csvValue).join(',') + '\n').join('');
++}
++
+ export function saveFile(name: string, text: string) {
+   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+   const a = document.createElement('a');
+@@ -164,6 +180,24 @@ function ExportPeople() {
+       saveFile(`periods-${sheet}.csv`, periodsCsv(info, people, claims, rates, periods));
+     },
+   });
++  const exportTree = useMutation({
++    mutationFn: async () => {
++      const all = await getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/whole-tree`);
++      // this sheet first, then the other sheets of the tree by sheet id
++      const ids = [sheet, ...all.filter((id) => id !== sheet).sort()];
++      const sheets = await Promise.all(ids.map(async (id) => {
++        const base = `/api/sheets/${encodeURIComponent(id)}`;
++        const [info, people, claims, rates] = await Promise.all([
++          getJson<SheetInfo>(base),
++          getJson<Person[]>(`${base}/people`),
++          getJson<Claim[]>(`${base}/claims`),
++          getJson<Rate[]>(`${base}/rates`),
++        ]);
++        return { id, info, people, claims, rates };
++      }));
++      saveFile(`tree-${sheet}.csv`, treeCsv(sheets));
++    },
++  });
+   if (!user || !sheet) return null;
+ 
+   return (
+@@ -200,6 +234,14 @@ function ExportPeople() {
+       >
+         Export periods (CSV)
+       </button>
++      <button
++        type="button"
++        data-testid="export-tree"
++        disabled={exportTree.isPending}
++        onClick={() => exportTree.mutate()}
++      >
++        Export tree people (CSV)
++      </button>
+     </section>
+   );
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+index 925ac4a0..cba773cc 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetController.java
+@@ -348,6 +348,15 @@ public class SheetController {
+         return service.descendants(id.trim());
+     }
+ 
++    /**
++     * The ids of every sheet of the sheet's whole tree (its root and all the root's descendants, the
++     * sheet itself included), by sheet id.
++     */
++    @GetMapping("/{id}/whole-tree")
++    public java.util.List<String> wholeTree(@PathVariable @NotBlank @Size(max = 100) String id) {
++        return service.wholeTree(id.trim()).stream().sorted().toList();
++    }
++
+     /** The ids of the other sheets of the sheet's tree (its ancestors and descendants), by sheet id. */
+     @GetMapping("/{id}/tree")
+     public java.util.List<String> tree(@PathVariable @NotBlank @Size(max = 100) String id) {
