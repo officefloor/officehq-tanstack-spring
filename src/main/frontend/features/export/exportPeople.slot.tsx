@@ -17,7 +17,9 @@ import type { PoolRow } from '../pools/pools';
 
 // Downloads the sheet's people (and, by further buttons, its claims and its pools) as a CSV file: name, grade in force today, retired-from (or nothing)
 // and due-total as shown — one line per person in list order, retired people included. The sheet
-// is re-read from the store when the button is pressed, so the file holds what it holds now.
+// is re-read from the store when the button is pressed, so the file holds what it holds now — or,
+// while the screen's as-of date is set, what it held then: the reads go through getJson, which
+// carries the as-of date, so every figure (grade, retired-from, due, cut) is the as-of one.
 
 /** A CSV value: wrapped in double quotes (any quote inside doubled) when it holds a comma, a quote or a line break. */
 export function csvValue(v: string): string {
