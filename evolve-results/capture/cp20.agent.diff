@@ -1,0 +1,133 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index e0c82014..c17bc7b6 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -6,7 +6,7 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+ 
+ /**
+  * A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, its status,
+- * its number on the sheet — given when opened, null while DRAFT and once VOID — and the due fixed
++ * its number on the sheet — given when opened, null while DRAFT, kept once VOID — and the due fixed
+  * when it was settled (null when not settled, or settled while its grade had no rate: then it stays live),
+  * and who opened it (null while never opened) — that user may not settle it; whether its person's latest
+  * statement bound it (`stated`) and the figure it bound it to (`statedDue`; null when unbound, or bound while n/a).
+diff --git a/src/main/frontend/features/claims/list.slot.tsx b/src/main/frontend/features/claims/list.slot.tsx
+index 54bdf288..e83c40fd 100644
+--- a/src/main/frontend/features/claims/list.slot.tsx
++++ b/src/main/frontend/features/claims/list.slot.tsx
+@@ -34,6 +34,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const [editingId, setEditingId] = useState<number | undefined>(undefined);
+   const [fields, setFields] = useState<Fields>(EMPTY);
+   const editing = mine.find((c) => c.id === editingId);
++  // Only a DRAFT can be edited: pressing Edit on any other claim is refused with that claim's
++  // error, until the next action on it. (An OPEN claim is changed by voiding it and adding anew.)
++  const [editRefusedId, setEditRefusedId] = useState<number | undefined>(undefined);
+   // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate in
+   // force on the claim's date, n/a when no rate of the grade applies on that date.
+   const people = usePeople(sheet);
+@@ -69,6 +72,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const changeStatus = (id: number, action: StatusAction) => {
+     actOnce(() => {
+       act.reset();
++      if (editRefusedId === id) setEditRefusedId(undefined);
+       return act.mutateAsync({ id, action });
+     });
+   };
+@@ -80,6 +84,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+   const open = (c: Claim) => {
+     save.reset();
+     if (act.variables?.id === c.id) act.reset();
++    if (c.status !== 'DRAFT') {
++      setEditRefusedId(c.id);
++      if (editingId !== undefined) close();
++      return;
++    }
++    setEditRefusedId(undefined);
+     setEditingId(c.id);
+     setFields({ amount: c.amount, date: c.date, note: c.note });
+   };
+@@ -124,7 +134,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+                 Cancel
+               </button>
+             )}
+-            {act.isError && act.variables?.id === c.id && (
++            {editRefusedId === c.id ? (
++              <span data-testid="claim-error" role="alert">
++                {' '}Only a DRAFT claim can be edited; void this {c.status} claim and add a new one instead.
++              </span>
++            ) : act.isError && act.variables?.id === c.id && (
+               <span data-testid="claim-error" role="alert">
+                 {' '}{act.error instanceof HttpError && act.error.status === 403
+                   ? 'You opened this claim, so someone else must settle it.'
+@@ -154,7 +168,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+         {save.isError && (
+           <span data-testid="claim-form-error" role="alert">
+             {save.error instanceof HttpError && save.error.status === 409
+-              ? 'A claim dated inside a closed period cannot be added or changed.'
++              ? 'A claim dated inside a closed period, or one no longer a DRAFT, cannot be added or changed.'
+               : 'Enter an amount of 0.00 or more with up to two decimals, and a real date as YYYY-MM-DD.'}
+           </span>
+         )}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+index 92de94e8..b7cebc78 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimChanged.java
+@@ -22,9 +22,10 @@ public record ClaimChanged(String event, String sheetId, String user, String per
+ 
+     /**
+      * A claim moved to {@code status}: CLAIM_OPENED, CLAIM_SETTLED or CLAIM_VOIDED, carrying
+-     * {@code number}, the number the claim had (a voided claim's is cleared once voided).
++     * the claim's number (a voided claim keeps the number it had).
+      */
+-    static ClaimChanged statusChanged(String user, String person, Claim c, Integer number) {
++    static ClaimChanged statusChanged(String user, String person, Claim c) {
++        Integer number = c.getNumber();
+         String event = switch (c.getStatus()) {
+             case OPEN -> "CLAIM_OPENED";
+             case SETTLED -> "CLAIM_SETTLED";
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 82c606b8..04d760ad 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -58,12 +58,16 @@ public class ClaimService {
+         return saved;
+     }
+ 
+-    /** Change a claim's amount, date and note; a blank date takes the sheet's today. Refused (409, nothing written)
+-     *  when the claim is dated, or would be moved, inside a closed period. */
++    /** Change a DRAFT claim's amount, date and note; a blank date takes the sheet's today. Refused (409, nothing
++     *  written) when the claim is not a DRAFT — an open claim is changed by voiding it and adding a new one — or is
++     *  dated, or would be moved, inside a closed period. */
+     @Transactional
+     public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
++        if (claim.getStatus() != ClaimStatus.DRAFT) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be edited");
++        }
+         LocalDate on = dateOr(sheetId, date);
+         periods.requireOpen(sheetId, claim.getDate());
+         periods.requireOpen(sheetId, on);
+@@ -94,19 +98,17 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
+         }
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+-        // the audit line carries the number the claim had, even when voiding clears it
+-        Integer number = claim.getNumber();
++        // a claim keeps its number once opened, voided too; a number is never given out again
+         if (next == ClaimStatus.OPEN) {
+-            number = sheets.nextClaimNumber(sheetId);
++            claim.setNumber(sheets.nextClaimNumber(sheetId));
+             claim.setOpenedBy(user);
+         }
+-        claim.setNumber(next == ClaimStatus.VOID ? null : number);
+         claim.setStatus(next);
+         Person person = personOf(sheetId, claim.getPersonId());
+         // settling fixes the due at its figure now; later rate or grade changes do not alter it
+         if (next == ClaimStatus.SETTLED) claim.setSettledDue(figureOf(sheetId, person, claim));
+         Claim saved = claims.saveAndFlush(claim);
+-        events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved, number));
++        events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
+         rollup.audit(sheetId, user, before);
+         return saved;
+     }
