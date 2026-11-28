@@ -198,6 +198,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 Cancel
               </button>
             )}
+            <ol data-testid="claim-log">
+              {(c.log ?? []).map((line, i) => (
+                <li key={i} data-testid="claim-log-line">{line}</li>
+              ))}
+            </ol>
             {editRefusedId === c.id ? (
               <span data-testid="claim-error" role="alert">
                 {' '}Only a DRAFT claim can be edited; void this {c.status} claim and add a new one instead.

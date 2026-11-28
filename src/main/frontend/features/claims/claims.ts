@@ -36,6 +36,8 @@ export type Claim = {
   roundDate: string;
   /** The date it is due by: fixed when it was created, from the terms of its person's grade in force on its date. */
   dueBy: string;
+  /** Its status log, oldest first: one line per status it has had, as `<STATUS> by <user> on <date> due=<due>`. */
+  log: string[];
 };
 
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN, PENDING and SETTLED do — except the

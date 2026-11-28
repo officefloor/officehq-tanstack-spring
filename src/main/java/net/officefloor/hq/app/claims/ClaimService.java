@@ -29,10 +29,12 @@ public class ClaimService {
     private final PeriodService periods;
     private final SettingService settings;
     private final ApplicationEventPublisher events;
+    private final ClaimLogRepository log;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
                         ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
-                        ApplicationEventPublisher events) {
+                        ApplicationEventPublisher events, ClaimLogRepository log) {
+        this.log = log;
         this.settings = settings;
         this.periods = periods;
         this.claims = claims;
@@ -65,6 +67,7 @@ public class ClaimService {
                 on.plusDays(figures.terms(sheetId, person.gradeOn(on))));
         claim.setCorrects(correctsNumber);
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.added(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
@@ -128,6 +131,7 @@ public class ClaimService {
         claim.setStatus(next);
         if (next == ClaimStatus.SETTLED) claim.setSettledDue(settledDue);
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
@@ -148,6 +152,7 @@ public class ClaimService {
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(settledDue);
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.approved(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
@@ -165,6 +170,7 @@ public class ClaimService {
         Person person = personOf(sheetId, claim.getPersonId());
         claim.setStatus(ClaimStatus.OPEN);
         Claim saved = claims.saveAndFlush(claim);
+        logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.rejected(user, person.getName(), saved, why));
         rollup.audit(sheetId, user, before);
         return saved;
@@ -197,6 +203,28 @@ public class ClaimService {
         events.publishEvent(ClaimChanged.reassigned(user, from.getName(), to.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    /** Write the claim's new status to its log: who, the sheet's today, and its due as computed now. */
+    private void logStatus(String sheetId, String user, Person person, Claim claim) {
+        log.save(new ClaimLogEntry(sheetId, claim.getId(), claim.getStatus(), user, sheets.today(sheetId),
+                figureOf(sheetId, person, claim)));
+    }
+
+    /** Each claim's status log lines on the sheet, oldest first, by claim id. */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, List<String>> logLines(String sheetId) {
+        java.util.Map<Long, List<String>> byClaim = new java.util.HashMap<>();
+        for (ClaimLogEntry e : log.findBySheetIdOrderByIdAsc(sheetId)) {
+            byClaim.computeIfAbsent(e.getClaimId(), k -> new java.util.ArrayList<>()).add(e.line());
+        }
+        return byClaim;
+    }
+
+    /** One claim's status log lines, oldest first. */
+    @Transactional(readOnly = true)
+    public List<String> logLines(String sheetId, long claimId) {
+        return log.findBySheetIdAndClaimIdOrderByIdAsc(sheetId, claimId).stream().map(ClaimLogEntry::line).toList();
     }
 
     /** The PENDING claim a steward decides on; refused otherwise. */

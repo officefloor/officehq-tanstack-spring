@@ -37,14 +37,15 @@ public class ClaimController {
      *  correction the date of the claim it corrects). */
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
                             String number, String settledDue, String openedBy, boolean stated,
-                            String statedDue, String corrects, String roundDate, String dueBy) {
-        static ClaimView of(Claim c, LocalDate roundDate) {
+                            String statedDue, String corrects, String roundDate, String dueBy,
+                            List<String> log) {
+        static ClaimView of(Claim c, LocalDate roundDate, List<String> log) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    c.getCorrects(), roundDate.toString(), c.getDueBy().toString());
+                    c.getCorrects(), roundDate.toString(), c.getDueBy().toString(), log);
         }
     }
 
@@ -84,7 +85,7 @@ public class ClaimController {
     }
 
     private ClaimView view(Claim c) {
-        return ClaimView.of(c, figures.roundDate(c));
+        return ClaimView.of(c, figures.roundDate(c), service.logLines(c.getSheetId(), c.getId()));
     }
 
     /** Quick-add a DRAFT claim, dated the sheet's today with an empty note, for the named person. */
@@ -107,8 +108,9 @@ public class ClaimController {
         List<Claim> all = service.list(sheet);
         Map<String, LocalDate> dateByNumber = new HashMap<>();
         all.stream().filter(c -> c.getNumber() != null).forEach(c -> dateByNumber.put(c.getNumber(), c.getDate()));
+        Map<Long, List<String>> logs = service.logLines(sheet);
         return all.stream().map(c -> ClaimView.of(c, c.getCorrects() == null ? c.getDate()
-                : dateByNumber.getOrDefault(c.getCorrects(), c.getDate()))).toList();
+                : dateByNumber.getOrDefault(c.getCorrects(), c.getDate()), logs.getOrDefault(c.getId(), List.of()))).toList();
     }
 
     @PostMapping("/people/{personId}/claims")
