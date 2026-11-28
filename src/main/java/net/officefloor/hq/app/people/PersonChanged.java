@@ -28,6 +28,14 @@ public record PersonChanged(String event, String sheetId, String user, String fi
         return new PersonChanged("PATRON_ADDED", p.getSheetId(), user, "name=" + p.getName() + " patron=" + patron.getName());
     }
 
+    static PersonChanged watched(String user, Person p) {
+        return new PersonChanged("PERSON_WATCHED", p.getSheetId(), user, "name=" + p.getName());
+    }
+
+    static PersonChanged unwatched(String user, Person p) {
+        return new PersonChanged("PERSON_UNWATCHED", p.getSheetId(), user, "name=" + p.getName());
+    }
+
     private static String nameAndGrade(Person p, Grade grade) {
         return "name=" + p.getName() + " grade=" + grade.name();
     }

@@ -6,6 +6,7 @@ import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.people.WatchNotices;
 import net.officefloor.hq.app.periods.Period;
 import net.officefloor.hq.app.periods.PeriodService;
 import net.officefloor.hq.app.rollup.Rollup;
@@ -30,10 +31,12 @@ public class ClaimService {
     private final SettingService settings;
     private final ApplicationEventPublisher events;
     private final ClaimLogRepository log;
+    private final WatchNotices notices;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
                         ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
-                        ApplicationEventPublisher events, ClaimLogRepository log) {
+                        ApplicationEventPublisher events, ClaimLogRepository log, WatchNotices notices) {
+        this.notices = notices;
         this.log = log;
         this.settings = settings;
         this.periods = periods;
@@ -143,6 +146,7 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
+        if (saved.getStatus() == ClaimStatus.SETTLED) notices.notifyWatchers(sheetId, user, person, saved.getNumber());
         rollup.audit(sheetId, user, before);
         return saved;
     }
@@ -231,6 +235,7 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.approved(user, person.getName(), saved));
+        notices.notifyWatchers(sheetId, user, person, saved.getNumber());
         rollup.audit(sheetId, user, before);
         return saved;
     }
@@ -302,6 +307,7 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.resettled(user, person.getName(), saved, old));
+        notices.notifyWatchers(sheetId, user, person, saved.getNumber());
         rollup.audit(sheetId, user, before);
         return saved;
     }

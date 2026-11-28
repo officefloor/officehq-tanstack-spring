@@ -18,10 +18,12 @@ public class PersonService {
     private final SheetService sheets;
     private final Rollup rollup;
     private final PersonPatronRepository patrons;
+    private final PersonWatchRepository watches;
     private final ApplicationEventPublisher events;
 
-    public PersonService(PersonRepository people, PersonPatronRepository patrons, SheetService sheets, Rollup rollup,
-                         ApplicationEventPublisher events) {
+    public PersonService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
+                         SheetService sheets, Rollup rollup, ApplicationEventPublisher events) {
+        this.watches = watches;
         this.people = people;
         this.patrons = patrons;
         this.sheets = sheets;
@@ -39,6 +41,32 @@ public class PersonService {
     @Transactional(readOnly = true)
     public List<PersonPatron> patrons(String sheetId) {
         return patrons.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** The ids of the people on the sheet the user watches. */
+    @Transactional(readOnly = true)
+    public java.util.Set<Long> watchedIds(String sheetId, String user) {
+        return watches.findBySheetIdAndUserName(sheetId, user).stream().map(PersonWatch::getPersonId)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /** Start ({@code on}) or stop the user watching the person; a watch already as asked writes nothing. A user who
+     *  starts watching again is a watcher from then. */
+    @Transactional
+    public Person watch(String sheetId, String user, long id, boolean on) {
+        sheets.load(sheetId, user);
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        var existing = watches.findByPersonIdAndUserName(person.getId(), user);
+        if (on && existing.isEmpty()) {
+            watches.saveAndFlush(new PersonWatch(sheetId, person.getId(), user));
+            events.publishEvent(PersonChanged.watched(user, person));
+        } else if (!on && existing.isPresent()) {
+            watches.delete(existing.get());
+            watches.flush();
+            events.publishEvent(PersonChanged.unwatched(user, person));
+        }
+        return person;
     }
 
     /** Name another person on the sheet as the person's patron; refused for the person themselves and for a

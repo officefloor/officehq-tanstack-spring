@@ -23,6 +23,8 @@ export type Person = {
   /** The person's holds, in the order added: their OPEN claims dated within one count in no live total. */
   holds: Hold[];
   patronIds: number[];
+  /** Whether the signed-in user watches the person. */
+  watched: boolean;
 };
 
 /** The person's grade in force on a date (YYYY-MM-DD): the recorded grade with the latest from-date on or before it. */

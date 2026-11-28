@@ -35,16 +35,18 @@ public class PersonController {
     /** {@code grade}: the grade in force on the sheet's today; {@code grades}: every grade recorded, each from its
      *  date (null: from the beginning of time). */
     public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held,
-                             List<Long> patronIds, List<GradeView> grades, List<HoldView> holds) {
-        /** {@code today}: the sheet's today, on which the grade shown is in force. */
-        static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
+                             List<Long> patronIds, List<GradeView> grades, List<HoldView> holds,
+                             boolean watched) {
+        /** {@code today}: the sheet's today, on which the grade shown is in force; {@code watched}: whether the
+         *  signed-in user watches the person. */
+        static PersonView of(Person p, LocalDate today, List<Long> patronIds, boolean watched) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(),
                     p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld(), patronIds,
                     p.getGrades().stream().map(g -> new GradeView(
                             g.getFromDate() == null ? null : g.getFromDate().toString(), g.getGrade())).toList(),
                     p.getHolds().stream().map(h -> new HoldView(
                             h.getFromDate() == null ? null : h.getFromDate().toString(),
-                            h.getToDate() == null ? null : h.getToDate().toString())).toList());
+                            h.getToDate() == null ? null : h.getToDate().toString())).toList(), watched);
         }
     }
 
@@ -80,12 +82,14 @@ public class PersonController {
 
     @GetMapping
     public List<PersonView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
-        CurrentUser.require(session);
+        String user = CurrentUser.require(session);
+        java.util.Set<Long> watched = service.watchedIds(sheet, user);
         Map<Long, List<Long>> patrons = service.patrons(sheet).stream().collect(Collectors.groupingBy(
                 PersonPatron::getPersonId, Collectors.mapping(PersonPatron::getPatronId, Collectors.toList())));
         LocalDate today = sheets.today(sheet);
         return service.list(sheet).stream()
-                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()))).toList();
+                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()),
+                        watched.contains(p.getId()))).toList();
     }
 
     /** Name another person on the sheet as this person's patron. */
@@ -93,20 +97,31 @@ public class PersonController {
     public PersonView addPatron(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                                 @Valid @RequestBody PatronForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(sheet, service.addPatron(sheet, user, id, body.patronId()));
+        return view(sheet, user, service.addPatron(sheet, user, id, body.patronId()));
+    }
+
+    /** Start or stop the signed-in user watching the person. */
+    public record WatchForm(@NotNull Boolean on) {}
+
+    @PostMapping("/{id}/watch")
+    public PersonView watch(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                            @Valid @RequestBody WatchForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return view(sheet, user, service.watch(sheet, user, id, body.on()));
     }
 
     /** The person as listed, with their patrons. */
-    private PersonView view(String sheet, Person p) {
+    private PersonView view(String sheet, String user, Person p) {
         return PersonView.of(p, sheets.today(sheet), service.patrons(sheet).stream()
-                .filter(pp -> pp.getPersonId().equals(p.getId())).map(PersonPatron::getPatronId).toList());
+                .filter(pp -> pp.getPersonId().equals(p.getId())).map(PersonPatron::getPatronId).toList(),
+                service.watchedIds(sheet, user).contains(p.getId()));
     }
 
     @PostMapping
     public PersonView add(@PathVariable @Pattern(regexp = ID) String sheet,
                           @Valid @RequestBody PersonForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(sheet, service.add(sheet, user, body.name(), body.grade()));
+        return view(sheet, user, service.add(sheet, user, body.name(), body.grade()));
     }
 
     @PutMapping("/{id}")
@@ -116,7 +131,7 @@ public class PersonController {
         if (body.version() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version required");
         }
-        return view(sheet, service.update(sheet, user, id, body.version(), body.name(), body.grade(),
+        return view(sheet, user, service.update(sheet, user, id, body.version(), body.name(), body.grade(),
                 body.gradeFrom()));
     }
 
@@ -124,7 +139,7 @@ public class PersonController {
     public PersonView retire(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                              @Valid @RequestBody RetireForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(sheet, service.retire(sheet, user, id, body.from()));
+        return view(sheet, user, service.retire(sheet, user, id, body.from()));
     }
 
     /** Add a hold on the person, from a date to an optional date. */
@@ -132,7 +147,7 @@ public class PersonController {
     public PersonView hold(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                            @Valid @RequestBody HoldForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(sheet, service.hold(sheet, user, id, body.from(), body.to()));
+        return view(sheet, user, service.hold(sheet, user, id, body.from(), body.to()));
     }
 
     /** A save that raced another save of the same person: refused as edited by someone else. */
