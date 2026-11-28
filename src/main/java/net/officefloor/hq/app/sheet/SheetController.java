@@ -44,7 +44,7 @@ public class SheetController {
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, String reviewThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
-            String rounding) {
+            String rounding, Integer escalateAfter) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -84,7 +84,7 @@ public class SheetController {
                     settings.pot() == null ? null : settings.pot().toPlainString(), s.getParent(),
                     settings.fiscalStartMonth(),
                     settings.alertThreshold() == null ? null : settings.alertThreshold().toPlainString(),
-                    settings.valueOn(Settings.ROUNDING, today));
+                    settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter());
         }
     }
 
@@ -439,6 +439,14 @@ public class SheetController {
     public SheetView setGraceDays(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody GradeTermsForm body) {
         return view(service.setUndated(id.trim(), Settings.GRACE_DAYS,
+                body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
+    }
+
+    /** Change the sheet's escalation gap (a whole number of days, 0 to 36500; blank: off); not dated. */
+    @PutMapping("/{id}/settings/escalate-after")
+    public SheetView setEscalateAfter(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody GradeTermsForm body) {
+        return view(service.setUndated(id.trim(), Settings.ESCALATE_AFTER,
                 body.termsValue() == null ? null : body.termsValue().toString(), body.by().trim()));
     }
 

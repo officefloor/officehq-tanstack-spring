@@ -54,6 +54,9 @@ import { useFig } from '../locale/locale';
 // Grace days (a whole number of days; blank: off; not dated): when the sheet's today is changed, every open
 // period whose to-date plus the grace days is before the new today is closed.
 
+// The escalation gap (a whole number of days; blank: off; not dated): reminding a claim whose previous
+// reminder was at least that many days before the sheet's today escalates it (ESCALATE), once per claim ever.
+
 // The pot (two decimals; blank: none; not dated): each member of a balanced pool shows their cut of it.
 
 // The alert threshold (two decimals; blank: off; not dated): after a change's rollup lines, each person whose
@@ -73,9 +76,9 @@ const GRADES = ['A', 'B', 'C'] as const;
 const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
 type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
 const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
-type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'entry-date' | 'pot' | 'alert-threshold' | 'parent' | 'fiscal-start-month' | 'rounding';
-const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'grace-days', 'entry-date', 'pot', 'alert-threshold', 'parent', 'fiscal-start-month', 'rounding', ...PERM_KEYS];
-const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'review-threshold': '', 'grace-days': '', 'entry-date': '', pot: '', 'alert-threshold': '', parent: '', 'fiscal-start-month': '', rounding: '' };
+type Key = PermKey | 'clerk-limit' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'escalate-after' | 'entry-date' | 'pot' | 'alert-threshold' | 'parent' | 'fiscal-start-month' | 'rounding';
+const KEYS: Key[] = ['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'policy-date', 'period-numbering-from', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'grace-days', 'escalate-after', 'entry-date', 'pot', 'alert-threshold', 'parent', 'fiscal-start-month', 'rounding', ...PERM_KEYS];
+const EMPTY: Record<Key, string> = { ...(Object.fromEntries(PERM_KEYS.map((k) => [k, ''])) as Record<PermKey, string>), 'clerk-limit': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'grace-A': '', 'grace-B': '', 'grace-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', cap: '', 'proof-threshold': '', 'proof-threshold-A': '', 'proof-threshold-B': '', 'proof-threshold-C': '', 'note-threshold': '', 'review-threshold': '', 'grace-days': '', 'escalate-after': '', 'entry-date': '', pot: '', 'alert-threshold': '', parent: '', 'fiscal-start-month': '', rounding: '' };
 /** The settings saved from a from-date; the policy date, the period numbering from-date and the permission matrix are not dated. */
 const DATED = new Set<Key>(['clerk-limit', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'grace-A', 'grace-B', 'grace-C', 'late-pct', 'cap', 'proof-threshold', 'proof-threshold-A', 'proof-threshold-B', 'proof-threshold-C', 'note-threshold', 'review-threshold', 'rounding']);
 type Change = { key: Key; value: string; from?: string };
@@ -247,6 +250,10 @@ function SettingsPanel() {
         </label>{' '}
         now <span data-testid="setting-grace-days-current">{fig(info.data?.graceDays ?? '')}</span>{' '}
         <label>
+          Escalate after {field('escalate-after', 'Days (blank: off)', 'numeric')}
+        </label>{' '}
+        now <span data-testid="setting-escalate-after-current">{fig(info.data?.escalateAfter ?? '')}</span>{' '}
+        <label>
           Entry date {field('entry-date', 'yyyy-mm-dd (blank: off)', 'text')}
         </label>{' '}
         now <span data-testid="setting-entry-date-current">{fig(info.data?.entryDate ?? '')}</span>{' '}
@@ -283,7 +290,7 @@ function SettingsPanel() {
         {save.isError && (
           <span data-testid="settings-error">
             Enter a clerk limit of 0.00 or more (up to two decimals), or blank for no limit, and a floor of
-            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, a review threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none, an alert threshold of 0.00 or more (up to two decimals), or blank for off, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor, or blank for none, a fiscal year start month of 1 to 12, a rounding mode of half-up or half-even, or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
+            0.00 or more (up to two decimals), terms of 0 to 36500 whole days (for a grade, or blank for the sheet's terms), grace for a grade of 0 to 36500 whole days, or blank for none, a late percent of 0.00 or more (up to two decimals), and a policy date (yyyy-mm-dd) or blank for the sheet's today, and a period numbering from-date (yyyy-mm-dd) or blank for off, and a cap of 0.00 or more (up to two decimals), or blank for no cap, and a proof threshold of 0.00 or more (up to two decimals), or blank for none (for a grade, blank for the sheet's), a note threshold of 0.00 or more (up to two decimals), or blank for none, a review threshold of 0.00 or more (up to two decimals), or blank for none, grace days of 0 to 36500 whole days, or blank for off, an escalation gap of 0 to 36500 whole days, or blank for off, an entry date (yyyy-mm-dd) or blank for off, a pot of 0.00 or more (up to two decimals), or blank for none, an alert threshold of 0.00 or more (up to two decimals), or blank for off, a parent sheet that has been loaded, is not this sheet and does not have this sheet as an ancestor, or blank for none, a fiscal year start month of 1 to 12, a rounding mode of half-up or half-even, or blank for none; a from-date (yyyy-mm-dd) or blank for the sheet's today; and for each permission a comma separated list of roles (clerk, steward), or blank for its standing rule.
           </span>
         )}
       </form>

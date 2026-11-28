@@ -25,6 +25,8 @@ public final class Settings {
     public static final String REVIEW_THRESHOLD = "review-threshold";
     /** Grace days: a whole number, not dated; none: off. */
     public static final String GRACE_DAYS = "grace-days";
+    /** Escalation gap: a whole number of days, not dated; none: off. */
+    public static final String ESCALATE_AFTER = "escalate-after";
     /** A grade's grace days: grace-&lt;grade&gt;, a whole number, dated; none: no grace. */
     public static final String GRADE_GRACE_PREFIX = "grace-";
     /** Entry date: a date, not dated; none: off (a new claim's default date is the sheet's today). */
@@ -185,6 +187,12 @@ public final class Settings {
     /** The sheet's grace days (not dated); none: off. */
     public Integer graceDays() {
         String v = valueOn(GRACE_DAYS, null);
+        return v == null ? null : Integer.valueOf(v);
+    }
+
+    /** The sheet's escalation gap in days (not dated); none: off. */
+    public Integer escalateAfter() {
+        String v = valueOn(ESCALATE_AFTER, null);
         return v == null ? null : Integer.valueOf(v);
     }
 

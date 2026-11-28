@@ -104,6 +104,10 @@ public class Claim {
     @Column(name = "reminded_on")
     private LocalDate remindedOn;
 
+    /** Whether the claim has been escalated (ESCALATE written); at most once, ever. */
+    @Column(name = "escalated", nullable = false)
+    private boolean escalated;
+
     /** The claim's external reference (none: no reference); unique on the sheet, without regard to case. */
     @Column(name = "ref", length = 120)
     private String ref;
@@ -167,6 +171,7 @@ public class Claim {
         c.splitFrom = splitFrom;
         c.lateEntry = lateEntry;
         c.remindedOn = remindedOn;
+        c.escalated = escalated;
         c.voidReason = voidReason;
         c.tags = tags;
         return c;
@@ -357,6 +362,14 @@ public class Claim {
 
     public void setSplitFrom(String splitFrom) {
         this.splitFrom = splitFrom;
+    }
+
+    public boolean isEscalated() {
+        return escalated;
+    }
+
+    public void setEscalated(boolean escalated) {
+        this.escalated = escalated;
     }
 
     public boolean isLateEntry() {
