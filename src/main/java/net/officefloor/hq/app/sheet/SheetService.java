@@ -308,17 +308,21 @@ public class SheetService {
 
     /**
      * Record an undated setting's value (a permission matrix entry; blank: its standing rule), in force
-     * on every date; it moves no figures.
+     * on every date; it moves no figures — except the pot, whose cuts the cap covers.
      */
     @Transactional
     public Sheet setUndated(String id, String key, String value, String by) {
         load(id);
         Sheet sheet = sheets.findForUpdate(id).orElseThrow();
+        RollupService.Snapshot before = Settings.POT.equals(key) ? rollup.snapshot(id) : null;
         SheetSetting setting = settings.findBySheetIdAndKeyAndFrom(id, key, Settings.UNDATED)
                 .orElseGet(() -> new SheetSetting(id, key, Settings.UNDATED));
         setting.setValue(value);
         settings.saveAndFlush(setting);
         audit.change("SETTING_CHANGED", id, by, "key", key, "value", value == null ? "" : value);
+        if (before != null) {
+            rollup.report(id, by, before);
+        }
         return sheet;
     }
 

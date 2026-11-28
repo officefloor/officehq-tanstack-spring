@@ -257,15 +257,15 @@ function DueTotalHead() {
  * (0.00 with none), each claim at the grade in force on its date. When the grade in force today has
  * no rate today it is n/a — unless a settled or stated claim that counts keeps a figure, or one made
  * at another grade or dated up to today has a figure, when it is the sum of the figures there are.
- * It is at most the sheet's cap (when there is one); an n/a is not capped.
+ * It is at most the sheet's cap less their cut total, not below 0.00 (when there is a cap); an n/a is not capped.
  */
 export function personDueTotal(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
-  return capTotal(personDueSum(person, claims, rates, byGrade, floor, late), late.cap);
+  return capTotal(personDueSum(person, claims, rates, byGrade, floor, late), late.cap, late.cuts?.[person.id]);
 }
 
-/** A person's excess: how far the sum of their figures is above the sheet's cap (0.00 when not). */
+/** A person's excess: how far the sum of their figures is above the sheet's cap less their cut total (0.00 when not). */
 export function personExcess(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
-  return excessOver(personDueSum(person, claims, rates, byGrade, floor, late), late.cap);
+  return excessOver(personDueSum(person, claims, rates, byGrade, floor, late), late.cap, late.cuts?.[person.id]);
 }
 
 /** A holder's part of a claim's due: the due times the share divided by 100, rounded half to even (n/a stays n/a). */

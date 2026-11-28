@@ -103,8 +103,11 @@ public class CrewService {
         if (lead == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "choose a lead on the sheet");
         }
+        // a crew is a pool with the sheet's pot: its cuts move, which the cap covers
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Crew saved = crews.saveAndFlush(new Crew(sheetId, n, lead.getId()));
         audit.change("CREW_ADDED", sheetId, by, "name", n, "lead", lead.getName());
+        rollup.report(sheetId, by, before);
         return saved;
     }
 
@@ -123,8 +126,10 @@ public class CrewService {
         if (members.existsByCrewIdAndPersonId(crew.getId(), person.getId())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, person.getName() + " is already in the crew");
         }
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         CrewMember saved = members.saveAndFlush(new CrewMember(sheetId, crew.getId(), person.getId()));
         audit.change("CREW_MEMBER_ADDED", sheetId, by, "crew", crew.getName(), "name", person.getName());
+        rollup.report(sheetId, by, before);
         return saved;
     }
 }

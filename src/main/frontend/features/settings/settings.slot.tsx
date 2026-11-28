@@ -19,7 +19,7 @@ import { useFig } from '../locale/locale';
 // half up, one dated on or after it half to even) and its period numbering from-date (yyyy-mm-dd; blank:
 // off — while the sheet's today is on or after it, a claim opened is numbered within its period, <period>-<n>,
 // or X-<n> in no period). Saving saves each setting whose field was visited since the last save, each its own
-// change. Its cap (two decimals; blank: none): a person's due-total is at most it, the rest their excess.
+// change. Its cap (two decimals; blank: none): a person's due-total plus cut total is at most it, the rest their excess.
 
 // A grade (A, B or C) may have its own terms (whole days; blank: the sheet's terms). A claim's due-by is
 // fixed when it is created: its date plus the terms of its person's grade on that date.

@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
 import { useCurrentSheet } from '../session/session';
+import { usePools } from '../pools/pools';
+import type { PoolRow } from '../pools/pools';
 
 /** One recorded value of a dated setting: in force from its from-date (yyyy-mm-dd); null: none. */
 export type Dated = { from: string; value: string | null };
@@ -69,9 +71,11 @@ export function useSheetTerms(): number | undefined {
  * What a late charge (and a claim's rounding) needs: the sheet's late percent (two decimals), its
  * terms (days), its today and its policy date in force (yyyy-mm-dd; the sheet's today when none is
  * set) — a claim rounding by a date before it rounds half up, else half to even — and the sheet's cap
- * (two decimals; null: none): a person's due-total is at most it.
+ * (two decimals; null: none): a person's due-total plus their cut total is at most it — their due-total
+ * is at most the cap less their cut total (not below 0.00). Cuts: each person's cut total (two decimals)
+ * by person id, as the pools show it (none: no cuts).
  */
-export type Late = { pct: string; terms: number; today: string; policy: string; cap?: string | null; floors?: Dated[]; pcts?: Dated[]; graces?: Record<string, Dated[]>; roundings?: Dated[] };
+export type Late = { pct: string; terms: number; today: string; policy: string; cap?: string | null; cuts?: Record<number, string>; floors?: Dated[]; pcts?: Dated[]; graces?: Record<string, Dated[]>; roundings?: Dated[] };
 
 /**
  * The grace days (setting grace-<grade>, dated) in force on a claim's date for the grade its person had
@@ -94,8 +98,30 @@ export function lateOf(data: SheetInfo): Late {
   };
 }
 
-/** The active sheet's late charge settings, or undefined until read. */
+/** Each person's cut total from the pools as read: their cuts across every pool, added up (two decimals). */
+export function cutTotalsOf(pools: PoolRow[]): Record<number, string> {
+  const cents: Record<number, bigint> = {};
+  for (const pool of pools) {
+    for (const m of pool.members) {
+      if (m.personId == null || m.cut == null) continue;
+      const [whole, frac = ''] = m.cut.replace('-', '').split('.');
+      const c = BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
+      cents[m.personId] = (cents[m.personId] ?? 0n) + (m.cut.startsWith('-') ? -c : c);
+    }
+  }
+  const out: Record<number, string> = {};
+  for (const [id, c] of Object.entries(cents)) {
+    const size = c < 0n ? -c : c;
+    out[Number(id)] = `${c < 0n ? '-' : ''}${size / 100n}.${(size % 100n).toString().padStart(2, '0')}`;
+  }
+  return out;
+}
+
+/** The active sheet's late charge settings, with each person's cut total, or undefined until read. */
 export function useSheetLate(): Late | undefined {
   const data = useSheetInfo().data;
-  return data ? lateOf(data) : undefined;
+  const pools = usePools();
+  if (!data) return undefined;
+  if (pools.isPending && data.cap != null) return undefined;
+  return { ...lateOf(data), cuts: pools.isSuccess ? cutTotalsOf(pools.data) : {} };
 }

@@ -19,6 +19,7 @@ import net.officefloor.hq.app.crew.CrewMemberRepository;
 import net.officefloor.hq.app.crew.CrewRepository;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -106,9 +107,12 @@ public class PoolService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Audit audit;
+    private final RollupService rollup;
 
     public PoolService(PoolRepository pools, PoolMemberRepository members, CrewRepository crews,
-            CrewMemberRepository crewMembers, PersonRepository people, SheetService sheets, Audit audit) {
+            CrewMemberRepository crewMembers, PersonRepository people, SheetService sheets, Audit audit,
+            RollupService rollup) {
+        this.rollup = rollup;
         this.pools = pools;
         this.members = members;
         this.crews = crews;
@@ -338,6 +342,8 @@ public class PoolService {
     @Transactional
     public PoolMember addMember(String sheetId, Long poolId, Long personId, Long memberPoolId, String share,
             String from, String to, String by) {
+        // a member's cut moves the cuts, which the cap covers
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
         Pool pool = pools.findByIdAndSheetId(poolId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "no such pool"));
         Person person = null;
@@ -391,6 +397,7 @@ public class PoolService {
             fields.add(toDate.toString());
         }
         audit.change("POOL_MEMBER_ADDED", sheetId, by, fields.toArray(String[]::new));
+        rollup.report(sheetId, by, before);
         return saved;
     }
 

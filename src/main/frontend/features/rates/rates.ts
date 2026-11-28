@@ -157,16 +157,29 @@ export function weightedSum(parts: { value: string; pct: string }[]): string {
   return show(product < 0n ? -cents : cents);
 }
 
-/** A due-total held to the cap: at most the cap when there is one; n/a is not capped. */
-export function capTotal(total: string, cap: string | null | undefined): string {
-  if (total === NA || cap == null || cap === '') return total;
-  return hundredths(total) > hundredths(cap) ? show(hundredths(cap)) : total;
+/** What a due-total may reach under the cap: the cap less the cut total (none: no cut), not below 0.00. */
+function capLimit(cap: string, cut: string | null | undefined): bigint {
+  const limit = hundredths(cap) - (cut == null || cut === '' ? 0n : hundredths(cut));
+  return limit > 0n ? limit : 0n;
 }
 
-/** How far a due-total is above the cap (0.00 when it is not, or there is no cap, or it is n/a). */
-export function excessOver(total: string, cap: string | null | undefined): string {
+/**
+ * A due-total held to the cap: at most the cap less the person's cut total (not below 0.00) when
+ * there is a cap; n/a is not capped.
+ */
+export function capTotal(total: string, cap: string | null | undefined, cut?: string | null): string {
+  if (total === NA || cap == null || cap === '') return total;
+  const limit = capLimit(cap, cut);
+  return hundredths(total) > limit ? show(limit) : total;
+}
+
+/**
+ * How far a due-total is above the cap less the person's cut total (0.00 when it is not, or there is
+ * no cap, or it is n/a).
+ */
+export function excessOver(total: string, cap: string | null | undefined, cut?: string | null): string {
   if (total === NA || cap == null || cap === '') return '0.00';
-  const d = hundredths(total) - hundredths(cap);
+  const d = hundredths(total) - capLimit(cap, cut);
   return show(d > 0n ? d : 0n);
 }
 
