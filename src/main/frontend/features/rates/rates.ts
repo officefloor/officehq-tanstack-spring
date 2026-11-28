@@ -102,8 +102,14 @@ function daysBetween(from: string, to: string): number {
   return Math.round((utc(to) - utc(from)) / 86_400_000);
 }
 
-/** An OPEN (or PENDING) claim's late charge in hundredths: the late percent of its figure for every full 30 days its due-by (fixed
- *  when it was created; else its date plus the terms) is before the sheet's today, rounded by the claim's policy rounding. Never bound by a statement: it follows the
+/** A date (YYYY-MM-DD) plus whole days, worked in UTC. */
+function addDays(date: string, days: number): string {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** An OPEN (or PENDING) claim's late charge in hundredths: for every full 30 days its due-by (fixed
+ *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure, rounded by the claim's policy rounding, the charges added up. Never bound by a statement: it follows the
  *  sheet's today; 0 when not overdue. */
 export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: string; status?: string; amount?: string; deferred?: boolean }, figure: bigint, late: Late | undefined): bigint {
   if (late === undefined || late.today === undefined || !(claim.status === 'OPEN' || claim.status === 'PENDING')) return 0n;
@@ -111,7 +117,16 @@ export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: st
   if (claim.amount !== undefined && hundredths(claim.amount) < 0n) return 0n; // a correction has no late charge
   const overdueDays = claim.dueBy !== undefined ? daysBetween(claim.dueBy, late.today) : daysBetween(claim.date, late.today) - late.terms;
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
-  return periods === 0 ? 0n : dueOn(figure * BigInt(periods), late.pct(claim.date), roundsHalfUp(claim, late));
+  const dueBy = claim.dueBy ?? addDays(claim.date, late.terms);
+  const halfUp = roundsHalfUp(claim, late);
+  // one charge per full 30 days overdue: the late percent in force on that boundary date of the figure, each rounded
+  let total = 0n;
+  for (let n = 1; n <= periods; n++) {
+    const pct = late.pct(addDays(dueBy, 30 * n));
+    if (hundredths(pct) === 0n) continue;
+    total += dueOn(figure, pct, halfUp);
+  }
+  return total;
 }
 
 /** A claim's due in hundredths: the one fixed when it was settled (its late charge frozen in); otherwise its figure —

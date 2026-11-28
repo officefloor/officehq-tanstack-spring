@@ -134,8 +134,9 @@ public class ClaimFigures {
         return figure == null ? null : figure.add(lateChargeOf(sheetId, claim, figure));
     }
 
-    /** An OPEN (or PENDING) claim's late charge: the late percent in force on its date of {@code figure} for every full 30 days its due-by (fixed
-     *  when it was created) is before the sheet's today, rounded by the claim's {@link #rounding}; never bound by a statement, it follows the
+    /** An OPEN (or PENDING) claim's late charge: for every full 30 days its due-by (fixed
+     *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure},
+     *  rounded by the claim's {@link #rounding}, the charges added up; never bound by a statement, it follows the
      *  sheet's today. Zero when not overdue. */
     private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
@@ -152,8 +153,16 @@ public class ClaimFigures {
         LocalDate dueBy = claim.getDueBy();
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
         if (periods <= 0) return zero;
-        return figure.multiply(latePct(sheetId, claim.getDate())).multiply(BigDecimal.valueOf(periods))
-                .movePointLeft(2).setScale(2, rounding(sheetId, claim));
+        // one charge per full 30 days overdue: the late percent in force on that boundary (the due-by plus 30, 60, 90 ...
+        // days) of the figure, each rounded like the claim, the charges added up
+        RoundingMode mode = rounding(sheetId, claim);
+        BigDecimal total = zero;
+        for (long n = 1; n <= periods; n++) {
+            BigDecimal pct = latePct(sheetId, dueBy.plusDays(30 * n));
+            if (pct.signum() == 0) continue;
+            total = total.add(figure.multiply(pct).movePointLeft(2).setScale(2, mode));
+        }
+        return total;
     }
 
     /** The claim's live due: its amount at the person's grade's rate in force on the claim's date, rounded by its {@link #rounding},
