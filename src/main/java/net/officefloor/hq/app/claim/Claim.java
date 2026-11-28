@@ -88,6 +88,10 @@ public class Claim {
     @Column(name = "proofs", nullable = false)
     private int proofs;
 
+    /** How many of the claim's proofs are photos; the rest are receipts. */
+    @Column(name = "proof_photos", nullable = false)
+    private int proofPhotos;
+
     /** The number of the claim this one was split from; none unless it was split off another. */
     @Column(name = "split_from", length = 120)
     private String splitFrom;
@@ -172,6 +176,7 @@ public class Claim {
         c.dueTerms = dueTerms;
         c.deferredUntil = deferredUntil;
         c.proofs = proofs;
+        c.proofPhotos = proofPhotos;
         c.splitFrom = splitFrom;
         c.lateEntry = lateEntry;
         c.remindedOn = remindedOn;
@@ -356,9 +361,30 @@ public class Claim {
         return proofs;
     }
 
-    /** Raise the claim's proofs count by one. */
-    public void addProof() {
+    /** How many of the claim's proofs are receipts. */
+    public int getProofReceipts() {
+        return proofs - proofPhotos;
+    }
+
+    /** How many of the claim's proofs are photos. */
+    public int getProofPhotos() {
+        return proofPhotos;
+    }
+
+    /** How many of the claim's proofs are of a kind (receipt or photo). */
+    public int getProofsOfKind(String kind) {
+        return PROOF_PHOTO.equals(kind) ? proofPhotos : PROOF_RECEIPT.equals(kind) ? getProofReceipts() : 0;
+    }
+
+    public static final String PROOF_RECEIPT = "receipt";
+    public static final String PROOF_PHOTO = "photo";
+
+    /** Raise the claim's proofs count by one, a proof of the kind given (receipt or photo; none: a receipt). */
+    public void addProof(String kind) {
         proofs++;
+        if (PROOF_PHOTO.equals(kind)) {
+            proofPhotos++;
+        }
     }
 
     public String getSplitFrom() {

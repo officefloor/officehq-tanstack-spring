@@ -21,6 +21,8 @@ public final class Settings {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    /** The proof kinds: a comma separated list of kinds (receipt, photo), not dated; none: no kind needed. */
+    public static final String PROOF_KINDS = "proof-kinds";
     /** The review threshold: an amount (two decimals), dated like the floor; none: no review. */
     public static final String REVIEW_THRESHOLD = "review-threshold";
     /** Grace days: a whole number, not dated; none: off. */
@@ -172,6 +174,13 @@ public final class Settings {
     public BigDecimal proofThresholdFor(String grade, LocalDate on) {
         BigDecimal own = gradeProofThresholdOn(grade, on);
         return own != null ? own : proofThresholdOn(on);
+    }
+
+    /** The sheet's proof kinds (not dated), in the order listed; none set: empty. */
+    public List<String> proofKinds() {
+        String v = valueOn(PROOF_KINDS, null);
+        return v == null ? List.of() : java.util.Arrays.stream(v.split(",")).map(String::trim)
+                .filter(k -> !k.isEmpty()).toList();
     }
 
     /** The note threshold in force on a date; none: no threshold. */

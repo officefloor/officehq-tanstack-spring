@@ -750,7 +750,7 @@ public class ClaimService {
      * in a closed period.
      */
     @Transactional
-    public Claim addProof(String sheetId, Long id, String by) {
+    public Claim addProof(String sheetId, Long id, String kind, String by) {
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         if (claim.getStatus() == ClaimStatus.SETTLED || claim.getStatus() == ClaimStatus.VOID
@@ -761,9 +761,14 @@ public class ClaimService {
         periods.requireOpenOn(sheetId, claim.getPeriodDate());
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        claim.addProof();
+        claim.addProof(kind);
         Claim saved = claims.saveAndFlush(claim);
-        auditClaim("CLAIM_PROOF_ADDED", sheetId, by, person, claim, claim.getNumber(), "proofs", claim.getProofs());
+        if (kind == null) {
+            auditClaim("CLAIM_PROOF_ADDED", sheetId, by, person, claim, claim.getNumber(), "proofs", claim.getProofs());
+        } else {
+            auditClaim("CLAIM_PROOF_ADDED", sheetId, by, person, claim, claim.getNumber(), "proofs", claim.getProofs(),
+                    "kind", kind);
+        }
         return saved;
     }
 
@@ -835,13 +840,22 @@ public class ClaimService {
     /**
      * A claim whose due is above the proof threshold in force on its date (its person's grade's own when
      * set, else the sheet's) cannot be settled or approved
-     * while it has no proofs (409); a due of n/a and no threshold need none.
+     * while it has no proofs, nor while the sheet's proof kinds are set and it lacks a proof of one of
+     * them (409); a due of n/a and no threshold need none.
      */
     private void requireProofs(String sheetId, Person person, Claim claim, BigDecimal due) {
         BigDecimal threshold = sheets.proofThreshold(sheetId, person.gradeOn(claim.getDate()), claim.getDate());
-        if (threshold != null && due != null && due.compareTo(threshold) > 0 && claim.getProofs() == 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "a claim with a due above the proof threshold needs a proof first");
+        if (threshold != null && due != null && due.compareTo(threshold) > 0) {
+            if (claim.getProofs() == 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "a claim with a due above the proof threshold needs a proof first");
+            }
+            for (String kind : sheets.proofKinds(sheetId)) {
+                if (claim.getProofsOfKind(kind) == 0) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "a claim with a due above the proof threshold needs a " + kind + " proof first");
+                }
+            }
         }
     }
 

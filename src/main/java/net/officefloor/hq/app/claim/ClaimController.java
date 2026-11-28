@@ -39,7 +39,7 @@ public class ClaimController {
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason, List<String> comments,
-            Long settleBatch, List<String> lines, Long addedSeq, boolean waived) {
+            Long settleBatch, List<String> lines, Long addedSeq, boolean waived, int proofsReceipt, int proofsPhoto) {
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
             return of(c, c.getDate(), log, comments, List.of(), today);
@@ -72,7 +72,8 @@ public class ClaimController {
                     log.stream().map(e -> new StatusChange(e.getStatus(), e.getOn())).toList(), c.getSplitFrom(),
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason(),
                     comments.stream().map(ClaimComment::line).toList(), c.getSettleBatch(),
-                    lines.stream().map(ClaimLine::line).toList(), c.getAddedSeq(), c.isWaived());
+                    lines.stream().map(ClaimLine::line).toList(), c.getAddedSeq(), c.isWaived(),
+                    c.getProofReceipts(), c.getProofPhotos());
         }
     }
 
@@ -361,11 +362,21 @@ public class ClaimController {
         return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.SETTLED, body.by().trim()));
     }
 
+    /** A proof's kind (receipt or photo; blank: none chosen, a receipt) and who adds it. */
+    public record ProofForm(@Size(max = 30) @Pattern(regexp = "\\s*(receipt|photo)?\\s*") String kind,
+            @NotBlank @Size(max = 100) String by) {
+
+        /** The kind chosen; none when blank. */
+        String kindValue() {
+            return kind == null || kind.isBlank() ? null : kind.trim();
+        }
+    }
+
     /** Raise a claim's proofs count by one (not a SETTLED or VOID claim, nor one dated in a closed period). */
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
-            @Valid @RequestBody ByForm body) {
-        return view(sheet, service.addProof(sheet.trim(), id, body.by().trim()));
+            @Valid @RequestBody ProofForm body) {
+        return view(sheet, service.addProof(sheet.trim(), id, body.kindValue(), body.by().trim()));
     }
 
     /** A comment on a claim: its text (blank is refused) and who writes it. */

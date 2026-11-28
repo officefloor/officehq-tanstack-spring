@@ -44,7 +44,7 @@ public class SheetController {
             Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, String reviewThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
-            String rounding, Integer escalateAfter, Integer reviewSla) {
+            String rounding, Integer escalateAfter, Integer reviewSla, String proofKinds) {
         static SheetView of(Sheet s, Settings settings) {
             LocalDate today = s.getToday();
             Map<String, Integer> gradeTerms = new LinkedHashMap<>();
@@ -85,7 +85,7 @@ public class SheetController {
                     settings.fiscalStartMonth(),
                     settings.alertThreshold() == null ? null : settings.alertThreshold().toPlainString(),
                     settings.valueOn(Settings.ROUNDING, today), settings.escalateAfter(),
-                    settings.reviewSla());
+                    settings.reviewSla(), String.join(",", settings.proofKinds()));
         }
     }
 
@@ -221,6 +221,27 @@ public class SheetController {
             }
             return String.join(",", java.util.Arrays.stream(value.trim().split(","))
                     .map(r -> r.trim().toLowerCase()).toList());
+        }
+    }
+
+    /** The proof kinds' new value: a comma separated list of kinds (receipt, photo), or blank: none. */
+    public record ProofKindsForm(
+            @Size(max = 100) @Pattern(regexp = "\\s*([A-Za-z]+(\\s*,\\s*[A-Za-z]+)*)?\\s*") String value,
+            @NotBlank @Size(max = 100) String by) {
+
+        @AssertTrue(message = "each entry must be a proof kind (receipt or photo)")
+        public boolean isKinds() {
+            return kindsValue() == null || java.util.Arrays.stream(kindsValue().split(","))
+                    .allMatch(k -> k.equals("receipt") || k.equals("photo"));
+        }
+
+        /** The kinds, trimmed, lower case and comma separated, each once; none when blank. */
+        String kindsValue() {
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            return String.join(",", java.util.Arrays.stream(value.trim().split(","))
+                    .map(k -> k.trim().toLowerCase()).distinct().toList());
         }
     }
 
@@ -433,6 +454,13 @@ public class SheetController {
     public SheetView setPerm(@PathVariable @NotBlank @Size(max = 100) String id,
             @PathVariable String action, @Valid @RequestBody PermForm body) {
         return view(service.setUndated(id.trim(), Settings.PERM_PREFIX + action, body.rolesValue(), body.by().trim()));
+    }
+
+    /** Change the sheet's proof kinds (a comma separated list of receipt and photo; blank: none); not dated. */
+    @PutMapping("/{id}/settings/proof-kinds")
+    public SheetView setProofKinds(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody ProofKindsForm body) {
+        return view(service.setUndated(id.trim(), Settings.PROOF_KINDS, body.kindsValue(), body.by().trim()));
     }
 
     /** Change the sheet's grace days (a whole number of days, 0 to 36500; blank: off); not dated. */

@@ -117,9 +117,13 @@ function ClaimActions({
     },
   });
   const submitDefer = useSubmitOnce(defer);
-  // raise the claim's proofs count by one (refused for a settled or void claim, or one whose due-by is in a closed period)
+  // raise the claim's proofs count by one, a proof of the kind chosen (none chosen: a receipt; refused for a
+  // settled or void claim, or one whose due-by is in a closed period)
+  const [proofKind, setProofKind] = useState('');
   const proof = useMutation({
-    mutationFn: () => postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/proof`, { by: user }),
+    mutationFn: (kind: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/proof`, kind ? { by: user, kind } : { by: user }),
+    onSuccess: () => setProofKind(''),
     onSettled: async () => {
       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
@@ -266,7 +270,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
-    submitProof(undefined);
+    submitProof(proofKind);
   };
   const commentClaim = () => {
     setEditRefused(false);
@@ -517,6 +521,18 @@ function ClaimActions({
       <button type="button" data-testid="claim-defer" disabled={defer.isPending} onClick={deferClaim}>
         Defer
       </button>
+      <select
+        data-testid="claim-proof-kind"
+        value={proofKind}
+        onChange={(e) => {
+          setProofKind(e.target.value);
+          proof.reset();
+        }}
+      >
+        <option value="">Proof kind (receipt)</option>
+        <option value="receipt">receipt</option>
+        <option value="photo">photo</option>
+      </select>
       <button type="button" data-testid="claim-proof" disabled={proof.isPending} onClick={addProof}>
         Add proof
       </button>
@@ -804,6 +820,8 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</td>
               <td data-testid="claim-reminded">{c.remindedOn ?? ''}</td>
               <td data-testid="claim-proofs">{c.proofs ?? 0}</td>
+              <td data-testid="claim-proofs-receipt">{c.proofsReceipt ?? (c.proofs ?? 0) - (c.proofsPhoto ?? 0)}</td>
+              <td data-testid="claim-proofs-photo">{c.proofsPhoto ?? 0}</td>
               <td data-testid="claim-opened-by">{c.openedBy ?? ''}</td>
               <td data-testid="claim-late-entry">{c.lateEntry ? 'yes' : 'no'}</td>
               <td data-testid="claim-period">{periodOf(periods.data ?? [], claimPeriodDate(c))?.name ?? ''}</td>

@@ -220,6 +220,12 @@ public class SheetService {
         return settings(sheetId).proofThresholdOn(on);
     }
 
+    /** The sheet's proof kinds (not dated): each needs a proof on a claim above the proof threshold; none set: empty. */
+    @Transactional(readOnly = true)
+    public java.util.List<String> proofKinds(String sheetId) {
+        return settings(sheetId).proofKinds();
+    }
+
     /** The proof threshold for a grade on a date (a claim's date): the grade's own when set, else the sheet's; none means no threshold. */
     @Transactional(readOnly = true)
     public BigDecimal proofThreshold(String sheetId, String grade, LocalDate on) {
