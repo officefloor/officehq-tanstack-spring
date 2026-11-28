@@ -1,0 +1,380 @@
+diff --git a/src/main/frontend/features/claims/personClaims.slot.tsx b/src/main/frontend/features/claims/personClaims.slot.tsx
+index 5aa03f56..51aa3c71 100644
+--- a/src/main/frontend/features/claims/personClaims.slot.tsx
++++ b/src/main/frontend/features/claims/personClaims.slot.tsx
+@@ -75,6 +75,8 @@ function ClaimActions({
+   // the reason a void is made with, chosen from the sheet's list (needed while the list is not empty)
+   const voidReasons = useVoidReasons();
+   const [voidReason, setVoidReason] = useState('');
++  // settle as of a date (blank: now): the frozen figure is the claim's due as it stood at the end of that day
++  const [settleOn, setSettleOn] = useState('');
+   const act = useMutation({
+     mutationFn: (action: StatusAction) =>
+       postJson<Claim>(
+@@ -83,11 +85,14 @@ function ClaimActions({
+           ? { by: user, reason: reason.trim() }
+           : action === 'void'
+             ? { by: user, reason: voidReason }
+-            : { by: user },
++            : action === 'settle' && settleOn.trim()
++              ? { by: user, on: settleOn.trim() }
++              : { by: user },
+       ),
+     onSuccess: (_data, action) => {
+       if (action === 'reject') setReason('');
+       if (action === 'void') setVoidReason('');
++      if (action === 'settle') setSettleOn('');
+     },
+     onSettled: async () => {
+       await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+@@ -501,6 +506,15 @@ function ClaimActions({
+       <button type="button" data-testid="claim-review" disabled={act.isPending} onClick={() => run('review')}>
+         Review
+       </button>
++      <input
++        data-testid="claim-settle-date"
++        placeholder="Settle as of (yyyy-mm-dd)"
++        value={settleOn}
++        onChange={(e) => {
++          setSettleOn(e.target.value);
++          act.reset();
++        }}
++      />
+       <button type="button" data-testid="claim-settle" disabled={act.isPending} onClick={() => run('settle')}>
+         Settle
+       </button>
+@@ -772,7 +786,7 @@ function ClaimActions({
+       )}
+       {act.isError && (
+         <span data-testid="claim-error">
+-          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a draft claim can be deleted, and a deleted claim restored to a draft only on the sheet's today it was deleted; a void or deleted claim cannot otherwise change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. While the sheet has void reasons, a claim is voided only with a reason chosen from them. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty. A claim whose due is above the review threshold goes to review when opened: only a steward can review it, which opens it; while in review it cannot be edited, settled or split, but it can be voided.
++          A draft claim can be opened or voided, an open claim settled (by someone other than who opened it; a clerk settling one whose due is above the clerk limit makes it pending) or voided; a pending claim approved (by a steward other than who opened it), rejected with a reason, or voided; a settled claim can only be re-settled by a steward, or voided by a steward within 7 days of its settlement; a draft claim can be deleted, and a deleted claim restored to a draft only on the sheet's today it was deleted; a void or deleted claim cannot otherwise change, nor can a claim whose due-by is in a closed period. Opening, settling and voiding are open to the roles the permission matrix allows. While the sheet has void reasons, a claim is voided only with a reason chosen from them. A claim whose due is above the proof threshold cannot be settled or approved until it has a proof. A claim whose due is above the note threshold cannot be opened while its note is empty. A claim whose due is above the review threshold goes to review when opened: only a steward can review it, which opens it; while in review it cannot be edited, settled or split, but it can be voided. A claim settled as of a date is settled at its due as it stood at the end of that date: the date (yyyy-mm-dd) must be on or before the sheet's today, and the claim must have existed then.
+         </span>
+       )}
+     </>
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+index 9daf0d91..6b4ae5c3 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimController.java
+@@ -11,6 +11,7 @@ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.util.List;
+ import java.util.Map;
++import net.officefloor.hq.app.history.AsOfRunner;
+ import net.officefloor.hq.app.role.ViewerGoesThrough;
+ import org.springframework.http.HttpStatus;
+ import net.officefloor.hq.app.rollup.RollupService;
+@@ -233,8 +234,10 @@ public class ClaimController {
+ 
+     private final ClaimService service;
+     private final ClaimBulkService bulk;
++    private final AsOfRunner asOf;
+ 
+-    public ClaimController(ClaimService service, ClaimBulkService bulk) {
++    public ClaimController(ClaimService service, ClaimBulkService bulk, AsOfRunner asOf) {
++        this.asOf = asOf;
+         this.service = service;
+         this.bulk = bulk;
+     }
+@@ -373,11 +376,44 @@ public class ClaimController {
+         return view(sheet, service.restore(sheet.trim(), id, body.by().trim()));
+     }
+ 
+-    /** Settle an OPEN claim (a clerk above the clerk limit makes it PENDING). */
++    /** Who is settling a claim, and the date it is settled as of (blank: now). */
++    public record SettleForm(@NotBlank @Size(max = 100) String by, @Size(max = 20) String on) {
++
++        LocalDate onValue() {
++            if (on == null || on.isBlank()) {
++                return null;
++            }
++            try {
++                return LocalDate.parse(on.trim());
++            } catch (DateTimeParseException e) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the date must be yyyy-mm-dd");
++            }
++        }
++    }
++
++    /**
++     * Settle an OPEN claim (a clerk above the clerk limit makes it PENDING). As of a date on or before
++     * the sheet's today, the frozen figure is the claim's due as it stood at the end of that date, as
++     * the as-of view works it out; a date after today, or a claim not on the sheet then, is refused (409).
++     */
+     @PostMapping("/claims/{id}/settle")
+     public ClaimView settle(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+-            @Valid @RequestBody ByForm body) {
+-        return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.SETTLED, body.by().trim()));
++            @Valid @RequestBody SettleForm body) {
++        String sheetId = sheet.trim();
++        LocalDate on = body.onValue();
++        if (on == null) {
++            return view(sheet, service.changeStatus(sheetId, id, ClaimStatus.SETTLED, body.by().trim()));
++        }
++        LocalDate today = service.todayOf(sheetId);
++        if (today == null || on.isAfter(today)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the date is after the sheet's today");
++        }
++        ClaimService.DueThen then = asOf.run(sheetId, on, () -> service.dueThen(sheetId, id))
++                .orElse(new ClaimService.DueThen(false, null));
++        if (!then.existed()) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim was not on the sheet then");
++        }
++        return view(sheet, service.settleAsOf(sheetId, id, body.by().trim(), on, then.due()));
+     }
+ 
+     /** A proof's kind (receipt or photo; blank: none chosen, a receipt) and who adds it. */
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index 7478eee4..b907e0c5 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -518,6 +518,51 @@ public class ClaimService {
+      */
+     private Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by, String reason,
+             boolean judgedElsewhere) {
++        return changeStatus(sheetId, id, next, by, reason, judgedElsewhere, null);
++    }
++
++    /** A claim's due as it stood at the end of a date (see {@link #dueThen}): whether it existed then, and its due. */
++    public record DueThen(boolean existed, BigDecimal due) {
++    }
++
++    /**
++     * The claim's due as the sheet stands within the caller's transaction (an as-of read puts the
++     * sheet as it stood at the end of a date in place, that date as its today): whether the claim
++     * was on the sheet, and its due then (null: n/a).
++     */
++    @Transactional
++    public DueThen dueThen(String sheetId, Long id) {
++        Claim claim = claims.findByIdAndSheetId(id, sheetId).orElse(null);
++        if (claim == null || claim.getStatus() == ClaimStatus.DELETED) {
++            return new DueThen(false, null);
++        }
++        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId).orElse(null);
++        if (person == null) {
++            return new DueThen(false, null);
++        }
++        return new DueThen(true, dueNow(sheetId, person, claim));
++    }
++
++    /**
++     * Settle an OPEN claim as of a date on or before the sheet's today, exactly as a settle does but
++     * frozen at {@code due} — the claim's due as it stood at the end of that date (see
++     * {@link #dueThen}) — and its CLAIM_SETTLED line ending with {@code on=<date>}. Refused (409) for
++     * a date after the sheet's today.
++     */
++    @Transactional
++    public Claim settleAsOf(String sheetId, Long id, String by, LocalDate on, BigDecimal due) {
++        if (on.isAfter(sheets.today(sheetId))) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "the date is after the sheet's today");
++        }
++        return changeStatus(sheetId, id, ClaimStatus.SETTLED, by, null, false, new SettleAsOf(on, due));
++    }
++
++    /** A settle as of a date: the date, and the claim's due then. */
++    private record SettleAsOf(LocalDate on, BigDecimal due) {
++    }
++
++    private Claim changeStatus(String sheetId, Long id, ClaimStatus next, String by, String reason,
++            boolean judgedElsewhere, SettleAsOf asOf) {
+         RollupService.Snapshot before = rollup.snapshot(sheetId);
+         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+@@ -553,7 +598,8 @@ public class ClaimService {
+         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         // the due the claim has now, while still OPEN (so with its late charge)
+-        BigDecimal due = next == ClaimStatus.SETTLED ? dueNow(sheetId, person, claim) : null;
++        BigDecimal due = next != ClaimStatus.SETTLED ? null
++                : asOf != null ? asOf.due() : dueNow(sheetId, person, claim);
+         if (next == ClaimStatus.SETTLED && !judgedElsewhere) {
+             requireProofs(sheetId, person, claim, due);
+         }
+@@ -604,7 +650,12 @@ public class ClaimService {
+         };
+         logStatus(sheetId, person, saved, by);
+         if (next == ClaimStatus.SETTLED) {
+-            auditClaim(event, sheetId, by, person, claim, number, "due", shown(claim.getSettledDue()));
++            if (asOf != null) {
++                auditClaim(event, sheetId, by, person, claim, number, "due", shown(claim.getSettledDue()),
++                        "on", asOf.on());
++            } else {
++                auditClaim(event, sheetId, by, person, claim, number, "due", shown(claim.getSettledDue()));
++            }
+             watches.notifyWatchers(sheetId, by, person, number);
+         } else {
+             List<Object> extra = new ArrayList<>();
+diff --git a/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java b/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
+index 9d65c131..700bf90f 100644
+--- a/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
++++ b/src/main/java/net/officefloor/hq/app/history/AsOfFilter.java
+@@ -10,13 +10,8 @@ import java.nio.charset.StandardCharsets;
+ import java.time.LocalDate;
+ import java.time.format.DateTimeParseException;
+ import java.util.Optional;
+-import java.util.concurrent.ConcurrentHashMap;
+-import java.util.concurrent.locks.ReentrantLock;
+-import net.officefloor.hq.app.sheet.SheetRepository;
+ import org.springframework.http.HttpStatus;
+ import org.springframework.stereotype.Component;
+-import org.springframework.transaction.PlatformTransactionManager;
+-import org.springframework.transaction.support.TransactionTemplate;
+ import org.springframework.web.filter.OncePerRequestFilter;
+ 
+ /**
+@@ -33,19 +28,10 @@ public class AsOfFilter extends OncePerRequestFilter {
+     public static final String HEADER = "X-As-Of";
+     private static final String PREFIX = "/api/sheets/";
+ 
+-    private final HistoryService history;
+-    private final SheetTables tables;
+-    private final SheetRepository sheets;
+-    private final TransactionTemplate tx;
+-    /** One as-of read of a sheet at a time: each puts the same rows in place. */
+-    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
++    private final AsOfRunner runner;
+ 
+-    public AsOfFilter(HistoryService history, SheetTables tables, SheetRepository sheets,
+-            PlatformTransactionManager transactions) {
+-        this.history = history;
+-        this.tables = tables;
+-        this.sheets = sheets;
+-        this.tx = new TransactionTemplate(transactions);
++    public AsOfFilter(AsOfRunner runner) {
++        this.runner = runner;
+     }
+ 
+     @Override
+@@ -76,41 +62,23 @@ public class AsOfFilter extends OncePerRequestFilter {
+             response.sendError(HttpStatus.CONFLICT.value(), "the sheet is shown as of a date: nothing can be changed");
+             return;
+         }
+-        Optional<LocalDate> today = sheets.findById(sheetId).map(s -> s.getToday());
+-        if (today.isEmpty()) {
+-            chain.doFilter(request, response);
++        Optional<Exception> failed = runner.run(sheetId, asOf, () -> {
++            try {
++                chain.doFilter(request, response);
++                return Optional.<Exception>empty();
++            } catch (IOException | ServletException e) {
++                return Optional.<Exception>of(e);
++            }
++        }).orElse(null);
++        if (failed == null) {
++            chain.doFilter(request, response); // no such sheet: nothing to show as of a date
+             return;
+         }
+-        // today not past the date: the sheet as it stands; else its rows as they stood then (none: empty)
+-        boolean live = !today.get().isAfter(asOf);
+-        String dumped = live ? null : history.tablesAsOf(sheetId, asOf).orElse(null);
+-        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
+-        lock.lock();
+-        AsOfContext.set(asOf);
+-        try {
+-            Exception failed = tx.execute(status -> {
+-                status.setRollbackOnly();
+-                if (live) {
+-                    tables.moveToday(sheetId, asOf);
+-                } else {
+-                    tables.restore(sheetId, dumped, asOf);
+-                }
+-                try {
+-                    chain.doFilter(request, response);
+-                    return null;
+-                } catch (IOException | ServletException e) {
+-                    return e;
+-                }
+-            });
+-            if (failed instanceof IOException io) {
++        if (failed.isPresent()) {
++            if (failed.get() instanceof IOException io) {
+                 throw io;
+             }
+-            if (failed instanceof ServletException se) {
+-                throw se;
+-            }
+-        } finally {
+-            AsOfContext.clear();
+-            lock.unlock();
++            throw (ServletException) failed.get();
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/history/AsOfRunner.java b/src/main/java/net/officefloor/hq/app/history/AsOfRunner.java
+new file mode 100644
+index 00000000..2ab35c28
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/history/AsOfRunner.java
+@@ -0,0 +1,72 @@
++package net.officefloor.hq.app.history;
++
++import java.time.LocalDate;
++import java.util.Optional;
++import java.util.concurrent.ConcurrentHashMap;
++import java.util.concurrent.locks.ReentrantLock;
++import java.util.function.Supplier;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.TransactionDefinition;
++import org.springframework.transaction.support.TransactionTemplate;
++
++/**
++ * Works something out from a sheet as it stood at the end of a date, exactly as the as-of view
++ * (see {@link AsOfFilter}) shows it: the date standing in for the sheet's today, the sheet's rows as
++ * they stood then put in place of its live ones (or the live rows, while the sheet's today has not
++ * passed the date) within a transaction that is always rolled back. Nothing is stored or audited.
++ *
++ * <p>Must be called outside any transaction of the caller's (it puts the sheet's rows in place in a
++ * transaction of its own).
++ */
++@Component
++public class AsOfRunner {
++
++    private final HistoryService history;
++    private final SheetTables tables;
++    private final SheetRepository sheets;
++    private final TransactionTemplate tx;
++    /** One as-of read of a sheet at a time: each puts the same rows in place. */
++    private final ConcurrentHashMap<String, ReentrantLock> locks = new ConcurrentHashMap<>();
++
++    public AsOfRunner(HistoryService history, SheetTables tables, SheetRepository sheets,
++            PlatformTransactionManager transactions) {
++        this.history = history;
++        this.tables = tables;
++        this.sheets = sheets;
++        this.tx = new TransactionTemplate(transactions);
++        this.tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
++    }
++
++    /**
++     * The work's result from the sheet as it stood at the end of the date; none when the sheet does
++     * not exist (the work is not run).
++     */
++    public <T> Optional<T> run(String sheetId, LocalDate asOf, Supplier<T> work) {
++        Optional<LocalDate> today = sheets.findById(sheetId).map(s -> s.getToday());
++        if (today.isEmpty()) {
++            return Optional.empty();
++        }
++        // today not past the date: the sheet as it stands; else its rows as they stood then (none: empty)
++        boolean live = !today.get().isAfter(asOf);
++        String dumped = live ? null : history.tablesAsOf(sheetId, asOf).orElse(null);
++        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
++        lock.lock();
++        AsOfContext.set(asOf);
++        try {
++            return Optional.ofNullable(tx.execute(status -> {
++                status.setRollbackOnly();
++                if (live) {
++                    tables.moveToday(sheetId, asOf);
++                } else {
++                    tables.restore(sheetId, dumped, asOf);
++                }
++                return work.get();
++            }));
++        } finally {
++            AsOfContext.clear();
++            lock.unlock();
++        }
++    }
++}
