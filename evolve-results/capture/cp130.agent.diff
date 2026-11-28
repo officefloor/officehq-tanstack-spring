@@ -1,0 +1,72 @@
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 2d07de33..469bf88e 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -99,6 +99,11 @@ export function sumKnown(values: string[]): string {
+   return show(values.filter((v) => v !== NA).reduce((t, v) => t + hundredths(v), 0n));
+ }
+ 
++/** One two-decimal value less another, exactly ("-1.50" when lower). */
++export function difference(value: string, less: string): string {
++  return show(hundredths(value) - hundredths(less));
++}
++
+ /**
+  * Equal shares of 100.00 for a number of parties, in order: each 100.00 / count rounded half to even
+  * to two decimals, the remainder (100.00 less the shares added up) going to the first.
+diff --git a/src/main/frontend/features/summary/summary.slot.tsx b/src/main/frontend/features/summary/summary.slot.tsx
+index 08528014..f1d459bb 100644
+--- a/src/main/frontend/features/summary/summary.slot.tsx
++++ b/src/main/frontend/features/summary/summary.slot.tsx
+@@ -1,7 +1,7 @@
+ import { HomeMain } from '../../slots/defs/homeMain';
+ import { GRADES, gradeOn, usePeople } from '../people/people';
+ import { heldIds, isActive, useClaims } from '../claims/claims';
+-import { sumKnown, useRateByGrade, useRates } from '../rates/rates';
++import { difference, sumKnown, useRateByGrade, useRates } from '../rates/rates';
+ import { personDueTotal } from '../rates/rates.slot';
+ import { periodDueTotal } from '../periods/periods.slot';
+ import { usePeriods } from '../periods/periods';
+@@ -11,7 +11,8 @@ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+ // The sheet's summary, computed from the very figures the lists show so every figure agrees with
+ // them: per grade, the people on it today (retired people excluded), their due-totals added up
+ // (an n/a adds nothing) and how many of them are active; per period, its due-total as the periods
+-// list shows it; per status, how many of the sheet's claims have it; per reason on the sheet's list
++// list shows it, and its change from the period before it by start date (its due-total less that
++// one's; the earliest period shows nothing); per status, how many of the sheet's claims have it; per reason on the sheet's list
+ // of void reasons, how many VOID claims were voided with it.
+ 
+ export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+@@ -31,6 +32,13 @@ function Summary() {
+   if (!ready) return <section data-testid="summary" />;
+ 
+   const active = people.data.filter((p) => !p.retired);
++  const periodDue = new Map(
++    periods.data.map((p) => [p.id, periodDueTotal(p, people.data, claims.data, rates.data, byGrade, floor, late)]),
++  );
++  const byStart = [...periods.data].sort((a, b) => a.from.localeCompare(b.from) || a.id - b.id);
++  const periodChange = new Map(
++    byStart.map((p, i) => [p.id, i === 0 ? '' : difference(periodDue.get(p.id)!, periodDue.get(byStart[i - 1].id)!)]),
++  );
+   const held = heldIds(people.data);
+   return (
+     <section data-testid="summary">
+@@ -66,6 +74,7 @@ function Summary() {
+           <tr>
+             <th>Period</th>
+             <th>Due</th>
++            <th>Change</th>
+           </tr>
+         </thead>
+         <tbody>
+@@ -73,8 +82,9 @@ function Summary() {
+             <tr key={p.id} data-testid={`summary-period-${p.name}`}>
+               <td>{p.name}</td>
+               <td data-testid={`summary-period-${p.name}-due-total`}>
+-                {periodDueTotal(p, people.data, claims.data, rates.data, byGrade, floor, late)}
++                {periodDue.get(p.id)}
+               </td>
++              <td data-testid={`summary-period-${p.name}-change`}>{periodChange.get(p.id)}</td>
+             </tr>
+           ))}
+         </tbody>
