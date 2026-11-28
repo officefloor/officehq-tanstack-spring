@@ -1,0 +1,128 @@
+diff --git a/src/main/frontend/features/plans/plans.slot.tsx b/src/main/frontend/features/plans/plans.slot.tsx
+index 934651e8..71d599fc 100644
+--- a/src/main/frontend/features/plans/plans.slot.tsx
++++ b/src/main/frontend/features/plans/plans.slot.tsx
+@@ -22,7 +22,7 @@ const EMPTY: Form = { amount: '', start: '', every: '', day: '', end: '', sheet:
+ 
+ // One plan: what it makes, whether it is paused, and buttons that pause and resume it (pausing a
+ // paused plan or resuming a running one is refused and shows the plan's error), an entry and a save
+-// button that change its amount from now on (a bad amount is refused), and its changes, oldest first.
++// button that change its amount from now on and on its DRAFT claims (a bad amount is refused), and its changes, oldest first.
+ function PlanItem({ plan: p }: { plan: PlanRow }) {
+   const [user] = useCurrentUser();
+   const [sheet] = useCurrentSheet();
+@@ -41,7 +41,8 @@ function PlanItem({ plan: p }: { plan: PlanRow }) {
+       postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/plans/${p.id}/amount`, { amount: a.trim(), by: user }),
+     onSuccess: async () => {
+       setAmount('');
+-      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
++      // the plan's DRAFT claims take the new amount too: the sheet's claims and totals are re-read
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
+     },
+   });
+   const runAmount = useRowAction(`plan-${p.id}`, changeAmount);
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanDateRepository.java b/src/main/java/net/officefloor/hq/app/plan/PlanDateRepository.java
+index a70f7d01..ecb4557c 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanDateRepository.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanDateRepository.java
+@@ -8,5 +8,7 @@ public interface PlanDateRepository extends JpaRepository<PlanDate, Long> {
+ 
+     List<PlanDate> findBySheetId(String sheetId);
+ 
++    List<PlanDate> findByPlanIdOrderByOnDateAsc(Long planId);
++
+     boolean existsByPlanIdAndOnDate(Long planId, LocalDate onDate);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/plan/PlanService.java b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+index 7b0acc54..ec09f5d3 100644
+--- a/src/main/java/net/officefloor/hq/app/plan/PlanService.java
++++ b/src/main/java/net/officefloor/hq/app/plan/PlanService.java
+@@ -11,7 +11,9 @@ import java.util.List;
+ import java.util.Map;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.claim.Claim;
++import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.claim.ClaimService;
++import net.officefloor.hq.app.claim.ClaimStatus;
+ import net.officefloor.hq.app.person.Person;
+ import net.officefloor.hq.app.person.PersonRepository;
+ import net.officefloor.hq.app.role.RoleService;
+@@ -51,6 +53,7 @@ public class PlanService {
+     private final PlanChangeRepository changes;
+     private final PersonRepository people;
+     private final ClaimService claims;
++    private final ClaimRepository claimStore;
+     private final SheetService sheets;
+     private final SheetRepository sheetStore;
+     private final RoleService roles;
+@@ -59,6 +62,7 @@ public class PlanService {
+ 
+     public PlanService(PlanRepository plans, PlanDateRepository dates, PlanPauseRepository pauses,
+             PlanChangeRepository changes, PersonRepository people, ClaimService claims,
++            ClaimRepository claimStore,
+             SheetService sheets, SheetRepository sheetStore, RoleService roles, Audit audit,
+             PlatformTransactionManager transactionManager) {
+         this.plans = plans;
+@@ -67,6 +71,7 @@ public class PlanService {
+         this.changes = changes;
+         this.people = people;
+         this.claims = claims;
++        this.claimStore = claimStore;
+         this.sheets = sheets;
+         this.sheetStore = sheetStore;
+         this.roles = roles;
+@@ -154,22 +159,41 @@ public class PlanService {
+     }
+ 
+     /**
+-     * Change a plan's amount as of the sheet's today: the claims generated from then on take it, the
+-     * ones already generated keep theirs. A negative amount is refused (409).
++     * Change a plan's amount as of the sheet's today: the claims generated from then on take it, and
++     * the claims it has already generated that are still DRAFT take it too, each edited as the claim
++     * form would (its date, note and other fields kept, in plan-date order, writing CLAIM_EDITED);
++     * claims in any other status keep theirs. Each draft is edited in its own transaction, so one the
++     * claim form refuses (held open by another user, in a closed period, ...) keeps its amount. A
++     * negative amount is refused (409).
+      */
+-    @Transactional
+     public void changeAmount(String sheetId, Long planId, BigDecimal amount, String by) {
+-        Plan plan = plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
+-        if (amount.signum() < 0) {
+-            throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's amount cannot be negative");
++        Plan plan = transactions.execute(tx -> {
++            Plan p = plans.findById(planId).filter(x -> x.getSheetId().equals(sheetId))
++                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
++            if (amount.signum() < 0) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's amount cannot be negative");
++            }
++            p.changeAmount(amount);
++            plans.saveAndFlush(p);
++            changes.saveAndFlush(new PlanChange(sheetId, planId, sheets.today(sheetId), amount));
++            String name = people.findByIdAndSheetId(p.getPersonId(), sheetId).map(Person::getName).orElse("");
++            audit.change("PLAN_CHANGED", sheetId, by, "name", name, "start", p.getStartDate(),
++                    "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
++            return p;
++        });
++        String claimSheet = plan.getTargetSheetId() != null ? plan.getTargetSheetId() : sheetId;
++        for (PlanDate made : dates.findByPlanIdOrderByOnDateAsc(planId)) {
++            Claim claim = claimStore.findByIdAndSheetId(made.getClaimId(), claimSheet).orElse(null);
++            if (claim == null || claim.getStatus() != ClaimStatus.DRAFT) {
++                continue;
++            }
++            try {
++                transactions.executeWithoutResult(tx -> claims.edit(claimSheet, claim.getId(), amount,
++                        claim.getDate(), claim.getNote(), claim.getCorrects(), claim.getRef(), claim.getTags(), by));
++            } catch (ResponseStatusException refused) {
++                // the claim form refuses this edit: the draft keeps its amount
++            }
+         }
+-        plan.changeAmount(amount);
+-        plans.saveAndFlush(plan);
+-        changes.saveAndFlush(new PlanChange(sheetId, planId, sheets.today(sheetId), amount));
+-        String name = people.findByIdAndSheetId(plan.getPersonId(), sheetId).map(Person::getName).orElse("");
+-        audit.change("PLAN_CHANGED", sheetId, by, "name", name, "start", plan.getStartDate(),
+-                "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+     }
+ 
+     /**
