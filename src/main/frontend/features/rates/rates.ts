@@ -66,16 +66,26 @@ export function fixed(claim: { settledDue: string | null; stated: boolean }): bo
   return claim.settledDue !== null || claim.stated;
 }
 
+/** Whether a claim keeps a fixed figure that is not n/a: settled at one, or bound to one by its person's statement. */
+export function keepsFigure(claim: { settledDue: string | null; stated: boolean; statedDue: string | null }): boolean {
+  return claim.settledDue !== null || (claim.stated && claim.statedDue !== null);
+}
+
 /** A claim's due figure in hundredths: the one fixed when it was settled; otherwise the one its person's latest
- *  statement bound it to; otherwise live — its amount at its grade's rate in force on the claim's date — or
+ *  statement bound it to; otherwise live — its amount at its grade's rate in force on the claim's date, raised to
+ *  the sheet's floor (a two-decimal value) — or
  *  undefined when no rate of the grade applies then (or the bound figure was n/a). */
 export function claimDue(
   claim: { amount: string; date: string; settledDue: string | null; stated: boolean; statedDue: string | null },
   grade: Grade | undefined,
   rates: Rate[] | undefined,
+  floor: string,
 ): bigint | undefined {
   if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const rate = grade === undefined ? undefined : rateOn(rates, grade, claim.date);
-  return rate === undefined ? undefined : dueOn(hundredths(claim.amount), rate);
+  if (rate === undefined) return undefined;
+  const due = dueOn(hundredths(claim.amount), rate);
+  const least = hundredths(floor);
+  return due < least ? least : due;
 }

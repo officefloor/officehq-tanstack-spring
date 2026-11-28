@@ -65,7 +65,7 @@ public class StatementService {
         List<Claim> counted = mine.stream().filter(c -> c.getStatus().counts()).toList();
 
         boolean rateToday = rates.inForce(sheetId, person.getGrade(), today).isPresent();
-        boolean anyFixed = counted.stream().anyMatch(ClaimService::fixed);
+        boolean anyFixed = counted.stream().anyMatch(ClaimService::keepsFigure);
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : mine) {
             if (c.getStatus().counts()) {

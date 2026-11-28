@@ -3,29 +3,76 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
-import { LIMIT, ROLES, rolesKey, settingsKey, useRoles, useSettings, type RoleRow, type Settings } from './settings';
+import {
+  DEFAULT_FLOOR,
+  FLOOR,
+  LIMIT,
+  ROLES,
+  SETTING_KEYS,
+  rolesKey,
+  settingsKey,
+  useRoles,
+  useSettings,
+  type RoleRow,
+  type Settings,
+} from './settings';
 
-// The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit).
+type Key = (typeof SETTING_KEYS)[number];
+type Fields = Record<Key, string>;
+const EMPTY: Fields = { 'clerk-limit': '', floor: '' };
+const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, floor: FLOOR };
+
+// The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit) and the floor (the
+// least live due a claim has). Save saves the settings whose field was visited, each recorded even when unchanged.
 function SettingsPanel({ sheet }: { sheet: string }) {
   const qc = useQueryClient();
   const settings = useSettings(sheet);
-  const [limit, setLimit] = useState('');
-  const current = settings.data?.values['clerk-limit'] ?? null;
+  const [fields, setFields] = useState<Fields>(EMPTY);
+  const [touched, setTouched] = useState<Set<Key>>(new Set());
+  const current = (k: Key) => settings.data?.values[k] ?? (k === 'floor' ? DEFAULT_FLOOR : null);
+
+  const touch = (k: Key) => setTouched((t) => (t.has(k) ? t : new Set(t).add(k)));
 
   const submitOnce = useSubmitOnce();
   const save = useMutation({
-    mutationFn: (value: string) => {
-      if (!LIMIT.test(value)) return Promise.reject(new Error('limit'));
-      return putJson<Settings>(`/api/sheets/${encodeURIComponent(sheet)}/settings/clerk-limit`, {
-        value: value === '' ? null : value,
-      });
+    mutationFn: async (changes: [Key, string][]) => {
+      if (changes.some(([k, v]) => !VALID[k].test(v))) throw new Error('setting');
+      let saved: Settings | undefined;
+      for (const [k, v] of changes) {
+        saved = await putJson<Settings>(`/api/sheets/${encodeURIComponent(sheet)}/settings/${k}`, {
+          value: v === '' ? null : v,
+        });
+      }
+      return saved;
     },
     onSuccess: async (saved) => {
-      setLimit('');
-      qc.setQueryData(settingsKey(sheet), saved);
+      setFields(EMPTY);
+      setTouched(new Set());
+      if (saved) qc.setQueryData(settingsKey(sheet), saved);
       await qc.invalidateQueries({ queryKey: settingsKey(sheet) });
     },
   });
+
+  const field = (k: Key, label: string, placeholder: string) => (
+    <>
+      <label>
+        {label}{' '}
+        <input
+          data-testid={`setting-${k}`}
+          placeholder={placeholder}
+          value={fields[k]}
+          onFocus={() => touch(k)}
+          onChange={(e) => {
+            const value = e.target.value;
+            setFields((f) => ({ ...f, [k]: value }));
+            touch(k);
+            save.reset();
+          }}
+        />
+      </label>{' '}
+      now: <span data-testid={`setting-${k}-current`}>{current(k) ?? ''}</span>{' '}
+    </>
+  );
 
   return (
     <section data-testid="settings">
@@ -33,31 +80,21 @@ function SettingsPanel({ sheet }: { sheet: string }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          const changes = SETTING_KEYS.filter((k) => touched.has(k)).map((k): [Key, string] => [k, fields[k].trim()]);
           submitOnce(() => {
             save.reset();
-            return save.mutateAsync(limit.trim());
+            return save.mutateAsync(changes);
           });
         }}
       >
-        <label>
-          Clerk limit{' '}
-          <input
-            data-testid="setting-clerk-limit"
-            placeholder="0.00 (blank: no limit)"
-            value={limit}
-            onChange={(e) => {
-              setLimit(e.target.value);
-              save.reset();
-            }}
-          />
-        </label>{' '}
-        now: <span data-testid="setting-clerk-limit-current">{current ?? ''}</span>{' '}
+        {field('clerk-limit', 'Clerk limit', '0.00 (blank: no limit)')}
+        {field('floor', 'Floor', '0.00')}
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            {' '}Enter a clerk limit with up to two decimals, or leave it blank for no limit.
+            {' '}Enter a clerk limit with up to two decimals (blank: no limit), and a floor with up to two decimals.
           </span>
         )}
       </form>

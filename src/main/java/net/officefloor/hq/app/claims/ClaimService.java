@@ -144,6 +144,11 @@ public class ClaimService {
         return claim.getSettledDue() != null || claim.isStated();
     }
 
+    /** Whether a claim keeps a fixed figure that is not n/a — settled at one, or bound to one by a statement. */
+    public static boolean keepsFigure(Claim claim) {
+        return claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null);
+    }
+
     /** Refused (409, nothing written) when the claim would be dated after its person's retirement date. */
     private static void requireNotRetired(Person person, LocalDate on) {
         if (person.retiredBefore(on)) {

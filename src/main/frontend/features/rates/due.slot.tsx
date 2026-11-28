@@ -3,19 +3,21 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { counts, useClaims, type Claim } from '../claims/claims';
 import { usePeople, type Person } from '../people/people';
 import { useSheetToday } from '../sheet/today';
-import { NA, claimDue, fixed, format, rateOn, useRates, type Rate } from './rates';
+import { useFloor } from '../settings/settings';
+import { NA, claimDue, format, keepsFigure, rateOn, useRates, type Rate } from './rates';
 
 /** A person's due-total in hundredths: the sum of their counted (OPEN and SETTLED; SETTLED only while held) claims' already-rounded due
  *  figures — a settled claim's fixed figure, else the figure a statement bound it to, otherwise its live due — 0.00
  *  with nothing that counts. It is undefined (n/a) when their grade has no rate in force on the sheet's today, unless
  *  a counted claim keeps a fixed (settled or stated) figure:
  *  then it is the sum of the figures there are. */
-function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined): bigint | undefined {
+function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+                   floor: string): bigint | undefined {
   const held = person.held ? new Set([person.id]) : undefined;
   const mine = claims.filter((c) => c.personId === person.id && counts(c, held));
   const rateToday = rateOn(rates, person.grade, today);
-  if (rateToday === undefined && !mine.some(fixed)) return undefined;
-  return mine.reduce((s, c) => s + (claimDue(c, person.grade, rates) ?? 0n), 0n);
+  if (rateToday === undefined && !mine.some(keepsFigure)) return undefined;
+  return mine.reduce((s, c) => s + (claimDue(c, person.grade, rates, floor) ?? 0n), 0n);
 }
 
 function DueHead() {
@@ -29,7 +31,8 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
   const rates = useRates(sheet);
   const person = people.data?.find((p) => p.id === personId);
   const today = useSheetToday(sheet);
-  const due = person && personDue(person, claims.data ?? [], rates.data, today);
+  const floor = useFloor(sheet);
+  const due = person && personDue(person, claims.data ?? [], rates.data, today, floor);
   return <td data-testid="person-due-total">{due === undefined ? NA : format(due)}</td>;
 }
 
@@ -38,8 +41,9 @@ function DueTotal({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const claims = useClaims(sheet);
   const rates = useRates(sheet).data;
+  const floor = useFloor(sheet);
   const today = useSheetToday(sheet);
-  const total = (people.data ?? []).reduce((s, p) => s + (personDue(p, claims.data ?? [], rates, today) ?? 0n), 0n);
+  const total = (people.data ?? []).reduce((s, p) => s + (personDue(p, claims.data ?? [], rates, today, floor) ?? 0n), 0n);
   return (
     <p>
       Due total: <strong data-testid="rollup-due-total">{format(total)}</strong>

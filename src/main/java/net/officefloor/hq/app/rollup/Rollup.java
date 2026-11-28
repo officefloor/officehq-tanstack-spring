@@ -73,7 +73,7 @@ public class Rollup {
                 claimed = claimed.add(c.getAmount());
                 BigDecimal f = figures.figureOf(sheetId, p, c);
                 if (f != null) due = due.add(f);
-                anyFixed |= c.getSettledDue() != null || c.isStated();
+                anyFixed |= c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null);
             }
             boolean rateToday = rates.inForce(sheetId, p.getGrade(), today).isPresent();
             BigDecimal shownDue = rateToday || anyFixed ? due : null;

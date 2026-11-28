@@ -3,6 +3,7 @@ package net.officefloor.hq.app.settings;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import net.officefloor.hq.app.rollup.Rollup;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -15,10 +16,12 @@ public class SettingService {
     private final SettingRepository settings;
     private final UserRoleRepository roles;
     private final SheetService sheets;
+    private final Rollup rollup;
     private final ApplicationEventPublisher events;
 
-    public SettingService(SettingRepository settings, UserRoleRepository roles, SheetService sheets,
+    public SettingService(SettingRepository settings, UserRoleRepository roles, SheetService sheets, Rollup rollup,
                           ApplicationEventPublisher events) {
+        this.rollup = rollup;
         this.settings = settings;
         this.roles = roles;
         this.sheets = sheets;
@@ -37,14 +40,17 @@ public class SettingService {
         return value(sheetId, Setting.CLERK_LIMIT).map(BigDecimal::new);
     }
 
-    /** Save a setting (null: blank); recorded even when the value is unchanged. */
+    /** Save a setting (null: blank); recorded even when the value is unchanged. A change of the floor moves live dues,
+     *  so the roll-up figures it moved are audited after it. */
     @Transactional
     public Setting set(String sheetId, String user, String key, String value) {
         sheets.load(sheetId, user);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         Setting s = settings.findById(new Setting.Key(sheetId, key)).orElseGet(() -> new Setting(sheetId, key, value));
         s.setValue(value);
         Setting saved = settings.saveAndFlush(s);
         events.publishEvent(SettingChanged.setting(user, saved));
+        rollup.audit(sheetId, user, before);
         return saved;
     }
 

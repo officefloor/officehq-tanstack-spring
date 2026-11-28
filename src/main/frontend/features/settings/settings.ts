@@ -7,7 +7,10 @@ export type Settings = { values: Record<string, string | null> };
 /** A role the sheet gives a user name; a name with none is a clerk. */
 export type RoleRow = { user: string; role: string };
 
-export const SETTING_KEYS = ['clerk-limit'] as const;
+export const SETTING_KEYS = ['clerk-limit', 'floor'] as const;
+
+/** The floor a sheet starts with. */
+export const DEFAULT_FLOOR = '1.00';
 export const ROLES = ['clerk', 'steward'] as const;
 
 /** Under ['sheet', id], so loading the sheet re-reads them from the store. */
@@ -30,3 +33,11 @@ export function useRoles(sheet: string) {
 
 /** A clerk limit the form accepts: blank (no limit) or an amount with up to two decimals. */
 export const LIMIT = /^(\d{1,10}(\.\d{1,2})?)?$/;
+
+/** A floor the form accepts: an amount with up to two decimals. */
+export const FLOOR = /^\d{1,10}(\.\d{1,2})?$/;
+
+/** The sheet's floor: the least live due a claim has, as shown (two decimals). */
+export function useFloor(sheet: string): string {
+  return useSettings(sheet).data?.values['floor'] ?? DEFAULT_FLOOR;
+}

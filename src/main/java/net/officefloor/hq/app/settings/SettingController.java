@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The sheet's settings (the clerk limit) and the role it gives each user name (clerk unless made a steward). */
+/** The sheet's settings (the clerk limit, the floor) and the role it gives each user name (clerk unless made a steward). */
 @RestController
 @RequestMapping("/api/sheets/{sheet}")
 public class SettingController {
@@ -33,7 +33,7 @@ public class SettingController {
         static RoleView of(UserRole r) { return new RoleView(r.getUserName(), r.getRole().label()); }
     }
 
-    /** A setting's value: blank (null) or, for the clerk limit, an amount with up to two decimals. */
+    /** A setting's value: an amount with up to two decimals; the clerk limit may also be blank (null). */
     public record SettingForm(@Size(max = 200) String value) {}
 
     /** A user name and a role: clerk or steward. */
@@ -53,6 +53,7 @@ public class SettingController {
         CurrentUser.require(session);
         Map<String, String> values = new TreeMap<>();
         values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
+        values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
         return new SettingsView(values);
     }
 
@@ -60,8 +61,14 @@ public class SettingController {
     public SettingsView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable String key,
                             @Valid @RequestBody SettingForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        if (!Setting.CLERK_LIMIT.equals(key)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
+        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
+        }
         String raw = body.value() == null ? "" : body.value().trim();
+        // the floor always has a value: an amount with up to two decimals
+        if (Setting.FLOOR.equals(key) && raw.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the floor is an amount");
+        }
         String value = null;
         if (!raw.isEmpty()) {
             if (!raw.matches(AMOUNT)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not an amount");

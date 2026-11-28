@@ -20,6 +20,12 @@ public class Setting {
     /** The clerk limit: the largest due (two decimals) a clerk may settle; blank: no limit. */
     public static final String CLERK_LIMIT = "clerk-limit";
 
+    /** The floor: the least live due (two decimals) a claim has; never set: {@link #DEFAULT_FLOOR}. */
+    public static final String FLOOR = "floor";
+
+    /** The floor a sheet starts with. */
+    public static final String DEFAULT_FLOOR = "1.00";
+
     @Id
     @Column(name = "sheet_id")
     private String sheetId;
