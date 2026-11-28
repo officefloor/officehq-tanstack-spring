@@ -1,0 +1,815 @@
+diff --git a/src/main/frontend/features/statements/statement.slot.tsx b/src/main/frontend/features/statements/statement.slot.tsx
+index cb72ea7f..bdc3d5be 100644
+--- a/src/main/frontend/features/statements/statement.slot.tsx
++++ b/src/main/frontend/features/statements/statement.slot.tsx
+@@ -1,3 +1,4 @@
++import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { deleteJson, postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+@@ -12,16 +13,19 @@ function StatementHead() {
+ }
+ 
+ // A person's statements: how many have been taken, the last one's due-total and date, and the button that takes
+-// one — binding their counted claims to the figures they have now.
++// one — binding their counted claims to the figures they have now, or (a date given beside it, on or before the sheet's
++// today) to the figures they had at the end of that date.
+ function PersonStatement({ sheet, personId }: { sheet: string; personId: number }) {
+   const qc = useQueryClient();
+   const statements = useStatements(sheet);
+   const mine = (statements.data ?? []).filter((s) => s.personId === personId);
+   const last = mine.at(-1);
+   const once = useSubmitOnce();
++  const [asOf, setAsOf] = useState('');
+   const take = useMutation({
+-    mutationFn: () =>
+-      postJson<Statement>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/statements`, {}),
++    mutationFn: (date: string) =>
++      postJson<Statement>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/statements`,
++        date.trim() === '' ? {} : { asOf: date.trim() }),
+     onSuccess: async () => {
+       await Promise.all([
+         qc.invalidateQueries({ queryKey: statementsKey(sheet) }),
+@@ -50,6 +54,16 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number
+       <span data-testid="person-statement-count">{mine.length}</span>{' '}
+       <span data-testid="person-stated-total">{last ? (last.dueTotal ?? NA) : ''}</span>{' '}
+       <span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}
++      <input
++        type="date"
++        aria-label="Statement as of"
++        data-testid="person-statement-asof"
++        value={asOf}
++        onChange={(e) => {
++          setAsOf(e.target.value);
++          take.reset();
++        }}
++      />{' '}
+       <button
+         type="button"
+         data-testid="person-statement"
+@@ -59,7 +73,10 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number
+             take.reset();
+             cancel.reset();
+             rowActionTaken();
+-            return take.mutateAsync();
++            // the date goes with this press only: a later press without one takes the statement now
++            const date = asOf;
++            setAsOf('');
++            return take.mutateAsync(date);
+           })
+         }
+       >
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+index 2298d105..98d28589 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimFigures.java
+@@ -32,6 +32,36 @@ public class ClaimFigures {
+         this.claims = claims;
+     }
+ 
++    /** What a claim's figure is worked out from: the sheet's today, its settings, its rates and its numbered claims —
++     *  as they are now ({@link #live}), or as they stood at the end of a past day (a statement as of a date). */
++    public interface Book {
++        /** The date that stands in for the sheet's today. */
++        LocalDate today();
++        /** The sheet's policy date (blank: {@link #today}). */
++        LocalDate policyDate();
++        /** The date of the sheet's claim with this number, if any. */
++        java.util.Optional<LocalDate> dateOfClaimNumbered(String number);
++        /** A dated setting's value in force on a date; empty when blank or nothing is recorded on or before it. */
++        java.util.Optional<String> dated(String key, LocalDate on);
++        /** A grade's rate in force on a date. */
++        java.util.Optional<net.officefloor.hq.app.rates.Rate> rateInForce(net.officefloor.hq.app.people.Grade grade, LocalDate on);
++    }
++
++    /** The sheet as it is now. */
++    public Book live(String sheetId) {
++        return new Book() {
++            public LocalDate today() { return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now); }
++            public LocalDate policyDate() { return ClaimFigures.this.policyDate(sheetId); }
++            public java.util.Optional<LocalDate> dateOfClaimNumbered(String number) {
++                return claims.findFirstBySheetIdAndNumber(sheetId, number).map(Claim::getDate);
++            }
++            public java.util.Optional<String> dated(String key, LocalDate on) { return dated.on(sheetId, key, on); }
++            public java.util.Optional<net.officefloor.hq.app.rates.Rate> rateInForce(net.officefloor.hq.app.people.Grade grade, LocalDate on) {
++                return rates.inForce(sheetId, grade, on);
++            }
++        };
++    }
++
+     /** The sheet's policy date: the date set, or (blank) the sheet's today. */
+     public LocalDate policyDate(String sheetId) {
+         String v = settings.findById(new Setting.Key(sheetId, Setting.POLICY_DATE)).map(Setting::getValue).orElse(null);
+@@ -41,21 +71,32 @@ public class ClaimFigures {
+ 
+     /** The date that decides how a claim rounds: its own date, or for a correction the date of the claim it corrects. */
+     public LocalDate roundDate(Claim claim) {
++        return roundDate(live(claim.getSheetId()), claim);
++    }
++
++    static LocalDate roundDate(Book book, Claim claim) {
+         if (claim.getCorrects() == null) return claim.getDate();
+-        return claims.findFirstBySheetIdAndNumber(claim.getSheetId(), claim.getCorrects())
+-                .map(Claim::getDate).orElse(claim.getDate());
++        return book.dateOfClaimNumbered(claim.getCorrects()).orElse(claim.getDate());
+     }
+ 
+     /** How the claim's live figures round: half up when its {@link #roundDate rounding date} is before the sheet's
+      *  policy date, otherwise half to even. */
+     public RoundingMode rounding(String sheetId, Claim claim) {
+-        return roundDate(claim).isBefore(policyDate(sheetId)) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
++        return rounding(live(sheetId), claim);
++    }
++
++    static RoundingMode rounding(Book book, Claim claim) {
++        return roundDate(book, claim).isBefore(book.policyDate()) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
+     }
+ 
+     /** The sheet's late percent in force on a date (a claim's date): charged on an overdue claim's figure for every full
+      *  30 days overdue (0.00 before any is recorded). */
+     public BigDecimal latePct(String sheetId, LocalDate on) {
+-        return new BigDecimal(dated.on(sheetId, Setting.LATE_PCT, on).orElse(Setting.DEFAULT_LATE_PCT));
++        return latePct(live(sheetId), on);
++    }
++
++    static BigDecimal latePct(Book book, LocalDate on) {
++        return new BigDecimal(book.dated(Setting.LATE_PCT, on).orElse(Setting.DEFAULT_LATE_PCT));
+     }
+ 
+     /** The sheet's terms in days in force on a date: a claim of that date is due by it plus these (14 before any is recorded). */
+@@ -81,7 +122,11 @@ public class ClaimFigures {
+ 
+     /** The sheet's floor in force on a date (a claim's date): the least live due a claim has (1.00 before any is recorded). */
+     public BigDecimal floor(String sheetId, LocalDate on) {
+-        return new BigDecimal(dated.on(sheetId, Setting.FLOOR, on).orElse(Setting.DEFAULT_FLOOR));
++        return floor(live(sheetId), on);
++    }
++
++    static BigDecimal floor(Book book, LocalDate on) {
++        return new BigDecimal(book.dated(Setting.FLOOR, on).orElse(Setting.DEFAULT_FLOOR));
+     }
+ 
+     /** Whether the claim counts in the live totals (claimed, due-totals, the sheet's totals, a period's total): an OPEN or
+@@ -123,58 +168,69 @@ public class ClaimFigures {
+      *  sheet's floor in force on its date and its {@link #boundFigureOf figure} plus its {@link #lateCharge late charge}
+      *  (a correction: its figure alone, no floor and no charge). Null when the figure is n/a. */
+     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
++        return figureOf(live(sheetId), person, claim);
++    }
++
++    /** {@link #figureOf} worked out from {@code book}. */
++    public static BigDecimal figureOf(Book book, Person person, Claim claim) {
+         if (claim.getSettledDue() != null) return claim.getSettledDue();
+-        BigDecimal figure = boundFigureOf(sheetId, person, claim);
++        BigDecimal figure = boundFigureOf(book, person, claim);
+         if (figure == null) return null;
+-        return floored(sheetId, claim, figure.add(lateCharge(sheetId, claim, figure)));
++        return floored(book, claim, figure.add(lateCharge(book, claim, figure)));
+     }
+ 
+     /** The figure under a claim's due, which a statement binds: the figure its person's latest statement bound it to;
+      *  otherwise its rate figure (no floor). Null when that figure is n/a. (A settled claim: its settled due.) */
+     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
++        return boundFigureOf(live(sheetId), person, claim);
++    }
++
++    /** {@link #boundFigureOf} worked out from {@code book}. */
++    public static BigDecimal boundFigureOf(Book book, Person person, Claim claim) {
+         if (claim.getSettledDue() != null) return claim.getSettledDue();
+         // a PENDING claim is not bound by a statement: it shows its live figure until approved or rejected
+         if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) return claim.getStatedDue();
+-        return dueOn(sheetId, person, claim);
++        return dueOn(book, person, claim);
+     }
+ 
+     /** The due the claim would have today as an OPEN claim bound by no statement: the greater of the floor in force on
+      *  its date and its rate figure plus the late charge it would carry today. Null when that figure is n/a. */
+     public BigDecimal openFigureOf(String sheetId, Person person, Claim claim) {
+-        BigDecimal figure = dueOn(sheetId, person, claim);
+-        return figure == null ? null : floored(sheetId, claim, figure.add(lateChargeOf(sheetId, claim, figure)));
++        Book book = live(sheetId);
++        BigDecimal figure = dueOn(book, person, claim);
++        return figure == null ? null : floored(book, claim, figure.add(lateChargeOf(book, claim, figure)));
+     }
+ 
+     /** A due raised to the sheet's floor in force on the claim's date (a correction has no floor). */
+-    private BigDecimal floored(String sheetId, Claim claim, BigDecimal due) {
+-        return claim.isCorrection() ? due : due.max(floor(sheetId, claim.getDate()));
++    private static BigDecimal floored(Book book, Claim claim, BigDecimal due) {
++        return claim.isCorrection() ? due : due.max(floor(book, claim.getDate()));
+     }
+ 
+     /** An OPEN (or PENDING) claim's late charge: for every full 30 days its due-by (fixed
+      *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure},
+      *  rounded by the claim's {@link #rounding}, the charges added up; never bound by a statement, it follows the
+      *  sheet's today. Zero when not overdue. */
+-    private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
++    private static BigDecimal lateCharge(Book book, Claim claim, BigDecimal figure) {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+         if (!claim.getStatus().isOpen()) return zero;
+-        return lateChargeOf(sheetId, claim, figure);
++        return lateChargeOf(book, claim, figure);
+     }
+ 
+     /** The late charge on {@code figure} as though the claim were open (none on a correction). */
+-    private BigDecimal lateChargeOf(String sheetId, Claim claim, BigDecimal figure) {
++    private static BigDecimal lateChargeOf(Book book, Claim claim, BigDecimal figure) {
+         BigDecimal zero = BigDecimal.ZERO.setScale(2);
+         if (claim.isCorrection()) return zero;
+-        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
++        LocalDate today = book.today();
+         if (claim.deferredOn(today)) return zero; // a deferred claim is not overdue
+         LocalDate dueBy = claim.getDueBy();
+         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
+         if (periods <= 0) return zero;
+         // one charge per full 30 days overdue: the late percent in force on that boundary (the due-by plus 30, 60, 90 ...
+         // days) of the figure, each rounded like the claim, the charges added up
+-        RoundingMode mode = rounding(sheetId, claim);
++        RoundingMode mode = rounding(book, claim);
+         BigDecimal total = zero;
+         for (long n = 1; n <= periods; n++) {
+-            BigDecimal pct = latePct(sheetId, dueBy.plusDays(30 * n));
++            BigDecimal pct = latePct(book, dueBy.plusDays(30 * n));
+             if (pct.signum() == 0) continue;
+             total = total.add(figure.multiply(pct).movePointLeft(2).setScale(2, mode));
+         }
+@@ -183,10 +239,10 @@ public class ClaimFigures {
+ 
+     /** The claim's rate figure: its amount at the person's grade's rate in force on the claim's date, rounded by its
+      *  {@link #rounding} (no floor); null when no rate of the grade applies on that date. */
+-    private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
++    private static BigDecimal dueOn(Book book, Person person, Claim claim) {
+         BigDecimal amount = claim.getAmount();
+-        RoundingMode mode = rounding(sheetId, claim);
+-        return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
++        RoundingMode mode = rounding(book, claim);
++        return book.rateInForce(person.gradeOn(claim.getDate()), claim.getDate())
+                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, mode))
+                 .orElse(null);
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 83c1d44f..270a4086 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -527,6 +527,11 @@ public class ClaimService {
+         return figures.figureOf(sheetId, person, claim);
+     }
+ 
++    /** The sheet as it is now, as a claim's figure is worked out from it. */
++    public ClaimFigures.Book live(String sheetId) {
++        return figures.live(sheetId);
++    }
++
+     /** The figure under a claim's due, which a statement binds: its due without its late charge. */
+     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
+         return figures.boundFigureOf(sheetId, person, claim);
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index c4a245c2..b6baba5f 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -48,6 +48,7 @@ public class SheetService {
+     public Sheet setToday(String id, String user, LocalDate today) {
+         Sheet sheet = load(id, user);
+         Rollup.Snapshot before = rollup.snapshot(id);
++        if (!today.equals(sheet.getToday())) events.publishEvent(new TodayChanging(id, sheet.getToday()));
+         sheet.setToday(today);
+         Sheet saved = sheets.saveAndFlush(sheet);
+         events.publishEvent(new TodayChanged(id, user));
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/TodayChanging.java b/src/main/java/net/officefloor/hq/app/sheet/TodayChanging.java
+new file mode 100644
+index 00000000..059a84ec
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/sheet/TodayChanging.java
+@@ -0,0 +1,7 @@
++package net.officefloor.hq.app.sheet;
++
++import java.time.LocalDate;
++
++/** The sheet's today is about to move off {@code from} (nothing changed yet): published inside the change, so a
++ *  listener may record the sheet as it stood at the end of that day. */
++public record TodayChanging(String sheetId, LocalDate from) {}
+diff --git a/src/main/java/net/officefloor/hq/app/statements/AsOfStore.java b/src/main/java/net/officefloor/hq/app/statements/AsOfStore.java
+new file mode 100644
+index 00000000..cb6d4ccf
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/statements/AsOfStore.java
+@@ -0,0 +1,184 @@
++package net.officefloor.hq.app.statements;
++
++import java.sql.Date;
++import java.sql.PreparedStatement;
++import java.sql.Statement;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Optional;
++import net.officefloor.hq.app.claims.Claim;
++import net.officefloor.hq.app.claims.ClaimFigures;
++import net.officefloor.hq.app.claims.ClaimStatus;
++import net.officefloor.hq.app.people.Grade;
++import net.officefloor.hq.app.people.Person;
++import net.officefloor.hq.app.rates.Rate;
++import net.officefloor.hq.app.settings.Setting;
++import net.officefloor.hq.app.sheet.TodayChanging;
++import org.springframework.context.event.EventListener;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.jdbc.support.GeneratedKeyHolder;
++import org.springframework.stereotype.Component;
++import org.springframework.transaction.annotation.Propagation;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * The sheet as it stood at the end of a past day, for a statement taken as of that date. As the sheet's today moves off
++ * a day, everything a claim's figure is worked out from (the claims, the people with their grades, holds, retirements
++ * and terms, the rates, the dated settings and the policy date) is recorded as it stands then: it holds every change
++ * made while the today was on or before that day, and none made later.
++ */
++@Component
++public class AsOfStore {
++
++    /** A claim as it stood then, with its id. */
++    public record Held(long id, Claim claim) {}
++
++    /** The sheet as it stood at the end of {@code book.today()}: its people by id and their claims, oldest first. */
++    public record State(ClaimFigures.Book book, Map<Long, Person> people, List<Held> claims) {}
++
++    private final JdbcTemplate jdbc;
++
++    public AsOfStore(JdbcTemplate jdbc) {
++        this.jdbc = jdbc;
++    }
++
++    /** Record the sheet as it stands at the end of the day the today is moving off. */
++    @EventListener
++    @Transactional(propagation = Propagation.MANDATORY)
++    public void onTodayChanging(TodayChanging changing) {
++        String sheetId = changing.sheetId();
++        String policy = jdbc.query("select setting_value from sheet_setting where sheet_id = ? and setting_key = ?",
++                rs -> rs.next() ? rs.getString(1) : null, sheetId, Setting.POLICY_DATE);
++        GeneratedKeyHolder key = new GeneratedKeyHolder();
++        jdbc.update(con -> {
++            PreparedStatement ps = con.prepareStatement(
++                    "insert into asof_mark (sheet_id, end_of, policy_date) values (?, ?, ?)",
++                    Statement.RETURN_GENERATED_KEYS);
++            ps.setString(1, sheetId);
++            ps.setDate(2, Date.valueOf(changing.from()));
++            ps.setString(3, policy);
++            return ps;
++        }, key);
++        long mark = ((Number) key.getKeyList().get(0).values().iterator().next()).longValue();
++        jdbc.update("insert into asof_claim (mark_id, claim_id, person_id, amount, claim_date, status, settled_due, stated,"
++                + " stated_due, corrects, number_label, due_by, deferred_until) select ?, id, person_id, amount, claim_date,"
++                + " status, settled_due, stated, stated_due, corrects, number_label, due_by, deferred_until from claim"
++                + " where sheet_id = ?", mark, sheetId);
++        jdbc.update("insert into asof_person (mark_id, person_id, name, retired_from, terms)"
++                + " select ?, id, name, retired_from, terms from person where sheet_id = ?", mark, sheetId);
++        jdbc.update("insert into asof_person_grade (mark_id, person_id, from_date, grade) select ?, g.person_id,"
++                + " g.from_date, g.grade from person_grade g join person p on p.id = g.person_id where p.sheet_id = ?",
++                mark, sheetId);
++        jdbc.update("insert into asof_person_hold (mark_id, person_id, from_date, to_date) select ?, h.person_id,"
++                + " h.from_date, h.to_date from person_hold h join person p on p.id = h.person_id where p.sheet_id = ?",
++                mark, sheetId);
++        jdbc.update("insert into asof_rate (mark_id, grade, from_date, to_date, rate)"
++                + " select ?, grade, from_date, to_date, rate from rate where sheet_id = ?", mark, sheetId);
++        jdbc.update("insert into asof_setting (mark_id, setting_key, from_date, setting_value)"
++                + " select ?, setting_key, from_date, setting_value from sheet_setting_dated where sheet_id = ?",
++                mark, sheetId);
++    }
++
++    /** The sheet as it stood at the end of {@code asOf}, a date before its today: the latest record made at or before
++     *  that day; before any, an empty sheet. */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public State at(String sheetId, LocalDate asOf) {
++        List<Long> marks = jdbc.query("select id from asof_mark where sheet_id = ? and end_of <= ? order by id desc",
++                (rs, n) -> rs.getLong(1), sheetId, Date.valueOf(asOf));
++        Long mark = marks.isEmpty() ? null : marks.get(0);
++        String policy = mark == null ? null : jdbc.queryForObject(
++                "select policy_date from asof_mark where id = ?", String.class, mark);
++
++        // the people, with their grades and holds
++        Map<Long, Person> people = new LinkedHashMap<>();
++        Map<Long, List<Object[]>> grades = new HashMap<>();
++        if (mark != null) {
++            jdbc.query("select person_id, from_date, grade from asof_person_grade where mark_id = ?", rs -> {
++                grades.computeIfAbsent(rs.getLong(1), k -> new ArrayList<>())
++                        .add(new Object[]{toDate(rs.getDate(2)), Grade.valueOf(rs.getString(3))});
++            }, mark);
++            jdbc.query("select person_id, name, retired_from, terms from asof_person where mark_id = ? order by person_id",
++                    rs -> {
++                        long id = rs.getLong(1);
++                        List<Object[]> gs = new ArrayList<>(grades.getOrDefault(id, List.of()));
++                        gs.sort(Comparator.comparing(g -> (LocalDate) g[0], Comparator.nullsFirst(Comparator.naturalOrder())));
++                        Grade first = gs.isEmpty() ? Grade.A : (Grade) gs.get(0)[1];
++                        Person p = new Person(sheetId, rs.getString(2), first);
++                        for (int i = 1; i < gs.size(); i++) p.gradeFrom((LocalDate) gs.get(i)[0], (Grade) gs.get(i)[1]);
++                        p.setRetiredFrom(toDate(rs.getDate(3)));
++                        int terms = rs.getInt(4);
++                        p.setTerms(rs.wasNull() ? null : terms);
++                        people.put(id, p);
++                    }, mark);
++            jdbc.query("select person_id, from_date, to_date from asof_person_hold where mark_id = ?", rs -> {
++                Person p = people.get(rs.getLong(1));
++                if (p != null) p.hold(toDate(rs.getDate(2)), toDate(rs.getDate(3)));
++            }, mark);
++        }
++
++        // the claims, oldest first, and the date of each numbered one
++        List<Held> claims = new ArrayList<>();
++        Map<String, LocalDate> numbered = new HashMap<>();
++        if (mark != null) {
++            jdbc.query("select claim_id, person_id, amount, claim_date, status, settled_due, stated, stated_due, corrects,"
++                    + " number_label, due_by, deferred_until from asof_claim where mark_id = ? order by claim_id", rs -> {
++                Claim c = new Claim(sheetId, rs.getLong(2), rs.getBigDecimal(3), toDate(rs.getDate(4)), "",
++                        toDate(rs.getDate(11)));
++                c.setStatus(ClaimStatus.valueOf(rs.getString(5)));
++                c.setSettledDue(rs.getBigDecimal(6));
++                c.bind(rs.getBoolean(7), rs.getBigDecimal(8));
++                c.setCorrects(rs.getString(9));
++                c.setDeferredUntil(toDate(rs.getDate(12)));
++                String number = rs.getString(10);
++                if (number != null) numbered.put(number, c.getDate());
++                claims.add(new Held(rs.getLong(1), c));
++            }, mark);
++        }
++
++        // the rates and the dated settings
++        List<Rate> rates = new ArrayList<>();
++        List<Object[]> dated = new ArrayList<>();
++        if (mark != null) {
++            jdbc.query("select grade, from_date, to_date, rate from asof_rate where mark_id = ?", rs -> {
++                Rate r = new Rate(sheetId, Grade.valueOf(rs.getString(1)), toDate(rs.getDate(2)), rs.getBigDecimal(4));
++                r.setTo(toDate(rs.getDate(3)));
++                rates.add(r);
++            }, mark);
++            jdbc.query("select setting_key, from_date, setting_value from asof_setting where mark_id = ?", rs -> {
++                dated.add(new Object[]{rs.getString(1), toDate(rs.getDate(2)), rs.getString(3)});
++            }, mark);
++        }
++
++        LocalDate policyDate = policy == null || policy.isBlank() ? asOf : LocalDate.parse(policy);
++        ClaimFigures.Book book = new ClaimFigures.Book() {
++            public LocalDate today() { return asOf; }
++            public LocalDate policyDate() { return policyDate; }
++            public Optional<LocalDate> dateOfClaimNumbered(String number) {
++                return Optional.ofNullable(numbered.get(number));
++            }
++            public Optional<String> dated(String key, LocalDate on) {
++                return dated.stream()
++                        .filter(d -> key.equals(d[0]) && !((LocalDate) d[1]).isAfter(on))
++                        .max(Comparator.comparing(d -> (LocalDate) d[1]))
++                        .map(d -> (String) d[2])
++                        .filter(v -> !v.isBlank());
++            }
++            public Optional<Rate> rateInForce(Grade grade, LocalDate on) {
++                return rates.stream()
++                        .filter(r -> r.getGrade() == grade && r.appliesOn(on))
++                        .max(Comparator.comparing(Rate::getFrom, Comparator.nullsFirst(Comparator.naturalOrder())))
++                        .filter(r -> !r.endedBy(on));
++            }
++        };
++        return new State(book, people, claims);
++    }
++
++    private static LocalDate toDate(Date d) {
++        return d == null ? null : d.toLocalDate();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/statements/Statement.java b/src/main/java/net/officefloor/hq/app/statements/Statement.java
+index 15cab2b8..ef7d8237 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/Statement.java
++++ b/src/main/java/net/officefloor/hq/app/statements/Statement.java
+@@ -37,6 +37,10 @@ public class Statement {
+     @Column(name = "taken_by", nullable = false, length = 200)
+     private String takenBy;
+ 
++    /** The date the statement was taken as of (on or before the sheet's today then); null: taken now. */
++    @Column(name = "as_of")
++    private LocalDate asOf;
++
+     protected Statement() {}
+ 
+     public Statement(String sheetId, Long personId, LocalDate takenOn, BigDecimal dueTotal, int claimCount, String takenBy) {
+@@ -48,6 +52,12 @@ public class Statement {
+         this.takenBy = takenBy;
+     }
+ 
++    public Statement(String sheetId, Long personId, LocalDate takenOn, BigDecimal dueTotal, int claimCount, String takenBy,
++                     LocalDate asOf) {
++        this(sheetId, personId, takenOn, dueTotal, claimCount, takenBy);
++        this.asOf = asOf;
++    }
++
+     public Long getId() { return id; }
+     public String getSheetId() { return sheetId; }
+     public Long getPersonId() { return personId; }
+@@ -55,4 +65,7 @@ public class Statement {
+     public BigDecimal getDueTotal() { return dueTotal; }
+     public int getClaimCount() { return claimCount; }
+     public String getTakenBy() { return takenBy; }
++    public LocalDate getAsOf() { return asOf; }
++    /** The statement's date: the date it was taken as of, else the sheet's today when it was taken. */
++    public LocalDate getStatementDate() { return asOf != null ? asOf : takenOn; }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementController.java b/src/main/java/net/officefloor/hq/app/statements/StatementController.java
+index 01c29b8a..0e20e0d3 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementController.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementController.java
+@@ -3,12 +3,17 @@ package net.officefloor.hq.app.statements;
+ import jakarta.servlet.http.HttpSession;
+ import jakarta.validation.constraints.Pattern;
+ import java.math.RoundingMode;
++import java.time.LocalDate;
++import java.time.format.DateTimeParseException;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.server.ResponseStatusException;
+ import java.util.List;
+ import net.officefloor.hq.app.session.CurrentUser;
+ import org.springframework.web.bind.annotation.DeleteMapping;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestBody;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ 
+@@ -17,11 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
+ @RequestMapping("/api/sheets/{sheet}")
+ public class StatementController {
+ 
+-    /** A statement as the screen shows it: the sheet's today when taken (YYYY-MM-DD), the due-total then with two
++    /** A statement as the screen shows it: its date — the date it was taken as of, else the sheet's today when taken (YYYY-MM-DD), the due-total then with two
+      *  decimals (null: n/a) and how many claims counted. */
+     public record StatementView(long id, long personId, String date, String dueTotal, int claims) {
+         static StatementView of(Statement s) {
+-            return new StatementView(s.getId(), s.getPersonId(), s.getTakenOn().toString(),
++            return new StatementView(s.getId(), s.getPersonId(), s.getStatementDate().toString(),
+                     s.getDueTotal() == null ? null : s.getDueTotal().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                     s.getClaimCount());
+         }
+@@ -41,10 +46,22 @@ public class StatementController {
+         return service.list(sheet).stream().map(StatementView::of).toList();
+     }
+ 
++    /** A statement request: the date to take it as of (YYYY-MM-DD; blank or absent: now). */
++    public record TakeRequest(String asOf) {}
++
+     @PostMapping("/people/{personId}/statements")
+     public StatementView take(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
+-                              HttpSession session) {
+-        return StatementView.of(service.take(sheet, CurrentUser.require(session), personId));
++                              @RequestBody(required = false) TakeRequest body, HttpSession session) {
++        String user = CurrentUser.require(session);
++        LocalDate asOf = null;
++        if (body != null && body.asOf() != null && !body.asOf().isBlank()) {
++            try {
++                asOf = LocalDate.parse(body.asOf().trim());
++            } catch (DateTimeParseException e) {
++                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
++            }
++        }
++        return StatementView.of(service.take(sheet, user, personId, asOf));
+     }
+ 
+     /** Cancel the person's last statement (steward only). */
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementService.java b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+index 4c4bac3f..8c106bd1 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementService.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementService.java
+@@ -3,7 +3,9 @@ package net.officefloor.hq.app.statements;
+ import java.math.BigDecimal;
+ import java.math.RoundingMode;
+ import java.time.LocalDate;
++import java.util.HashMap;
+ import java.util.List;
++import java.util.Map;
+ import net.officefloor.hq.app.claims.Claim;
+ import net.officefloor.hq.app.claims.ClaimFigures;
+ import net.officefloor.hq.app.claims.ClaimRepository;
+@@ -36,11 +38,13 @@ public class StatementService {
+     private final DatedSettings settings;
+     private final ApplicationEventPublisher events;
+     private final SettingService roles;
++    private final AsOfStore asOfStore;
+ 
+     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
+                             ClaimService claimService, RateRepository rates, SheetService sheets,
+                             Rollup rollup, DatedSettings settings, ApplicationEventPublisher events,
+-                            SettingService roles) {
++                            SettingService roles, AsOfStore asOfStore) {
++        this.asOfStore = asOfStore;
+         this.roles = roles;
+         this.settings = settings;
+         this.statements = statements;
+@@ -59,46 +63,81 @@ public class StatementService {
+         return statements.findBySheetIdOrderByIdAsc(sheetId);
+     }
+ 
++    /** Take a statement for the person now. */
++    @Transactional
++    public Statement take(String sheetId, String user, long personId) {
++        return take(sheetId, user, personId, null);
++    }
++
+     /**
+-     * Take a statement for the person: record their due-total now — the sum of their counted claims' figures (held to the sheet's cap), n/a when
+-     * the grade in force on the sheet's today has no rate then and none of those claims has a figure (a fixed one, or a
+-     * live one at a grade dated before) — and bind every claim
+-     * of theirs that counts (an OPEN claim of a person on hold does not) to the figure it has now; a claim that does not count is unbound (live again).
++     * Take a statement for the person, as of {@code asOf} (null: now) — a date on or before the sheet's today, which
++     * stands in for the sheet's today in every figure, and before which only the changes made while the sheet's today
++     * was on or before it count ({@link AsOfStore}). Record their due-total then — the sum of the figures of their
++     * claims that counted then (held to the sheet's cap then), n/a when the grade in force then has no rate then and
++     * none of those claims has a figure — and bind every claim of theirs that counted then (an OPEN claim of a person
++     * on hold does not) to the figure it had then; every other claim of theirs is unbound (live again). Refused (409,
++     * nothing written) when {@code asOf} is after the sheet's today, or the person was not on the sheet at the end of it.
+      */
+     @Transactional
+-    public Statement take(String sheetId, String user, long personId) {
++    public Statement take(String sheetId, String user, long personId, LocalDate asOf) {
+         sheets.load(sheetId, user);
+-        Rollup.Snapshot before = rollup.snapshot(sheetId);
+         Person person = people.lockByIdAndSheetId(personId, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+         LocalDate today = sheets.today(sheetId);
++        if (asOf != null && asOf.isAfter(today)) {
++            throw new ResponseStatusException(HttpStatus.CONFLICT, "a statement is taken as of a date on or before today");
++        }
++        Rollup.Snapshot before = rollup.snapshot(sheetId);
+         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
+-        List<Claim> counted = mine.stream().filter(c -> ClaimFigures.countsLive(person, c, today)).toList();
+ 
+-        boolean rateToday = rates.inForce(sheetId, person.gradeOn(today), today).isPresent();
++        // the sheet the statement is taken from: as it is now, or as it stood at the end of the as-of date
++        ClaimFigures.Book book;
++        Person then;
++        List<AsOfStore.Held> theirs;
++        if (asOf == null || asOf.equals(today)) {
++            book = claimService.live(sheetId);
++            then = person;
++            theirs = mine.stream().map(c -> new AsOfStore.Held(c.getId(), c)).toList();
++        } else {
++            AsOfStore.State state = asOfStore.at(sheetId, asOf);
++            book = state.book();
++            then = state.people().get(personId);
++            if (then == null) {
++                throw new ResponseStatusException(HttpStatus.CONFLICT, "the person was not on the sheet then");
++            }
++            theirs = state.claims().stream().filter(h -> h.claim().getPersonId() == personId).toList();
++        }
++        LocalDate on = book.today();
++
++        // each claim that counted then: its figure (late charge and all) to the total, and the figure under it to bind
++        boolean rateThen = book.rateInForce(then.gradeOn(on), on).isPresent();
+         boolean anyFigure = false;
+         BigDecimal total = BigDecimal.ZERO.setScale(2);
+-        for (Claim c : mine) {
+-            if (ClaimFigures.countsLive(person, c, today)) {
+-                // the total counts each claim's due now, late charge and all; the claim is bound only to the
+-                // figure under it, so its late charge keeps following the sheet's today
+-                BigDecimal due = claimService.figureOf(sheetId, person, c);
+-                if (due != null) {
+-                    total = total.add(due);
+-                    anyFigure = true;
+-                }
+-                c.bind(true, claimService.boundFigureOf(sheetId, person, c));
+-            } else {
+-                c.bind(false, null);
++        Map<Long, BigDecimal> bound = new HashMap<>();
++        for (AsOfStore.Held h : theirs) {
++            if (!ClaimFigures.countsLive(then, h.claim(), on)) continue;
++            // the total counts each claim's due then, late charge and all; the claim is bound only to the
++            // figure under it, so its late charge keeps following the sheet's today
++            BigDecimal due = ClaimFigures.figureOf(book, then, h.claim());
++            if (due != null) {
++                total = total.add(due);
++                anyFigure = true;
+             }
++            bound.put(h.id(), ClaimFigures.boundFigureOf(book, then, h.claim()));
++        }
++        for (Claim c : mine) {
++            if (bound.containsKey(c.getId())) c.bind(true, bound.get(c.getId()));
++            else c.bind(false, null);
+         }
+         // the due-total is held to the sheet's cap (an n/a one is not capped)
+-        BigDecimal dueTotal = Setting.capped(rateToday || anyFigure ? total : null,
+-                Setting.capOf(settings.today(sheetId, Setting.CAP)));
++        BigDecimal dueTotal = Setting.capped(rateThen || anyFigure ? total : null,
++                Setting.capOf(book.dated(Setting.CAP, on)));
+         claims.saveAllAndFlush(mine);
+-        Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, counted.size(), user));
++        Statement saved = statements.saveAndFlush(
++                new Statement(sheetId, personId, today, dueTotal, bound.size(), user, asOf));
+         events.publishEvent(new StatementTaken(sheetId, user, person.getName(),
+-                dueTotal == null ? "n/a" : dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), counted.size()));
++                dueTotal == null ? "n/a" : dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), bound.size(),
++                asOf));
+         rollup.audit(sheetId, user, before);
+         return saved;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/statements/StatementTaken.java b/src/main/java/net/officefloor/hq/app/statements/StatementTaken.java
+index c438af2c..ed6ab5e7 100644
+--- a/src/main/java/net/officefloor/hq/app/statements/StatementTaken.java
++++ b/src/main/java/net/officefloor/hq/app/statements/StatementTaken.java
+@@ -2,8 +2,10 @@ package net.officefloor.hq.app.statements;
+ 
+ import net.officefloor.hq.app.audit.SheetChange;
+ 
+-/** A statement taken for a person: their name, their due-total then (two decimals, or n/a) and how many claims counted. */
+-public record StatementTaken(String sheetId, String user, String name, String dueTotal, int claims) implements SheetChange {
++/** A statement taken for a person: their name, their due-total then (two decimals, or n/a) and how many claims counted, then
++ *  the date it was taken as of (when one was given). */
++public record StatementTaken(String sheetId, String user, String name, String dueTotal, int claims,
++                             java.time.LocalDate asOf) implements SheetChange {
+ 
+     @Override
+     public String event() {
+@@ -12,6 +14,6 @@ public record StatementTaken(String sheetId, String user, String name, String du
+ 
+     @Override
+     public String fields() {
+-        return "name=" + name + " due-total=" + dueTotal + " claims=" + claims;
++        return "name=" + name + " due-total=" + dueTotal + " claims=" + claims + (asOf == null ? "" : " asof=" + asOf);
+     }
+ }
+diff --git a/src/main/resources/db/migration/V42__statement_asof.sql b/src/main/resources/db/migration/V42__statement_asof.sql
+new file mode 100644
+index 00000000..2752eb12
+--- /dev/null
++++ b/src/main/resources/db/migration/V42__statement_asof.sql
+@@ -0,0 +1,72 @@
++-- A statement may be taken as of a date on or before the sheet's today: as_of is that date (NULL: taken now).
++ALTER TABLE statement ADD COLUMN as_of DATE;
++
++-- The sheet as it stood at the end of a day: written as the sheet's today moves off that day (end_of), so it holds
++-- every change made while the today was on or before it. A statement as of a date reads the latest one at or before
++-- that date. Each part below copies the rows that decide a claim's figure.
++CREATE TABLE asof_mark (
++    id          BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id    VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    end_of      DATE         NOT NULL,
++    policy_date VARCHAR(200)
++);
++CREATE INDEX asof_mark_sheet ON asof_mark (sheet_id, end_of, id);
++
++CREATE TABLE asof_claim (
++    mark_id        BIGINT         NOT NULL REFERENCES asof_mark (id),
++    claim_id       BIGINT         NOT NULL,
++    person_id      BIGINT         NOT NULL,
++    amount         DECIMAL(12, 2) NOT NULL,
++    claim_date     DATE           NOT NULL,
++    status         VARCHAR(10)    NOT NULL,
++    settled_due    NUMERIC(14, 2),
++    stated         BOOLEAN        NOT NULL,
++    stated_due     NUMERIC(14, 2),
++    corrects       VARCHAR(200),
++    number_label   VARCHAR(200),
++    due_by         DATE           NOT NULL,
++    deferred_until DATE
++);
++CREATE INDEX asof_claim_mark ON asof_claim (mark_id, person_id);
++
++CREATE TABLE asof_person (
++    mark_id      BIGINT       NOT NULL REFERENCES asof_mark (id),
++    person_id    BIGINT       NOT NULL,
++    name         VARCHAR(200) NOT NULL,
++    retired_from DATE,
++    terms        INT
++);
++CREATE INDEX asof_person_mark ON asof_person (mark_id, person_id);
++
++CREATE TABLE asof_person_grade (
++    mark_id   BIGINT     NOT NULL REFERENCES asof_mark (id),
++    person_id BIGINT     NOT NULL,
++    from_date DATE,
++    grade     VARCHAR(1) NOT NULL
++);
++CREATE INDEX asof_person_grade_mark ON asof_person_grade (mark_id, person_id);
++
++CREATE TABLE asof_person_hold (
++    mark_id   BIGINT NOT NULL REFERENCES asof_mark (id),
++    person_id BIGINT NOT NULL,
++    from_date DATE,
++    to_date   DATE
++);
++CREATE INDEX asof_person_hold_mark ON asof_person_hold (mark_id, person_id);
++
++CREATE TABLE asof_rate (
++    mark_id   BIGINT        NOT NULL REFERENCES asof_mark (id),
++    grade     VARCHAR(1)    NOT NULL,
++    from_date DATE,
++    to_date   DATE,
++    rate      DECIMAL(7, 2) NOT NULL
++);
++CREATE INDEX asof_rate_mark ON asof_rate (mark_id);
++
++CREATE TABLE asof_setting (
++    mark_id       BIGINT       NOT NULL REFERENCES asof_mark (id),
++    setting_key   VARCHAR(50)  NOT NULL,
++    from_date     DATE         NOT NULL,
++    setting_value VARCHAR(200)
++);
++CREATE INDEX asof_setting_mark ON asof_setting (mark_id);
