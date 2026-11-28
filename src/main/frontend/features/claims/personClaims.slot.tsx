@@ -175,6 +175,17 @@ function ClaimActions({
     },
   });
   const submitSplit = useSubmitOnce(split);
+  // part-settle an OPEN claim: split the amount off it and settle the new claim at once (one action)
+  const [partAmount, setPartAmount] = useState('');
+  const partSettle = useMutation({
+    mutationFn: (amount: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/settle-part`, { by: user, amount }),
+    onSuccess: () => setPartAmount(''),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitPartSettle = useSubmitOnce(partSettle);
   // re-date an OPEN or PENDING claim (a steward)
   const [newDate, setNewDate] = useState('');
   const redate = useMutation({
@@ -246,6 +257,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -262,10 +274,28 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
     submitSplit(splitAmount.trim());
+  };
+  const partSettleClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    waive.reset();
+    holdToggle.reset();
+    comment.reset();
+    split.reset();
+    partSettle.reset();
+    redate.reset();
+    inline.reset();
+    lineAdd.reset();
+    submitPartSettle(partAmount.trim());
   };
   const addProof = () => {
     setEditRefused(false);
@@ -278,6 +308,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -294,6 +325,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -310,6 +342,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -326,6 +359,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -342,6 +376,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -358,6 +393,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -373,6 +409,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -389,6 +426,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -406,6 +444,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -422,6 +461,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -437,6 +477,7 @@ function ClaimActions({
     holdToggle.reset();
     comment.reset();
     split.reset();
+    partSettle.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
@@ -633,10 +674,24 @@ function ClaimActions({
         onChange={(e) => {
           setSplitAmount(e.target.value);
           split.reset();
+          partSettle.reset();
         }}
       />
       <button type="button" data-testid="claim-split" disabled={split.isPending} onClick={splitClaim}>
         Split
+      </button>
+      <input
+        data-testid="claim-settle-part-amount"
+        placeholder="Settle part amount"
+        inputMode="decimal"
+        value={partAmount}
+        onChange={(e) => {
+          setPartAmount(e.target.value);
+          partSettle.reset();
+        }}
+      />
+      <button type="button" data-testid="claim-settle-part" disabled={partSettle.isPending} onClick={partSettleClaim}>
+        Settle part
       </button>
       <input
         data-testid="claim-date-new"
@@ -668,6 +723,11 @@ function ClaimActions({
       {split.isError && (
         <span data-testid="claim-error">
           Only an open claim (not pending, deferred, settled, nor one whose due-by is in a closed period) can be split, by a role that may open a claim, and the amount split off must be more than 0.00 and less than the claim's amount.
+        </span>
+      )}
+      {partSettle.isError && (
+        <span data-testid="claim-error">
+          A part is settled only from an open claim, split off it as a split allows and settled as a settle allows: not by who opened or last edited the claim, and not while the claim's due is above the proof threshold and it lacks a proof.
         </span>
       )}
       {proof.isError && (

@@ -458,6 +458,13 @@ public class ClaimController {
         return view(sheet, service.split(sheet.trim(), id, body.amountValue(), body.by().trim()));
     }
 
+    /** Part-settle an OPEN claim: split the amount off it and settle the new claim at once: the new claim. */
+    @PostMapping("/claims/{id}/settle-part")
+    public ClaimView settlePart(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody SplitForm body) {
+        return view(sheet, service.settlePart(sheet.trim(), id, body.amountValue(), body.by().trim()));
+    }
+
     /** Approve a PENDING claim (a steward other than who opened it): it becomes SETTLED. */
     @PostMapping("/claims/{id}/approve")
     public ClaimView approve(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
