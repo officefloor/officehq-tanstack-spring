@@ -55,6 +55,10 @@ public class Sheet {
     @Column(name = "parent_id")
     private String parent;
 
+    /** The sheet this one was cloned from; none: not a clone. */
+    @Column(name = "cloned_from")
+    private String clonedFrom;
+
     protected Sheet() {
     }
 
@@ -64,12 +68,19 @@ public class Sheet {
         this.today = LocalDate.now();
     }
 
-    /** Take another sheet's today, policy date, period numbering from-date and parent (for a clone). */
+    /** Take another sheet's today, policy date, period numbering from-date and parent (for a clone), remembering it as
+     * the sheet cloned from. */
     public void cloneFrom(Sheet other) {
         this.today = other.today;
         this.policyDate = other.policyDate;
         this.periodNumberingFrom = other.periodNumberingFrom;
         this.parent = other.parent;
+        this.clonedFrom = other.id;
+    }
+
+    /** The sheet this one was cloned from; none: not a clone. */
+    public String getClonedFrom() {
+        return clonedFrom;
     }
 
     public String getId() {

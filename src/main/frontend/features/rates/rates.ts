@@ -8,7 +8,7 @@ import type { Late } from '../sheet/sheet';
 /**
  * A grade's rate, applying from its from-date (null: from the beginning of time) through its to-date
  * (null: with no end). Its level is 0 (or absent) for the sheet's own rate, else how many sheets up the
- * parent chain it is inherited from (1 to 3). Its version is how many versions it has; it shows the
+ * parent chain (then a clone's source chain) it is inherited from. Its version is how many versions it has; it shows the
  * newest, the one in force.
  */
 export type Rate = { grade: string; pct: string; from: string | null; to: string | null; level?: number; version?: number; forward?: number | null; earlier?: EarlierRate[] };
@@ -31,9 +31,6 @@ function pctFor(r: Rate, added: number | null | undefined): string | undefined {
   if (appliesTo(r.forward, added)) return r.pct;
   return (r.earlier ?? []).find((e) => appliesTo(e.forward, added))?.pct;
 }
-
-/** How many sheets up the parent chain a grade's rate is looked for. */
-const PARENT_LEVELS = 3;
 
 /** Whether a rate is the sheet's own (not inherited from up its parent chain). */
 export function isOwnRate(r: Rate): boolean {
@@ -192,7 +189,8 @@ export function claimRateOn(rates: Rate[], grade: string | undefined, date: stri
 }
 
 function rateFor(rates: Rate[], grade: string | undefined, date: string, forClaim: boolean, added: number | null | undefined): string | undefined {
-  for (let level = 0; level <= PARENT_LEVELS; level++) {
+  const top = rates.reduce((m, r) => Math.max(m, r.level ?? 0), 0);
+  for (let level = 0; level <= top; level++) {
     const pct = rateAt(rates, grade, date, level, forClaim, added);
     if (pct !== undefined) return pct;
   }

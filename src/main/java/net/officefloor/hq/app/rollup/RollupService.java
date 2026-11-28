@@ -579,8 +579,9 @@ public class RollupService {
 
     /**
      * The sheet's own rates (level 0) followed by those of its parent (level 1), the parent's parent
-     * (level 2) and the one above that (level 3), as the store holds them now; the chain stops at a
-     * sheet with no parent or one already in it.
+     * (level 2) and the one above that (level 3), then — for a clone — those of the sheet it was cloned
+     * from and so on up that sheet's parents and source (each a level further), as the store holds them
+     * now; the chain skips a sheet already in it.
      */
     @Transactional(readOnly = true)
     public List<Rate> chainRates(String sheetId) {
@@ -606,20 +607,41 @@ public class RollupService {
     @Transactional(readOnly = true)
     public List<Rate> ancestorRates(String sheetId, LocalDate asOf) {
         List<Rate> all = new ArrayList<>();
-        List<String> seen = new ArrayList<>(List.of(sheetId));
+        java.util.Set<String> seen = new java.util.HashSet<>(List.of(sheetId));
+        int level = 0;
         String at = sheetId;
-        for (int level = 1; level <= PARENT_LEVELS; level++) {
-            String parent = parentOf(at);
-            if (parent == null || seen.contains(parent)) {
+        while (at != null) {
+            // up to three sheets up this sheet's parent chain
+            String up = at;
+            for (int step = 1; step <= PARENT_LEVELS; step++) {
+                String parent = parentOf(up);
+                if (parent == null || !seen.add(parent)) {
+                    break;
+                }
+                level++;
+                for (Rate r : ratesOf(parent, asOf)) {
+                    all.add(r.inherited(level));
+                }
+                up = parent;
+            }
+            // then the sheet it was cloned from (and so on up that sheet's parents and source)
+            String source = sourceOf(at);
+            if (source == null || !seen.add(source)) {
                 break;
             }
-            seen.add(parent);
-            for (Rate r : ratesOf(parent, asOf)) {
+            level++;
+            for (Rate r : ratesOf(source, asOf)) {
                 all.add(r.inherited(level));
             }
-            at = parent;
+            at = source;
         }
         return all;
+    }
+
+    /** The sheet a sheet was cloned from, as the store holds it now; none when it is not a clone. */
+    @Transactional(readOnly = true)
+    public String sourceOf(String sheetId) {
+        return sheets.findById(sheetId).map(Sheet::getClonedFrom).orElse(null);
     }
 
     /** A sheet's own rates now, or as they stood at the end of a date its today has passed. */
@@ -661,7 +683,8 @@ public class RollupService {
 
     private static Optional<Rate> inForce(List<Rate> sheetRates, String grade, LocalDate on, Long addedSeq,
             boolean forClaim) {
-        for (int level = 0; level <= PARENT_LEVELS; level++) {
+        int top = sheetRates.stream().mapToInt(Rate::getLevel).max().orElse(0);
+        for (int level = 0; level <= top; level++) {
             Optional<Rate> found = inForceAt(sheetRates, grade, on, level, addedSeq, forClaim);
             if (found.isPresent()) {
                 return found;
