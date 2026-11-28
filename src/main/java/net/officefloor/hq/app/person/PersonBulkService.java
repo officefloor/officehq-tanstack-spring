@@ -79,4 +79,30 @@ public class PersonBulkService {
         }
         return retired;
     }
+
+    /**
+     * Hold each selected person from a from-date (null: the sheet's today) to an optional to-date, in
+     * list order, exactly as the row's own hold would (each with its PERSON_HELD and rollup lines).
+     * Returns how many were held; a selected id that is not a person of this sheet, or a refused hold,
+     * is left as it is.
+     */
+    public int hold(String sheetId, Collection<Long> ids, LocalDate from, LocalDate to, String by) {
+        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
+            return 0;
+        }
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        int held = 0;
+        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
+            if (!selected.contains(p.getId())) {
+                continue;
+            }
+            try {
+                service.hold(sheetId, p.getId(), from, to, by);
+                held++;
+            } catch (ResponseStatusException refused) {
+                // left as it is
+            }
+        }
+        return held;
+    }
 }

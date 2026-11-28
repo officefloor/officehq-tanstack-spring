@@ -251,6 +251,23 @@ public class PersonController {
     public record BulkRetireResult(int retired) {
     }
 
+    /** The bulk hold form: the selected people's ids, a from-date (blank: the sheet's today), an optional to-date and who acts. */
+    public record BulkHoldForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 20) String from,
+            @Size(max = 20) String to, @NotBlank @Size(max = 100) String by) {
+
+        LocalDate fromValue() {
+            return date(from, "from");
+        }
+
+        LocalDate toValue() {
+            return date(to, "to");
+        }
+    }
+
+    /** What a bulk hold did: how many people it held. */
+    public record BulkHoldResult(int held) {
+    }
+
     private final PersonService service;
     private final PersonBulkService bulk;
     private final PersonMergeService merges;
@@ -280,6 +297,16 @@ public class PersonController {
             @Valid @RequestBody BulkRetireForm body) {
         LocalDate from = body.fromValue();
         return new BulkRetireResult(bulk.retire(sheet.trim(), body.ids(), from, body.by().trim()));
+    }
+
+    /** Hold the selected people from a date to an optional to-date together, in list order, as each row's hold would. */
+    @ViewerGoesThrough
+    @PostMapping("/bulk-hold")
+    public BulkHoldResult bulkHold(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody BulkHoldForm body) {
+        LocalDate from = body.fromValue();
+        LocalDate to = body.toValue();
+        return new BulkHoldResult(bulk.hold(sheet.trim(), body.ids(), from, to, body.by().trim()));
     }
 
     @GetMapping
