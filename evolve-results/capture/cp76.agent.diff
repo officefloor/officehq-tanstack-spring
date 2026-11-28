@@ -1,0 +1,70 @@
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+index 85915c03..822dc4fb 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/Rollup.java
+@@ -119,6 +119,12 @@ public class Rollup {
+         }
+     }
+ 
++    /** Publish a SNAPSHOT line for each person, in list order, with their due-total as it stood in {@code at}. */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public void auditSnapshot(String sheetId, String user, Snapshot at) {
++        at.people().values().forEach(f -> events.publishEvent(new SnapshotTaken(sheetId, user, f.name(), f.dueTotal())));
++    }
++
+     /** Whether a counted claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
+     private static boolean isOverdue(Claim claim, LocalDate today) {
+         return claim.getStatus().isOpen() && claim.getDueBy() != null && claim.getDueBy().isBefore(today);
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/SnapshotTaken.java b/src/main/java/net/officefloor/hq/app/rollup/SnapshotTaken.java
+new file mode 100644
+index 00000000..067af603
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/rollup/SnapshotTaken.java
+@@ -0,0 +1,23 @@
++package net.officefloor.hq.app.rollup;
++
++import net.officefloor.hq.app.audit.SheetChange;
++
++/** A person's due-total as it stood on the day the sheet's today is leaving: SNAPSHOT name=… due-total=… */
++record SnapshotTaken(String sheetId, String user, String name, String dueTotal) implements SheetChange {
++
++    @Override
++    public String event() {
++        return "SNAPSHOT";
++    }
++
++    @Override
++    public String fields() {
++        return "name=" + name + " due-total=" + dueTotal;
++    }
++
++    /** Only reports figures: never carries the {@code for=} of a delegation. */
++    @Override
++    public boolean reportsFigures() {
++        return true;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index b6baba5f..1eaa35db 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -42,13 +42,17 @@ public class SheetService {
+         return sheets.findById(id).map(Sheet::getToday).orElseGet(LocalDate::now);
+     }
+ 
+-    /** Change the sheet's today; it has no audit line of its own, but the figures it moves are audited. What the new
++    /** Change the sheet's today; each person's due-total on the day being left is
++     *  audited first (SNAPSHOT), and the figures it moves are audited. What the new
+      *  today brings with it (periods closed past their grace days) is done, and audited, before those figures. */
+     @Transactional
+     public Sheet setToday(String id, String user, LocalDate today) {
+         Sheet sheet = load(id, user);
+         Rollup.Snapshot before = rollup.snapshot(id);
+-        if (!today.equals(sheet.getToday())) events.publishEvent(new TodayChanging(id, sheet.getToday()));
++        if (!today.equals(sheet.getToday())) {
++            rollup.auditSnapshot(id, user, before);
++            events.publishEvent(new TodayChanging(id, sheet.getToday()));
++        }
+         sheet.setToday(today);
+         Sheet saved = sheets.saveAndFlush(sheet);
+         events.publishEvent(new TodayChanged(id, user));
