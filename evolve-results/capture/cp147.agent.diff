@@ -1,0 +1,351 @@
+diff --git a/src/main/frontend/features/people/people.ts b/src/main/frontend/features/people/people.ts
+index 252385da..1d965b2c 100644
+--- a/src/main/frontend/features/people/people.ts
++++ b/src/main/frontend/features/people/people.ts
+@@ -39,6 +39,8 @@ export type Person = {
+   origin: string | null;
+   /** The person's past retirements, each from its from-date to the day they were unretired. */
+   pastRetirements: PersonRetirement[];
++  /** The person's snapshot lines, oldest first: "<the day left> <due-total>", one per SNAPSHOT written for them. */
++  snapshots: string[];
+ };
+ 
+ /** One past retirement: from its from-date to the day the person was unretired. */
+diff --git a/src/main/frontend/features/people/snapshots.slot.tsx b/src/main/frontend/features/people/snapshots.slot.tsx
+new file mode 100644
+index 00000000..ceb954f2
+--- /dev/null
++++ b/src/main/frontend/features/people/snapshots.slot.tsx
+@@ -0,0 +1,24 @@
++import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
++import type { Person } from './people';
++
++// Snapshot lines: on a person's row one line per SNAPSHOT written for them when the sheet's today
++// moved, oldest first, as "<the day being left> <due-total>".
++
++function SnapshotsHead() {
++  return <th>Snapshots</th>;
++}
++
++function PersonSnapshots({ person }: { person: Person }) {
++  return (
++    <td>
++      {(person.snapshots ?? []).map((line, i) => (
++        <div key={i} data-testid="person-snapshot-line">{line}</div>
++      ))}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 57, Component: SnapshotsHead }),
++  PersonColumns.fill({ order: 57, Component: PersonSnapshots }),
++];
+diff --git a/src/main/java/net/officefloor/hq/app/history/SheetTables.java b/src/main/java/net/officefloor/hq/app/history/SheetTables.java
+index 709dcefe..54273902 100644
+--- a/src/main/java/net/officefloor/hq/app/history/SheetTables.java
++++ b/src/main/java/net/officefloor/hq/app/history/SheetTables.java
+@@ -40,6 +40,7 @@ public class SheetTables {
+             new Table("person_retirement", BY_PERSON),
+             new Table("person_alias", BY_PERSON),
+             new Table("person_watch", BY_PERSON),
++            new Table("person_snapshot", BY_SHEET),
+             new Table("plan_date", BY_SHEET),
+             new Table("plan", BY_SHEET),
+             new Table("claim_log", BY_SHEET),
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index a40eca13..02071634 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -47,15 +47,16 @@ public class PersonController {
+     public record PersonView(Long id, String name, String grade, long version, boolean retired,
+             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
+             List<GradeView> grades, Integer terms, String contact, List<String> aliases, boolean clashing,
+-            String origin, List<RetirementView> pastRetirements, String tags) {
+-        static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing) {
++            String origin, List<RetirementView> pastRetirements, String tags, List<String> snapshots) {
++        static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing,
++                List<String> snapshots) {
+             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
+                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
+                     p.getHolds().stream().map(h -> new HoldView(h.getFromDate(), h.getToDate())).toList(), patronIds,
+                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
+                     p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
+                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFromDate(), r.getToDate()))
+-                            .toList(), p.getTags());
++                            .toList(), p.getTags(), snapshots);
+         }
+     }
+ 
+@@ -246,8 +247,9 @@ public class PersonController {
+         Map<Long, List<Long>> patrons = service.patronIds(all);
+         LocalDate today = service.today(id);
+         java.util.Set<String> treeNames = service.treeNames(id);
++        Map<Long, List<String>> snapshots = service.snapshotLines(all);
+         return all.stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()), today,
+-                PersonService.clashing(p, treeNames))).toList();
++                PersonService.clashing(p, treeNames), snapshots.getOrDefault(p.getId(), List.of()))).toList();
+     }
+ 
+     @PostMapping
+@@ -335,6 +337,7 @@ public class PersonController {
+ 
+     private PersonView view(Person p) {
+         return PersonView.of(p, service.patronIds(List.of(p)).getOrDefault(p.getId(), List.of()),
+-                service.today(p.getSheetId()), service.clashing(p));
++                service.today(p.getSheetId()), service.clashing(p),
++                service.snapshotLines(List.of(p)).getOrDefault(p.getId(), List.of()));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+index 676d1e0d..e4023615 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+@@ -33,6 +33,7 @@ public class PersonMergeService {
+     private final PersonRepository people;
+     private final PersonPatronRepository patrons;
+     private final PersonWatchRepository watches;
++    private final PersonSnapshotRepository snapshots;
+     private final ClaimRepository claims;
+     private final StatementRepository statements;
+     private final PoolMemberRepository poolMembers;
+@@ -41,12 +42,13 @@ public class PersonMergeService {
+     private final RollupService rollup;
+     private final Audit audit;
+ 
+-    public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches,
++    public PersonMergeService(PersonRepository people, PersonPatronRepository patrons, PersonWatchRepository watches, PersonSnapshotRepository snapshots,
+             ClaimRepository claims, StatementRepository statements, PoolMemberRepository poolMembers,
+             PeriodRepository periods, RoleService roles, RollupService rollup, Audit audit) {
+         this.people = people;
+         this.patrons = patrons;
+         this.watches = watches;
++        this.snapshots = snapshots;
+         this.claims = claims;
+         this.statements = statements;
+         this.poolMembers = poolMembers;
+@@ -153,6 +155,7 @@ public class PersonMergeService {
+         statements.carry(sheetId, from.getId(), sheetId, into.getId());
+         statements.deleteBySheetIdAndPersonId(sheetId, from.getId());
+         watches.deleteByPersonId(from.getId());
++        snapshots.deleteByPersonId(from.getId());
+ 
+         // names: the merged name and aliases become the other's aliases
+         List<String> names = new ArrayList<>();
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index 14b63770..96bb6833 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -28,9 +28,11 @@ public class PersonService {
+     private final RollupService rollup;
+     private final PersonPatronRepository patrons;
+     private final SheetTagRepository sheetTags;
++    private final PersonSnapshotRepository snapshots;
+ 
+     public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
+-            PersonPatronRepository patrons, SheetTagRepository sheetTags) {
++            PersonPatronRepository patrons, SheetTagRepository sheetTags, PersonSnapshotRepository snapshots) {
++        this.snapshots = snapshots;
+         this.patrons = patrons;
+         this.sheetTags = sheetTags;
+         this.rollup = rollup;
+@@ -50,6 +52,19 @@ public class PersonService {
+         return people.findBySheetIdOrderByPositionAscIdAsc(sheetId);
+     }
+ 
++    /** The snapshot lines of each of these people, by person id, oldest first: "<the day left> <due-total>". */
++    @Transactional(readOnly = true)
++    public Map<Long, List<String>> snapshotLines(List<Person> of) {
++        Map<Long, List<String>> byPerson = new HashMap<>();
++        if (of.isEmpty()) {
++            return byPerson;
++        }
++        for (PersonSnapshot s : snapshots.findByPersonIdInOrderByIdAsc(of.stream().map(Person::getId).toList())) {
++            byPerson.computeIfAbsent(s.getPersonId(), k -> new ArrayList<>()).add(s.getDay() + " " + s.getDueTotal());
++        }
++        return byPerson;
++    }
++
+     /** The ids of the patrons each of these people has named, by person id, in the order named. */
+     @Transactional(readOnly = true)
+     public Map<Long, List<Long>> patronIds(List<Person> of) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonSnapshot.java b/src/main/java/net/officefloor/hq/app/person/PersonSnapshot.java
+new file mode 100644
+index 00000000..6dd9a1cc
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonSnapshot.java
+@@ -0,0 +1,58 @@
++package net.officefloor.hq.app.person;
++
++import jakarta.persistence.Column;
++import jakarta.persistence.Entity;
++import jakarta.persistence.GeneratedValue;
++import jakarta.persistence.GenerationType;
++import jakarta.persistence.Id;
++import jakarta.persistence.Table;
++import java.time.LocalDate;
++
++/** One snapshot line of a person: the day being left when the sheet's today moved, and their due-total on it. */
++@Entity
++@Table(name = "person_snapshot")
++public class PersonSnapshot {
++
++    @Id
++    @GeneratedValue(strategy = GenerationType.IDENTITY)
++    private Long id;
++
++    @Column(name = "sheet_id", nullable = false)
++    private String sheetId;
++
++    @Column(name = "person_id", nullable = false)
++    private Long personId;
++
++    @Column(name = "left_day", nullable = false)
++    private LocalDate day;
++
++    /** The due-total as shown: two decimals, or n/a. */
++    @Column(name = "due_total", nullable = false)
++    private String dueTotal;
++
++    protected PersonSnapshot() {
++    }
++
++    public PersonSnapshot(String sheetId, Long personId, LocalDate day, String dueTotal) {
++        this.sheetId = sheetId;
++        this.personId = personId;
++        this.day = day;
++        this.dueTotal = dueTotal;
++    }
++
++    public Long getId() {
++        return id;
++    }
++
++    public Long getPersonId() {
++        return personId;
++    }
++
++    public LocalDate getDay() {
++        return day;
++    }
++
++    public String getDueTotal() {
++        return dueTotal;
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonSnapshotRepository.java b/src/main/java/net/officefloor/hq/app/person/PersonSnapshotRepository.java
+new file mode 100644
+index 00000000..05fd095c
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/person/PersonSnapshotRepository.java
+@@ -0,0 +1,14 @@
++package net.officefloor.hq.app.person;
++
++import java.util.Collection;
++import java.util.List;
++import org.springframework.data.jpa.repository.JpaRepository;
++
++public interface PersonSnapshotRepository extends JpaRepository<PersonSnapshot, Long> {
++
++    /** The snapshot lines of these people, oldest first. */
++    List<PersonSnapshot> findByPersonIdInOrderByIdAsc(Collection<Long> personIds);
++
++    /** Remove a person's snapshot lines (they leave the sheet). */
++    void deleteByPersonId(Long personId);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index 7cba0fa9..b230dadd 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -40,6 +40,7 @@ public class PersonTransferService {
+     private final PersonRepository people;
+     private final PersonPatronRepository patrons;
+     private final PersonWatchRepository watches;
++    private final PersonSnapshotRepository snapshots;
+     private final ClaimRepository claims;
+     private final ClaimLogRepository logs;
+     private final ClaimCommentRepository comments;
+@@ -54,13 +55,14 @@ public class PersonTransferService {
+     private final Audit audit;
+ 
+     public PersonTransferService(PersonRepository people, PersonPatronRepository patrons,
+-            PersonWatchRepository watches, ClaimRepository claims, ClaimLogRepository logs,
++            PersonWatchRepository watches, PersonSnapshotRepository snapshots, ClaimRepository claims, ClaimLogRepository logs,
+             ClaimCommentRepository comments, ClaimLineRepository lines, ClaimService claimService, StatementRepository statements,
+             PoolMemberRepository poolMembers, PeriodRepository periods, SheetService sheets, RoleService roles,
+             RollupService rollup, Audit audit) {
+         this.people = people;
+         this.patrons = patrons;
+         this.watches = watches;
++        this.snapshots = snapshots;
+         this.claims = claims;
+         this.logs = logs;
+         this.comments = comments;
+@@ -247,6 +249,7 @@ public class PersonTransferService {
+         }
+         statements.deleteBySheetIdAndPersonId(sheetId, from.getId());
+         watches.deleteByPersonId(from.getId());
++        snapshots.deleteByPersonId(from.getId());
+         people.delete(from);
+         people.flush();
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+index 1d57d8ec..6a137461 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/SheetService.java
+@@ -4,6 +4,8 @@ import java.math.BigDecimal;
+ import java.time.LocalDate;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.history.HistoryService;
++import net.officefloor.hq.app.person.PersonSnapshot;
++import net.officefloor.hq.app.person.PersonSnapshotRepository;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.context.ApplicationEventPublisher;
+ import org.springframework.dao.DataIntegrityViolationException;
+@@ -22,6 +24,7 @@ public class SheetService {
+     private final SheetSettingRepository settings;
+     private final ApplicationEventPublisher events;
+     private final HistoryService history;
++    private final PersonSnapshotRepository snapshots;
+ 
+     /**
+      * Published within the today change, once the new today is set and before its rollup lines: the
+@@ -32,7 +35,8 @@ public class SheetService {
+ 
+     public SheetService(SheetRepository sheets, RollupService rollup, Audit audit,
+             ClaimSequenceRepository sequences, SheetSettingRepository settings, ApplicationEventPublisher events,
+-            HistoryService history) {
++            HistoryService history, PersonSnapshotRepository snapshots) {
++        this.snapshots = snapshots;
+         this.history = history;
+         this.events = events;
+         this.settings = settings;
+@@ -174,7 +178,10 @@ public class SheetService {
+         if (!today.equals(sheet.getToday())) {
+             history.record(sheet, sheet.getToday(), today);
+             // each person's due-total as it stood on the day being left, before any period closes
+-            for (RollupService.Figures f : before.people().values()) {
++            LocalDate left = sheet.getToday();
++            for (var e : before.people().entrySet()) {
++                RollupService.Figures f = e.getValue();
++                snapshots.save(new PersonSnapshot(id, e.getKey(), left, f.dueTotal()));
+                 audit.change("SNAPSHOT", id, by, "name", f.name(), "due-total", f.dueTotal());
+             }
+         }
+diff --git a/src/main/resources/db/migration/V74__person_snapshot.sql b/src/main/resources/db/migration/V74__person_snapshot.sql
+new file mode 100644
+index 00000000..7e4e9eff
+--- /dev/null
++++ b/src/main/resources/db/migration/V74__person_snapshot.sql
+@@ -0,0 +1,11 @@
++-- A person's snapshot lines: one per SNAPSHOT written for them when the sheet's today moved, with the
++-- day being left and their due-total on it (as shown: two decimals, or n/a). Oldest first by id.
++CREATE TABLE person_snapshot (
++    id        BIGINT AUTO_INCREMENT PRIMARY KEY,
++    sheet_id  VARCHAR(100) NOT NULL,
++    person_id BIGINT NOT NULL REFERENCES person (id),
++    left_day  DATE NOT NULL,
++    due_total VARCHAR(40) NOT NULL
++);
++CREATE INDEX person_snapshot_person ON person_snapshot (person_id);
++CREATE INDEX person_snapshot_sheet ON person_snapshot (sheet_id);
