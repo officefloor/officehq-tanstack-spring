@@ -111,6 +111,20 @@ public class Sheet {
         return ++lastClaimNumber;
     }
 
+    /** The last sheet-wide claim number this sheet gave out (0: none yet). */
+    public long getLastClaimNumber() {
+        return lastClaimNumber;
+    }
+
+    /**
+     * Give out the next number of a sequence shared with other sheets: the one after the larger of
+     * this sheet's last number and {@code lastInTree}, the last given anywhere else in the tree.
+     */
+    public long takeNextClaimNumberAfter(long lastInTree) {
+        lastClaimNumber = Math.max(lastClaimNumber, lastInTree) + 1;
+        return lastClaimNumber;
+    }
+
     public LocalDate getPolicyDate() {
         return policyDate;
     }

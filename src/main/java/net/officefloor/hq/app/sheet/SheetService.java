@@ -88,6 +88,26 @@ public class SheetService {
         return new java.util.ArrayList<>(found);
     }
 
+    /**
+     * Every sheet of the sheet's tree: its root (the topmost existing ancestor reached by following
+     * parents, stopping at a cycle), and all the root's descendants. Includes the sheet itself.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Set<String> wholeTree(String id) {
+        java.util.Set<String> up = new java.util.HashSet<>(java.util.List.of(id));
+        String root = id;
+        String at = sheets.findById(id).map(Sheet::getParent).orElse(null);
+        while (at != null && up.add(at) && sheets.existsById(at)) {
+            root = at;
+            at = sheets.findById(at).map(Sheet::getParent).orElse(null);
+        }
+        java.util.Set<String> all = new java.util.LinkedHashSet<>();
+        all.add(root);
+        all.addAll(descendants(root));
+        all.add(id);
+        return all;
+    }
+
     /** Whether the sheet is archived (a sheet never loaded is not). */
     @Transactional(readOnly = true)
     public boolean isArchived(String sheetId) {
@@ -353,15 +373,33 @@ public class SheetService {
     }
 
     /**
-     * Give out the next claim number on a sheet: 1, 2, ... with no gaps and never reused. The sheet
-     * row is locked until the caller's transaction ends, so users opening claims at the same moment
-     * each get their own number.
+     * Give out the next claim number on a sheet. The sheets of a tree (the sheet, its ancestors and
+     * their descendants) share one sheet-wide sequence: the number is the one after the last given
+     * anywhere in the tree, never reused. Every sheet row of the tree is locked (in id order) until
+     * the caller's transaction ends, so users opening claims at the same moment on any sheet of the
+     * tree each get their own number.
      */
     @Transactional
     public long nextClaimNumber(String id) {
         load(id);
-        Sheet sheet = sheets.findForUpdate(id).orElseThrow();
-        long number = sheet.takeNextClaimNumber();
+        java.util.TreeSet<String> tree = new java.util.TreeSet<>(wholeTree(id));
+        long lastInTree = 0;
+        Sheet sheet = null;
+        for (String member : tree) {
+            Sheet locked = sheets.findForUpdate(member).orElse(null);
+            if (locked == null) {
+                continue;
+            }
+            if (member.equals(id)) {
+                sheet = locked;
+            } else {
+                lastInTree = Math.max(lastInTree, locked.getLastClaimNumber());
+            }
+        }
+        if (sheet == null) {
+            sheet = sheets.findForUpdate(id).orElseThrow();
+        }
+        long number = sheet.takeNextClaimNumberAfter(lastInTree);
         sheets.saveAndFlush(sheet);
         return number;
     }
