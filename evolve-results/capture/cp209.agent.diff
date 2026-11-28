@@ -1,0 +1,210 @@
+diff --git a/src/main/frontend/features/people/addedHere.ts b/src/main/frontend/features/people/addedHere.ts
+new file mode 100644
+index 00000000..64f0894a
+--- /dev/null
++++ b/src/main/frontend/features/people/addedHere.ts
+@@ -0,0 +1,35 @@
++import { useEffect, useSyncExternalStore } from 'react';
++
++// The people this screen itself added (by the person form or the quick-add bar) since the sheet was
++// last loaded: a restricted user keeps seeing on the list a person they just added, until the sheet
++// is loaded again (then only the crews rule decides). This screen's own state; loading any sheet
++// (re-loading the same one included) starts with nobody.
++let state: { sheet: string; ids: ReadonlySet<number> } = { sheet: '', ids: new Set() };
++const listeners = new Set<() => void>();
++
++function set(next: typeof state) {
++  state = next;
++  listeners.forEach((l) => l());
++}
++
++/** Note that this screen added the person on the sheet. */
++export function markAddedHere(sheet: string, personId: number): void {
++  const base = state.sheet === sheet ? state.ids : new Set<number>();
++  set({ sheet, ids: new Set(base).add(personId) });
++}
++
++/** The people this screen added on the sheet since it was loaded. */
++export function useAddedHere(sheet: string): ReadonlySet<number> {
++  const current = useSyncExternalStore(
++    (l) => {
++      listeners.add(l);
++      return () => listeners.delete(l);
++    },
++    () => state,
++  );
++  // another sheet on screen (a load): forget what was added on the one before
++  useEffect(() => {
++    if (state.sheet !== sheet) set({ sheet, ids: new Set() });
++  }, [sheet]);
++  return current.sheet === sheet ? current.ids : new Set<number>();
++}
+diff --git a/src/main/frontend/features/people/columns.tsx b/src/main/frontend/features/people/columns.tsx
+index 201072f4..69a60cf4 100644
+--- a/src/main/frontend/features/people/columns.tsx
++++ b/src/main/frontend/features/people/columns.tsx
+@@ -16,6 +16,7 @@ export const COLUMN_KEYS = [
+   'statement-date',
+   'overdue-count',
+   'overdue-total',
++  'score',
+   'patrons',
+   'backing',
+   'hold',
+diff --git a/src/main/frontend/features/people/people.slot.tsx b/src/main/frontend/features/people/people.slot.tsx
+index b0c09968..835919c1 100644
+--- a/src/main/frontend/features/people/people.slot.tsx
++++ b/src/main/frontend/features/people/people.slot.tsx
+@@ -18,24 +18,28 @@ import type { Person } from './people';
+ import { COLUMN_KEYS, setColumnShown, useHiddenColumns } from './columns';
+ import { useMyRole } from '../roles/roles';
+ import { useCrews } from '../crews/crews';
++import { markAddedHere, useAddedHere } from './addedHere';
+ 
+ /**
+  * Who of the people the signed-in user may see on the list: everyone, unless their role is restricted —
+  * then only the person with the user's name and the people (leads and members) of the crews that person
+  * leads or belongs to. Nobody while the role (or, for a restricted user, the crews) is still loading.
+- * Only the list is narrowed: every other figure stays over everyone on the sheet.
++ * Only the list is narrowed: every other figure stays over everyone on the sheet. A restricted user
++ * also keeps seeing the people this screen added since the sheet was loaded (see `addedHere`).
+  */
+ function useVisibleTo(): (p: Person) => boolean {
+   const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
+   const role = useMyRole();
+   const people = usePeople();
+   const crews = useCrews();
++  const added = useAddedHere(sheet);
+   if (role === undefined) return () => false;
+   if (role !== 'restricted') return () => true;
+   if (!people.isSuccess || !crews.isSuccess) return () => false;
+   const me = people.data.find((p) => nameKey(p.name) === nameKey(user.trim()));
+-  if (!me) return () => false;
+-  const ids = new Set<number>([me.id]);
++  if (!me) return (p) => added.has(p.id);
++  const ids = new Set<number>([me.id, ...added]);
+   for (const c of crews.data) {
+     if (c.leadId === me.id || c.members.some((m) => m.personId === me.id)) {
+       if (c.leadId !== null) ids.add(c.leadId);
+@@ -200,7 +204,8 @@ function PeoplePanel() {
+         setEditing(null);
+       }
+     },
+-    onSuccess: async () => {
++    onSuccess: async (saved, v) => {
++      if (v.editing === null) markAddedHere(sheet, saved.id);
+       setForm(EMPTY);
+       setEditing(null);
+       await Promise.all([
+diff --git a/src/main/frontend/features/quickAdd/quickAdd.slot.tsx b/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
+index d82548af..e0531106 100644
+--- a/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
++++ b/src/main/frontend/features/quickAdd/quickAdd.slot.tsx
+@@ -6,6 +6,7 @@ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../query/submitOnce';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { peopleKey } from '../people/people';
++import { markAddedHere } from '../people/addedHere';
+ import { claimsKey } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ 
+@@ -33,7 +34,10 @@ function QuickAddBar() {
+         amount: v.amount.trim(),
+         by: user,
+       }),
+-    onSuccess: async () => {
++    onSuccess: async (claim) => {
++      // a name not on the sheet added that person: this screen added them
++      const known = queryClient.getQueryData<{ id: number }[]>(peopleKey(sheet));
++      if (known && !known.some((p) => p.id === claim.personId)) markAddedHere(sheet, claim.personId);
+       setForm(EMPTY);
+       await Promise.all([
+         queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 5181c1f6..1272a534 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -52,7 +52,7 @@ export function useRates() {
+ export const NA = 'n/a';
+ 
+ /** A two-decimal amount ("12.34", "-0.30") as exact hundredths. */
+-function hundredths(v: string): bigint {
++export function hundredths(v: string): bigint {
+   const t = v.trim();
+   const negative = t.startsWith('-');
+   const [whole, frac = ''] = (negative ? t.slice(1) : t).split('.');
+diff --git a/src/main/frontend/features/score/score.slot.tsx b/src/main/frontend/features/score/score.slot.tsx
+new file mode 100644
+index 00000000..0c980cba
+--- /dev/null
++++ b/src/main/frontend/features/score/score.slot.tsx
+@@ -0,0 +1,46 @@
++import { Col } from '../people/columns';
++import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
++import type { Person } from '../people/people';
++import { useClaims } from '../claims/claims';
++import { useRateByGrade, useRates } from '../rates/rates';
++import { useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
++import { personOverdue } from '../overdue/overdue';
++import { personSplit } from '../settledOpen/settledOpen.slot';
++import { scoreOf } from './score';
++
++// Score: each person's settled figures (the due of their SETTLED claims that count) divided by 100,
++// less 5 for every overdue claim of theirs that counts, rounded half to even to a whole number.
++
++function ScoreHead() {
++  return (
++    <Col k="score">
++      <th>Score</th>
++    </Col>
++  );
++}
++
++function ScoreCell({ person }: { person: Person }) {
++  const claims = useClaims();
++  const rates = useRates();
++  const byGrade = useRateByGrade();
++  const today = useSheetToday();
++  const floor = useSheetFloor();
++  const terms = useSheetTerms();
++  const late = useSheetLate();
++  let score = '';
++  if (claims.isSuccess && rates.isSuccess && today && floor && terms !== undefined && late) {
++    const { settled } = personSplit(person, claims.data, rates.data, byGrade, floor, late);
++    const { count } = personOverdue(person, claims.data, rates.data, floor, terms, today, late);
++    score = scoreOf(settled, count);
++  }
++  return (
++    <Col k="score">
++      <td data-testid="person-score">{score}</td>
++    </Col>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 25.5, Component: ScoreHead }),
++  PersonColumns.fill({ order: 25.5, Component: ScoreCell }),
++];
+diff --git a/src/main/frontend/features/score/score.ts b/src/main/frontend/features/score/score.ts
+new file mode 100644
+index 00000000..fdb427b9
+--- /dev/null
++++ b/src/main/frontend/features/score/score.ts
+@@ -0,0 +1,16 @@
++import { hundredths } from '../rates/rates';
++
++/**
++ * A person's score: their settled figures (two decimals) divided by 100, less 5 for every overdue
++ * claim, rounded half to even to a whole number ("-5" when negative, never "-0").
++ */
++export function scoreOf(settled: string, overdueCount: number): string {
++  // in ten-thousandths of a point: settled hundredths / 100 / 100
++  const n = hundredths(settled) - 50000n * BigInt(overdueCount);
++  const unit = 10000n;
++  let q = n / unit; // truncates toward zero
++  const r = n - q * unit;
++  const twice = 2n * (r < 0n ? -r : r);
++  if (twice > unit || (twice === unit && q % 2n !== 0n)) q += n < 0n ? -1n : 1n;
++  return q.toString();
++}
