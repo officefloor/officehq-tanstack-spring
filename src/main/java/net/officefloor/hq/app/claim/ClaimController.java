@@ -333,6 +333,13 @@ public class ClaimController {
         return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.OPEN, body.by().trim()));
     }
 
+    /** Review a REVIEW claim (a steward): it becomes OPEN, with its number. */
+    @PostMapping("/claims/{id}/review")
+    public ClaimView review(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ByForm body) {
+        return view(sheet, service.review(sheet.trim(), id, body.by().trim()));
+    }
+
     /** Delete a DRAFT claim: it becomes DELETED. */
     @PostMapping("/claims/{id}/delete")
     public ClaimView delete(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,

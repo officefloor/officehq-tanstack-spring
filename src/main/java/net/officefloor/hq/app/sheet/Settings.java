@@ -21,6 +21,8 @@ public final class Settings {
     public static final String CAP = "cap";
     public static final String PROOF_THRESHOLD = "proof-threshold";
     public static final String NOTE_THRESHOLD = "note-threshold";
+    /** The review threshold: an amount (two decimals), dated like the floor; none: no review. */
+    public static final String REVIEW_THRESHOLD = "review-threshold";
     /** Grace days: a whole number, not dated; none: off. */
     public static final String GRACE_DAYS = "grace-days";
     /** A grade's grace days: grace-&lt;grade&gt;, a whole number, dated; none: no grace. */
@@ -171,6 +173,12 @@ public final class Settings {
     /** The note threshold in force on a date; none: no threshold. */
     public BigDecimal noteThresholdOn(LocalDate on) {
         String v = valueOn(NOTE_THRESHOLD, on);
+        return v == null ? null : new BigDecimal(v).setScale(2);
+    }
+
+    /** The review threshold in force on a date; none: no threshold. */
+    public BigDecimal reviewThresholdOn(LocalDate on) {
+        String v = valueOn(REVIEW_THRESHOLD, on);
         return v == null ? null : new BigDecimal(v).setScale(2);
     }
 

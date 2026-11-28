@@ -15,7 +15,7 @@ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 // one's; the earliest period shows nothing); per status, how many of the sheet's claims have it; per reason on the sheet's list
 // of void reasons, how many VOID claims were voided with it.
 
-export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID'] as const;
+export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
 function Summary() {
   const people = usePeople();

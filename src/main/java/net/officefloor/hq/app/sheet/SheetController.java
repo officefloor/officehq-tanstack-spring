@@ -41,7 +41,7 @@ public class SheetController {
      */
     public record SheetView(String id, LocalDate today, String clerkLimit, String floor, int terms,
             String latePct, LocalDate policyDate, LocalDate periodNumberingFrom, Map<String, Integer> gradeTerms,
-            Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
+            Map<String, Integer> gradeGrace, String cap, String proofThreshold, String noteThreshold, String reviewThreshold, Map<String, List<Settings.Entry>> dated, Map<String, String> perms,
             Integer graceDays, boolean archived, LocalDate entryDate, Map<String, String> gradeProofThreshold,
             Long lastSettleBatch, String pot, String parent, int fiscalStartMonth, String alertThreshold,
             String rounding) {
@@ -69,6 +69,7 @@ public class SheetController {
             BigDecimal cap = settings.capOn(today);
             BigDecimal proofThreshold = settings.proofThresholdOn(today);
             BigDecimal noteThreshold = settings.noteThresholdOn(today);
+            BigDecimal reviewThreshold = settings.reviewThresholdOn(today);
             return new SheetView(s.getId(), today,
                     limit == null ? null : limit.toPlainString(),
                     settings.floorOn(today).toPlainString(), settings.termsOn(today),
@@ -76,7 +77,8 @@ public class SheetController {
                     s.getPeriodNumberingFrom(), gradeTerms, gradeGrace,
                     cap == null ? null : cap.toPlainString(),
                     proofThreshold == null ? null : proofThreshold.toPlainString(),
-                    noteThreshold == null ? null : noteThreshold.toPlainString(), settings.recorded(), perms,
+                    noteThreshold == null ? null : noteThreshold.toPlainString(),
+                    reviewThreshold == null ? null : reviewThreshold.toPlainString(), settings.recorded(), perms,
                     settings.graceDays(), s.isArchived(), settings.entryDate(), gradeProofThreshold,
                     s.getLastSettleBatch() == 0 ? null : s.getLastSettleBatch(),
                     settings.pot() == null ? null : settings.pot().toPlainString(), s.getParent(),
@@ -352,6 +354,13 @@ public class SheetController {
     public SheetView setNoteThreshold(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SettingForm body) {
         return view(service.setDated(id.trim(), Settings.NOTE_THRESHOLD, plain(body.limitValue()), body.fromDate(), body.by().trim()));
+    }
+
+    /** Change the sheet's review threshold (blank: none); dated like the floor. */
+    @PutMapping("/{id}/settings/review-threshold")
+    public SheetView setReviewThreshold(@PathVariable @NotBlank @Size(max = 100) String id,
+            @Valid @RequestBody SettingForm body) {
+        return view(service.setDated(id.trim(), Settings.REVIEW_THRESHOLD, plain(body.limitValue()), body.fromDate(), body.by().trim()));
     }
 
     /** Change the sheet's floor. */
