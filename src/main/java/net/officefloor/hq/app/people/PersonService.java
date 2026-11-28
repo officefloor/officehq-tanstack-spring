@@ -17,10 +17,13 @@ public class PersonService {
     private final PersonRepository people;
     private final SheetService sheets;
     private final Rollup rollup;
+    private final PersonPatronRepository patrons;
     private final ApplicationEventPublisher events;
 
-    public PersonService(PersonRepository people, SheetService sheets, Rollup rollup, ApplicationEventPublisher events) {
+    public PersonService(PersonRepository people, PersonPatronRepository patrons, SheetService sheets, Rollup rollup,
+                         ApplicationEventPublisher events) {
         this.people = people;
+        this.patrons = patrons;
         this.sheets = sheets;
         this.rollup = rollup;
         this.events = events;
@@ -30,6 +33,32 @@ public class PersonService {
     @Transactional(readOnly = true)
     public List<Person> list(String sheetId) {
         return people.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** Every patron named on the sheet, in the order they were named. */
+    @Transactional(readOnly = true)
+    public List<PersonPatron> patrons(String sheetId) {
+        return patrons.findBySheetIdOrderByIdAsc(sheetId);
+    }
+
+    /** Name another person on the sheet as the person's patron; refused for the person themselves and for a
+     *  patron they have already named. */
+    @Transactional
+    public Person addPatron(String sheetId, String user, long id, long patronId) {
+        sheets.load(sheetId, user);
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Person patron = people.findByIdAndSheetId(patronId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "no such patron"));
+        if (patron.getId().equals(person.getId())) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "a person cannot be their own patron");
+        }
+        if (patrons.existsByPersonIdAndPatronId(person.getId(), patron.getId())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "already a patron");
+        }
+        patrons.saveAndFlush(new PersonPatron(sheetId, person.getId(), patron.getId()));
+        events.publishEvent(PersonChanged.patronAdded(user, person, patron));
+        return person;
     }
 
     /** Add a person to the sheet. */

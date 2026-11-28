@@ -6,8 +6,17 @@ export type Grade = (typeof GRADES)[number];
 
 /** `version` rises with every saved change; a save carries the version its editor loaded. `retiredFrom` is the
  *  date the person is retired from (null: not retired); a person with one set counts as retired at once. `held`: the
- *  person is on hold, so their OPEN claims count in no live total (their SETTLED ones still do). */
-export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean };
+ *  person is on hold, so their OPEN claims count in no live total (their SETTLED ones still do). `patronIds`: the other
+ *  people on the sheet this person has named as patrons, in the order named. */
+export type Person = {
+  id: number;
+  name: string;
+  grade: Grade;
+  version: number;
+  retiredFrom: string | null;
+  held: boolean;
+  patronIds: number[];
+};
 
 /** The ids of the people on hold. */
 export const heldIds = (people: Person[] | undefined): Set<number> =>

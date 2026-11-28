@@ -7,6 +7,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -27,12 +29,17 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/sheets/{sheet}/people")
 public class PersonController {
 
-    public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held) {
-        static PersonView of(Person p) {
+    /** {@code patronIds}: the people this person has named as patrons, in the order named. */
+    public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held,
+                             List<Long> patronIds) {
+        static PersonView of(Person p, List<Long> patronIds) {
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(),
-                    p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld());
+                    p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld(), patronIds);
         }
     }
+
+    /** A patron to name: another person on the sheet, by id. */
+    public record PatronForm(@NotNull Long patronId) {}
 
     /** A retirement: from this date, blank for the sheet's today. */
     public record RetireForm(@Size(max = 20) String from) {}
@@ -51,14 +58,30 @@ public class PersonController {
     @GetMapping
     public List<PersonView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
-        return service.list(sheet).stream().map(PersonView::of).toList();
+        Map<Long, List<Long>> patrons = service.patrons(sheet).stream().collect(Collectors.groupingBy(
+                PersonPatron::getPersonId, Collectors.mapping(PersonPatron::getPatronId, Collectors.toList())));
+        return service.list(sheet).stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()))).toList();
+    }
+
+    /** Name another person on the sheet as this person's patron. */
+    @PostMapping("/{id}/patrons")
+    public PersonView addPatron(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                                @Valid @RequestBody PatronForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return view(sheet, service.addPatron(sheet, user, id, body.patronId()));
+    }
+
+    /** The person as listed, with their patrons. */
+    private PersonView view(String sheet, Person p) {
+        return PersonView.of(p, service.patrons(sheet).stream()
+                .filter(pp -> pp.getPersonId().equals(p.getId())).map(PersonPatron::getPatronId).toList());
     }
 
     @PostMapping
     public PersonView add(@PathVariable @Pattern(regexp = ID) String sheet,
                           @Valid @RequestBody PersonForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return PersonView.of(service.add(sheet, user, body.name(), body.grade()));
+        return view(sheet, service.add(sheet, user, body.name(), body.grade()));
     }
 
     @PutMapping("/{id}")
@@ -68,21 +91,21 @@ public class PersonController {
         if (body.version() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version required");
         }
-        return PersonView.of(service.update(sheet, user, id, body.version(), body.name(), body.grade()));
+        return view(sheet, service.update(sheet, user, id, body.version(), body.name(), body.grade()));
     }
 
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                              @Valid @RequestBody RetireForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return PersonView.of(service.retire(sheet, user, id, body.from()));
+        return view(sheet, service.retire(sheet, user, id, body.from()));
     }
 
     /** Put the person on hold, or take them off hold when held. */
     @PostMapping("/{id}/hold")
     public PersonView hold(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
         String user = CurrentUser.require(session);
-        return PersonView.of(service.toggleHold(sheet, user, id));
+        return view(sheet, service.toggleHold(sheet, user, id));
     }
 
     /** A save that raced another save of the same person: refused as edited by someone else. */

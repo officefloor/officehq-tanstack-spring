@@ -11,7 +11,7 @@ import { NA, claimDue, type Late, format, keepsFigure, rateOn, useRates, type Ra
  *  with nothing that counts. It is undefined (n/a) when their grade has no rate in force on the sheet's today, unless
  *  a counted claim keeps a fixed (settled or stated) figure:
  *  then it is the sum of the figures there are. */
-function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
+export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                    floor: string, late: Late): bigint | undefined {
   const held = person.held ? new Set([person.id]) : undefined;
   const mine = claims.filter((c) => c.personId === person.id && counts(c, held));
