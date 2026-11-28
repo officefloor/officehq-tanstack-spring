@@ -1,0 +1,271 @@
+diff --git a/src/main/frontend/features/rates/rates.slot.tsx b/src/main/frontend/features/rates/rates.slot.tsx
+index 0265c678..f775319e 100644
+--- a/src/main/frontend/features/rates/rates.slot.tsx
++++ b/src/main/frontend/features/rates/rates.slot.tsx
+@@ -59,15 +59,30 @@ function RatesPanel() {
+   });
+   const submitSave = useSubmitOnce(save);
+ 
++  // withdraw a rate's newest version (a steward only); its refusal shows in the form's error
++  const withdraw = useMutation({
++    mutationFn: (r: Rate) =>
++      postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/rates/${encodeURIComponent(r.grade)}/withdraw`, {
++        from: r.from ?? '',
++        by: user,
++      }),
++    onSettled: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++  const submitWithdraw = useSubmitOnce(withdraw);
++
+   if (!user || !sheet) return null;
+ 
+   const change = (patch: Partial<Form>) => {
+     setForm((f) => ({ ...f, ...patch }));
+     save.reset();
++    withdraw.reset();
+   };
+ 
+   const submit = (e: FormEvent) => {
+     e.preventDefault();
++    withdraw.reset();
+     submitSave(form);
+   };
+ 
+@@ -104,6 +119,9 @@ function RatesPanel() {
+         <button type="submit" data-testid="rate-form-submit" disabled={save.isPending}>
+           Set rate
+         </button>
++        {withdraw.isError && (
++          <span data-testid="rate-form-error">Only a steward may withdraw a rate.</span>
++        )}
+         {save.isError && (
+           <span data-testid="rate-form-error">
+             Enter a percent of 0.00 or more (up to two decimals) and a from-date and to-date as yyyy-mm-dd (or blank), the to-date not before the from-date.
+@@ -136,6 +154,7 @@ function RatesPanel() {
+             <th>To</th>
+             <th>Rate %</th>
+             <th>Versions</th>
++            <th></th>
+           </tr>
+         </thead>
+         <tbody>
+@@ -146,6 +165,20 @@ function RatesPanel() {
+               <td data-testid="rate-to">{r.to ?? ''}</td>
+               <td data-testid="rate-pct">{fig(r.pct)}</td>
+               <td data-testid="rate-version">{r.version ?? 1}</td>
++              <td>
++                <button
++                  type="button"
++                  data-testid="rate-withdraw"
++                  disabled={withdraw.isPending}
++                  onClick={() => {
++                    save.reset();
++                    withdraw.reset();
++                    submitWithdraw(r);
++                  }}
++                >
++                  Withdraw
++                </button>
++              </td>
+             </tr>
+           ))}
+         </tbody>
+diff --git a/src/main/java/net/officefloor/hq/app/clone/SheetCloneService.java b/src/main/java/net/officefloor/hq/app/clone/SheetCloneService.java
+index 0b38c0af..af1b6af6 100644
+--- a/src/main/java/net/officefloor/hq/app/clone/SheetCloneService.java
++++ b/src/main/java/net/officefloor/hq/app/clone/SheetCloneService.java
+@@ -161,7 +161,9 @@ public class SheetCloneService {
+             copy.setVersion(r.getVersion());
+             Rate saved = rates.saveAndFlush(copy);
+             for (RateVersion v : rateVersions.findByRateIdOrderByVersionAsc(r.getId())) {
+-                rateVersions.save(new RateVersion(to, saved.getId(), v.getVersion(), v.getPct(), v.getToDate()));
++                RateVersion keptCopy = new RateVersion(to, saved.getId(), v.getVersion(), v.getPct(), v.getToDate());
++                keptCopy.setForward(v.getForwardSeq(), v.getEarlier());
++                rateVersions.save(keptCopy);
+             }
+         }
+         for (Holiday h : holidays.findBySheetIdOrderByDateAsc(sheetId)) {
+diff --git a/src/main/java/net/officefloor/hq/app/rate/Rate.java b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+index c527252e..455c9728 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/Rate.java
++++ b/src/main/java/net/officefloor/hq/app/rate/Rate.java
+@@ -212,6 +212,15 @@ public class Rate {
+         return pct;
+     }
+ 
++    /** Make this rate hold an older version again: its percent, to-date and forward-only values. */
++    public void restore(RateVersion v) {
++        this.pct = v.getPct();
++        this.toDate = v.getToDate();
++        this.forwardSeq = v.getForwardSeq();
++        this.earlier = v.getEarlier();
++        this.version = v.getVersion();
++    }
++
+     public void setPct(BigDecimal pct) {
+         this.pct = pct;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateController.java b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+index b07e0cc4..09e7b592 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateController.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateController.java
+@@ -82,6 +82,10 @@ public class RateController {
+         }
+     }
+ 
++    /** Withdrawing a rate's newest version: its from-date (yyyy-mm-dd; blank: from the beginning of time). */
++    public record WithdrawForm(@Size(max = 20) String from, @NotBlank @Size(max = 100) String by) {
++    }
++
+     /** The rate import box: lines of grade,rate,from,to, and who imports them. */
+     public record ImportForm(@NotNull @Size(max = 1_000_000) String text, @NotBlank @Size(max = 100) String by) {
+     }
+@@ -114,4 +118,11 @@ public class RateController {
+             @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade, @Valid @RequestBody RateForm body) {
+         return RateView.of(service.set(sheet.trim(), grade, body.pctValue(), body.fromValue(), body.toValue(), body.by().trim()));
+     }
++
++    @PostMapping("/{grade}/withdraw")
++    @org.springframework.web.bind.annotation.ResponseStatus(HttpStatus.NO_CONTENT)
++    public void withdraw(@PathVariable @NotBlank @Size(max = 100) String sheet,
++            @PathVariable @Pattern(regexp = "[A-Z]{1,3}") String grade, @Valid @RequestBody WithdrawForm body) {
++        service.withdraw(sheet.trim(), grade, RateForm.date(body.from(), "from"), body.by().trim());
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateService.java b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+index 8781ba20..b344c13f 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateService.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateService.java
+@@ -10,6 +10,8 @@ import java.util.Optional;
+ import net.officefloor.hq.app.Audit;
+ import net.officefloor.hq.app.claim.ClaimRepository;
+ import net.officefloor.hq.app.grade.GradeService;
++import net.officefloor.hq.app.role.Role;
++import net.officefloor.hq.app.role.RoleService;
+ import net.officefloor.hq.app.sheet.SheetService;
+ import net.officefloor.hq.app.rollup.RollupService;
+ import org.springframework.dao.DataIntegrityViolationException;
+@@ -32,9 +34,11 @@ public class RateService {
+     private final RollupService rollup;
+     private final ClaimRepository claims;
+     private final GradeService grades;
++    private final RoleService roles;
+ 
+     public RateService(RateRepository rates, RateVersionRepository versions, SheetService sheets, Audit audit,
+-            RollupService rollup, ClaimRepository claims, GradeService grades) {
++            RollupService rollup, ClaimRepository claims, GradeService grades, RoleService roles) {
++        this.roles = roles;
+         this.claims = claims;
+         this.grades = grades;
+         this.versions = versions;
+@@ -135,4 +139,43 @@ public class RateService {
+         rollup.report(sheetId, by, before);
+         return saved;
+     }
++
++    /**
++     * Withdraw a grade's rate from a from-date (none: from the beginning of time) — a steward only
++     * (403 otherwise; 404 when the sheet has no such rate). Its newest version is removed: the version
++     * before it, when there is one, applies again; with none the rate is gone.
++     */
++    @Transactional
++    public void withdraw(String sheetId, String grade, LocalDate from, String by) {
++        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward may withdraw a rate");
++        }
++        Rate rate = (from == null
++                ? rates.findBySheetIdAndGradeAndFromDateIsNull(sheetId, grade)
++                : rates.findBySheetIdAndGradeAndFromDate(sheetId, grade, from))
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such rate"));
++        RollupService.Snapshot before = rollup.snapshot(sheetId);
++        RateVersion previous = rate.getVersion() > 1
++                ? versions.findByRateIdAndVersion(rate.getId(), rate.getVersion() - 1).orElse(null)
++                : null;
++        if (previous == null) {
++            for (RateVersion v : versions.findByRateIdOrderByVersionAsc(rate.getId())) {
++                versions.delete(v);
++            }
++            versions.flush();
++            rates.delete(rate);
++            rates.flush();
++        } else {
++            rate.restore(previous);
++            versions.delete(previous);
++            versions.flush();
++            rates.saveAndFlush(rate);
++        }
++        List<Object> fields = new ArrayList<>(List.of("grade", grade));
++        if (from != null) {
++            fields.addAll(List.of("from", from));
++        }
++        audit.change("RATE_WITHDRAWN", sheetId, by, fields.toArray());
++        rollup.report(sheetId, by, before);
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateVersion.java b/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
+index 23d7ae1c..841d04c7 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateVersion.java
+@@ -33,12 +33,36 @@ public class RateVersion {
+     @Column(name = "to_date")
+     private LocalDate toDate;
+ 
++    /** The forward-only number the version had (none: it applied to every claim). */
++    @Column(name = "forward_seq")
++    private Long forwardSeq;
++
++    /** The earlier values the version kept (see {@link Rate}). */
++    @Column(name = "earlier", length = 4000)
++    private String earlier;
++
+     protected RateVersion() {
+     }
+ 
+     /** The version a rate holds now, kept as it is replaced. */
+     public static RateVersion of(Rate rate) {
+-        return new RateVersion(rate.getSheetId(), rate.getId(), rate.getVersion(), rate.getPct(), rate.getToDate());
++        RateVersion v = new RateVersion(rate.getSheetId(), rate.getId(), rate.getVersion(), rate.getPct(), rate.getToDate());
++        v.setForward(rate.getForwardSeq(), rate.getEarlier());
++        return v;
++    }
++
++    /** Set the forward-only number and earlier values the version had. */
++    public void setForward(Long forwardSeq, String earlier) {
++        this.forwardSeq = forwardSeq;
++        this.earlier = earlier;
++    }
++
++    public Long getForwardSeq() {
++        return forwardSeq;
++    }
++
++    public String getEarlier() {
++        return earlier;
+     }
+ 
+     public RateVersion(String sheetId, Long rateId, int version, BigDecimal pct, LocalDate toDate) {
+diff --git a/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java b/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
+index 6d0d0a46..769b6dae 100644
+--- a/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
++++ b/src/main/java/net/officefloor/hq/app/rate/RateVersionRepository.java
+@@ -7,4 +7,7 @@ public interface RateVersionRepository extends JpaRepository<RateVersion, Long>
+ 
+     /** A rate's older versions, oldest first. */
+     List<RateVersion> findByRateIdOrderByVersionAsc(Long rateId);
++
++    /** A rate's older version by its number. */
++    java.util.Optional<RateVersion> findByRateIdAndVersion(Long rateId, int version);
+ }
+diff --git a/src/main/resources/db/migration/V107__rate_version_forward.sql b/src/main/resources/db/migration/V107__rate_version_forward.sql
+new file mode 100644
+index 00000000..2fb2b6c1
+--- /dev/null
++++ b/src/main/resources/db/migration/V107__rate_version_forward.sql
+@@ -0,0 +1,5 @@
++-- An older version of a rate keeps the forward-only number and earlier values it had too, so that
++-- withdrawing the newest version restores the one before it exactly. Versions kept before this hold
++-- none: they applied to every claim.
++ALTER TABLE rate_version ADD COLUMN forward_seq BIGINT;
++ALTER TABLE rate_version ADD COLUMN earlier VARCHAR(4000);

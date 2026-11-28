@@ -1,0 +1,64 @@
+{
+  "checkpoint": 245,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp245_rate-withdraw",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can withdraw a rate (a button on the rate row; RATE_WITHDRAWN grade=<grade> from=<date\nwhen one>): the newest version of that grade and from-date is removed and the version before it, when there is one, applies again; with no version before it the rate is gone. Anyone else is\nrefused.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can withdraw a rate (a button on the rate row; RATE_WITHDRAWN grade=<grade> from=<date\nwhen one>): the newest version of that grade and from-date is removed and the version before it, when there is one, applies again; with no version before it the rate is gone. Anyone else is\nrefused.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "7468241b34349d32a94cf93d4902e9e937a1020c",
+  "reset_sha": "",
+  "preagent_sha": "3e57d24d7890cae3fb7e277d4fb3fa25aab94262",
+  "prev_sha": "3e57d24d7890cae3fb7e277d4fb3fa25aab94262",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.8850435999999999,
+    "input_tokens": 40,
+    "output_tokens": 8848,
+    "cache_read_tokens": 980498,
+    "cache_creation_tokens": 63978,
+    "num_turns": 21,
+    "duration_ms": 327770,
+    "duration_api_ms": 88045,
+    "model": "claude-opus-5-5",
+    "session_id": "bce35b48-44f2-4def-bb1c-7e12e77ab4ee",
+    "stop_reason": "success",
+    "result_text": "Stewards can now withdraw a rate, and `bin/e2e` passes all 4 tests: the main \"rate withdraw\" test and the three existing scenario tests.\n\n**What it does**\n- Each rate row has a **Withdraw** button (`rate-withdraw`).\n- If the rate has more than one version, the newest is removed and the one before it applies again. That includes its to-date and its forward-only settings. If there is only one version, the rate row is deleted.\n- Only a steward can do it. Anyone else is refused: the error shows in `rate-form-error` and nothing is written to the store or the audit file. Withdrawing also clears any old error from the rate form, and editing the form clears an old withdraw error.\n- A withdrawal writes `RATE_WITHDRAWN grade=<g>`, with ` from=<date>` added only when the rate has a from-date. It then writes the usual ROLLUP/TOTALS lines.\n\n**Changes**\n- **New migration `V107__rate_version_forward.sql`:** adds `forward_seq` and `earlier` to `rate_version`. Older versions didn't keep these, so without them a forward-only version couldn't be put back exactly. The sheet clone service now copies the two new fields.\n- **Server:** `RateService.withdraw` holds the logic. `Rate.restore`, a new repository lookup by version, and a new endpoint `POST /api/sheets/{sheet}/rates/{grade}/withdraw` support it; the endpoint returns 204 and its body is `{from, by}`.\n- **Front end:** `rates.slot.tsx` has the button and the error handling.\n\nVersions saved before this migration have no stored forward-only values, so withdrawing back to one of them makes it apply to every claim.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.8850435999999999,
+        "num_turns": 21,
+        "duration_ms": 327770,
+        "duration_api_ms": 88045,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp245.agent.jsonl",
+  "agent_diff_file": "cp245.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
