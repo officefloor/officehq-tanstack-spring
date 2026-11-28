@@ -50,6 +50,8 @@ export type Person = {
   /** The reason of the person's latest flag (null: never flagged) and the last day it is in force. */
   flagReason: string | null;
   flagUntil: string | null;
+  /** The user who may approve or reject the person's PENDING claims as a steward may; empty: none. */
+  approver: string;
 };
 
 /** One past retirement: from its from-date to the day the person was unretired. */

@@ -360,6 +360,24 @@ public class PersonService {
     }
 
     /**
+     * Name a person's approver: the user who may approve or reject their PENDING claims as a steward
+     * may. Refused (400) for a blank name.
+     */
+    @Transactional
+    public Person setApprover(String sheetId, Long id, String user, String by) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        String who = user == null ? "" : user.trim();
+        if (who.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "an approver needs a user name");
+        }
+        person.setApprover(who);
+        Person saved = save(person);
+        audit.change("APPROVER_SET", sheetId, by, "name", person.getName(), "user", who);
+        return saved;
+    }
+
+    /**
      * Put a person on hold from a date (a missing date takes the sheet's today) to an optional to-date.
      * Refused (400) when the to-date is before the from-date.
      */

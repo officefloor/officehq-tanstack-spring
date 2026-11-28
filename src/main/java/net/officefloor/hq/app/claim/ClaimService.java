@@ -1195,7 +1195,7 @@ public class ClaimService {
         return due == null ? "n/a" : due.setScale(2).toPlainString();
     }
 
-    /** A PENDING claim a steward may decide on (409 when it is not PENDING or the user is no steward). */
+    /** A PENDING claim a steward or the person's approver may decide on (409 when it is not PENDING or the user is neither). */
     private Claim pending(String sheetId, Long id, String by) {
         Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
@@ -1204,8 +1204,10 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim is not pending approval");
         }
-        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward approves or rejects a claim");
+        if (roles.roleOf(sheetId, by) != Role.STEWARD && !people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .map(p -> p.isApprover(by)).orElse(false)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "only a steward or the person's approver approves or rejects a claim");
         }
         return claim;
     }

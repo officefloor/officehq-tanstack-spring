@@ -80,6 +80,10 @@ public class Person {
     @Column(name = "flag_until")
     private LocalDate flagUntil;
 
+    /** The user who may approve or reject the person's PENDING claims as a steward may; none: no approver. */
+    @Column(name = "approver", length = 100)
+    private String approver;
+
     /** The person's past retirements, each from its from-date to the day they were unretired. */
     @OneToMany(fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
     @JoinColumn(name = "person_id", nullable = false)
@@ -282,6 +286,20 @@ public class Person {
         this.flagUntil = until;
     }
 
+    public String getApprover() {
+        return approver;
+    }
+
+    /** Name the user who may approve or reject the person's PENDING claims; blank clears it. */
+    public void setApprover(String approver) {
+        this.approver = approver == null || approver.isBlank() ? null : approver.trim();
+    }
+
+    /** Whether the user is the person's approver. */
+    public boolean isApprover(String user) {
+        return approver != null && approver.equals(user);
+    }
+
     /** Whether the person's flag is in force on a date: on or before its until-date. */
     public boolean flaggedOn(LocalDate on) {
         return flagReason != null && flagUntil != null && on != null && !on.isAfter(flagUntil);
@@ -361,6 +379,7 @@ public class Person {
         p.retiredFrom = retiredFrom;
         p.flagReason = flagReason;
         p.flagUntil = flagUntil;
+        p.approver = approver;
         for (PersonHold h : holds) {
             p.holds.add(new PersonHold(h.getFromDate(), h.getToDate()));
         }

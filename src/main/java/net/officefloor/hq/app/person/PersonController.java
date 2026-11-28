@@ -55,7 +55,7 @@ public class PersonController {
             List<GradeView> grades, Integer terms, String contact, List<String> aliases, boolean clashing,
             String origin, List<RetirementView> pastRetirements, String tags, List<String> snapshots,
             Integer baseTerms, List<TermsView> datedTerms, String flagShown, String flagReason,
-            LocalDate flagUntil) {
+            LocalDate flagUntil, String approver) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing,
                 List<String> snapshots) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
@@ -66,7 +66,8 @@ public class PersonController {
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFromDate(), r.getToDate()))
                             .toList(), p.getTags(), snapshots, p.getTerms(),
                     p.getDatedTerms().stream().map(t -> new TermsView(t.getTerms(), t.getFromDate())).toList(),
-                    p.flagShownOn(today), p.getFlagReason(), p.getFlagUntil());
+                    p.flagShownOn(today), p.getFlagReason(), p.getFlagUntil(),
+                    p.getApprover() == null ? "" : p.getApprover());
         }
     }
 
@@ -200,6 +201,10 @@ public class PersonController {
         LocalDate untilValue() {
             return date(until, "until");
         }
+    }
+
+    /** The approver form: the user name of the approver (required) and who acts. */
+    public record ApproverForm(@Size(max = 100) String user, @NotBlank @Size(max = 100) String by) {
     }
 
     private static LocalDate date(String value, String field) {
@@ -385,6 +390,13 @@ public class PersonController {
             @Valid @RequestBody FlagForm body) {
         LocalDate until = body.untilValue();
         return view(service.flag(sheet.trim(), id, body.reason(), until, body.by().trim()));
+    }
+
+    /** Name the person's approver. */
+    @PostMapping("/{id}/approver")
+    public PersonView approver(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ApproverForm body) {
+        return view(service.setApprover(sheet.trim(), id, body.user(), body.by().trim()));
     }
 
     private PersonView view(Person p) {
