@@ -9,9 +9,12 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.history.AsOfRunner;
+import net.officefloor.hq.app.person.Person;
+import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.role.ViewerGoesThrough;
 import org.springframework.http.HttpStatus;
 import net.officefloor.hq.app.rollup.RollupService;
@@ -30,6 +33,19 @@ import org.springframework.web.server.ResponseStatusException;
 @Validated
 public class ClaimController {
 
+    /** One share of a claim: the holder (by id and name) and their percent, two decimals. */
+    public record ShareView(Long personId, String name, String pct) {
+    }
+
+    /** The share form: the person to share the claim with and the percent (two decimals, above 0.00). */
+    public record ShareForm(@NotNull Long personId,
+            @NotNull @Pattern(regexp = "\\s*\\d+(\\.\\d{1,2})?\\s*") String share,
+            @NotBlank @Size(max = 100) String by) {
+        BigDecimal shareValue() {
+            return new BigDecimal(share.trim()).setScale(2);
+        }
+    }
+
     /** One status a claim took, on the sheet's today then. */
     public record StatusChange(ClaimStatus status, LocalDate on) {
     }
@@ -40,7 +56,20 @@ public class ClaimController {
             String statedDue, String corrects, LocalDate roundOn, LocalDate dueBy, List<String> log, boolean deferred,
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason, List<String> comments,
-            Long settleBatch, List<String> lines, Long addedSeq, boolean waived, int proofsReceipt, int proofsPhoto, boolean held) {
+            Long settleBatch, List<String> lines, Long addedSeq, boolean waived, int proofsReceipt, int proofsPhoto, boolean held,
+            List<ShareView> shares, String ownerGrade, boolean ownerRetired) {
+
+        /**
+         * The view with the claim's shares (in the order added), and — for working out each holder's
+         * part — the grade its own person had on its date and whether that person's retirement date is reached.
+         */
+        public ClaimView withShares(List<ShareView> shares, String ownerGrade, boolean ownerRetired) {
+            return new ClaimView(id, personId, amount, date, note, status, number, settledDue, openedBy, stated,
+                    statedDue, corrects, roundOn, dueBy, log, deferred, deferredUntil, proofs, history, splitFrom,
+                    lockedBy, lateEntry, remindedOn, ref, tags, voidReason, comments, settleBatch, lines, addedSeq,
+                    waived, proofsReceipt, proofsPhoto, held, shares, ownerGrade, ownerRetired);
+        }
+
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
         public static ClaimView of(Claim c, List<ClaimLogEntry> log, List<ClaimComment> comments, LocalDate today) {
             return of(c, c.getDate(), log, comments, List.of(), today);
@@ -74,7 +103,7 @@ public class ClaimController {
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason(),
                     comments.stream().map(ClaimComment::line).toList(), c.getSettleBatch(),
                     lines.stream().map(ClaimLine::line).toList(), c.getAddedSeq(), c.isWaived(),
-                    c.getProofReceipts(), c.getProofPhotos(), c.isHeld());
+                    c.getProofReceipts(), c.getProofPhotos(), c.isHeld(), List.of(), null, false);
         }
     }
 
@@ -236,7 +265,13 @@ public class ClaimController {
     private final ClaimBulkService bulk;
     private final AsOfRunner asOf;
 
-    public ClaimController(ClaimService service, ClaimBulkService bulk, AsOfRunner asOf) {
+    private final ClaimShareService shares;
+    private final PersonRepository people;
+
+    public ClaimController(ClaimService service, ClaimBulkService bulk, AsOfRunner asOf, ClaimShareService shares,
+            PersonRepository people) {
+        this.shares = shares;
+        this.people = people;
         this.asOf = asOf;
         this.service = service;
         this.bulk = bulk;
@@ -295,10 +330,37 @@ public class ClaimController {
         Map<Long, List<ClaimComment>> comments = service.comments(sheet.trim());
         Map<Long, List<ClaimLine>> lines = service.lines(sheet.trim());
         LocalDate today = service.todayOf(sheet.trim());
+        Map<Long, List<ClaimShare>> shared = shares.shares(sheet.trim());
+        Map<Long, Person> byId = new HashMap<>();
+        if (!shared.isEmpty()) {
+            people.findBySheetIdOrderByPositionAscIdAsc(sheet.trim()).forEach(p -> byId.put(p.getId(), p));
+        }
         return all.stream()
-                .map(c -> ClaimView.of(c, RollupService.roundOn(c, all), logs.getOrDefault(c.getId(), List.of()),
-                        comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()), today))
+                .map(c -> withShares(ClaimView.of(c, RollupService.roundOn(c, all), logs.getOrDefault(c.getId(), List.of()),
+                        comments.getOrDefault(c.getId(), List.of()), lines.getOrDefault(c.getId(), List.of()), today),
+                        c, shared.getOrDefault(c.getId(), List.of()), byId, today))
                 .toList();
+    }
+
+    /** A claim's view with its shares, the holders named as the sheet's people are now. */
+    private static ClaimView withShares(ClaimView view, Claim c, List<ClaimShare> held, Map<Long, Person> byId,
+            LocalDate today) {
+        if (held.isEmpty()) {
+            return view;
+        }
+        Person owner = byId.get(c.getPersonId());
+        List<ShareView> shown = held.stream().map(s -> new ShareView(s.getPersonId(),
+                byId.containsKey(s.getPersonId()) ? byId.get(s.getPersonId()).getName() : "",
+                s.getPct().setScale(2).toPlainString())).toList();
+        return view.withShares(shown, owner == null ? null : owner.gradeOn(c.getDate()),
+                owner != null && owner.retiredOn(today));
+    }
+
+    /** Share a claim with another person on the sheet at a percent. */
+    @PostMapping("/claims/{id}/share")
+    public ClaimView share(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody ShareForm body) {
+        return view(sheet, shares.share(sheet.trim(), id, body.personId(), body.shareValue(), body.by().trim()));
     }
 
     /** Every tag ever used on the sheet, sorted. */
@@ -309,8 +371,14 @@ public class ClaimController {
 
     /** The view of a claim just changed, with its status log. */
     private ClaimView view(String sheet, Claim c) {
-        return ClaimView.of(c, service.log(sheet.trim(), c.getId()), service.comments(sheet.trim(), c.getId()),
-                service.lines(sheet.trim(), c.getId()), service.todayOf(sheet.trim()));
+        LocalDate today = service.todayOf(sheet.trim());
+        List<ClaimShare> held = shares.shares(sheet.trim(), c.getId());
+        Map<Long, Person> byId = new HashMap<>();
+        if (!held.isEmpty()) {
+            people.findBySheetIdOrderByPositionAscIdAsc(sheet.trim()).forEach(p -> byId.put(p.getId(), p));
+        }
+        return withShares(ClaimView.of(c, service.log(sheet.trim(), c.getId()), service.comments(sheet.trim(), c.getId()),
+                service.lines(sheet.trim(), c.getId()), today), c, held, byId, today);
     }
 
     @PostMapping("/people/{personId}/claims")

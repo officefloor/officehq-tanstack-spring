@@ -1,14 +1,14 @@
 import { HomeMain } from '../../slots/defs/homeMain';
 import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
-import { usePeople, gradeOn } from '../people/people';
+import { usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { counts, heldIds, isOpen, useClaims } from '../claims/claims';
+import { isOpen, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { NA, claimDue, sumKnown, useRateByGrade, useRates } from '../rates/rates';
+import { NA, sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import type { Rate } from '../rates/rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
-import { personDueSum } from '../rates/rates.slot';
+import { personDueSum, personFigures } from '../rates/rates.slot';
 import { useFig } from '../locale/locale';
 
 // Settled and open totals: each person's due-total split by status — the due of their SETTLED claims
@@ -30,11 +30,11 @@ export function personSplit(
   include: (c: Claim) => boolean = () => true,
 ): Split {
   if (personDueSum(person, claims, rates, byGrade, floor, late) === NA) return { settled: '0.00', open: '0.00' };
-  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])) && include(c));
-  const due = (c: Claim) => claimDue(c, gradeOn(person, c.date), rates, floor, late);
+  // their own claims at what they keep of them, and their parts of claims shared with them
+  const mine = personFigures(person, claims, rates, floor, late).filter((f) => include(f.claim));
   return {
-    settled: sumKnown(mine.filter((c) => c.status === 'SETTLED').map(due)),
-    open: sumKnown(mine.filter((c) => isOpen(c.status)).map(due)),
+    settled: sumKnown(mine.filter((f) => f.claim.status === 'SETTLED').map((f) => f.due)),
+    open: sumKnown(mine.filter((f) => isOpen(f.claim.status)).map((f) => f.due)),
   };
 }
 

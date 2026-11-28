@@ -158,6 +158,21 @@ function ClaimActions({
     },
   });
   const submitHold = useSubmitOnce(holdToggle);
+  // share the claim with another person on the sheet at a percent (two decimals, above 0.00)
+  const [shareWith, setShareWith] = useState('');
+  const [sharePct, setSharePct] = useState('');
+  const shareAdd = useMutation({
+    mutationFn: (v: { personId: number; share: string }) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/share`, { by: user, ...v }),
+    onSuccess: () => {
+      setShareWith('');
+      setSharePct('');
+    },
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitShare = useSubmitOnce(shareAdd);
   // comment the claim: kept with who wrote it and the sheet's today (an empty comment is refused)
   const [commentText, setCommentText] = useState('');
   const comment = useMutation({
@@ -266,6 +281,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitRedate(newDate.trim());
   };
   const splitClaim = () => {
@@ -283,6 +299,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitSplit(splitAmount.trim());
   };
   const partSettleClaim = () => {
@@ -300,6 +317,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitPartSettle(partAmount.trim());
   };
   const addProof = () => {
@@ -317,6 +335,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitProof(proofKind);
   };
   const commentClaim = () => {
@@ -334,6 +353,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitComment(commentText);
   };
   const remindClaim = () => {
@@ -351,6 +371,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitRemind(undefined);
   };
   const waiveClaim = () => {
@@ -368,6 +389,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitWaive(undefined);
   };
   const holdClaim = () => {
@@ -385,7 +407,27 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitHold(undefined);
+  };
+  const shareClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    waive.reset();
+    holdToggle.reset();
+    comment.reset();
+    split.reset();
+    partSettle.reset();
+    redate.reset();
+    inline.reset();
+    lineAdd.reset();
+    shareAdd.reset();
+    const target = Number(shareWith);
+    submitShare({ personId: shareWith === '' || Number.isNaN(target) ? -1 : target, share: sharePct.trim() });
   };
   const deferClaim = () => {
     setEditRefused(false);
@@ -402,6 +444,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitDefer(deferUntil.trim());
   };
   const run = (action: StatusAction) => {
@@ -418,6 +461,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitAct(action);
   };
   const reassign = () => {
@@ -435,6 +479,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     const target = Number(moveTo);
     submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
   };
@@ -453,6 +498,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitLine({ label: lineLabel.trim(), qty: lineQty.trim(), unit: lineUnit.trim() });
   };
   const saveInline = () => {
@@ -470,6 +516,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     submitInline(inlineAmount.trim());
   };
   const edit = () => {
@@ -486,6 +533,7 @@ function ClaimActions({
     redate.reset();
     inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
     setEditRefused(false);
     // refused at once when the sheet as loaded already shows it cannot be edited (not a DRAFT, or its
     // due-by in a closed period) or is held by another user
@@ -572,6 +620,7 @@ function ClaimActions({
           setInlineAmount(e.target.value);
           inline.reset();
     lineAdd.reset();
+    shareAdd.reset();
         }}
       />
       <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
@@ -635,6 +684,34 @@ function ClaimActions({
       </button>
       <button type="button" data-testid="claim-hold" disabled={holdToggle.isPending} onClick={holdClaim}>
         {claim.held ? 'Release' : 'Hold'}
+      </button>
+      <select
+        data-testid="claim-share-select"
+        value={shareWith}
+        onChange={(e) => {
+          setShareWith(e.target.value);
+          shareAdd.reset();
+        }}
+      >
+        <option value="">Share with…</option>
+        {(people.data ?? []).map((p) => (
+          <option key={p.id} value={String(p.id)}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <input
+        data-testid="claim-share-pct"
+        placeholder="Share %"
+        inputMode="decimal"
+        value={sharePct}
+        onChange={(e) => {
+          setSharePct(e.target.value);
+          shareAdd.reset();
+        }}
+      />
+      <button type="button" data-testid="claim-share-add" disabled={shareAdd.isPending} onClick={shareClaim}>
+        Share
       </button>
       <input
         data-testid="claim-comment-text"
@@ -762,6 +839,11 @@ function ClaimActions({
       {waive.isError && (
         <span data-testid="claim-error">
           Only a steward can waive a late charge, only on an open or pending claim, and only once.
+        </span>
+      )}
+      {shareAdd.isError && (
+        <span data-testid="claim-error">
+          A claim is shared with another person on the sheet (not its own person, nor one already holding a share of it) at a percent above 0.00 with up to two decimals, the shares totalling at most 100.00; a settled, void or deleted claim cannot be shared.
         </span>
       )}
       {holdToggle.isError && (
@@ -934,6 +1016,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-batch">{c.settleBatch ?? ''}</td>
               <td data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</td>
               <td data-testid="claim-held">{c.held ? 'yes' : 'no'}</td>
+              <td data-testid="claim-shares">{(c.shares ?? []).map((h) => `${h.name} ${h.pct}`).join(', ')}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</td>

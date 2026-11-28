@@ -1,0 +1,73 @@
+package net.officefloor.hq.app.claim;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
+/**
+ * A share of a claim held by another person on the sheet: a percent (two decimals, more than 0.00) of
+ * the claim's due. The holder's due-total counts their part of it, the claim's own person's the rest.
+ */
+@Entity
+@Table(name = "claim_share")
+public class ClaimShare {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "sheet_id", nullable = false)
+    private String sheetId;
+
+    @Column(name = "claim_id", nullable = false)
+    private Long claimId;
+
+    @Column(name = "person_id", nullable = false)
+    private Long personId;
+
+    @Column(name = "pct", nullable = false, precision = 5, scale = 2)
+    private BigDecimal pct;
+
+    protected ClaimShare() {
+    }
+
+    public ClaimShare(String sheetId, Long claimId, Long personId, BigDecimal pct) {
+        this.sheetId = sheetId;
+        this.claimId = claimId;
+        this.personId = personId;
+        this.pct = pct.setScale(2, RoundingMode.UNNECESSARY);
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public String getSheetId() {
+        return sheetId;
+    }
+
+    public Long getClaimId() {
+        return claimId;
+    }
+
+    public Long getPersonId() {
+        return personId;
+    }
+
+    public BigDecimal getPct() {
+        return pct;
+    }
+
+    /**
+     * The holder's part of a claim's due: the due times the share divided by 100, rounded half to even
+     * to two decimals (none stays none).
+     */
+    public BigDecimal partOf(BigDecimal due) {
+        return due == null ? null : due.multiply(pct).divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_EVEN);
+    }
+}

@@ -9,9 +9,9 @@ import { postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { GRADES, usePeople } from '../people/people';
 import type { Person } from '../people/people';
-import { counts, heldIds, useClaims } from '../claims/claims';
+import { counts, heldIds, retiredIds, useClaims } from '../claims/claims';
 import type { Claim } from '../claims/claims';
-import { NA, isOwnRate, rateOn, capTotal, claimDue, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates } from './rates';
+import { NA, isOwnRate, rateOn, capTotal, claimDue, difference, excessOver, fixedDue, ratesKey, sumKnown, trimmedSum, useRateByGrade, useRates, weightedSum } from './rates';
 import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
 import type { Late } from '../sheet/sheet';
 import type { Rate } from './rates';
@@ -268,16 +268,49 @@ export function personExcess(person: Person, claims: Claim[], rates: Rate[], byG
   return excessOver(personDueSum(person, claims, rates, byGrade, floor, late), late.cap);
 }
 
-/** The sum of a person's figures before the cap (n/a as for the due-total). */
+/** A holder's part of a claim's due: the due times the share divided by 100, rounded half to even (n/a stays n/a). */
+export function sharePart(due: string, pct: string): string {
+  return due === NA ? NA : weightedSum([{ value: due, pct }]);
+}
+
+/** What a claim's own person keeps of its due: the due less the holders' parts (n/a stays n/a). */
+export function ownPart(c: Claim, due: string): string {
+  return (c.shares ?? []).reduce((left, s) => (left === NA ? NA : difference(left, sharePart(due, s.pct))), due);
+}
+
+/** One figure a person's totals count: of their own claim (what they keep of it) or their part of one shared with them. */
+export type PersonFigure = { claim: Claim; due: string; own: boolean };
+
+/**
+ * The figures a person's due-total counts: their own claims that count, each at its due less the
+ * holders' parts, and their part of each claim shared with them that counts for its own person.
+ */
+export function personFigures(person: Person, claims: Claim[], rates: Rate[], floor: string, late: Late): PersonFigure[] {
+  const figures: PersonFigure[] = [];
+  for (const c of claims) {
+    if (c.personId === person.id) {
+      if (counts(c, heldIds([person]))) {
+        figures.push({ claim: c, due: ownPart(c, claimDue(c, gradeOn(person, c.date), rates, floor, late)), own: true });
+      }
+      continue;
+    }
+    const share = (c.shares ?? []).find((s) => s.personId === person.id);
+    if (!share || !counts(c, c.ownerRetired ? retiredIds([{ id: c.personId, retiredNow: true }]) : undefined)) continue;
+    figures.push({ claim: c, due: sharePart(claimDue(c, c.ownerGrade ?? undefined, rates, floor, late), share.pct), own: false });
+  }
+  return figures;
+}
+
+/** The sum of a person's figures before the cap (n/a as for the due-total; a part held of a shared claim is a figure). */
 export function personDueSum(person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
-  const mine = claims.filter((c) => c.personId === person.id && counts(c, heldIds([person])));
+  const figures = personFigures(person, claims, rates, floor, late);
   const gradeToday = gradeOn(person, late.today);
   const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
-  if (noRateToday && !mine.some((c) => fixedDue(c) !== null
+  if (noRateToday && !figures.some((f) => (f.own ? (fixedDue(f.claim) !== null
     // a figure at a grade the person had on the claim's date other than today's, or one dated up to
     // today (at a rate that has since ended)
-    || ((gradeOn(person, c.date) !== gradeToday || c.date <= late.today) && claimDue(c, gradeOn(person, c.date), rates, floor, late) !== NA))) return NA;
-  return sumKnown(mine.map((c) => claimDue(c, gradeOn(person, c.date), rates, floor, late)));
+    || ((gradeOn(person, f.claim.date) !== gradeToday || f.claim.date <= late.today) && f.due !== NA)) : f.due !== NA))) return NA;
+  return sumKnown(figures.map((f) => f.due));
 }
 
 function DueTotal({ person }: { person: Person }) {
