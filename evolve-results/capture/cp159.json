@@ -1,0 +1,64 @@
+{
+  "checkpoint": 159,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp159_carried-figures",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row shows, for every period, a carried figure: the due of their claims that count\nwhich belong to a period ending before this period starts and were still OPEN or\nPENDING at the end of this period (by the status log, as the period figures count). A period with\nnothing carried shows 0.00.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row shows, for every period, a carried figure: the due of their claims that count\nwhich belong to a period ending before this period starts and were still OPEN or\nPENDING at the end of this period (by the status log, as the period figures count). A period with\nnothing carried shows 0.00.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "42a6623551519178d8cc96074a2c270f1c4025ac",
+  "reset_sha": "",
+  "preagent_sha": "409cb24b1c99c0abbc0b1747052fd2d6b28949fe",
+  "prev_sha": "409cb24b1c99c0abbc0b1747052fd2d6b28949fe",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5118222,
+    "input_tokens": 38,
+    "output_tokens": 5843,
+    "cache_read_tokens": 568291,
+    "cache_creation_tokens": 35144,
+    "num_turns": 18,
+    "duration_ms": 255691,
+    "duration_api_ms": 59599,
+    "model": "claude-opus-5-5",
+    "session_id": "e5e9754c-00ad-4d21-aadf-260922c2514b",
+    "stop_reason": "success",
+    "result_text": "Each person's row now shows a carried figure for every period, and all 4 tests in `bin/e2e` pass.\n\n**What the figure counts:** for each period, it adds up the due of a person's claims that:\n- belong to an earlier period, one that ends before this period starts;\n- were still OPEN or PENDING at the end of this period's last day, going by the status log;\n- still count under the same rules the period figures use, so a held or deferred claim is left out.\n\nA period with nothing carried shows 0.00. If the person's due-total is n/a, it also shows 0.00, the same way their due column does. The cell is `person-period-<name>-carried`, placed next to the existing `person-period-<name>-due-total`, under a \"<name> carried\" column heading.\n\n**Where the change is:** front end only, as a live calculation from data the screen already loads. No stored data, server code or audit records changed.\n- `features/periods/periods.slot.tsx` has the new `personPeriodCarried`. I moved the due-adding and n/a check out of the existing period due-total into a shared helper so both figures use it.\n- `features/periods/personPeriods.slot.tsx` renders the new cell and heading.\n\n**One choice to check:** the carried figure is always worked out live, even for a closed period. The due-total, by contrast, is frozen when a period closes. The request doesn't say whether the carried figure should be frozen too, and the tests don't cover it: they only try closing a period in cases where the close is refused. If you want it frozen at close like the due-total, the server would need to store it when the period closes.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5118222,
+        "num_turns": 18,
+        "duration_ms": 255691,
+        "duration_api_ms": 59599,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp159.agent.jsonl",
+  "agent_diff_file": "cp159.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

@@ -1,0 +1,108 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 237f5eec..dfcbfa78 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -7,7 +7,7 @@ import { postJson } from '../../api/http';
+ import { useCurrentSheet, useCurrentUser } from '../session/session';
+ import { usePeople } from '../people/people';
+ import type { Person } from '../people/people';
+-import { counts, countsAsOf, heldIds, useClaims } from '../claims/claims';
++import { counts, countsAsOf, heldIds, isOpen, statusAsOf, useClaims } from '../claims/claims';
+ import type { Claim } from '../claims/claims';
+ import { NA, claimDue, fixedDue, sumKnown, useRateByGrade, useRates } from '../rates/rates';
+ import type { Rate } from '../rates/rates';
+@@ -44,6 +44,36 @@ const EMPTY: Form = { name: '', from: '', to: '', cap: '' };
+ export function personPeriodDueLive(period: Period, person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late, classic = false): string {
+   const held = heldIds([person]);
+   const mine = claims.filter((c) => c.personId === person.id && (classic ? counts(c, held) : countsAsOf(c, period.to, held)));
++  return personDueOf(mine, (c) => period.from <= claimPeriodDate(c) && claimPeriodDate(c) <= period.to, person, rates, byGrade, floor, late);
++}
++
++/**
++ * A person's carried figure for a period: the due as shown now of their claims that count, belonging
++ * to an earlier period (one ending before this one starts), that were still OPEN or PENDING at the
++ * end of this period's last day by their status log (0.00 when their due-total is n/a, or nothing is
++ * carried).
++ */
++export function personPeriodCarried(period: Period, periods: Period[], person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
++  const held = heldIds([person]);
++  const mine = claims.filter((c) => c.personId === person.id && countsAsOf(c, period.to, held));
++  const earlier = periods.filter((q) => q.to < period.from);
++  return personDueOf(
++    mine,
++    (c) => {
++      const status = statusAsOf(c, period.to);
++      if (status === undefined || !isOpen(status)) return false;
++      const d = claimPeriodDate(c);
++      return earlier.some((q) => q.from <= d && d <= q.to);
++    },
++    person, rates, byGrade, floor, late,
++  );
++}
++
++/**
++ * The sum of the dues of those of a person's counting claims (`mine`) that `pick` selects; 0.00 when
++ * their due-total is n/a (a claim whose due is n/a adds nothing).
++ */
++function personDueOf(mine: Claim[], pick: (c: Claim) => boolean, person: Person, rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+   const gradeToday = gradeOn(person, late.today);
+   const noRateToday = gradeToday === undefined || !byGrade.has(gradeToday);
+   if (noRateToday && !mine.some((c) => fixedDue(c) !== null
+@@ -53,7 +83,7 @@ export function personPeriodDueLive(period: Period, person: Person, claims: Clai
+     return sumKnown([]); // their due-total is n/a
+   }
+   const dues = mine
+-    .filter((c) => period.from <= claimPeriodDate(c) && claimPeriodDate(c) <= period.to)
++    .filter(pick)
+     .map((c) => claimDue(c, gradeOn(person, c.date), rates, floor, late));
+   return sumKnown(dues.filter((d) => d !== NA));
+ }
+diff --git a/src/main/frontend/features/periods/personPeriods.slot.tsx b/src/main/frontend/features/periods/personPeriods.slot.tsx
+index daf0ccf3..b53a7509 100644
+--- a/src/main/frontend/features/periods/personPeriods.slot.tsx
++++ b/src/main/frontend/features/periods/personPeriods.slot.tsx
+@@ -4,18 +4,24 @@ import { useClaims } from '../claims/claims';
+ import { useRateByGrade, useRates } from '../rates/rates';
+ import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+ import { usePeriods } from './periods';
+-import { personPeriodDue } from './periods.slot';
++import { personPeriodCarried, personPeriodDue } from './periods.slot';
++import { Fragment } from 'react';
+ import { useFig } from '../locale/locale';
+ 
+ // Each person's due-total for every period on the sheet: the due of their claims that count dated
+ // in it — live while the period is open, fixed when it was closed (0.00 for a person added since).
++// Beside it, the period's carried figure: the due of their claims that count from an earlier period
++// (one ending before it starts) still OPEN or PENDING at its end by the status log (0.00 when none).
+ 
+ function PersonPeriodHeads() {
+   const periods = usePeriods();
+   return (
+     <>
+       {(periods.data ?? []).map((p) => (
+-        <th key={p.id}>{p.name} due</th>
++        <Fragment key={p.id}>
++          <th>{p.name} due</th>
++          <th>{p.name} carried</th>
++        </Fragment>
+       ))}
+     </>
+   );
+@@ -34,9 +40,14 @@ function PersonPeriodCells({ person }: { person: Person }) {
+   return (
+     <>
+       {(periods.data ?? []).map((p) => (
+-        <td key={p.id} data-testid={`person-period-${p.name}-due-total`}>
+-          {fig(p.closed || ready ? personPeriodDue(p, person, claims.data ?? [], rates.data ?? [], byGrade, floor, late!) : '')}
+-        </td>
++        <Fragment key={p.id}>
++          <td data-testid={`person-period-${p.name}-due-total`}>
++            {fig(p.closed || ready ? personPeriodDue(p, person, claims.data ?? [], rates.data ?? [], byGrade, floor, late!) : '')}
++          </td>
++          <td data-testid={`person-period-${p.name}-carried`}>
++            {fig(ready ? personPeriodCarried(p, periods.data ?? [], person, claims.data ?? [], rates.data ?? [], byGrade, floor, late!) : '')}
++          </td>
++        </Fragment>
+       ))}
+     </>
+   );
