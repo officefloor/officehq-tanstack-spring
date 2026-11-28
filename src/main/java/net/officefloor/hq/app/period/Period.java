@@ -65,6 +65,13 @@ public class Period {
     @Column(name = "carried", nullable = false)
     private Map<Long, BigDecimal> personCarried = new LinkedHashMap<>();
 
+    /** Each person's opening balance for the period, added to their carried figure for it. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_opening", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "amount", nullable = false)
+    private Map<Long, BigDecimal> personOpenings = new LinkedHashMap<>();
+
     protected Period() {
     }
 
@@ -124,6 +131,16 @@ public class Period {
     /** Each person's fixed carried figure for the period, by person id (empty while open). */
     public Map<Long, BigDecimal> getPersonCarried() {
         return personCarried;
+    }
+
+    /** Each person's opening balance for the period, by person id (none: 0.00). */
+    public Map<Long, BigDecimal> getPersonOpenings() {
+        return personOpenings;
+    }
+
+    /** Add an amount to a person's opening balance for the period. */
+    public void addOpening(Long personId, BigDecimal amount) {
+        personOpenings.merge(personId, amount, BigDecimal::add);
     }
 
     /** Each person's fixed due-total for the period, by person id (empty while open). */

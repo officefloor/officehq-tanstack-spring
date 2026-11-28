@@ -191,13 +191,19 @@ public class PeriodService {
         return saved;
     }
 
-    /** Each person's carried figure for a period now: from the periods ending before it starts. */
+    /**
+     * Each person's carried figure for a period now: from the periods ending before it starts, plus
+     * their opening balance for it.
+     */
     private Map<Long, java.math.BigDecimal> carried(Period period) {
         List<java.time.LocalDate[]> earlier = periods.findBySheetIdOrderByFromDateAsc(period.getSheetId()).stream()
                 .filter(q -> q.getToDate().isBefore(period.getFromDate()))
                 .map(q -> new java.time.LocalDate[] {q.getFromDate(), q.getToDate()})
                 .toList();
-        return rollup.personPeriodCarried(period.getSheetId(), period.getToDate(), earlier);
+        Map<Long, java.math.BigDecimal> carried = new java.util.LinkedHashMap<>(
+                rollup.personPeriodCarried(period.getSheetId(), period.getToDate(), earlier));
+        period.getPersonOpenings().forEach((id, amount) -> carried.computeIfPresent(id, (k, v) -> v.add(amount)));
+        return carried;
     }
 
     /**

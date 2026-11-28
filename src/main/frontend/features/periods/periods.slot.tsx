@@ -51,7 +51,7 @@ export function personPeriodDueLive(period: Period, person: Person, claims: Clai
  * A person's carried figure for a period: the due as shown now of their claims that count, belonging
  * to an earlier period (one ending before this one starts), that were still OPEN or PENDING at the
  * end of this period's last day by their status log (0.00 when their due-total is n/a, or nothing is
- * carried). A closed (or soft-closed) period shows the figure fixed when it was closed (0.00 for a
+ * carried), plus their opening balance for the period (pasted). A closed (or soft-closed) period shows the figure fixed when it was closed (0.00 for a
  * person added since); reopened, it is live again.
  */
 export function personPeriodCarried(period: Period, periods: Period[], person: Person, claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
@@ -59,7 +59,8 @@ export function personPeriodCarried(period: Period, periods: Period[], person: P
   const held = heldIds([person]);
   const mine = claims.filter((c) => c.personId === person.id && countsAsOf(c, period.to, held));
   const earlier = periods.filter((q) => q.to < period.from);
-  return personDueOf(
+  const opening = period.personOpenings?.[String(person.id)] ?? sumKnown([]);
+  const due = personDueOf(
     mine,
     (c) => {
       const status = statusAsOf(c, period.to);
@@ -69,6 +70,7 @@ export function personPeriodCarried(period: Period, periods: Period[], person: P
     },
     person, rates, byGrade, floor, late,
   );
+  return sumKnown([due, opening]);
 }
 
 /**

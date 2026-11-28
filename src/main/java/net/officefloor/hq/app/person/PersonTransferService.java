@@ -261,6 +261,7 @@ public class PersonTransferService {
         for (Period p : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
             p.getPersonTotals().remove(from.getId());
             p.getPersonCarried().remove(from.getId());
+            p.getPersonOpenings().remove(from.getId());
         }
         statements.deleteBySheetIdAndPersonId(sheetId, from.getId());
         watches.deleteByPersonId(from.getId());

@@ -179,6 +179,10 @@ public class PersonMergeService {
             if (theirsCarried != null) {
                 carried.merge(into.getId(), theirsCarried, BigDecimal::add);
             }
+            BigDecimal theirsOpening = p.getPersonOpenings().remove(from.getId());
+            if (theirsOpening != null) {
+                p.addOpening(into.getId(), theirsOpening);
+            }
         }
         periods.flush();
 
