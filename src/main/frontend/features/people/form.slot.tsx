@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson, putJson } from '../../api/http';
+import { HttpError, postJson, putJson } from '../../api/http';
 import { HomePage } from '../../slots/defs/homePage';
 import { asString, useSearchParam } from '../../url/useSearchParam';
 import { EDITING_PARAM, GRADES, peopleKey, usePeople, type Grade, type Person } from './people';
@@ -95,7 +95,9 @@ function PersonForm({ sheet }: { sheet: string }) {
       )}
       {save.isError && (
         <span data-testid="person-form-error" role="alert">
-          Enter a name.
+          {save.error instanceof HttpError && save.error.status === 409
+            ? 'That name is already in use on this sheet.'
+            : 'Enter a name.'}
         </span>
       )}
     </form>

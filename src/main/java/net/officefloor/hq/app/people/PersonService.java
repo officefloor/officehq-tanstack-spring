@@ -28,7 +28,8 @@ public class PersonService {
     @Transactional
     public Person add(String sheetId, String user, String name, Grade grade) {
         sheets.load(sheetId, user);
-        return people.saveAndFlush(new Person(sheetId, name.trim(), grade));
+        String trimmed = uniqueName(sheetId, name, null);
+        return people.saveAndFlush(new Person(sheetId, trimmed, grade));
     }
 
     /** Change a person's name and grade. */
@@ -36,8 +37,17 @@ public class PersonService {
     public Person update(String sheetId, long id, String name, Grade grade) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        person.setName(name.trim());
+        person.setName(uniqueName(sheetId, name, id));
         person.setGrade(grade);
         return people.saveAndFlush(person);
+    }
+
+    /** The name without surrounding spaces; refused when another person on the sheet has it, ignoring case. */
+    private String uniqueName(String sheetId, String name, Long exceptId) {
+        String trimmed = name.trim();
+        if (people.nameInUse(sheetId, trimmed, exceptId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "name already in use");
+        }
+        return trimmed;
     }
 }
