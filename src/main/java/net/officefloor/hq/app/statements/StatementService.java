@@ -3,7 +3,9 @@ package net.officefloor.hq.app.statements;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.officefloor.hq.app.claims.Claim;
 import net.officefloor.hq.app.claims.ClaimFigures;
 import net.officefloor.hq.app.claims.ClaimRepository;
@@ -36,11 +38,13 @@ public class StatementService {
     private final DatedSettings settings;
     private final ApplicationEventPublisher events;
     private final SettingService roles;
+    private final AsOfStore asOfStore;
 
     public StatementService(StatementRepository statements, PersonRepository people, ClaimRepository claims,
                             ClaimService claimService, RateRepository rates, SheetService sheets,
                             Rollup rollup, DatedSettings settings, ApplicationEventPublisher events,
-                            SettingService roles) {
+                            SettingService roles, AsOfStore asOfStore) {
+        this.asOfStore = asOfStore;
         this.roles = roles;
         this.settings = settings;
         this.statements = statements;
@@ -59,46 +63,81 @@ public class StatementService {
         return statements.findBySheetIdOrderByIdAsc(sheetId);
     }
 
-    /**
-     * Take a statement for the person: record their due-total now — the sum of their counted claims' figures (held to the sheet's cap), n/a when
-     * the grade in force on the sheet's today has no rate then and none of those claims has a figure (a fixed one, or a
-     * live one at a grade dated before) — and bind every claim
-     * of theirs that counts (an OPEN claim of a person on hold does not) to the figure it has now; a claim that does not count is unbound (live again).
-     */
+    /** Take a statement for the person now. */
     @Transactional
     public Statement take(String sheetId, String user, long personId) {
+        return take(sheetId, user, personId, null);
+    }
+
+    /**
+     * Take a statement for the person, as of {@code asOf} (null: now) — a date on or before the sheet's today, which
+     * stands in for the sheet's today in every figure, and before which only the changes made while the sheet's today
+     * was on or before it count ({@link AsOfStore}). Record their due-total then — the sum of the figures of their
+     * claims that counted then (held to the sheet's cap then), n/a when the grade in force then has no rate then and
+     * none of those claims has a figure — and bind every claim of theirs that counted then (an OPEN claim of a person
+     * on hold does not) to the figure it had then; every other claim of theirs is unbound (live again). Refused (409,
+     * nothing written) when {@code asOf} is after the sheet's today, or the person was not on the sheet at the end of it.
+     */
+    @Transactional
+    public Statement take(String sheetId, String user, long personId, LocalDate asOf) {
         sheets.load(sheetId, user);
-        Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.lockByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate today = sheets.today(sheetId);
+        if (asOf != null && asOf.isAfter(today)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a statement is taken as of a date on or before today");
+        }
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
-        List<Claim> counted = mine.stream().filter(c -> ClaimFigures.countsLive(person, c, today)).toList();
 
-        boolean rateToday = rates.inForce(sheetId, person.gradeOn(today), today).isPresent();
+        // the sheet the statement is taken from: as it is now, or as it stood at the end of the as-of date
+        ClaimFigures.Book book;
+        Person then;
+        List<AsOfStore.Held> theirs;
+        if (asOf == null || asOf.equals(today)) {
+            book = claimService.live(sheetId);
+            then = person;
+            theirs = mine.stream().map(c -> new AsOfStore.Held(c.getId(), c)).toList();
+        } else {
+            AsOfStore.State state = asOfStore.at(sheetId, asOf);
+            book = state.book();
+            then = state.people().get(personId);
+            if (then == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "the person was not on the sheet then");
+            }
+            theirs = state.claims().stream().filter(h -> h.claim().getPersonId() == personId).toList();
+        }
+        LocalDate on = book.today();
+
+        // each claim that counted then: its figure (late charge and all) to the total, and the figure under it to bind
+        boolean rateThen = book.rateInForce(then.gradeOn(on), on).isPresent();
         boolean anyFigure = false;
         BigDecimal total = BigDecimal.ZERO.setScale(2);
-        for (Claim c : mine) {
-            if (ClaimFigures.countsLive(person, c, today)) {
-                // the total counts each claim's due now, late charge and all; the claim is bound only to the
-                // figure under it, so its late charge keeps following the sheet's today
-                BigDecimal due = claimService.figureOf(sheetId, person, c);
-                if (due != null) {
-                    total = total.add(due);
-                    anyFigure = true;
-                }
-                c.bind(true, claimService.boundFigureOf(sheetId, person, c));
-            } else {
-                c.bind(false, null);
+        Map<Long, BigDecimal> bound = new HashMap<>();
+        for (AsOfStore.Held h : theirs) {
+            if (!ClaimFigures.countsLive(then, h.claim(), on)) continue;
+            // the total counts each claim's due then, late charge and all; the claim is bound only to the
+            // figure under it, so its late charge keeps following the sheet's today
+            BigDecimal due = ClaimFigures.figureOf(book, then, h.claim());
+            if (due != null) {
+                total = total.add(due);
+                anyFigure = true;
             }
+            bound.put(h.id(), ClaimFigures.boundFigureOf(book, then, h.claim()));
+        }
+        for (Claim c : mine) {
+            if (bound.containsKey(c.getId())) c.bind(true, bound.get(c.getId()));
+            else c.bind(false, null);
         }
         // the due-total is held to the sheet's cap (an n/a one is not capped)
-        BigDecimal dueTotal = Setting.capped(rateToday || anyFigure ? total : null,
-                Setting.capOf(settings.today(sheetId, Setting.CAP)));
+        BigDecimal dueTotal = Setting.capped(rateThen || anyFigure ? total : null,
+                Setting.capOf(book.dated(Setting.CAP, on)));
         claims.saveAllAndFlush(mine);
-        Statement saved = statements.saveAndFlush(new Statement(sheetId, personId, today, dueTotal, counted.size(), user));
+        Statement saved = statements.saveAndFlush(
+                new Statement(sheetId, personId, today, dueTotal, bound.size(), user, asOf));
         events.publishEvent(new StatementTaken(sheetId, user, person.getName(),
-                dueTotal == null ? "n/a" : dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), counted.size()));
+                dueTotal == null ? "n/a" : dueTotal.setScale(2, RoundingMode.UNNECESSARY).toPlainString(), bound.size(),
+                asOf));
         rollup.audit(sheetId, user, before);
         return saved;
     }

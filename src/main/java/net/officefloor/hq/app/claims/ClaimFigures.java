@@ -32,6 +32,36 @@ public class ClaimFigures {
         this.claims = claims;
     }
 
+    /** What a claim's figure is worked out from: the sheet's today, its settings, its rates and its numbered claims —
+     *  as they are now ({@link #live}), or as they stood at the end of a past day (a statement as of a date). */
+    public interface Book {
+        /** The date that stands in for the sheet's today. */
+        LocalDate today();
+        /** The sheet's policy date (blank: {@link #today}). */
+        LocalDate policyDate();
+        /** The date of the sheet's claim with this number, if any. */
+        java.util.Optional<LocalDate> dateOfClaimNumbered(String number);
+        /** A dated setting's value in force on a date; empty when blank or nothing is recorded on or before it. */
+        java.util.Optional<String> dated(String key, LocalDate on);
+        /** A grade's rate in force on a date. */
+        java.util.Optional<net.officefloor.hq.app.rates.Rate> rateInForce(net.officefloor.hq.app.people.Grade grade, LocalDate on);
+    }
+
+    /** The sheet as it is now. */
+    public Book live(String sheetId) {
+        return new Book() {
+            public LocalDate today() { return sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now); }
+            public LocalDate policyDate() { return ClaimFigures.this.policyDate(sheetId); }
+            public java.util.Optional<LocalDate> dateOfClaimNumbered(String number) {
+                return claims.findFirstBySheetIdAndNumber(sheetId, number).map(Claim::getDate);
+            }
+            public java.util.Optional<String> dated(String key, LocalDate on) { return dated.on(sheetId, key, on); }
+            public java.util.Optional<net.officefloor.hq.app.rates.Rate> rateInForce(net.officefloor.hq.app.people.Grade grade, LocalDate on) {
+                return rates.inForce(sheetId, grade, on);
+            }
+        };
+    }
+
     /** The sheet's policy date: the date set, or (blank) the sheet's today. */
     public LocalDate policyDate(String sheetId) {
         String v = settings.findById(new Setting.Key(sheetId, Setting.POLICY_DATE)).map(Setting::getValue).orElse(null);
@@ -41,21 +71,32 @@ public class ClaimFigures {
 
     /** The date that decides how a claim rounds: its own date, or for a correction the date of the claim it corrects. */
     public LocalDate roundDate(Claim claim) {
+        return roundDate(live(claim.getSheetId()), claim);
+    }
+
+    static LocalDate roundDate(Book book, Claim claim) {
         if (claim.getCorrects() == null) return claim.getDate();
-        return claims.findFirstBySheetIdAndNumber(claim.getSheetId(), claim.getCorrects())
-                .map(Claim::getDate).orElse(claim.getDate());
+        return book.dateOfClaimNumbered(claim.getCorrects()).orElse(claim.getDate());
     }
 
     /** How the claim's live figures round: half up when its {@link #roundDate rounding date} is before the sheet's
      *  policy date, otherwise half to even. */
     public RoundingMode rounding(String sheetId, Claim claim) {
-        return roundDate(claim).isBefore(policyDate(sheetId)) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
+        return rounding(live(sheetId), claim);
+    }
+
+    static RoundingMode rounding(Book book, Claim claim) {
+        return roundDate(book, claim).isBefore(book.policyDate()) ? RoundingMode.HALF_UP : RoundingMode.HALF_EVEN;
     }
 
     /** The sheet's late percent in force on a date (a claim's date): charged on an overdue claim's figure for every full
      *  30 days overdue (0.00 before any is recorded). */
     public BigDecimal latePct(String sheetId, LocalDate on) {
-        return new BigDecimal(dated.on(sheetId, Setting.LATE_PCT, on).orElse(Setting.DEFAULT_LATE_PCT));
+        return latePct(live(sheetId), on);
+    }
+
+    static BigDecimal latePct(Book book, LocalDate on) {
+        return new BigDecimal(book.dated(Setting.LATE_PCT, on).orElse(Setting.DEFAULT_LATE_PCT));
     }
 
     /** The sheet's terms in days in force on a date: a claim of that date is due by it plus these (14 before any is recorded). */
@@ -81,7 +122,11 @@ public class ClaimFigures {
 
     /** The sheet's floor in force on a date (a claim's date): the least live due a claim has (1.00 before any is recorded). */
     public BigDecimal floor(String sheetId, LocalDate on) {
-        return new BigDecimal(dated.on(sheetId, Setting.FLOOR, on).orElse(Setting.DEFAULT_FLOOR));
+        return floor(live(sheetId), on);
+    }
+
+    static BigDecimal floor(Book book, LocalDate on) {
+        return new BigDecimal(book.dated(Setting.FLOOR, on).orElse(Setting.DEFAULT_FLOOR));
     }
 
     /** Whether the claim counts in the live totals (claimed, due-totals, the sheet's totals, a period's total): an OPEN or
@@ -123,58 +168,69 @@ public class ClaimFigures {
      *  sheet's floor in force on its date and its {@link #boundFigureOf figure} plus its {@link #lateCharge late charge}
      *  (a correction: its figure alone, no floor and no charge). Null when the figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
+        return figureOf(live(sheetId), person, claim);
+    }
+
+    /** {@link #figureOf} worked out from {@code book}. */
+    public static BigDecimal figureOf(Book book, Person person, Claim claim) {
         if (claim.getSettledDue() != null) return claim.getSettledDue();
-        BigDecimal figure = boundFigureOf(sheetId, person, claim);
+        BigDecimal figure = boundFigureOf(book, person, claim);
         if (figure == null) return null;
-        return floored(sheetId, claim, figure.add(lateCharge(sheetId, claim, figure)));
+        return floored(book, claim, figure.add(lateCharge(book, claim, figure)));
     }
 
     /** The figure under a claim's due, which a statement binds: the figure its person's latest statement bound it to;
      *  otherwise its rate figure (no floor). Null when that figure is n/a. (A settled claim: its settled due.) */
     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
+        return boundFigureOf(live(sheetId), person, claim);
+    }
+
+    /** {@link #boundFigureOf} worked out from {@code book}. */
+    public static BigDecimal boundFigureOf(Book book, Person person, Claim claim) {
         if (claim.getSettledDue() != null) return claim.getSettledDue();
         // a PENDING claim is not bound by a statement: it shows its live figure until approved or rejected
         if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) return claim.getStatedDue();
-        return dueOn(sheetId, person, claim);
+        return dueOn(book, person, claim);
     }
 
     /** The due the claim would have today as an OPEN claim bound by no statement: the greater of the floor in force on
      *  its date and its rate figure plus the late charge it would carry today. Null when that figure is n/a. */
     public BigDecimal openFigureOf(String sheetId, Person person, Claim claim) {
-        BigDecimal figure = dueOn(sheetId, person, claim);
-        return figure == null ? null : floored(sheetId, claim, figure.add(lateChargeOf(sheetId, claim, figure)));
+        Book book = live(sheetId);
+        BigDecimal figure = dueOn(book, person, claim);
+        return figure == null ? null : floored(book, claim, figure.add(lateChargeOf(book, claim, figure)));
     }
 
     /** A due raised to the sheet's floor in force on the claim's date (a correction has no floor). */
-    private BigDecimal floored(String sheetId, Claim claim, BigDecimal due) {
-        return claim.isCorrection() ? due : due.max(floor(sheetId, claim.getDate()));
+    private static BigDecimal floored(Book book, Claim claim, BigDecimal due) {
+        return claim.isCorrection() ? due : due.max(floor(book, claim.getDate()));
     }
 
     /** An OPEN (or PENDING) claim's late charge: for every full 30 days its due-by (fixed
      *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure},
      *  rounded by the claim's {@link #rounding}, the charges added up; never bound by a statement, it follows the
      *  sheet's today. Zero when not overdue. */
-    private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
+    private static BigDecimal lateCharge(Book book, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (!claim.getStatus().isOpen()) return zero;
-        return lateChargeOf(sheetId, claim, figure);
+        return lateChargeOf(book, claim, figure);
     }
 
     /** The late charge on {@code figure} as though the claim were open (none on a correction). */
-    private BigDecimal lateChargeOf(String sheetId, Claim claim, BigDecimal figure) {
+    private static BigDecimal lateChargeOf(Book book, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (claim.isCorrection()) return zero;
-        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
+        LocalDate today = book.today();
         if (claim.deferredOn(today)) return zero; // a deferred claim is not overdue
         LocalDate dueBy = claim.getDueBy();
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
         if (periods <= 0) return zero;
         // one charge per full 30 days overdue: the late percent in force on that boundary (the due-by plus 30, 60, 90 ...
         // days) of the figure, each rounded like the claim, the charges added up
-        RoundingMode mode = rounding(sheetId, claim);
+        RoundingMode mode = rounding(book, claim);
         BigDecimal total = zero;
         for (long n = 1; n <= periods; n++) {
-            BigDecimal pct = latePct(sheetId, dueBy.plusDays(30 * n));
+            BigDecimal pct = latePct(book, dueBy.plusDays(30 * n));
             if (pct.signum() == 0) continue;
             total = total.add(figure.multiply(pct).movePointLeft(2).setScale(2, mode));
         }
@@ -183,10 +239,10 @@ public class ClaimFigures {
 
     /** The claim's rate figure: its amount at the person's grade's rate in force on the claim's date, rounded by its
      *  {@link #rounding} (no floor); null when no rate of the grade applies on that date. */
-    private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
+    private static BigDecimal dueOn(Book book, Person person, Claim claim) {
         BigDecimal amount = claim.getAmount();
-        RoundingMode mode = rounding(sheetId, claim);
-        return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
+        RoundingMode mode = rounding(book, claim);
+        return book.rateInForce(person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, mode))
                 .orElse(null);
     }

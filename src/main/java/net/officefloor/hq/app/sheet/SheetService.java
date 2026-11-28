@@ -48,6 +48,7 @@ public class SheetService {
     public Sheet setToday(String id, String user, LocalDate today) {
         Sheet sheet = load(id, user);
         Rollup.Snapshot before = rollup.snapshot(id);
+        if (!today.equals(sheet.getToday())) events.publishEvent(new TodayChanging(id, sheet.getToday()));
         sheet.setToday(today);
         Sheet saved = sheets.saveAndFlush(sheet);
         events.publishEvent(new TodayChanged(id, user));

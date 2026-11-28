@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { deleteJson, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -12,16 +13,19 @@ function StatementHead() {
 }
 
 // A person's statements: how many have been taken, the last one's due-total and date, and the button that takes
-// one — binding their counted claims to the figures they have now.
+// one — binding their counted claims to the figures they have now, or (a date given beside it, on or before the sheet's
+// today) to the figures they had at the end of that date.
 function PersonStatement({ sheet, personId }: { sheet: string; personId: number }) {
   const qc = useQueryClient();
   const statements = useStatements(sheet);
   const mine = (statements.data ?? []).filter((s) => s.personId === personId);
   const last = mine.at(-1);
   const once = useSubmitOnce();
+  const [asOf, setAsOf] = useState('');
   const take = useMutation({
-    mutationFn: () =>
-      postJson<Statement>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/statements`, {}),
+    mutationFn: (date: string) =>
+      postJson<Statement>(`/api/sheets/${encodeURIComponent(sheet)}/people/${personId}/statements`,
+        date.trim() === '' ? {} : { asOf: date.trim() }),
     onSuccess: async () => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: statementsKey(sheet) }),
@@ -50,6 +54,16 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
       <span data-testid="person-statement-count">{mine.length}</span>{' '}
       <span data-testid="person-stated-total">{last ? (last.dueTotal ?? NA) : ''}</span>{' '}
       <span data-testid="person-statement-date">{last?.date ?? ''}</span>{' '}
+      <input
+        type="date"
+        aria-label="Statement as of"
+        data-testid="person-statement-asof"
+        value={asOf}
+        onChange={(e) => {
+          setAsOf(e.target.value);
+          take.reset();
+        }}
+      />{' '}
       <button
         type="button"
         data-testid="person-statement"
@@ -59,7 +73,10 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number 
             take.reset();
             cancel.reset();
             rowActionTaken();
-            return take.mutateAsync();
+            // the date goes with this press only: a later press without one takes the statement now
+            const date = asOf;
+            setAsOf('');
+            return take.mutateAsync(date);
           })
         }
       >

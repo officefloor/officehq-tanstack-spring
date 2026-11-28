@@ -527,6 +527,11 @@ public class ClaimService {
         return figures.figureOf(sheetId, person, claim);
     }
 
+    /** The sheet as it is now, as a claim's figure is worked out from it. */
+    public ClaimFigures.Book live(String sheetId) {
+        return figures.live(sheetId);
+    }
+
     /** The figure under a claim's due, which a statement binds: its due without its late charge. */
     public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
         return figures.boundFigureOf(sheetId, person, claim);

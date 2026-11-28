@@ -37,6 +37,10 @@ public class Statement {
     @Column(name = "taken_by", nullable = false, length = 200)
     private String takenBy;
 
+    /** The date the statement was taken as of (on or before the sheet's today then); null: taken now. */
+    @Column(name = "as_of")
+    private LocalDate asOf;
+
     protected Statement() {}
 
     public Statement(String sheetId, Long personId, LocalDate takenOn, BigDecimal dueTotal, int claimCount, String takenBy) {
@@ -48,6 +52,12 @@ public class Statement {
         this.takenBy = takenBy;
     }
 
+    public Statement(String sheetId, Long personId, LocalDate takenOn, BigDecimal dueTotal, int claimCount, String takenBy,
+                     LocalDate asOf) {
+        this(sheetId, personId, takenOn, dueTotal, claimCount, takenBy);
+        this.asOf = asOf;
+    }
+
     public Long getId() { return id; }
     public String getSheetId() { return sheetId; }
     public Long getPersonId() { return personId; }
@@ -55,4 +65,7 @@ public class Statement {
     public BigDecimal getDueTotal() { return dueTotal; }
     public int getClaimCount() { return claimCount; }
     public String getTakenBy() { return takenBy; }
+    public LocalDate getAsOf() { return asOf; }
+    /** The statement's date: the date it was taken as of, else the sheet's today when it was taken. */
+    public LocalDate getStatementDate() { return asOf != null ? asOf : takenOn; }
 }
