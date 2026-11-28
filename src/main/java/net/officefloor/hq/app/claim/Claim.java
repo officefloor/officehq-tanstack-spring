@@ -120,6 +120,10 @@ public class Claim {
     @Column(name = "held", nullable = false)
     private boolean held;
 
+    /** The user a steward assigned the claim's review to (REVIEW_ASSIGNED written); none: not assigned. */
+    @Column(name = "review_assigned", length = 100)
+    private String reviewAssigned;
+
     /** The claim's external reference (none: no reference); unique on the sheet, without regard to case. */
     @Column(name = "ref", length = 120)
     private String ref;
@@ -187,6 +191,7 @@ public class Claim {
         c.escalated = escalated;
         c.waived = waived;
         c.held = held;
+        c.reviewAssigned = reviewAssigned;
         c.voidReason = voidReason;
         c.tags = tags;
         return c;
@@ -414,6 +419,15 @@ public class Claim {
 
     public void setHeld(boolean held) {
         this.held = held;
+    }
+
+    /** The user the claim's review is assigned to; none when not assigned. */
+    public String getReviewAssigned() {
+        return reviewAssigned;
+    }
+
+    public void setReviewAssigned(String reviewAssigned) {
+        this.reviewAssigned = reviewAssigned;
     }
 
     public boolean isEscalated() {

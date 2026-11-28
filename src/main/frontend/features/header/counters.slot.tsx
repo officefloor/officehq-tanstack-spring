@@ -38,6 +38,10 @@ function HeaderCounters() {
   const crews = useCrews();
   const led = me && crews.isSuccess ? crews.data.filter((c) => c.leadId === me.id) : [];
   const myCrewDue = led.length > 0 ? sumKnown(led.map((c) => c.dueTotal)) : '';
+  // the REVIEW claims whose review is assigned to the signed-in user (names compared without regard to case)
+  const myReviews = claims.isSuccess
+    ? claims.data.filter((c) => c.status === 'REVIEW' && c.reviewAssigned != null && nameKey(c.reviewAssigned) === nameKey(user)).length
+    : '';
   if (!user || !sheet) return null;
   return (
     <div data-testid="header-counters">
@@ -72,6 +76,10 @@ function HeaderCounters() {
       <span>
         {' '}
         My crews due <strong data-testid="my-crew-due-total">{fig(myCrewDue)}</strong>
+      </span>
+      <span>
+        {' '}
+        My reviews <strong data-testid="my-reviews-count">{myReviews}</strong>
       </span>
     </div>
   );

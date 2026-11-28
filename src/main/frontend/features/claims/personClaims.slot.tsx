@@ -158,6 +158,17 @@ function ClaimActions({
     },
   });
   const submitHold = useSubmitOnce(holdToggle);
+  // assign a REVIEW claim's review to a user (a steward; a blank user is refused)
+  const [reviewUser, setReviewUser] = useState('');
+  const assignReview = useMutation({
+    mutationFn: (assignee: string) =>
+      postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/assign-review`, { by: user, user: assignee }),
+    onSuccess: () => setReviewUser(''),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitAssignReview = useSubmitOnce(assignReview);
   // share the claim with another person on the sheet at a percent (two decimals, above 0.00)
   const [shareWith, setShareWith] = useState('');
   const [sharePct, setSharePct] = useState('');
@@ -282,6 +293,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitRedate(newDate.trim());
   };
   const splitClaim = () => {
@@ -300,6 +312,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitSplit(splitAmount.trim());
   };
   const partSettleClaim = () => {
@@ -318,6 +331,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitPartSettle(partAmount.trim());
   };
   const addProof = () => {
@@ -336,6 +350,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitProof(proofKind);
   };
   const commentClaim = () => {
@@ -354,6 +369,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitComment(commentText);
   };
   const remindClaim = () => {
@@ -372,6 +388,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitRemind(undefined);
   };
   const waiveClaim = () => {
@@ -390,7 +407,26 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitWaive(undefined);
+  };
+  const assignReviewClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    waive.reset();
+    holdToggle.reset();
+    comment.reset();
+    split.reset();
+    partSettle.reset();
+    redate.reset();
+    inline.reset();
+    lineAdd.reset();
+    shareAdd.reset();
+    submitAssignReview(reviewUser);
   };
   const holdClaim = () => {
     setEditRefused(false);
@@ -408,6 +444,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitHold(undefined);
   };
   const shareClaim = () => {
@@ -426,6 +463,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     const target = Number(shareWith);
     submitShare({ personId: shareWith === '' || Number.isNaN(target) ? -1 : target, share: sharePct.trim() });
   };
@@ -445,6 +483,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitDefer(deferUntil.trim());
   };
   const run = (action: StatusAction) => {
@@ -462,6 +501,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitAct(action);
   };
   const reassign = () => {
@@ -480,6 +520,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     const target = Number(moveTo);
     submitMove(moveTo === '' || Number.isNaN(target) ? -1 : target);
   };
@@ -499,6 +540,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitLine({ label: lineLabel.trim(), qty: lineQty.trim(), unit: lineUnit.trim() });
   };
   const saveInline = () => {
@@ -517,6 +559,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     submitInline(inlineAmount.trim());
   };
   const edit = () => {
@@ -534,6 +577,7 @@ function ClaimActions({
     inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
     setEditRefused(false);
     // refused at once when the sheet as loaded already shows it cannot be edited (not a DRAFT, or its
     // due-by in a closed period) or is held by another user
@@ -553,6 +597,18 @@ function ClaimActions({
       </button>
       <button type="button" data-testid="claim-review" disabled={act.isPending} onClick={() => run('review')}>
         Review
+      </button>
+      <input
+        data-testid="claim-review-user"
+        placeholder="Assign review to"
+        value={reviewUser}
+        onChange={(e) => {
+          setReviewUser(e.target.value);
+          assignReview.reset();
+        }}
+      />
+      <button type="button" data-testid="claim-review-assign" disabled={assignReview.isPending} onClick={assignReviewClaim}>
+        Assign review
       </button>
       <input
         data-testid="claim-settle-date"
@@ -621,6 +677,7 @@ function ClaimActions({
           inline.reset();
     lineAdd.reset();
     shareAdd.reset();
+    assignReview.reset();
         }}
       />
       <button type="button" data-testid="claim-inline-save" disabled={inline.isPending} onClick={saveInline}>
@@ -846,6 +903,11 @@ function ClaimActions({
           A claim is shared with another person on the sheet (not its own person, nor one already holding a share of it) at a percent above 0.00 with up to two decimals, the shares totalling at most 100.00; a settled, void or deleted claim cannot be shared.
         </span>
       )}
+      {assignReview.isError && (
+        <span data-testid="claim-error">
+          Only a steward can assign a claim's review, only while it is in review, and only to a user (not blank).
+        </span>
+      )}
       {holdToggle.isError && (
         <span data-testid="claim-error">
           Only an open or pending claim can be held or released, and not by a viewer.
@@ -1012,6 +1074,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>
               <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today, graceOn(late, gradeOn(person, c.date), c.date)) ? 'yes' : 'no') : ''}</td>
               <td data-testid="claim-status">{c.status}</td>
+              <td data-testid="claim-review-assigned">{c.reviewAssigned ?? ''}</td>
               <td data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</td>
               <td data-testid="claim-batch">{c.settleBatch ?? ''}</td>
               <td data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</td>

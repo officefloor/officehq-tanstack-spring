@@ -726,6 +726,34 @@ public class ClaimService {
     }
 
     /**
+     * A steward assigns a REVIEW claim's review to a user (REVIEW_ASSIGNED, ending user=): the claim
+     * shows them, and keeps them when it leaves REVIEW. Refused (400) for a blank user, (409) for a claim
+     * that is not REVIEW and a user who is not a steward.
+     */
+    @Transactional
+    public Claim assignReview(String sheetId, Long id, String user, String by) {
+        String assignee = user == null ? "" : user.trim();
+        if (assignee.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a user to assign the review to is required");
+        }
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.REVIEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim is not waiting for review");
+        }
+        if (roles.roleOf(sheetId, by) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "only a steward assigns a review");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setReviewAssigned(assignee);
+        Claim saved = claims.saveAndFlush(claim);
+        auditClaim("REVIEW_ASSIGNED", sheetId, by, person, claim, null, "user", assignee);
+        return saved;
+    }
+
+    /**
      * Delete a DRAFT claim: it becomes DELETED, counts nowhere and cannot be edited, opened or voided;
      * its log gains a DELETED line and CLAIM_DELETED is written. Refused (409) for a claim in any other
      * status, one dated (by its due-by) in a closed period, and one whose editor another user holds open.

@@ -57,7 +57,7 @@ public class ClaimController {
             LocalDate deferredUntil, int proofs, List<StatusChange> history, String splitFrom, String lockedBy,
             boolean lateEntry, LocalDate remindedOn, String ref, String tags, String voidReason, List<String> comments,
             Long settleBatch, List<String> lines, Long addedSeq, boolean waived, int proofsReceipt, int proofsPhoto, boolean held,
-            List<ShareView> shares, String ownerGrade, boolean ownerRetired) {
+            List<ShareView> shares, String ownerGrade, boolean ownerRetired, String reviewAssigned) {
 
         /**
          * The view with the claim's shares (in the order added), and — for working out each holder's
@@ -67,7 +67,7 @@ public class ClaimController {
             return new ClaimView(id, personId, amount, date, note, status, number, settledDue, openedBy, stated,
                     statedDue, corrects, roundOn, dueBy, log, deferred, deferredUntil, proofs, history, splitFrom,
                     lockedBy, lateEntry, remindedOn, ref, tags, voidReason, comments, settleBatch, lines, addedSeq,
-                    waived, proofsReceipt, proofsPhoto, held, shares, ownerGrade, ownerRetired);
+                    waived, proofsReceipt, proofsPhoto, held, shares, ownerGrade, ownerRetired, reviewAssigned);
         }
 
         /** The view, with the claim's status log (oldest first), deferral as of the sheet's {@code today}. */
@@ -103,7 +103,7 @@ public class ClaimController {
                     c.getLockedBy(), c.isLateEntry(), c.getRemindedOn(), c.getRef(), c.getTags(), c.getVoidReason(),
                     comments.stream().map(ClaimComment::line).toList(), c.getSettleBatch(),
                     lines.stream().map(ClaimLine::line).toList(), c.getAddedSeq(), c.isWaived(),
-                    c.getProofReceipts(), c.getProofPhotos(), c.isHeld(), List.of(), null, false);
+                    c.getProofReceipts(), c.getProofPhotos(), c.isHeld(), List.of(), null, false, c.getReviewAssigned());
         }
     }
 
@@ -165,6 +165,10 @@ public class ClaimController {
 
     /** Who is changing a claim's status. */
     public record ByForm(@NotBlank @Size(max = 100) String by) {
+    }
+
+    /** Who is assigning a REVIEW claim's review, and the user it is assigned to (a blank user is refused). */
+    public record AssignReviewForm(@Size(max = 100) String user, @NotBlank @Size(max = 100) String by) {
     }
 
     /** Who is voiding a claim, and the reason chosen from the sheet's list (blank: none). */
@@ -428,6 +432,13 @@ public class ClaimController {
     public ClaimView review(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
         return view(sheet, service.review(sheet.trim(), id, body.by().trim()));
+    }
+
+    /** Assign a REVIEW claim's review to a user (a steward). */
+    @PostMapping("/claims/{id}/assign-review")
+    public ClaimView assignReview(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+            @Valid @RequestBody AssignReviewForm body) {
+        return view(sheet, service.assignReview(sheet.trim(), id, body.user(), body.by().trim()));
     }
 
     /** Delete a DRAFT claim: it becomes DELETED. */
