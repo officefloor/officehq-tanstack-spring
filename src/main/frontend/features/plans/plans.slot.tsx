@@ -14,10 +14,42 @@ import type { PlanRow } from './plans';
 // Plans: under a person's row, their plans (each with how many claims it has made so far) and a form
 // that adds one — an amount, a start (blank: the sheet's today), every N days or a day of the month
 // (monthly; one of the two) and an end. A generate
-// button on the screen makes the plans' due DRAFT claims and shows how many were made.
+// button on the screen makes (skipping plan dates a pause covers) the plans' due DRAFT claims and shows how many were made.
 
 type Form = { amount: string; start: string; every: string; day: string; end: string };
 const EMPTY: Form = { amount: '', start: '', every: '', day: '', end: '' };
+
+// One plan: what it makes, whether it is paused, and buttons that pause and resume it (pausing a
+// paused plan or resuming a running one is refused and shows the plan's error).
+function PlanItem({ plan: p }: { plan: PlanRow }) {
+  const [user] = useCurrentUser();
+  const [sheet] = useCurrentSheet();
+  const queryClient = useQueryClient();
+  const pause = useMutation({
+    mutationFn: (on: boolean) =>
+      postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/plans/${p.id}/${on ? 'pause' : 'resume'}`, { by: user }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
+    },
+  });
+  const run = useRowAction(`plan-${p.id}`, pause);
+  return (
+    <li data-testid={`plan-row-${p.id}`}>
+      Plan {p.amount} from {p.start} {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end};
+      made{' '}
+      <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+      <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>; paused{' '}
+      <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
+      <button type="button" data-testid="plan-pause" disabled={pause.isPending} onClick={() => run(true)}>
+        Pause
+      </button>
+      <button type="button" data-testid="plan-resume" disabled={pause.isPending} onClick={() => run(false)}>
+        Resume
+      </button>
+      {pause.isError && <span data-testid="plan-error"> The plan could not be {pause.variables ? 'paused' : 'resumed'}.</span>}
+    </li>
+  );
+}
 
 function PersonPlans({ person }: { person: Person }) {
   const [user] = useCurrentUser();
@@ -52,12 +84,7 @@ function PersonPlans({ person }: { person: Person }) {
       {mine.length > 0 && (
         <ul>
           {mine.map((p) => (
-            <li key={p.id} data-testid={`plan-row-${p.id}`}>
-              Plan {p.amount} from {p.start} {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end};
-              made{' '}
-              <span data-testid="plan-generated">{p.generated}</span>; next{' '}
-              <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
-            </li>
+            <PlanItem key={p.id} plan={p} />
           ))}
         </ul>
       )}

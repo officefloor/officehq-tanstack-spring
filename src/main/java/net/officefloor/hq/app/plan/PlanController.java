@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,12 +29,12 @@ public class PlanController {
 
     /** A plan as the screen shows it, with how many claims it has made so far and its next plan dates. */
     public record PlanView(Long id, Long personId, String amount, String start, Integer every, Integer day,
-            String end, long generated, List<String> nextDates) {
-        static PlanView of(Plan p, long generated, List<LocalDate> nextDates) {
+            String end, long generated, List<String> nextDates, boolean paused) {
+        static PlanView of(Plan p, long generated, List<LocalDate> nextDates, boolean paused) {
             return new PlanView(p.getId(), p.getPersonId(),
                     p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated,
-                    nextDates.stream().map(LocalDate::toString).toList());
+                    nextDates.stream().map(LocalDate::toString).toList(), paused);
         }
     }
 
@@ -83,6 +84,10 @@ public class PlanController {
     public record GenerateForm(@NotBlank @Size(max = 100) String by) {
     }
 
+    /** Who pauses or resumes a plan. */
+    public record PauseForm(@NotBlank @Size(max = 100) String by) {
+    }
+
     /** How many claims a generate made. */
     public record GenerateResult(int made) {
     }
@@ -95,7 +100,7 @@ public class PlanController {
 
     @GetMapping("/plans")
     public List<PlanView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet.trim()).stream().map(p -> PlanView.of(p.plan(), p.generated(), p.nextDates())).toList();
+        return service.list(sheet.trim()).stream().map(p -> PlanView.of(p.plan(), p.generated(), p.nextDates(), p.paused())).toList();
     }
 
     @PostMapping("/people/{personId}/plans")
@@ -103,7 +108,21 @@ public class PlanController {
             @Valid @RequestBody PlanForm body) {
         Plan p = service.add(sheet.trim(), personId, body.amountValue(), body.startValue(), body.everyValue(),
                 body.dayValue(), body.endValue(), body.by().trim());
-        return PlanView.of(p, 0, List.of());
+        return PlanView.of(p, 0, List.of(), false);
+    }
+
+    @PostMapping("/plans/{planId}/pause")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void pause(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long planId,
+            @Valid @RequestBody PauseForm body) {
+        service.pause(sheet.trim(), planId, true, body.by().trim());
+    }
+
+    @PostMapping("/plans/{planId}/resume")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resume(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long planId,
+            @Valid @RequestBody PauseForm body) {
+        service.pause(sheet.trim(), planId, false, body.by().trim());
     }
 
     @PostMapping("/plans/generate")
