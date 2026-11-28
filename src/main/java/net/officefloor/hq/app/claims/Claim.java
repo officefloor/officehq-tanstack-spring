@@ -126,6 +126,8 @@ public class Claim {
     public String getCorrects() { return corrects; }
     public LocalDate getDeferredUntil() { return deferredUntil; }
     public int getProofs() { return proofs; }
+    public String getNumberSeq() { return numberSeq; }
+    public Integer getNumberInSeq() { return numberInSeq; }
     public String getSplitFrom() { return splitFrom; }
     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
 

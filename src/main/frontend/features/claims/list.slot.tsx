@@ -10,7 +10,7 @@ import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
 import { useFloor, useLate } from '../settings/settings';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -19,7 +19,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'resettle', label: 'Re-settle' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
@@ -50,6 +50,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
   // The date typed for deferring each claim, by claim id.
   const [deferTo, setDeferTo] = useState<Record<number, string>>({});
+  // The new date typed for re-dating each claim, by claim id.
+  const [redateTo, setRedateTo] = useState<Record<number, string>>({});
   // The amount typed for splitting off each claim, by claim id.
   const [splitOff, setSplitOff] = useState<Record<number, string>>({});
   // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate in
@@ -81,18 +83,20 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // A status change on one of the claims: refused by the store when the claim's status does not
   // allow it, shown as that claim's error until the next action on it.
   const act = useMutation({
-    mutationFn: ({ id, action, reason, personId, until, amount }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string }) =>
+    mutationFn: ({ id, action, reason, personId, until, amount, date }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string; amount?: string; date?: string }) =>
       postJson<Claim>(`${base}/claims/${id}/${action}`,
         action === 'reject' ? { reason: reason ?? '' }
           : action === 'reassign' ? { personId: personId ? Number(personId) : null }
             : action === 'defer' ? { until: until ?? '' }
               : action === 'split' ? { amount: amount ?? '' }
-                : {}),
+                : action === 'redate' ? { date: date ?? '' }
+                  : {}),
     onSuccess: async (_c, { id, action }) => {
       if (action === 'reject') setReasons((r) => ({ ...r, [id]: '' }));
       if (action === 'reassign') setMoveTo((m) => ({ ...m, [id]: '' }));
       if (action === 'defer') setDeferTo((d) => ({ ...d, [id]: '' }));
       if (action === 'split') setSplitOff((d) => ({ ...d, [id]: '' }));
+      if (action === 'redate') setRedateTo((d) => ({ ...d, [id]: '' }));
       await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
   });
@@ -107,6 +111,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         personId: action === 'reassign' ? moveTo[id] ?? '' : undefined,
         until: action === 'defer' ? deferTo[id] ?? '' : undefined,
         amount: action === 'split' ? splitOff[id] ?? '' : undefined,
+        date: action === 'redate' ? redateTo[id] ?? '' : undefined,
       });
     });
   };
@@ -232,6 +237,24 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               Defer
             </button>{' '}
             <input
+              data-testid="claim-date-new"
+              placeholder="Re-date to YYYY-MM-DD"
+              value={redateTo[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setRedateTo((d) => ({ ...d, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-redate"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'redate')}
+            >
+              Re-date
+            </button>{' '}
+            <input
               data-testid="claim-split-amount"
               placeholder="Split off amount"
               value={splitOff[c.id] ?? ''}
@@ -272,6 +295,12 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                   ? act.error instanceof HttpError && act.error.status === 400
                     ? 'Enter the date to defer this claim until as YYYY-MM-DD.'
                     : <>Only an OPEN claim, not dated inside a closed period, can be deferred, and only to a date after the sheet&apos;s today.</>
+                  : act.variables.action === 'redate'
+                  ? act.error instanceof HttpError && act.error.status === 403
+                    ? 'Only a steward can re-date a claim.'
+                    : act.error instanceof HttpError && act.error.status === 400
+                      ? 'Enter the new date for this claim as YYYY-MM-DD.'
+                      : <>Only an OPEN or PENDING claim can be re-dated, not when it or the new date is inside a closed period, nor to a date after its person&apos;s retirement.</>
                   : act.variables.action === 'split'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Your role is not allowed to open a claim, so it cannot split one.'

@@ -89,6 +89,13 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 c.getNumber(), "old=" + dueOf(old) + " new=" + settledDueOf(c));
     }
 
+    /** An OPEN or PENDING claim a steward re-dated: named with its new date (and number), its line ends with the
+     *  dates it moved from and to. */
+    static ClaimChanged redated(String user, String person, Claim c, java.time.LocalDate old) {
+        return new ClaimChanged("CLAIM_REDATED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "old=" + old + " new=" + c.getDate());
+    }
+
     private static String dueOf(java.math.BigDecimal due) {
         return due == null ? "n/a" : due.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
     }

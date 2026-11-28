@@ -32,10 +32,13 @@ public class ClaimService {
     private final ApplicationEventPublisher events;
     private final ClaimLogRepository log;
     private final WatchNotices notices;
+    private final RetiredNumberRepository retired;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
                         ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
-                        ApplicationEventPublisher events, ClaimLogRepository log, WatchNotices notices) {
+                        ApplicationEventPublisher events, ClaimLogRepository log, WatchNotices notices,
+                        RetiredNumberRepository retired) {
+        this.retired = retired;
         this.notices = notices;
         this.log = log;
         this.settings = settings;
@@ -318,6 +321,49 @@ public class ClaimService {
         return saved;
     }
 
+    /** A steward re-dates an OPEN or PENDING claim to {@code on}: its due-by stays as it was fixed, a figure a statement
+     *  bound it to stays bound, and its period follows the new date. While per-period numbering is on and the period
+     *  changes, it takes the next number of its new period's sequence; its old number is retired, never given again.
+     *  Refused (403, nothing written) when the user is not a steward; (409) when the claim is not OPEN or PENDING, is
+     *  dated inside a closed period, the new date is inside one, or the new date is after its person's retirement. */
+    @Transactional
+    public Claim redate(String sheetId, String user, long id, LocalDate on) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward re-dates a claim");
+        }
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be re-dated");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        periods.requireOpen(sheetId, on);
+        Person person = personOf(sheetId, claim.getPersonId());
+        requireNotRetired(person, on);
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        LocalDate old = claim.getDate();
+        Long oldPeriod = periods.containing(sheetId, old).map(Period::getId).orElse(null);
+        Long newPeriod = periods.containing(sheetId, on).map(Period::getId).orElse(null);
+        claim.setDate(on);
+        if (periodNumbering(sheetId) && !java.util.Objects.equals(oldPeriod, newPeriod)) {
+            if (claim.getNumberSeq() != null) {
+                retired.save(new RetiredNumber(sheetId, claim.getNumberSeq(), claim.getNumberInSeq()));
+            }
+            number(sheetId, claim);
+        }
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.redated(user, person.getName(), saved, old));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** Whether claims opened now are numbered within their period: the sheet's period-numbering-from setting is a date
+     *  on or before its today. */
+    private boolean periodNumbering(String sheetId) {
+        LocalDate from = settings.periodNumberingFrom(sheetId).orElse(null);
+        return from != null && !sheets.today(sheetId).isBefore(from);
+    }
+
     /** A steward re-settles a SETTLED claim: its due is fixed again at the figure it would have today as an OPEN claim
      *  bound by no statement (today's rates, grades, floor and late charge). Refused (403, nothing written) when the
      *  user is not a steward; (409) when the claim is not SETTLED or is dated inside a closed period. */
@@ -413,8 +459,7 @@ public class ClaimService {
      *  while the sheet's period-numbering-from setting is a date on or before its today; otherwise the next sheet-wide
      *  number. Taken under the sheet row's lock, so no number is given twice. */
     private void number(String sheetId, Claim claim) {
-        LocalDate from = settings.periodNumberingFrom(sheetId).orElse(null);
-        if (from == null || sheets.today(sheetId).isBefore(from)) {
+        if (!periodNumbering(sheetId)) {
             claim.numberSheetWide(sheets.nextClaimNumber(sheetId));
             return;
         }
@@ -423,7 +468,8 @@ public class ClaimService {
         String seq = period == null ? "X" : "P" + period.getId();
         String prefix = period == null ? "X" : period.getName();
         Integer last = claims.lastInSequence(sheetId, seq);
-        int n = last == null ? 1 : last + 1;
+        Integer gone = retired.lastInSequence(sheetId, seq);
+        int n = Math.max(last == null ? 0 : last, gone == null ? 0 : gone) + 1;
         claim.numberInSequence(seq, n, prefix + "-" + n);
     }
 

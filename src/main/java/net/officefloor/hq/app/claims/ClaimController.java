@@ -222,6 +222,24 @@ public class ClaimController {
         return view(service.defer(sheet, CurrentUser.require(session), id, body.untilValue()));
     }
 
+    /** The new date a claim is re-dated to (YYYY-MM-DD). */
+    public record RedateForm(@NotBlank @Pattern(regexp = "\\s*\\d{4}-\\d{2}-\\d{2}\\s*") String date) {
+        LocalDate dateValue() {
+            try {
+                return LocalDate.parse(date.trim());
+            } catch (java.time.format.DateTimeParseException e) {
+                throw new org.springframework.web.server.ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
+            }
+        }
+    }
+
+    /** A steward re-dates an OPEN or PENDING claim. */
+    @PostMapping("/claims/{id}/redate")
+    public ClaimView redate(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
+                            @Valid @RequestBody RedateForm body, HttpSession session) {
+        return view(service.redate(sheet, CurrentUser.require(session), id, body.dateValue()));
+    }
+
     /** Add a proof to a DRAFT, OPEN or PENDING claim: its proofs count goes up by one. */
     @PostMapping("/claims/{id}/proof")
     public ClaimView addProof(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
