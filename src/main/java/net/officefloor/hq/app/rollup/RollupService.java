@@ -411,7 +411,7 @@ public class RollupService {
 
     /**
      * Whether a claim that had {@code status} counts: the status counts, it is not an open claim
-     * (then) unbound and dated within one of its person's holds — as the live rules say, so only while
+     * (then) unbound of a person whose retirement date is reached — as the live rules say, so only while
      * it is still open now —, and it is not deferred on today.
      */
     private static boolean countedAt(Person p, Claim c, ClaimStatus status, LocalDate today) {
@@ -472,9 +472,8 @@ public class RollupService {
 
     /**
      * Whether a person's claim counts toward live totals: OPEN and SETTLED claims do, except a
-     * person's OPEN (and PENDING) claims dated within one of their holds or once their retirement
-     * date is reached on {@code today}, unless bound by a statement, and a claim deferred on the sheet's {@code today}.
-     * (A hold no longer leaves claimed: see {@link #countsClaimed}.)
+     * person's OPEN (and PENDING) claims once their retirement date is reached on {@code today},
+     * unless bound by a statement, and a claim deferred on the sheet's {@code today}. A hold takes no claim out.
      */
     public static boolean counts(Person p, Claim c, LocalDate today) {
         return c.getStatus().counts() && !(c.getStatus().isOpen() && !c.isBound() && leftOut(p, c, today))
@@ -492,11 +491,12 @@ public class RollupService {
     }
 
     /**
-     * Whether a person's open, unbound claim is left out of the live totals: it is held on its own, it is
-     * dated within one of their holds, or their retirement date is reached on the sheet's {@code today}.
+     * Whether a person's open, unbound claim is left out of the live totals: their retirement date is
+     * reached on the sheet's {@code today}. A hold (the person's or the claim's own) leaves no claim out of
+     * any total; it only takes the person's cut out of the pools.
      */
     private static boolean leftOut(Person p, Claim c, LocalDate today) {
-        return c.isHeld() || p.heldOn(c.getDate()) || p.retiredOn(today);
+        return p.retiredOn(today);
     }
 
     private static BigDecimal zero() {

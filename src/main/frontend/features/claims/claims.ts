@@ -24,16 +24,13 @@ export type Held = ReadonlyMap<number, ReadonlyArray<Hold>>;
 const WHOLE: Hold = { from: null, to: null };
 
 /**
- * The holds of the people on hold (from the sheet's people), by person id. A person whose retirement
- * date is reached on the sheet's today (`retiredNow`) is held as if by a hold covering every date: their
+ * The people whose claims leave the live totals, by person id: a hold no longer takes any claim out of
+ * a total (it only takes the person's cut out of the pools), so these are only the people whose
+ * retirement date is reached on the sheet's today (`retiredNow`), as a hold covering every date: their
  * OPEN (and PENDING) claims, unless bound by a statement, leave every live total.
  */
 export function heldIds(people: ReadonlyArray<{ id: number; holds?: Hold[]; retiredNow?: boolean }>): Held {
-  return new Map(
-    people
-      .filter((p) => p.retiredNow || (p.holds ?? []).length > 0)
-      .map((p) => [p.id, p.retiredNow ? [WHOLE] : p.holds ?? []]),
-  );
+  return retiredIds(people);
 }
 
 const NONE_HELD: Held = new Map();
@@ -53,16 +50,16 @@ function covers(h: Hold, date: string): boolean {
 
 /**
  * Only OPEN (and PENDING) and SETTLED claims count toward claimed, due-total and every total — except that a
- * person's OPEN claims dated within one of their holds (in `held`) count in none of them, unless bound by a
- * statement, and so does an OPEN (or PENDING) claim held on its own (a hold no longer leaves claimed — see
- * {@link countsClaimed}). An OPEN claim deferred (until a date after the sheet's today) counts in none of them.
+ * retired person's OPEN claims (in `held`, see {@link heldIds}) count in none of them, unless bound by a
+ * statement. A hold (a person's or a claim's own) takes no claim out of any total. An OPEN claim deferred
+ * (until a date after the sheet's today) counts in none of them.
  */
 export function counts(c: Claim, held: Held = NONE_HELD): boolean {
   if (c.status === 'SETTLED') return true;
   if (!isOpen(c.status)) return false;
   if (c.deferred) return false;
   const bound = c.stated;
-  return bound || !(c.held || (held.get(c.personId) ?? []).some((h) => covers(h, c.date)));
+  return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
 }
 
 /**
@@ -104,10 +101,10 @@ export function countsAsOf(c: Claim, day: string, held: Held = NONE_HELD): boole
   if (status === 'SETTLED') return !c.deferred;
   if (!isOpen(status)) return false;
   if (c.deferred) return false;
-  // a hold leaves out, as the live rules say, only a claim that is still open now
+  // retirement leaves out, as the live rules say, only a claim that is still open now
   if (!isOpen(c.status)) return true;
   const bound = c.stated;
-  return bound || !(c.held || (held.get(c.personId) ?? []).some((h) => covers(h, c.date)));
+  return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
 }
 
 export const claimsKey = (sheet: string) => ['sheet', sheet, 'claims'] as const;
@@ -145,8 +142,7 @@ export function isCorrection(c: Claim): boolean {
 }
 
 /**
- * Whether a claim counts toward claimed: as {@link counts}, except that a hold (a person's or the
- * claim's own) no longer takes it out — a held claim's amount is claimed; only its due leaves the totals.
+ * Whether a claim counts toward claimed: as {@link counts} (a hold takes no claim out of any total).
  * `retired` gives the people whose retirement leaves their open, unbound claims out (see {@link retiredIds}).
  */
 export function countsClaimed(c: Claim, retired: Held = NONE_HELD): boolean {
