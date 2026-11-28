@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { HomeMain } from '../../slots/defs/homeMain';
-import { putJson } from '../../api/http';
+import { getJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { sheetInfoKey, useSheetInfo } from '../sheet/sheet';
 import { poolsKey } from '../pools/pools';
@@ -200,6 +200,7 @@ function SettingsPanel() {
       <p>
         Policy version <strong data-testid="policy-version">{info.data?.id === sheet ? (info.data.policyVersion ?? '') : ''}</strong>
       </p>
+      <PolicyVersions sheet={sheet} />
       <form onSubmit={submit} data-testid="settings-form">
         <label>
           Clerk limit {field('clerk-limit', 'Amount (blank: no limit)')}
@@ -363,3 +364,36 @@ function SettingsPanel() {
 }
 
 export const contribution = HomeMain.fill({ order: 7, Component: Settings });
+
+/** A policy version as the server lists it: from null is in force from the start. */
+type PolicyVersionLine = { version: number; from: string | null; key: string; value: string | null; claims: number };
+
+/**
+ * The sheet's policy versions, shown on demand: one line per version, oldest first, as
+ * <version> <from or start> <key>=<value> <count of claims whose policy version it is>. Each press of
+ * Show re-reads them from the store.
+ */
+function PolicyVersions({ sheet }: { sheet: string }) {
+  const [press, setPress] = useState(0);
+  const versions = useQuery({
+    queryKey: ['sheet', sheet, 'policy-versions', press],
+    queryFn: () => getJson<PolicyVersionLine[]>(`/api/sheets/${encodeURIComponent(sheet)}/policy-versions`),
+    enabled: sheet !== '' && press > 0,
+  });
+  return (
+    <div data-testid="policy-versions">
+      <button type="button" data-testid="policy-show" onClick={() => setPress((n) => n + 1)}>
+        Show policy versions
+      </button>
+      {press > 0 && versions.data && (
+        <ul>
+          {versions.data.map((v) => (
+            <li key={v.version} data-testid="policy-line">
+              {`${v.version} ${v.from ?? 'start'} ${v.key}=${v.value ?? ''} ${v.claims}`}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

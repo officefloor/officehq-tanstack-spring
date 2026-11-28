@@ -230,6 +230,30 @@ public class SheetService {
         return policyVersions.findBySheetIdOrderByNumberAsc(sheetId).stream().map(PolicyVersion::getFrom).toList();
     }
 
+    /** A policy version as shown: its number, from-date (none: from the start), key, value and claim count. */
+    public record PolicyVersionLine(int version, LocalDate from, String key, String value, int claims) {
+    }
+
+    /**
+     * The sheet's policy versions, oldest first, each with how many of the sheet's claims it is the policy
+     * version of (the version in force on the claim's date).
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<PolicyVersionLine> policyVersionLines(String sheetId) {
+        java.util.List<PolicyVersion> versions = policyVersions.findBySheetIdOrderByNumberAsc(sheetId);
+        java.util.List<LocalDate> froms = versions.stream().map(PolicyVersion::getFrom).toList();
+        int[] counts = new int[versions.size() + 1];
+        for (LocalDate d : policyVersions.claimDates(sheetId)) {
+            counts[Settings.policyVersionOn(froms, d)]++;
+        }
+        java.util.List<PolicyVersionLine> lines = new java.util.ArrayList<>();
+        for (int i = 0; i < versions.size(); i++) {
+            PolicyVersion v = versions.get(i);
+            lines.add(new PolicyVersionLine(v.getNumber(), v.getFrom(), v.getKey(), v.getValue(), counts[i + 1]));
+        }
+        return lines;
+    }
+
     /** The clerk limit for a grade in force on a date (a claim's date): the grade's own when set, else the sheet's; none means no limit. */
     @Transactional(readOnly = true)
     public BigDecimal clerkLimitOn(String sheetId, String grade, LocalDate on) {
@@ -312,7 +336,7 @@ public class SheetService {
         if (Settings.POLICY_KEYS.contains(key)) {
             // the sheet row is locked: versions are numbered one after another
             int number = (int) policyVersions.countBySheetId(id) + 1;
-            policyVersions.saveAndFlush(new PolicyVersion(id, number, key, on));
+            policyVersions.saveAndFlush(new PolicyVersion(id, number, key, on, value));
         }
         if (from != null) {
             audit.change("SETTING_CHANGED", id, by, "key", key, "value", value == null ? "" : value, "from", from);

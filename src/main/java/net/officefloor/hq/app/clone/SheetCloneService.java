@@ -155,7 +155,7 @@ public class SheetCloneService {
             settings.save(copy);
         }
         for (net.officefloor.hq.app.sheet.PolicyVersion v : policyVersions.findBySheetIdOrderByNumberAsc(sheetId)) {
-            policyVersions.save(new net.officefloor.hq.app.sheet.PolicyVersion(to, v.getNumber(), v.getKey(), v.getFrom()));
+            policyVersions.save(new net.officefloor.hq.app.sheet.PolicyVersion(to, v.getNumber(), v.getKey(), v.getFrom(), v.getValue()));
         }
         for (SheetRole r : sheetRoles.findBySheetIdOrderByUserNameAsc(sheetId)) {
             sheetRoles.save(new SheetRole(to, r.getUserName(), r.getRole()));

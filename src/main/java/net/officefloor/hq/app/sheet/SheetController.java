@@ -338,6 +338,12 @@ public class SheetController {
         return view(service.load(id.trim()));
     }
 
+    /** The sheet's policy versions, oldest first, each with the count of claims whose policy version it is. */
+    @GetMapping("/{id}/policy-versions")
+    public List<SheetService.PolicyVersionLine> policyVersions(@PathVariable @NotBlank @Size(max = 100) String id) {
+        return service.policyVersionLines(id.trim());
+    }
+
     /** Whether a sheet with this id exists (was ever loaded or written to); never starts one. */
     @GetMapping("/{id}/exists")
     public boolean exists(@PathVariable @NotBlank @Size(max = 100) String id) {

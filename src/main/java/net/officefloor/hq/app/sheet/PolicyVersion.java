@@ -32,14 +32,18 @@ public class PolicyVersion {
     @Column(name = "from_date")
     private LocalDate from;
 
+    @Column(name = "setting_value")
+    private String value;
+
     protected PolicyVersion() {
     }
 
-    public PolicyVersion(String sheetId, int number, String key, LocalDate from) {
+    public PolicyVersion(String sheetId, int number, String key, LocalDate from, String value) {
         this.sheetId = sheetId;
         this.number = number;
         this.key = key;
         this.from = from;
+        this.value = value;
     }
 
     public String getSheetId() {
@@ -56,5 +60,10 @@ public class PolicyVersion {
 
     public LocalDate getFrom() {
         return from;
+    }
+
+    /** The value this version set (none: the setting cleared). */
+    public String getValue() {
+        return value;
     }
 }
