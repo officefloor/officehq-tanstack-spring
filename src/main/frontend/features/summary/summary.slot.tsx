@@ -1,5 +1,9 @@
 import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES, gradeOn, usePeople } from '../people/people';
+import type { Person } from '../people/people';
+import type { Claim } from '../claims/claims';
+import type { Rate } from '../rates/rates';
+import type { Late } from '../sheet/sheet';
 import { heldIds, isActive, isReviewLate, useClaims } from '../claims/claims';
 import { difference, sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import { personDueTotal, sheetDueTotalClassicOf } from '../rates/rates.slot';
@@ -15,6 +19,15 @@ import { useFig } from '../locale/locale';
 // list shows it, and its change from the period before it by start date (its due-total less that
 // one's; the earliest period shows nothing); per status, how many of the sheet's claims have it; per reason on the sheet's list
 // of void reasons, how many VOID claims were voided with it.
+
+/**
+ * A grade's summary due-total: the due-totals of the people on it on the sheet's today (retired
+ * people excluded) added up (an n/a adds nothing); 0.00 when no one is on it.
+ */
+export function gradeDueTotal(grade: string, people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
+  const onGrade = people.filter((p) => !p.retired && gradeOn(p, late.today) === grade);
+  return sumKnown(onGrade.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)));
+}
 
 export const STATUSES = ['DRAFT', 'OPEN', 'PENDING', 'SETTLED', 'VOID', 'REVIEW'] as const;
 
@@ -58,7 +71,7 @@ function Summary() {
         <tbody>
           {GRADES.map((g) => {
             const onGrade = active.filter((p) => gradeOn(p, late.today) === g);
-            const due = sumKnown(onGrade.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)));
+            const due = gradeDueTotal(g, people.data, claims.data, rates.data, byGrade, floor, late);
             return (
               <tr key={g} data-testid={`summary-grade-${g}`}>
                 <td>{g}</td>

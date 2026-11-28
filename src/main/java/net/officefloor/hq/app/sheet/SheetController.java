@@ -336,6 +336,12 @@ public class SheetController {
         return view(service.load(id.trim()));
     }
 
+    /** Whether a sheet with this id exists (was ever loaded or written to); never starts one. */
+    @GetMapping("/{id}/exists")
+    public boolean exists(@PathVariable @NotBlank @Size(max = 100) String id) {
+        return service.exists(id.trim());
+    }
+
     /** The ids of the sheet's descendants (its children, theirs, and so on), nearest first. */
     @GetMapping("/{id}/descendants")
     public java.util.List<String> descendants(@PathVariable @NotBlank @Size(max = 100) String id) {
