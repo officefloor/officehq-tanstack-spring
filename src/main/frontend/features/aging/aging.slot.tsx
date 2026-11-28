@@ -1,7 +1,7 @@
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { counts, isOpen, useClaims, type Claim } from '../claims/claims';
 import { gradesOf, heldOf, usePeople, type Person } from '../people/people';
-import { claimDue, format, useRates, type OnDate, type Rate } from '../rates/rates';
+import { claimDue, format, useRates, type Grace, type OnDate, type Rate } from '../rates/rates';
 import { useFloor, useLate, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 
@@ -19,11 +19,11 @@ export type Aged = { upTo30: bigint; upTo60: bigint; over60: bigint };
 /** A person's OPEN and PENDING claims that count, their dues in hundredths (late charges included; an n/a due adds
  *  nothing) split by the claim's age on the sheet's today: 0–30 days (a claim dated after today included), 31–60, 61+. */
 export function personAged(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
-                           today: string | undefined, latePct: OnDate, policyDate?: string): Aged {
+                           today: string | undefined, latePct: OnDate, policyDate?: string, grace?: Grace): Aged {
   const aged: Aged = { upTo30: 0n, upTo60: 0n, over60: 0n };
   if (today === undefined) return aged;
   const held = heldOf(person);
-  const late = { pct: latePct, terms, today, policyDate };
+  const late = { pct: latePct, terms, today, policyDate, grace };
   for (const c of claims) {
     if (c.personId !== person.id || !isOpen(c) || !counts(c, held)) continue;
     const due = claimDue(c, gradesOf(person), rates, floor, late) ?? 0n;
@@ -55,7 +55,7 @@ function PersonAged({ sheet, personId }: { sheet: string; personId: number }) {
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
   const a = person
-    ? personAged(person, claims, rates, floor, terms, today, late.pct, late.policyDate)
+    ? personAged(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace)
     : { upTo30: 0n, upTo60: 0n, over60: 0n };
   return (
     <>

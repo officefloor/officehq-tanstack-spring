@@ -79,6 +79,7 @@ public class SettingController {
         values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
         for (net.officefloor.hq.app.people.Grade g : net.officefloor.hq.app.people.Grade.values()) {
             values.put(Setting.termsOf(g), service.value(sheet, Setting.termsOf(g)).orElse(null));
+            values.put(Setting.graceOf(g), service.value(sheet, Setting.graceOf(g)).orElse(null));
         }
         values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
         values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
@@ -102,7 +103,7 @@ public class SettingController {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.CAP.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.NOTE_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isPerm(key)) {
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.GRACE_DAYS.equals(key) && !Setting.ENTRY_DATE.equals(key) && !Setting.isGradeTerms(key) && !Setting.isGradeGrace(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -130,8 +131,8 @@ public class SettingController {
             service.set(sheet, user, key, raw.isEmpty() ? null : String.valueOf(Integer.parseInt(raw)), from);
             return settings(sheet, session);
         }
-        // a grade's terms are a whole number of days, or blank (the sheet's terms)
-        if (Setting.isGradeTerms(key)) {
+        // a grade's terms are a whole number of days, or blank (the sheet's terms); a grade's grace likewise (blank: none)
+        if (Setting.isGradeTerms(key) || Setting.isGradeGrace(key)) {
             if (!raw.isEmpty() && !raw.matches(DAYS)) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
             }

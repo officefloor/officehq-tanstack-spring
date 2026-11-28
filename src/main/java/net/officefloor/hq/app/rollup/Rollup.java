@@ -83,7 +83,7 @@ public class Rollup {
                 if (f != null) {
                     due = due.add(f);
                     anyFigure = true;
-                    if (isOverdue(c, today)) overdue = overdue.add(f);
+                    if (figures.isOverdue(sheetId, p, c, today)) overdue = overdue.add(f);
                 }
             }
             overdues.add(overdue);
@@ -123,11 +123,6 @@ public class Rollup {
     @Transactional(propagation = Propagation.MANDATORY)
     public void auditSnapshot(String sheetId, String user, Snapshot at) {
         at.people().values().forEach(f -> events.publishEvent(new SnapshotTaken(sheetId, user, f.name(), f.dueTotal())));
-    }
-
-    /** Whether a counted claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
-    private static boolean isOverdue(Claim claim, LocalDate today) {
-        return claim.getStatus().isOpen() && claim.getDueBy() != null && claim.getDueBy().isBefore(today);
     }
 
     /** The sum of the people's figures, leaving out the single highest and the single lowest when there are three or

@@ -58,6 +58,18 @@ public class Setting {
         return java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).anyMatch(g -> termsOf(g).equals(key));
     }
 
+    /** A grade's grace ({@code grace-<grade>}), in days: a claim whose person's grade in force on its date has a grace
+     *  in force on that date is overdue only once its due-by plus the grace is before the sheet's today, and its late
+     *  charge's 30-day boundaries count from there; blank: none. Dated. */
+    public static String graceOf(net.officefloor.hq.app.people.Grade grade) {
+        return "grace-" + grade.name();
+    }
+
+    /** Whether a key is a grade's grace. */
+    public static boolean isGradeGrace(String key) {
+        return java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).anyMatch(g -> graceOf(g).equals(key));
+    }
+
     /** The late percent (two decimals): charged on an overdue claim's figure for every full 30 days it is overdue;
      *  never set: {@link #DEFAULT_LATE_PCT}. */
     public static final String LATE_PCT = "late-pct";
@@ -83,7 +95,7 @@ public class Setting {
      *  period numbering from and the entry date are not dated. */
     public static boolean isDated(String key) {
         return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key)
-                || isGradeTerms(key);
+                || isGradeTerms(key) || isGradeGrace(key);
     }
 
     /** The actions the permission matrix covers: a {@code perm-<action>} setting lists the roles that may take each. */

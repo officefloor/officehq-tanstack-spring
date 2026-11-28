@@ -6,17 +6,19 @@ import { usePeople } from '../people/people';
 import { format, useRates } from '../rates/rates';
 import { useFloor, useLate, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
-import { dueBy, isOverdue, personOverdue, sheetOverdue } from './overdue';
+import { dueBy, isOverdueOf, personOverdue, sheetOverdue } from './overdue';
 
 // A claim's due-by (fixed when it was created) and whether it is overdue (OPEN, and due-by before the sheet's today).
 function ClaimOverdue({ sheet, claimId, date }: { sheet: string; claimId: number; date: string }) {
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
   const claim = useClaims(sheet).data?.find((c) => c.id === claimId);
+  const person = usePeople(sheet).data?.find((p) => p.id === claim?.personId);
+  const late = useLate(sheet);
   return (
     <>
       due by <span data-testid="claim-due-by">{dueBy(claim ?? { date }, terms)}</span>{' '}
-      overdue <span data-testid="claim-overdue">{claim && isOverdue(claim, terms, today) ? 'yes' : 'no'}</span>
+      overdue <span data-testid="claim-overdue">{claim && isOverdueOf(claim, person, terms, today, late.grace) ? 'yes' : 'no'}</span>
     </>
   );
 }
@@ -39,7 +41,7 @@ function PersonOverdue({ sheet, personId }: { sheet: string; personId: number })
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
-  const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate) : { count: 0, total: 0n };
+  const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace) : { count: 0, total: 0n };
   return (
     <>
       <td data-testid="person-overdue-count">{o.count}</td>
@@ -57,7 +59,7 @@ function OverdueTotals({ sheet }: { sheet: string }) {
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
   const late = useLate(sheet);
-  const { count, total } = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate);
+  const { count, total } = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate, late.grace);
   return (
     <p>
       Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, overdue total:{' '}

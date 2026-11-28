@@ -176,7 +176,7 @@ public class ClaimFigures {
         if (claim.getSettledDue() != null) return claim.getSettledDue();
         BigDecimal figure = boundFigureOf(book, person, claim);
         if (figure == null) return null;
-        return floored(book, claim, figure.add(lateCharge(book, claim, figure)));
+        return floored(book, claim, figure.add(lateCharge(book, person, claim, figure)));
     }
 
     /** The figure under a claim's due, which a statement binds: the figure its person's latest statement bound it to;
@@ -198,7 +198,7 @@ public class ClaimFigures {
     public BigDecimal openFigureOf(String sheetId, Person person, Claim claim) {
         Book book = live(sheetId);
         BigDecimal figure = dueOn(book, person, claim);
-        return figure == null ? null : floored(book, claim, figure.add(lateChargeOf(book, claim, figure)));
+        return figure == null ? null : floored(book, claim, figure.add(lateChargeOf(book, person, claim, figure)));
     }
 
     /** A due raised to the sheet's floor in force on the claim's date (a correction has no floor). */
@@ -210,19 +210,19 @@ public class ClaimFigures {
      *  when it was created) is before the sheet's today, the late percent in force on that boundary date of {@code figure},
      *  rounded by the claim's {@link #rounding}, the charges added up; never bound by a statement, it follows the
      *  sheet's today. Zero when not overdue. */
-    private static BigDecimal lateCharge(Book book, Claim claim, BigDecimal figure) {
+    private static BigDecimal lateCharge(Book book, Person person, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (!claim.getStatus().isOpen()) return zero;
-        return lateChargeOf(book, claim, figure);
+        return lateChargeOf(book, person, claim, figure);
     }
 
     /** The late charge on {@code figure} as though the claim were open (none on a correction). */
-    private static BigDecimal lateChargeOf(Book book, Claim claim, BigDecimal figure) {
+    private static BigDecimal lateChargeOf(Book book, Person person, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (claim.isCorrection()) return zero;
         LocalDate today = book.today();
         if (claim.deferredOn(today)) return zero; // a deferred claim is not overdue
-        LocalDate dueBy = claim.getDueBy();
+        LocalDate dueBy = graceBy(book, person, claim);
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
         if (periods <= 0) return zero;
         // one charge per full 30 days overdue: the late percent in force on that boundary (the due-by plus 30, 60, 90 ...
@@ -235,6 +235,27 @@ public class ClaimFigures {
             total = total.add(figure.multiply(pct).movePointLeft(2).setScale(2, mode));
         }
         return total;
+    }
+
+    /** The days of grace a claim has: the grace in force on its date of its person's grade in force on that date
+     *  (0 when none). */
+    static int graceDays(Book book, Person person, Claim claim) {
+        if (person == null) return 0;
+        var grade = person.gradeOn(claim.getDate());
+        if (grade == null) return 0;
+        return book.dated(Setting.graceOf(grade), claim.getDate()).map(Integer::parseInt).orElse(0);
+    }
+
+    /** The date from which a claim counts as late: its due-by plus its {@link #graceDays grace}. Null without a due-by. */
+    static LocalDate graceBy(Book book, Person person, Claim claim) {
+        LocalDate dueBy = claim.getDueBy();
+        return dueBy == null ? null : dueBy.plusDays(graceDays(book, person, claim));
+    }
+
+    /** Whether a claim is overdue on the sheet's today: OPEN or PENDING, and its due-by plus its grace is before it. */
+    public boolean isOverdue(String sheetId, Person person, Claim claim, LocalDate today) {
+        if (!claim.getStatus().isOpen() || claim.getDueBy() == null) return false;
+        return graceBy(live(sheetId), person, claim).isBefore(today);
     }
 
     /** The claim's rate figure: its amount at the person's grade's rate in force on the claim's date, rounded by its

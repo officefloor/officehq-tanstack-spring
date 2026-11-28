@@ -80,7 +80,17 @@ export function keepsFigure(claim: { settledDue: string | null; stated: boolean;
 /** What a claim's live figures are worked from: the sheet's late percent (two decimals), its terms (days) and its today
  *  (for the late charge), and its policy date (the sheet's today when blank): a claim whose rounding date is before it
  *  rounds half up, otherwise half to even. */
-export type Late = { pct: OnDate; terms: number; today: string | undefined; policyDate?: string };
+export type Late = { pct: OnDate; terms: number; today: string | undefined; policyDate?: string; grace?: Grace };
+
+/** A grade's grace in days in force on a date (0: none): a claim is late only once its due-by plus the grace of its
+ *  person's grade in force on its date is before the sheet's today. */
+export type Grace = (grade: Grade, date: string) => number;
+
+/** The days of grace a claim has: the grace, in force on its date, of its person's grade in force on that date. */
+export function graceDays(claim: { date: string }, grade: GradeOn | undefined, grace: Grace | undefined): number {
+  if (grade === undefined || grace === undefined) return 0;
+  return grace(grade(claim.date), claim.date);
+}
 
 /** A dated setting's value (e.g. the floor, the late percent) in force on a date (YYYY-MM-DD). */
 export type OnDate = (date: string) => string;
@@ -111,13 +121,14 @@ function addDays(date: string, days: number): string {
 /** An OPEN (or PENDING) claim's late charge in hundredths: for every full 30 days its due-by (fixed
  *  when it was created; else its date plus the terms) is before the sheet's today, the late percent in force on that boundary date (the due-by plus 30, 60, 90 ... days) of its figure, rounded by the claim's policy rounding, the charges added up. Never bound by a statement: it follows the
  *  sheet's today; 0 when not overdue. */
-export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: string; status?: string; amount?: string; deferred?: boolean }, figure: bigint, late: Late | undefined): bigint {
+export function lateCharge(claim: { date: string; dueBy?: string; roundDate?: string; status?: string; amount?: string; deferred?: boolean }, figure: bigint, late: Late | undefined, grace = 0): bigint {
   if (late === undefined || late.today === undefined || !(claim.status === 'OPEN' || claim.status === 'PENDING')) return 0n;
   if (claim.deferred) return 0n; // a deferred claim is not overdue
   if (claim.amount !== undefined && hundredths(claim.amount) < 0n) return 0n; // a correction has no late charge
-  const overdueDays = claim.dueBy !== undefined ? daysBetween(claim.dueBy, late.today) : daysBetween(claim.date, late.today) - late.terms;
+  // the 30-day boundaries count from the due-by plus the claim's grace
+  const dueBy = addDays(claim.dueBy ?? addDays(claim.date, late.terms), grace);
+  const overdueDays = daysBetween(dueBy, late.today);
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
-  const dueBy = claim.dueBy ?? addDays(claim.date, late.terms);
   const halfUp = roundsHalfUp(claim, late);
   // one charge per full 30 days overdue: the late percent in force on that boundary date of the figure, each rounded
   let total = 0n;
@@ -145,7 +156,7 @@ export function claimDue(
   const figure = boundFigure(claim, grade, rates, roundsHalfUp(claim, late));
   if (figure === undefined) return undefined;
   if (hundredths(claim.amount) < 0n) return figure; // a correction has no floor and no late charge
-  const due = figure + lateCharge(claim, figure, late);
+  const due = figure + lateCharge(claim, figure, late, graceDays(claim, grade, late?.grace));
   const least = hundredths(floor(claim.date));
   return due < least ? least : due;
 }
