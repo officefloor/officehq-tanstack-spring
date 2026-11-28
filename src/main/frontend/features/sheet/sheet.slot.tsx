@@ -1,0 +1,65 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { postJson } from '../../api/http';
+import { AppBar } from '../../slots/defs/appBar';
+import { asString, useSearchParam } from '../../url/useSearchParam';
+import { useSession } from '../session/session';
+
+type SheetView = { id: string };
+
+/** The active sheet id lives in the URL (`?sheet=`); every per-sheet query keys under it. */
+export function useSheetId(): string {
+  return useSearchParam('sheet', asString)[0];
+}
+
+// Choose a sheet by typing its id and loading it. Loading re-reads the sheet from the store, even
+// when it is the one already active.
+function SheetPicker() {
+  const qc = useQueryClient();
+  const session = useSession();
+  const [current, setCurrent] = useSearchParam('sheet', asString);
+  const [id, setId] = useState('');
+  const load = useMutation({
+    mutationFn: (sheet: string) =>
+      postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/load`, {}),
+    onSuccess: async (s) => {
+      // Drop whatever was cached for the sheet so it is re-read from the store.
+      await qc.invalidateQueries({ queryKey: ['sheet', s.id] });
+      setCurrent(s.id);
+    },
+  });
+
+  if (!session.data?.user) return null;
+
+  return (
+    <form
+      data-testid="sheet-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        load.reset();
+        load.mutate(id.trim());
+      }}
+    >
+      <input
+        data-testid="sheet-id-input"
+        placeholder="Sheet id"
+        value={id}
+        onChange={(e) => {
+          setId(e.target.value);
+          load.reset();
+        }}
+      />
+      <button type="submit" data-testid="sheet-load" disabled={load.isPending}>
+        Load sheet
+      </button>{' '}
+      Sheet: <strong data-testid="sheet-current-id">{current}</strong>
+      {load.isError && (
+        <span data-testid="sheet-load-error" role="alert">
+          Enter a sheet id (letters, digits, '.', '_' or '-').
+        </span>
+      )}
+    </form>
+  );
+}
+
+export const contribution = AppBar.fill({ order: 10, Component: SheetPicker });
