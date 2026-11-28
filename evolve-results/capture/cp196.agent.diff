@@ -1,0 +1,78 @@
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 031ab30d..5181c1f6 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -231,8 +231,8 @@ export function useRateByGrade(): Map<string, string> {
+ }
+ 
+ /**
+- * An amount's due for a grade on a date at the rate alone (two decimals; the floor is applied last,
+- * after the late charge — see `claimDue`): n/a when no rate of the grade applies on that date.
++ * An amount's due for a grade on a date at the rate alone (two decimals; the floor is applied before
++ * the late charge — see `claimDue`): n/a when no rate of the grade applies on that date.
+  */
+ export function dueOn(amount: string, grade: string | undefined, rates: Rate[], date: string, rounding: Rounding = 'HALF_EVEN', added?: number | null): string {
+   const pct = claimRateOn(rates, grade, date, added);
+@@ -305,8 +305,8 @@ function floorOn(claim: DueClaim, late: Late, floor: string): string {
+ /**
+  * A claim's due figure: the one fixed when it was settled (its late charge frozen in), else the one
+  * its person's last statement bound as shown then (its late charge included; n/a when it was), else live at
+- * the rate on its date (n/a when no rate) — with its late charge on top, then raised to the sheet's floor in force on its date when
+- * below it (a correction has no floor and no charge).
++ * the rate on its date (n/a when no rate) raised to the sheet's floor in force on its date when below it, with the late
++ * charge worked out on that floored figure on top (a correction has no floor and no charge).
+  */
+ export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate[], floor: string, late: Late): string {
+   if (claim.settledDue !== null) return claim.settledDue;
+@@ -314,8 +314,9 @@ export function claimDue(claim: DueClaim, grade: string | undefined, rates: Rate
+   if (isBound(claim)) return claim.statedDue ?? NA;
+   const base = dueOn(claim.amount, grade, rates, claim.date, roundingOf(claim, late), claim.addedSeq);
+   if (base === NA) return NA;
+-  const due = sumKnown([base, lateCharge(claim, base, late, grade)]);
+-  if (isCorrection(claim)) return due;
++  if (isCorrection(claim)) return sumKnown([base, lateCharge(claim, base, late, grade)]);
++  // the floor first, then the late charge worked out on the floored figure
+   const min = floorOn(claim, late, floor);
+-  return hundredths(due) < hundredths(min) ? show(hundredths(min)) : due;
++  const floored = hundredths(base) < hundredths(min) ? show(hundredths(min)) : base;
++  return sumKnown([floored, lateCharge(claim, floored, late, grade)]);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+index b907e0c5..3e905653 100644
+--- a/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claim/ClaimService.java
+@@ -1226,7 +1226,7 @@ public class ClaimService {
+         RoundingMode rounding = rollup.late(sheetId).rounding(rollup.roundOn(sheetId, claim));
+         BigDecimal base = rates.dueOn(sheetId, person.gradeOn(claim.getDate()), claim.getAmount(), claim.getDate(),
+                         claim.getAddedSeq(), rounding);
+-        // the late charge on the figure, then the floor (a correction has neither)
++        // the floor on the figure, then the late charge on the floored figure (a correction has neither)
+         return rollup.late(sheetId).due(claim, person.gradeOn(claim.getDate()), base);
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+index ae9c295e..35b4cb20 100644
+--- a/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
++++ b/src/main/java/net/officefloor/hq/app/rollup/RollupService.java
+@@ -152,16 +152,17 @@ public class RollupService {
+         }
+ 
+         /**
+-         * A claim's due from its figure (bound, else the rate figure alone): the greater of the floor in
+-         * force on its date and the figure plus its late charge; a correction has neither (none stays none).
++         * A claim's live due from its rate figure: the figure raised to the floor in force on its date,
++         * plus the late charge worked out on that floored figure; a correction has neither (none stays none).
+          */
+         public BigDecimal due(Claim c, String grade, BigDecimal base) {
+-            return floored(c, withCharge(c, grade, base));
++            return withCharge(c, grade, floored(c, base));
+         }
+ 
+         /** As {@link #due}, with the late charge the claim would have were it OPEN. */
+         public BigDecimal dueAsOpen(Claim c, String grade, BigDecimal base) {
+-            return floored(c, base == null ? null : base.add(chargeAsOpen(c, grade, base)));
++            BigDecimal floored = floored(c, base);
++            return floored == null ? null : floored.add(chargeAsOpen(c, grade, floored));
+         }
+ 
+         /** A figure raised to the claim's floor when below it; a correction has no floor. */
