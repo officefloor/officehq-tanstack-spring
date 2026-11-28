@@ -619,13 +619,15 @@ public class ClaimService {
                 next = ClaimStatus.REVIEW;
             }
         }
-        // the number the claim has: given when it is opened (not while it waits for review), and kept
-        // when it is voided (never reused) (within its period, by its due-by, when period numbering is in force)
-        String number = next == ClaimStatus.OPEN ? nextNumber(sheetId, claim.getPeriodDate()) : claim.getNumber();
         if (next == ClaimStatus.SETTLED && !withinClerkLimit(sheetId, by, person, due)) {
             // above the clerk limit: the claim waits for a steward's approval, its figure live meanwhile
             next = ClaimStatus.PENDING;
         }
+        // the number the claim has: given when it is settled (not while OPEN, PENDING or REVIEW), and kept
+        // when it is voided (never reused) (within its period, by its due-by, when period numbering is in
+        // force); a claim numbered already keeps its number
+        String number = next == ClaimStatus.SETTLED && claim.getNumber() == null
+                ? nextNumber(sheetId, claim.getPeriodDate()) : claim.getNumber();
         claim.setStatus(next);
         claim.setNumber(number);
         if (next == ClaimStatus.OPEN || next == ClaimStatus.REVIEW) {
@@ -673,8 +675,8 @@ public class ClaimService {
     }
 
     /**
-     * A steward reviews a REVIEW claim: it becomes OPEN and takes its number (CLAIM_REVIEWED, then
-     * CLAIM_OPENED with the number). Refused (409) for a claim that is not REVIEW, a user who is not a
+     * A steward reviews a REVIEW claim: it becomes OPEN, still with no number until it is settled
+     * (CLAIM_REVIEWED, then CLAIM_OPENED). Refused (409) for a claim that is not REVIEW, a user who is not a
      * steward, a claim dated in a closed period, and a claim the period's cap leaves no room for.
      */
     @Transactional
@@ -693,9 +695,9 @@ public class ClaimService {
         requireUnderCap(sheetId, claim);
         Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        String number = nextNumber(sheetId, claim.getPeriodDate());
+        // a reviewed claim is OPEN, still with no number: it takes one when it is settled
+        String number = claim.getNumber();
         claim.setStatus(ClaimStatus.OPEN);
-        claim.setNumber(number);
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, person, saved, by);
         auditClaim("CLAIM_REVIEWED", sheetId, by, person, claim, null);
@@ -766,8 +768,8 @@ public class ClaimService {
     /**
      * Split an amount (more than 0.00, less than the claim's amount) off an OPEN claim: the claim keeps
      * the rest and loses any figure a statement bound it to; a new OPEN claim of the same person, date
-     * and note takes the split-off amount and the next number, opened by the user, its due-by fixed now
-     * from the terms in force on its date, and shows the original's number as split-from. Refused (409)
+     * and note takes the split-off amount (no number: it takes one when it is settled), opened by the user,
+     * its due-by fixed now from the terms in force on its date, and shows the original's number (if any) as split-from. Refused (409)
      * for a claim that is not OPEN (a PENDING one too), a deferred claim, a claim dated in a closed
      * period, an amount out of range, and a user whose role may not open a claim.
      */
@@ -795,10 +797,10 @@ public class ClaimService {
         claim.unbind();
         claims.saveAndFlush(claim);
         LocalDate partDueBy = dueByFor(sheetId, person, claim.getDate());
-        String number = nextNumber(sheetId, partDueBy);
+        // the new claim is OPEN, so has no number until it is settled
+        String number = null;
         Claim part = new Claim(sheetId, person.getId(), amount, claim.getDate(), claim.getNote());
         part.setStatus(ClaimStatus.OPEN);
-        part.setNumber(number);
         part.setOpenedBy(by);
         part.setSplitFrom(claim.getNumber());
         part.setTags(claim.getTags());
@@ -808,7 +810,7 @@ public class ClaimService {
         part.setLateEntry(periods.softClosedOn(sheetId, partDueBy));
         Claim saved = listNewest(sheetId, part);
         logStatus(sheetId, person, saved, by);
-        auditClaim("CLAIM_SPLIT", sheetId, by, person, claim, claim.getNumber(), "into", number);
+        auditClaim("CLAIM_SPLIT", sheetId, by, person, claim, claim.getNumber(), "into", "");
         auditClaim("CLAIM_OPENED", sheetId, by, person, saved, number);
         rollup.report(sheetId, by, before);
         return saved;
@@ -1084,6 +1086,10 @@ public class ClaimService {
         requireProofs(sheetId, person, claim, due);
         claim.setStatus(ClaimStatus.SETTLED);
         claim.setSettledDue(due);
+        // an approved claim takes the next number of its sequence then (one numbered already keeps it)
+        if (claim.getNumber() == null) {
+            claim.setNumber(nextNumber(sheetId, claim.getPeriodDate()));
+        }
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, person, saved, by);
         auditClaim("CLAIM_APPROVED", sheetId, by, person, claim, claim.getNumber(), "due", shown(due));
@@ -1281,7 +1287,7 @@ public class ClaimService {
     }
 
     /**
-     * The number an opened claim takes: the next sheet-wide one within the fiscal year of the claim's
+     * The number a claim takes when it is settled or approved: the next sheet-wide one within the fiscal year of the claim's
      * period date ({@code FY<year>-<n>}, the year the fiscal year starts in, counting from 1 in each
      * fiscal year, shared across the sheet's tree), or, while period numbering is in force
      * (its from-date set and the sheet's today on or after it), the next in the claim's period

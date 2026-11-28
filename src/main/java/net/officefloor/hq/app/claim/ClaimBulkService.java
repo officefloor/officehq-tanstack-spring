@@ -49,7 +49,7 @@ public class ClaimBulkService {
 
     /**
      * Open each selected claim that can be opened, in list order (the order of people, newest claim
-     * first within a person), so their numbers follow that order; each that cannot is left as it is.
+     * first within a person); each that cannot is left as it is.
      */
     public Result open(String sheetId, Collection<Long> ids, String by) {
         return each(sheetId, ids, by, ClaimStatus.OPEN);
@@ -59,7 +59,8 @@ public class ClaimBulkService {
      * Settle the selected claims all or nothing, by exactly the rules of settling one claim, in list
      * order, in one transaction: a claim that goes to PENDING counts as settled; if any one cannot be
      * settled (or is not a claim of this sheet) the whole batch is rolled back, every selected claim
-     * counts as refused and nothing is written. A batch that goes through is numbered and its
+     * counts as refused and nothing is written. The claims settled take their numbers in that order.
+     * A batch that goes through is numbered and its
      * BATCH_SETTLED line written after the claims' own lines.
      */
     public Result settle(String sheetId, Collection<Long> ids, String by) {

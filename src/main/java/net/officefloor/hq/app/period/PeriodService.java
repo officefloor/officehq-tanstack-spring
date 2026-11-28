@@ -119,7 +119,7 @@ public class PeriodService {
      * the fiscal year generator does, then add each person's open figure at the end of the old year's
      * last period (the due of their claims that count, belonging to a period of the old year, OPEN or
      * PENDING at that period's end) to their opening balance for the new year's first period, each
-     * written as OPENING_SET, then ROLLOVER. Only a steward may roll over (403); refused when the old
+     * that is not 0.00 written as OPENING_SET, then ROLLOVER. Only a steward may roll over (403); refused when the old
      * year has no periods (409). Returns how many periods were made.
      */
     @Transactional
@@ -158,6 +158,9 @@ public class PeriodService {
             people.findBySheetIdOrderByPositionAscIdAsc(sheetId).forEach(p -> names.put(p.getId(), p.getName()));
             for (Map.Entry<Long, java.math.BigDecimal> e : open.entrySet()) {
                 java.math.BigDecimal amount = e.getValue().setScale(2, java.math.RoundingMode.HALF_UP);
+                if (amount.signum() == 0) {
+                    continue; // nothing carried: the opening balance is unchanged, so nothing is written
+                }
                 target.addOpening(e.getKey(), amount);
                 audit.change("OPENING_SET", sheetId, by, "name", names.get(e.getKey()), "period", target.getName(),
                         "amount", amount.toPlainString());

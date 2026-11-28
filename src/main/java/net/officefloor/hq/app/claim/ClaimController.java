@@ -355,7 +355,7 @@ public class ClaimController {
         return view(sheet, service.changeStatus(sheet.trim(), id, ClaimStatus.OPEN, body.by().trim()));
     }
 
-    /** Review a REVIEW claim (a steward): it becomes OPEN, with its number. */
+    /** Review a REVIEW claim (a steward): it becomes OPEN, with no number until it is settled. */
     @PostMapping("/claims/{id}/review")
     public ClaimView review(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
             @Valid @RequestBody ByForm body) {
