@@ -478,11 +478,11 @@ public class RollupService {
     }
 
     /**
-     * Whether a person's open, unbound claim is left out of the live totals: it is dated within one of
-     * their holds, or their retirement date is reached on the sheet's {@code today}.
+     * Whether a person's open, unbound claim is left out of the live totals: it is held on its own, it is
+     * dated within one of their holds, or their retirement date is reached on the sheet's {@code today}.
      */
     private static boolean leftOut(Person p, Claim c, LocalDate today) {
-        return p.heldOn(c.getDate()) || p.retiredOn(today);
+        return c.isHeld() || p.heldOn(c.getDate()) || p.retiredOn(today);
     }
 
     private static BigDecimal zero() {

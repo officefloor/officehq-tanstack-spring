@@ -849,6 +849,29 @@ public class ClaimService {
     }
 
     /**
+     * Hold an OPEN or PENDING claim, or release it when held (CLAIM_HELD / CLAIM_RELEASED): a held
+     * claim, unless bound by a statement, is left out of the live totals as a held person's claims are.
+     * Refused (409) for a claim in any other status.
+     */
+    @Transactional
+    public Claim toggleHold(String sheetId, Long id, String by) {
+        RollupService.Snapshot before = rollup.snapshot(sheetId);
+        Claim claim = claims.findWithLockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (!claim.getStatus().isOpen()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a " + claim.getStatus() + " claim cannot be held or released; only an OPEN or PENDING one can");
+        }
+        Person person = people.findByIdAndSheetId(claim.getPersonId(), sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        claim.setHeld(!claim.isHeld());
+        Claim saved = claims.saveAndFlush(claim);
+        auditClaim(saved.isHeld() ? "CLAIM_HELD" : "CLAIM_RELEASED", sheetId, by, person, claim, claim.getNumber());
+        rollup.report(sheetId, by, before);
+        return saved;
+    }
+
+    /**
      * A claim whose due is above the proof threshold in force on its date (its person's grade's own when
      * set, else the sheet's) cannot be settled or approved
      * while it has no proofs, nor while the sheet's proof kinds are set and it lacks a proof of one of

@@ -116,6 +116,10 @@ public class Claim {
     @Column(name = "waived", nullable = false)
     private boolean waived;
 
+    /** Whether the claim is held (CLAIM_HELD written, CLAIM_RELEASED clears it): left out of live totals while open and unbound. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     /** The claim's external reference (none: no reference); unique on the sheet, without regard to case. */
     @Column(name = "ref", length = 120)
     private String ref;
@@ -182,6 +186,7 @@ public class Claim {
         c.remindedOn = remindedOn;
         c.escalated = escalated;
         c.waived = waived;
+        c.held = held;
         c.voidReason = voidReason;
         c.tags = tags;
         return c;
@@ -401,6 +406,14 @@ public class Claim {
 
     public void setWaived(boolean waived) {
         this.waived = waived;
+    }
+
+    public boolean isHeld() {
+        return held;
+    }
+
+    public void setHeld(boolean held) {
+        this.held = held;
     }
 
     public boolean isEscalated() {

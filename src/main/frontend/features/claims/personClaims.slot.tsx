@@ -145,6 +145,14 @@ function ClaimActions({
     },
   });
   const submitWaive = useSubmitOnce(waive);
+  // hold an OPEN or PENDING claim, or release it when held (a toggle)
+  const holdToggle = useMutation({
+    mutationFn: () => postJson<Claim>(`/api/sheets/${encodeURIComponent(sheet)}/claims/${claim.id}/hold`, { by: user }),
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: claimsKey(sheet) });
+    },
+  });
+  const submitHold = useSubmitOnce(holdToggle);
   // comment the claim: kept with who wrote it and the sheet's today (an empty comment is refused)
   const [commentText, setCommentText] = useState('');
   const comment = useMutation({
@@ -235,6 +243,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -250,6 +259,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -265,6 +275,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -280,6 +291,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -295,6 +307,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -310,12 +323,29 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
     inline.reset();
     lineAdd.reset();
     submitWaive(undefined);
+  };
+  const holdClaim = () => {
+    setEditRefused(false);
+    act.reset();
+    move.reset();
+    defer.reset();
+    proof.reset();
+    remind.reset();
+    waive.reset();
+    holdToggle.reset();
+    comment.reset();
+    split.reset();
+    redate.reset();
+    inline.reset();
+    lineAdd.reset();
+    submitHold(undefined);
   };
   const deferClaim = () => {
     setEditRefused(false);
@@ -325,6 +355,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -339,6 +370,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -354,6 +386,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -370,6 +403,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -385,6 +419,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -399,6 +434,7 @@ function ClaimActions({
     proof.reset();
     remind.reset();
     waive.reset();
+    holdToggle.reset();
     comment.reset();
     split.reset();
     redate.reset();
@@ -542,6 +578,9 @@ function ClaimActions({
       <button type="button" data-testid="claim-waive" disabled={waive.isPending} onClick={waiveClaim}>
         Waive late charge
       </button>
+      <button type="button" data-testid="claim-hold" disabled={holdToggle.isPending} onClick={holdClaim}>
+        {claim.held ? 'Release' : 'Hold'}
+      </button>
       <input
         data-testid="claim-comment-text"
         placeholder="Comment"
@@ -649,6 +688,11 @@ function ClaimActions({
       {waive.isError && (
         <span data-testid="claim-error">
           Only a steward can waive a late charge, only on an open or pending claim, and only once.
+        </span>
+      )}
+      {holdToggle.isError && (
+        <span data-testid="claim-error">
+          Only an open or pending claim can be held or released, and not by a viewer.
         </span>
       )}
       {defer.isError && (
@@ -815,6 +859,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</td>
               <td data-testid="claim-batch">{c.settleBatch ?? ''}</td>
               <td data-testid="claim-waived">{c.waived ? 'yes' : 'no'}</td>
+              <td data-testid="claim-held">{c.held ? 'yes' : 'no'}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred-until">{c.deferredUntil ?? ''}</td>
