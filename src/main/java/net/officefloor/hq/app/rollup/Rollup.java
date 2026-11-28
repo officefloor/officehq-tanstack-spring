@@ -72,7 +72,7 @@ public class Rollup {
         var cap = Setting.capOf(settings.today(sheetId, Setting.CAP));
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = all.stream()
-                    .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c)).toList();
+                    .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c, today)).toList();
             BigDecimal claimed = zero();
             BigDecimal due = zero();
             BigDecimal overdue = zero();

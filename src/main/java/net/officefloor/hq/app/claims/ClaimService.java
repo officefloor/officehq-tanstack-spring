@@ -113,6 +113,10 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a " + claim.getStatus() + " claim cannot become " + next);
         }
+        // a deferred claim cannot be settled until the sheet's today reaches its deferred-until date
+        if (next == ClaimStatus.SETTLED && claim.deferredOn(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a deferred claim cannot be settled yet");
+        }
         // four eyes: whoever opened a claim cannot also settle it
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
@@ -133,6 +137,31 @@ public class ClaimService {
         Claim saved = claims.saveAndFlush(claim);
         logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
+    /** Defer an OPEN claim until {@code until}, a date after the sheet's today: until then it counts in no total, is
+     *  not overdue, cannot be settled and is left unbound by a statement. Refused (409, nothing written) when the claim
+     *  is not OPEN, the date is not after today, or the claim is dated inside a closed period. */
+    @Transactional
+    public Claim defer(String sheetId, String user, long id, LocalDate until) {
+        Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        if (claim.getStatus() != ClaimStatus.OPEN) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot be deferred");
+        }
+        if (!until.isAfter(sheets.today(sheetId))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim is deferred to a date after today");
+        }
+        periods.requireOpen(sheetId, claim.getDate());
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        Person person = personOf(sheetId, claim.getPersonId());
+        claim.setDeferredUntil(until);
+        // a deferred claim is left unbound by a statement
+        claim.bind(false, null);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.deferred(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
     }

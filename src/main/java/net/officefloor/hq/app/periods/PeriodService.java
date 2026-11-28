@@ -87,9 +87,10 @@ public class PeriodService {
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
         Map<Long, BigDecimal> totals = new java.util.LinkedHashMap<>();
         for (Person person : byId.values()) totals.put(person.getId(), BigDecimal.ZERO.setScale(2));
+        LocalDate today = sheets.today(sheetId);
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
-            if (person == null || !ClaimFigures.countsLive(person, c) || !period.contains(c.getDate())) continue;
+            if (person == null || !ClaimFigures.countsLive(person, c, today) || !period.contains(c.getDate())) continue;
             BigDecimal f = figures.figureOf(sheetId, person, c);
             if (f != null) totals.merge(person.getId(), f, BigDecimal::add);
         }

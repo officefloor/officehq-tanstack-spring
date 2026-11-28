@@ -40,6 +40,12 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                 "due=" + settledDueOf(c));
     }
 
+    /** An OPEN claim deferred: its line ends with the date it is deferred until. */
+    static ClaimChanged deferred(String user, String person, Claim c) {
+        return new ClaimChanged("CLAIM_DEFERRED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),
+                c.getNumber(), "until=" + c.getDeferredUntil());
+    }
+
     /** A PENDING claim a steward approved: it is SETTLED, its line ending with the due it was settled at. */
     static ClaimChanged approved(String user, String person, Claim c) {
         return new ClaimChanged("CLAIM_APPROVED", c.getSheetId(), user, person, amountOf(c), c.getDate().toString(),

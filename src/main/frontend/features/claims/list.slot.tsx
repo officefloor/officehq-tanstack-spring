@@ -10,7 +10,7 @@ import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
 import { useFloor, useLate } from '../settings/settings';
 
-type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle';
+type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'open', label: 'Open' },
   { action: 'settle', label: 'Settle' },
@@ -19,7 +19,7 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'resettle', label: 'Re-settle' },
 ];
 const DONE: Record<StatusAction, string> = {
-  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled',
+  open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred',
 };
 
 type Fields = { amount: string; date: string; note: string; corrects: string };
@@ -48,6 +48,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [reasons, setReasons] = useState<Record<number, string>>({});
   // The person chosen to move each claim to, by claim id (a person's id, '' while none is chosen).
   const [moveTo, setMoveTo] = useState<Record<number, string>>({});
+  // The date typed for deferring each claim, by claim id.
+  const [deferTo, setDeferTo] = useState<Record<number, string>>({});
   // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate in
   // force on the claim's date, n/a when no rate of the grade applies on that date.
   const people = usePeople(sheet);
@@ -77,14 +79,16 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // A status change on one of the claims: refused by the store when the claim's status does not
   // allow it, shown as that claim's error until the next action on it.
   const act = useMutation({
-    mutationFn: ({ id, action, reason, personId }: { id: number; action: StatusAction; reason?: string; personId?: string }) =>
+    mutationFn: ({ id, action, reason, personId, until }: { id: number; action: StatusAction; reason?: string; personId?: string; until?: string }) =>
       postJson<Claim>(`${base}/claims/${id}/${action}`,
         action === 'reject' ? { reason: reason ?? '' }
           : action === 'reassign' ? { personId: personId ? Number(personId) : null }
-            : {}),
+            : action === 'defer' ? { until: until ?? '' }
+              : {}),
     onSuccess: async (_c, { id, action }) => {
       if (action === 'reject') setReasons((r) => ({ ...r, [id]: '' }));
       if (action === 'reassign') setMoveTo((m) => ({ ...m, [id]: '' }));
+      if (action === 'defer') setDeferTo((d) => ({ ...d, [id]: '' }));
       await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
     },
   });
@@ -97,6 +101,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         action,
         reason: action === 'reject' ? reasons[id] ?? '' : undefined,
         personId: action === 'reassign' ? moveTo[id] ?? '' : undefined,
+        until: action === 'defer' ? deferTo[id] ?? '' : undefined,
       });
     });
   };
@@ -140,6 +145,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
             <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
+            deferred <span data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</span>{' '}
+            until <span data-testid="claim-deferred-until">{c.deferred ? c.deferredUntil ?? '' : ''}</span>{' '}
             {STATUS_ACTIONS.map(({ action, label }) => (
               <button
                 key={action}
@@ -191,6 +198,24 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             >
               Move
             </button>{' '}
+            <input
+              data-testid="claim-defer-date"
+              placeholder="Defer until YYYY-MM-DD"
+              value={deferTo[c.id] ?? ''}
+              onChange={(e) => {
+                const v = e.target.value;
+                setDeferTo((d) => ({ ...d, [c.id]: v }));
+                if (act.variables?.id === c.id) act.reset();
+              }}
+            />{' '}
+            <button
+              type="button"
+              data-testid="claim-defer"
+              disabled={act.isPending && act.variables?.id === c.id}
+              onClick={() => changeStatus(c.id, 'defer')}
+            >
+              Defer
+            </button>{' '}
             <button type="button" data-testid="claim-edit" onClick={() => open(c)}>
               Edit
             </button>
@@ -210,7 +235,13 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
               </span>
             ) : act.isError && act.variables?.id === c.id && (
               <span data-testid="claim-error" role="alert">
-                {' '}{act.variables.action === 'reassign'
+                {' '}{act.variables.action === 'defer'
+                  ? act.error instanceof HttpError && act.error.status === 400
+                    ? 'Enter the date to defer this claim until as YYYY-MM-DD.'
+                    : <>Only an OPEN claim, not dated inside a closed period, can be deferred, and only to a date after the sheet&apos;s today.</>
+                  : act.variables.action === 'settle' && c.deferred
+                  ? `This claim is deferred until ${c.deferredUntil}; it cannot be settled before then.`
+                  : act.variables.action === 'reassign'
                   ? act.error instanceof HttpError && act.error.status === 403
                     ? 'Only a steward can move a claim to another person.'
                     : act.error instanceof HttpError && act.error.status === 400

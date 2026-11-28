@@ -68,13 +68,13 @@ public class StatementService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate today = sheets.today(sheetId);
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
-        List<Claim> counted = mine.stream().filter(c -> ClaimFigures.countsLive(person, c)).toList();
+        List<Claim> counted = mine.stream().filter(c -> ClaimFigures.countsLive(person, c, today)).toList();
 
         boolean rateToday = rates.inForce(sheetId, person.gradeOn(today), today).isPresent();
         boolean anyFigure = false;
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : mine) {
-            if (ClaimFigures.countsLive(person, c)) {
+            if (ClaimFigures.countsLive(person, c, today)) {
                 // the total counts each claim's due now, late charge and all; the claim is bound only to the
                 // figure under it, so its late charge keeps following the sheet's today
                 BigDecimal due = claimService.figureOf(sheetId, person, c);

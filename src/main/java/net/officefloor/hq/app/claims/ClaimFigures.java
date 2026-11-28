@@ -79,9 +79,10 @@ public class ClaimFigures {
 
     /** Whether the claim counts in the live totals (claimed, due-totals, the sheet's totals, a period's total): an OPEN or
      *  PENDING or SETTLED claim, except an OPEN or PENDING one dated within one of its person's holds; a claim bound by a
-     *  statement counts whatever its date. */
-    public static boolean countsLive(Person person, Claim claim) {
+     *  statement counts whatever its date. A claim deferred on {@code today} counts in none. */
+    public static boolean countsLive(Person person, Claim claim, LocalDate today) {
         if (!claim.getStatus().counts()) return false;
+        if (claim.deferredOn(today)) return false;
         if (claim.isStated() && claim.getStatus() != ClaimStatus.PENDING) return true;
         return !(claim.getStatus().isOpen() && person.heldOn(claim.getDate()));
     }
@@ -124,6 +125,7 @@ public class ClaimFigures {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
         if (claim.isCorrection()) return zero;
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
+        if (claim.deferredOn(today)) return zero; // a deferred claim is not overdue
         LocalDate dueBy = claim.getDueBy();
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
         if (periods <= 0) return zero;
