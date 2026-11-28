@@ -1,0 +1,215 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index efe130f3..c1d494a1 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -13,7 +13,8 @@ import type { Statement } from './statements';
+ // their counting claims to the figure it has now — or, with a date entered beside it (on or before
+ // the sheet's today), as of the end of that date, the row then showing that date; and on the row their statement count, the last
+ // statement's due-total and its date. A steward can cancel the last statement: the claims it bound
+-// are live again and the row shows the statement before it.
++// are live again and the row shows the statement before it. A merge or a transfer carries the
++// other person's statements to the receiving person, before their own (their last stays theirs).
+ 
+ function StatementHeads() {
+   return (
+diff --git a/src/main/frontend/features/statements/statements.ts b/src/main/frontend/features/statements/statements.ts
+index 7825c195..c3c6afd4 100644
+--- a/src/main/frontend/features/statements/statements.ts
++++ b/src/main/frontend/features/statements/statements.ts
+@@ -7,7 +7,7 @@ export type Statement = { id: number; personId: number; dueTotal: string; claims
+ 
+ export const statementsKey = (sheet: string) => ['sheet', sheet, 'statements'] as const;
+ 
+-/** Every statement taken on the active sheet, in the order taken. Kept under ['sheet', id]. */
++/** Every statement taken on the active sheet, each person's in the order they stand (last last). Kept under ['sheet', id]. */
+ export function useStatements() {
+   const [sheet] = useCurrentSheet();
+   return useQuery({
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+index 6dda6eaf..676d1e0d 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonMergeService.java
+@@ -58,11 +58,13 @@ public class PersonMergeService {
+ 
+     /**
+      * Merge a person into another. Their claims move to the other (numbers and dates kept, listed as
+-     * the other's newest in the order they were added, each losing any figure a statement bound); their
++     * the other's newest in the order they were added, each keeping any figure a statement bound); their
+      * name and aliases become aliases of the other; their patrons are added to the other's (not the
+      * other themselves, no repeats); anyone naming them as patron names the other instead (no repeats);
+      * their pool memberships move to the other (shares added where the other is already a member).
+-     * Their statements, holds, watchers and contact are dropped, and they leave the sheet. Refused
++     * Their statements go to the other (counted with theirs, the other's last statement staying the
++     * other's own, or, the other having none, becoming theirs); their holds, watchers and contact are
++     * dropped, and they leave the sheet. Refused
+      * (409) for a user who is not a steward, the same person, or either of them retired.
+      */
+     @Transactional
+@@ -84,14 +86,13 @@ public class PersonMergeService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "a retired person cannot be merged");
+         }
+ 
+-        // claims: listed as the other's newest, in the order they were added; bound figures dropped
++        // claims: listed as the other's newest, in the order they were added; bound figures kept
+         List<Claim> moving = claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, from.getId()).stream()
+                 .sorted(Comparator.comparing(Claim::getId)).toList();
+         Long top = claims.maxListRank(sheetId);
+         long rank = top == null ? 0 : top;
+         for (Claim c : moving) {
+             c.moveTo(into.getId(), ++rank);
+-            c.unbind();
+         }
+         claims.saveAll(moving);
+ 
+@@ -148,6 +149,8 @@ public class PersonMergeService {
+         }
+         periods.flush();
+ 
++        // statements: the other's count becomes their own plus these; their last stays their own
++        statements.carry(sheetId, from.getId(), sheetId, into.getId());
+         statements.deleteBySheetIdAndPersonId(sheetId, from.getId());
+         watches.deleteByPersonId(from.getId());
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+index aafdee89..1403c13f 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonTransferService.java
+@@ -74,15 +74,16 @@ public class PersonTransferService {
+     /**
+      * Transfer a person to another sheet. They arrive with every grade they were given (and its
+      * from-date), their terms, contact and aliases, and their claims with their status, dates, notes,
+-     * frozen figures, tags and logs; each claim that had a number takes the next number of the other
++     * frozen figures, bound figures, tags and logs; each claim that had a number takes the next number of the other
+      * sheet, in the order the claims were opened (by the sheet's today when each was opened, then by
+-     * the order they were added). Figures a statement bound are lost (their statement count starts at
+-     * 0) and references are not carried. They leave this sheet entirely: their patron links, pool
+-     * memberships, watches, statements and holds are dropped. Refused (409) for a user who is not a
++     * the order they were added). Their statements go with them (a receiving person's count becoming
++     * their own plus these, their last statement staying their own) and references are not carried.
++     * They leave this sheet entirely: their patron links, pool memberships, watches and holds are
++     * dropped. Refused (409) for a user who is not a
+      * steward, a retired person, this sheet's own id (or none), an archived other sheet, and a name,
+      * alias or contact already on the other sheet. A person on the other sheet with the same name
+      * or alias (as names are compared) is not a refusal: the arriving person is merged into them, as a
+-     * merge does (claims listed after theirs, names joining their aliases, bound figures lost, contact
++     * merge does (claims listed after theirs, names joining their aliases, bound figures and statements kept, contact
+      * and grades dropped); refused when more than one person there matches or the one matching is
+      * retired.
+      */
+@@ -179,9 +180,12 @@ public class PersonTransferService {
+         for (Claim c : moving) {
+             Claim moved = c.copyTo(to, arrived.getId());
+             if (into != null) {
+-                // listed after the other's claims, in the order they were added; bound figures lost
++                // listed after the other's claims, in the order they were added
+                 moved.moveTo(arrived.getId(), ++rank);
+-                moved.unbind();
++            }
++            // a figure a statement bound goes with the claim
++            if (c.isStated()) {
++                moved.bind(c.getStatedDue());
+             }
+             Claim copy = claims.saveAndFlush(moved);
+             copyOf.put(c.getId(), copy);
+@@ -215,6 +219,9 @@ public class PersonTransferService {
+         }
+         claims.saveAllAndFlush(copyOf.values());
+ 
++        // their statements go with them: counted with the receiver's own, whose last stays theirs
++        statements.carry(sheetId, from.getId(), to, arrived.getId());
++
+         // the person leaves this sheet entirely
+         List<Long> movedIds = moving.stream().map(Claim::getId).toList();
+         comments.deleteAll(comments.findBySheetIdOrderByIdAsc(sheetId).stream()
+diff --git a/src/main/java/net/officefloor/hq/app/statement/Statement.java b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+index a3edd3db..8ee2f398 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/Statement.java
++++ b/src/main/java/net/officefloor/hq/app/statement/Statement.java
+@@ -39,6 +39,10 @@ public class Statement {
+     @Column(name = "as_of")
+     private LocalDate asOf;
+ 
++    /** Where it stands among its person's statements (the last is the highest); none: at its id. */
++    @Column(name = "rank_at")
++    private Long rankAt;
++
+     protected Statement() {
+     }
+ 
+@@ -84,4 +88,19 @@ public class Statement {
+     public LocalDate getDate() {
+         return asOf != null ? asOf : takenOn;
+     }
++
++    /** Where it stands among its person's statements: its rank, else its id. */
++    public long getRank() {
++        return rankAt != null ? rankAt : id;
++    }
++
++    /**
++     * A copy of the statement for a person on a sheet (the same one, or another a person is
++     * transferred to), standing at the given rank.
++     */
++    public Statement copyTo(String sheetId, Long personId, long rank) {
++        Statement s = new Statement(sheetId, personId, dueTotal, claims, takenOn, asOf);
++        s.rankAt = rank;
++        return s;
++    }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+index 242f2426..9488f5f6 100644
+--- a/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
++++ b/src/main/java/net/officefloor/hq/app/statement/StatementRepository.java
+@@ -2,15 +2,41 @@ package net.officefloor.hq.app.statement;
+ 
+ import java.util.List;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.Query;
+ 
+ public interface StatementRepository extends JpaRepository<Statement, Long> {
+ 
+-    /** The statements taken on a sheet, in the order they were taken. */
++    /** The statements taken on a sheet, each person's in the order they stand (the last last). */
++    @Query("SELECT s FROM Statement s WHERE s.sheetId = ?1 ORDER BY COALESCE(s.rankAt, s.id) ASC, s.id ASC")
+     List<Statement> findBySheetIdOrderByIdAsc(String sheetId);
+ 
+     /** Drop every statement taken of a person. */
+     void deleteBySheetIdAndPersonId(String sheetId, Long personId);
+ 
+-    /** A person's statements on a sheet, the last taken first. */
++    /** A person's statements on a sheet, the last first. */
++    @Query("SELECT s FROM Statement s WHERE s.sheetId = ?1 AND s.personId = ?2"
++            + " ORDER BY COALESCE(s.rankAt, s.id) DESC, s.id DESC")
+     List<Statement> findBySheetIdAndPersonIdOrderByIdDesc(String sheetId, Long personId);
++
++    /**
++     * Carry a person's statements to the person receiving them in a merge or a transfer: the receiver's
++     * count becomes their own plus these, and their last statement stays their own — these stand before
++     * the receiver's own (or, the receiver having none, in the order they stood). The originals stay
++     * for the caller to drop with the person.
++     */
++    default void carry(String fromSheet, Long fromPerson, String toSheet, Long toPerson) {
++        List<Statement> moving = new java.util.ArrayList<>(findBySheetIdAndPersonIdOrderByIdDesc(fromSheet, fromPerson));
++        java.util.Collections.reverse(moving);
++        if (moving.isEmpty()) {
++            return;
++        }
++        List<Statement> own = findBySheetIdAndPersonIdOrderByIdDesc(toSheet, toPerson);
++        long start = own.isEmpty() ? Long.MIN_VALUE : own.get(own.size() - 1).getRank() - moving.size();
++        List<Statement> copies = new java.util.ArrayList<>();
++        for (int i = 0; i < moving.size(); i++) {
++            Statement s = moving.get(i);
++            copies.add(s.copyTo(toSheet, toPerson, own.isEmpty() ? s.getRank() : start + i));
++        }
++        saveAllAndFlush(copies);
++    }
+ }
+diff --git a/src/main/resources/db/migration/V71__statement_rank.sql b/src/main/resources/db/migration/V71__statement_rank.sql
+new file mode 100644
+index 00000000..dc0ac55a
+--- /dev/null
++++ b/src/main/resources/db/migration/V71__statement_rank.sql
+@@ -0,0 +1,3 @@
++-- Where a statement stands among its person's statements (the last is the highest): none stands at its
++-- id. Statements that come with a merge or a transfer stand before the receiving person's own.
++ALTER TABLE statement ADD COLUMN rank_at BIGINT;
