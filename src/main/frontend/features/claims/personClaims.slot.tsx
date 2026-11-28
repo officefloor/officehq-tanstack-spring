@@ -18,6 +18,7 @@ import { useSelectedClaims } from './selection';
 import { useVoidReasons } from '../voidReasons/voidReasons';
 import { useTemplates } from '../templates/templates';
 import { useFig } from '../locale/locale';
+import { ClaimTimeline } from './claimTimeline';
 
 // A person's claims: their claimed total as a column on the row, and under the row the list of
 // their claims (newest first) with one form that adds a claim or, once a claim's editor is
@@ -787,6 +788,9 @@ function PersonClaims({ person }: { person: Person }) {
                     </li>
                   ))}
                 </ul>
+              </td>
+              <td>
+                <ClaimTimeline key={`${c.id}`} claimId={c.id} />
               </td>
               <td>
                 <ClaimActions

@@ -27,4 +27,10 @@ public class AuditViewController {
             @RequestParam(defaultValue = "") @Size(max = 200) String name) {
         return service.lines(sheet.trim(), name);
     }
+
+    /** A claim's timeline: the audit lines about it as the file holds them, newest first. */
+    @GetMapping("/claims/{id}/timeline")
+    public List<String> claimTimeline(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id) {
+        return service.claimTimeline(sheet.trim(), id);
+    }
 }

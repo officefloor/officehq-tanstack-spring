@@ -1,6 +1,13 @@
 package net.officefloor.hq.app.audit;
 
+import java.math.RoundingMode;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import net.officefloor.hq.app.claim.Claim;
+import net.officefloor.hq.app.claim.ClaimRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -27,12 +34,17 @@ public class AuditViewService {
     /** A name= or person= field: its value runs to the next " key=" field or the end of the line. */
     private static final Pattern PERSON_FIELD = Pattern.compile(" (?:name|person)=(.*?)(?= [A-Za-z][\\w-]*=|$)");
 
+    private static final Pattern FIELD = Pattern.compile(" ([A-Za-z][\\w-]*)=(.*?)(?= [A-Za-z][\\w-]*=|$)");
+
     private final Audit audit;
+    private final ClaimRepository claims;
     private final PersonRepository people;
     private final SheetService sheets;
 
-    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets) {
+    public AuditViewService(Audit audit, PersonRepository people, SheetService sheets,
+            ClaimRepository claims) {
         this.audit = audit;
+        this.claims = claims;
         this.people = people;
         this.sheets = sheets;
     }
@@ -69,6 +81,46 @@ public class AuditViewService {
             out.add(line);
         }
         java.util.Collections.reverse(out);
+        return out;
+    }
+
+    /**
+     * A claim's timeline: the sheet's lines about it, newest first, as the file holds them. A claim
+     * with a number has the lines carrying number=<its number>; one with none has the lines naming
+     * its person, amount and date together that carry no number (those are about a numbered claim).
+     */
+    @Transactional(readOnly = true)
+    public List<String> claimTimeline(String sheetId, Long claimId) {
+        Claim claim = claims.findByIdAndSheetId(claimId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        String number = claim.getNumber();
+        String person = people.findById(claim.getPersonId()).map(Person::getName).orElse(null);
+        String amount = claim.getAmount() == null ? null
+                : claim.getAmount().setScale(2, RoundingMode.HALF_UP).toPlainString();
+        String date = claim.getDate() == null ? null : claim.getDate().toString();
+        List<String> out = new ArrayList<>();
+        for (String line : sheetLines(sheetId, "")) {
+            Map<String, String> fields = fields(line);
+            if (number != null && !number.isBlank()) {
+                if (number.equals(fields.get("number"))) {
+                    out.add(line);
+                }
+            } else if (!fields.containsKey("number") && person != null
+                    && person.equals(fields.get("person")) && amount != null
+                    && amount.equals(fields.get("amount")) && date != null && date.equals(fields.get("date"))) {
+                out.add(line);
+            }
+        }
+        return out;
+    }
+
+    /** A line's key=value fields after its event name; a value runs to the next " key=" field or the end. */
+    private static Map<String, String> fields(String line) {
+        Map<String, String> out = new HashMap<>();
+        Matcher m = FIELD.matcher(line);
+        while (m.find()) {
+            out.putIfAbsent(m.group(1), m.group(2).trim());
+        }
         return out;
     }
 
