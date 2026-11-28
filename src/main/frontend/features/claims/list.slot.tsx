@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { ClaimCells } from '../../slots/defs/claimRow';
-import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
+import { CLAIM_AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { gradesOf, usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
@@ -17,8 +17,8 @@ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
   { action: 'void', label: 'Void' },
 ];
 
-type Fields = { amount: string; date: string; note: string };
-const EMPTY: Fields = { amount: '', date: '', note: '' };
+type Fields = { amount: string; date: string; note: string; corrects: string };
+const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '' };
 
 function ClaimsHead() {
   return <th>Claims</th>;
@@ -53,7 +53,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const base = `/api/sheets/${encodeURIComponent(sheet)}`;
   const save = useMutation({
     mutationFn: (body: Fields) => {
-      if (!AMOUNT.test(body.amount.trim())) return Promise.reject(new Error('amount'));
+      if (!CLAIM_AMOUNT.test(body.amount.trim())) return Promise.reject(new Error('amount'));
       return editing
         ? putJson<Claim>(`${base}/claims/${editing.id}`, body)
         : postJson<Claim>(`${base}/people/${personId}/claims`, body);
@@ -96,7 +96,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     }
     setEditRefusedId(undefined);
     setEditingId(c.id);
-    setFields({ amount: c.amount, date: c.date, note: c.note });
+    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
   };
   const close = () => {
     save.reset();
@@ -119,6 +119,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+            <span data-testid="claim-corrects">{c.corrects ?? ''}</span>{' '}
             <span data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</span>{' '}
             {STATUS_ACTIONS.map(({ action, label }) => (
               <button
@@ -169,14 +170,15 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         <input data-testid="claim-form-amount" placeholder="Amount" value={fields.amount} onChange={set('amount')} />{' '}
         <input data-testid="claim-form-date" placeholder="YYYY-MM-DD" value={fields.date} onChange={set('date')} />{' '}
         <input data-testid="claim-form-note" placeholder="Note" value={fields.note} onChange={set('note')} />{' '}
+        <input data-testid="claim-form-corrects" placeholder="Corrects no." value={fields.corrects} onChange={set('corrects')} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing ? 'Save claim' : 'Add claim'}
         </button>
         {save.isError && (
           <span data-testid="claim-form-error" role="alert">
             {save.error instanceof HttpError && save.error.status === 409
-              ? 'A claim dated inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed.'
-              : 'Enter an amount of 0.00 or more with up to two decimals, and a real date as YYYY-MM-DD.'}
+              ? 'A claim dated inside a closed period or after its person\'s retirement, or one no longer a DRAFT, cannot be added or changed; a negative amount (a correction) must name, by number, a SETTLED claim of this person.'
+              : 'Enter an amount with up to two decimals (negative for a correction), a real date as YYYY-MM-DD, and a claim number to correct.'}
           </span>
         )}
       </form>

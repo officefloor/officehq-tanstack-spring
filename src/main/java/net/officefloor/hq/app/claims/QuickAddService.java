@@ -36,6 +36,6 @@ public class QuickAddService {
         }
         Person person = people.findByName(sheetId, trimmed)
                 .orElseGet(() -> personService.add(sheetId, user, trimmed, Grade.A));
-        return claimService.add(sheetId, user, person.getId(), amount, null, "");
+        return claimService.add(sheetId, user, person.getId(), amount, null, "", null);
     }
 }

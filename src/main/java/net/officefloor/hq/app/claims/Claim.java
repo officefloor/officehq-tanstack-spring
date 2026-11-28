@@ -59,6 +59,10 @@ public class Claim {
     @Column(name = "stated_due", precision = 14, scale = 2)
     private BigDecimal statedDue;
 
+    /** A correction (a negative amount): the number of the SETTLED claim of the same person it corrects; else null. */
+    @Column(name = "corrects")
+    private Integer corrects;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -81,6 +85,11 @@ public class Claim {
     public String getOpenedBy() { return openedBy; }
     public boolean isStated() { return stated; }
     public BigDecimal getStatedDue() { return statedDue; }
+    public Integer getCorrects() { return corrects; }
+    public void setCorrects(Integer corrects) { this.corrects = corrects; }
+
+    /** Whether the claim is a correction: its amount is negative. */
+    public boolean isCorrection() { return amount.signum() < 0; }
 
     public void setAmount(BigDecimal amount) { this.amount = amount; }
     public void setDate(LocalDate date) { this.date = date; }

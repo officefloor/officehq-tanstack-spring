@@ -36,8 +36,11 @@ export const NA = 'n/a';
 
 /** A two-decimal value (e.g. "10.25") in hundredths, exactly. */
 export function hundredths(value: string): bigint {
-  const [whole, frac = ''] = value.trim().split('.');
-  return BigInt(whole) * 100n + BigInt((frac + '00').slice(0, 2));
+  const v = value.trim();
+  const neg = v.startsWith('-');
+  const [whole, frac = ''] = (neg ? v.slice(1) : v).split('.');
+  const h = BigInt(whole || '0') * 100n + BigInt((frac + '00').slice(0, 2));
+  return neg ? -h : h;
 }
 
 /** Hundredths shown with two decimals. */
@@ -86,8 +89,9 @@ function daysBetween(from: string, to: string): number {
 /** An OPEN claim's late charge in hundredths: the late percent of its figure for every full 30 days its due-by (its
  *  date plus the terms) is before the sheet's today, rounded half to even. Never bound by a statement: it follows the
  *  sheet's today; 0 when not overdue. */
-export function lateCharge(claim: { date: string; status?: string }, figure: bigint, late: Late | undefined): bigint {
+export function lateCharge(claim: { date: string; status?: string; amount?: string }, figure: bigint, late: Late | undefined): bigint {
   if (late === undefined || late.today === undefined || claim.status !== 'OPEN') return 0n;
+  if (claim.amount !== undefined && hundredths(claim.amount) < 0n) return 0n; // a correction has no late charge
   const overdueDays = daysBetween(claim.date, late.today) - late.terms;
   const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
   return periods === 0 ? 0n : dueOn(figure * BigInt(periods), late.pct);
@@ -119,7 +123,9 @@ function boundFigure(
   if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const rate = grade === undefined ? undefined : rateOn(rates, grade(claim.date), claim.date);
   if (rate === undefined) return undefined;
-  const due = dueOn(hundredths(claim.amount), rate);
+  const amount = hundredths(claim.amount);
+  const due = dueOn(amount, rate);
+  if (amount < 0n) return due; // a correction has no floor
   const least = hundredths(floor);
   return due < least ? least : due;
 }

@@ -33,21 +33,25 @@ public class ClaimController {
      *  (null when unbound, or bound while n/a). */
     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
                             Integer number, String settledDue, String openedBy, boolean stated,
-                            String statedDue) {
+                            String statedDue, Integer corrects) {
         static ClaimView of(Claim c) {
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
                     c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getOpenedBy(), c.isStated(),
-                    c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+                    c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                    c.getCorrects());
         }
     }
 
-    /** An amount of 0.00 or more with up to two decimals; a blank date takes the sheet's today. */
-    public record ClaimForm(@NotNull @Pattern(regexp = "\\s*\\d{1,10}(\\.\\d{1,2})?\\s*") String amount,
+    /** An amount with up to two decimals — negative for a correction, which names by number the claim it corrects in
+     *  {@code corrects} (blank: none); a blank date takes the sheet's today. */
+    public record ClaimForm(@NotNull @Pattern(regexp = "\\s*-?\\d{1,10}(\\.\\d{1,2})?\\s*") String amount,
                             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
-                            @Size(max = 1000) String note) {
+                            @Size(max = 1000) String note,
+                            @Pattern(regexp = "\\s*(\\d{1,9})?\\s*") String corrects) {
         BigDecimal amountValue() { return new BigDecimal(amount.trim()); }
+        Integer correctsValue() { return corrects == null || corrects.isBlank() ? null : Integer.valueOf(corrects.trim()); }
     }
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
@@ -90,14 +94,14 @@ public class ClaimController {
     public ClaimView add(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
                          @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return ClaimView.of(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note()));
+        return ClaimView.of(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note(), body.correctsValue()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                             @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return ClaimView.of(service.update(sheet, user, id, body.amountValue(), body.date(), body.note()));
+        return ClaimView.of(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue()));
     }
 
     /** Open a DRAFT claim. */

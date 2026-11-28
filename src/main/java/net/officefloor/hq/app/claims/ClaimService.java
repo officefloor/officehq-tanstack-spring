@@ -51,14 +51,18 @@ public class ClaimService {
     /** Add a claim to a person on the sheet; a blank date takes the sheet's today. Refused (409, nothing written) when
      *  dated inside a closed period, or after the person's retirement date. */
     @Transactional
-    public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note) {
+    public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note,
+                     Integer corrects) {
         sheets.load(sheetId, user);
         LocalDate on = dateOr(sheetId, date);
         periods.requireOpen(sheetId, on);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         Person person = personOf(sheetId, personId);
         requireNotRetired(person, on);
-        Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, on, noteOf(note)));
+        Integer correctsNumber = correctsOf(sheetId, personId, amount, corrects);
+        Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note));
+        claim.setCorrects(correctsNumber);
+        Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.added(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
@@ -68,7 +72,8 @@ public class ClaimService {
      *  written) when the claim is not a DRAFT — an open claim is changed by voiding it and adding a new one — or is
      *  dated, or would be moved, inside a closed period. */
     @Transactional
-    public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note) {
+    public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note,
+                        Integer corrects) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         if (claim.getStatus() != ClaimStatus.DRAFT) {
@@ -78,10 +83,12 @@ public class ClaimService {
         periods.requireOpen(sheetId, claim.getDate());
         periods.requireOpen(sheetId, on);
         requireNotRetired(personOf(sheetId, claim.getPersonId()), on);
+        Integer correctsNumber = correctsOf(sheetId, claim.getPersonId(), amount, corrects);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setAmount(amount);
         claim.setDate(on);
         claim.setNote(noteOf(note));
+        claim.setCorrects(correctsNumber);
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.edited(user, personOf(sheetId, saved.getPersonId()).getName(), saved));
         rollup.audit(sheetId, user, before);
@@ -154,6 +161,23 @@ public class ClaimService {
     /** Whether a claim keeps a fixed figure that is not n/a — settled at one, or bound to one by a statement. */
     public static boolean keepsFigure(Claim claim) {
         return claim.getSettledDue() != null || (claim.isStated() && claim.getStatedDue() != null);
+    }
+
+    /** The number a claim of {@code amount} corrects: for a correction (a negative amount), {@code corrects}, which must
+     *  be the number of a SETTLED claim of the same person — refused (409, nothing written) otherwise; for any other
+     *  claim none (null), whatever was given. */
+    private Integer correctsOf(String sheetId, long personId, BigDecimal amount, Integer corrects) {
+        if (amount.signum() >= 0) return null;
+        if (corrects == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a correction must name the claim it corrects");
+        }
+        boolean settled = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId).stream()
+                .anyMatch(c -> corrects.equals(c.getNumber()) && c.getStatus() == ClaimStatus.SETTLED);
+        if (!settled) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "a correction must name a SETTLED claim of the same person");
+        }
+        return corrects;
     }
 
     /** Refused (409, nothing written) when the claim would be dated after its person's retirement date. */

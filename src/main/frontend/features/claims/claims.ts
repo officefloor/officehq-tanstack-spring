@@ -23,6 +23,8 @@ export type Claim = {
   openedBy: string | null;
   stated: boolean;
   statedDue: string | null;
+  /** A correction (a negative amount): the number of the SETTLED claim of the same person it corrects; else null. */
+  corrects: number | null;
 };
 
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do — except the OPEN
@@ -45,6 +47,9 @@ export function useClaims(sheet: string) {
 
 /** An amount the form accepts: 0.00 or more, up to two decimals. */
 export const AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
+
+/** An amount the claim form accepts: AMOUNT, or a negative one (a correction). */
+export const CLAIM_AMOUNT = /^-?\d{1,10}(\.\d{1,2})?$/;
 
 /** The sum of the counted claims' amounts, with two decimals; added in whole cents so no rounding creeps in. */
 export function total(claims: Claim[], held?: Set<number>): string {

@@ -72,7 +72,7 @@ public class ClaimFigures {
      *  sheet's today. Zero when not overdue. */
     private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
         BigDecimal zero = BigDecimal.ZERO.setScale(2);
-        if (claim.getStatus() != ClaimStatus.OPEN) return zero;
+        if (claim.getStatus() != ClaimStatus.OPEN || claim.isCorrection()) return zero;
         LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
         LocalDate dueBy = claim.getDate().plusDays(terms(sheetId));
         long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
@@ -82,12 +82,12 @@ public class ClaimFigures {
     }
 
     /** The claim's live due: its amount at the person's grade's rate in force on the claim's date, rounded half to even,
-     *  and at least the sheet's floor; null when no rate of the grade applies on that date. */
+     *  and at least the sheet's floor (a correction has no floor); null when no rate of the grade applies on that date. */
     private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
         BigDecimal amount = claim.getAmount();
         return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
-                .map(due -> due.max(floor(sheetId)))
+                .map(due -> claim.isCorrection() ? due : due.max(floor(sheetId)))
                 .orElse(null);
     }
 }
