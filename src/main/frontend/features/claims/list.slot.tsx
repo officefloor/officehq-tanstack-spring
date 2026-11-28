@@ -4,7 +4,7 @@ import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { ClaimCells } from '../../slots/defs/claimRow';
-import { CLAIM_AMOUNT, claimsKey, useClaims, type Claim } from './claims';
+import { CLAIM_AMOUNT, claimsKey, tagsKey, useClaims, type Claim } from './claims';
 import { gradesOf, usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
@@ -23,8 +23,8 @@ const DONE: Record<StatusAction, string> = {
   open: 'opened', settle: 'settled', void: 'voided', approve: 'approved', reject: 'rejected', reassign: 'moved', resettle: 're-settled', defer: 'deferred', proof: 'given a proof', split: 'split', redate: 're-dated', remind: 'reminded',
 };
 
-type Fields = { amount: string; date: string; note: string; corrects: string; ref: string };
-const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '' };
+type Fields = { amount: string; date: string; note: string; corrects: string; ref: string; tags: string };
+const EMPTY: Fields = { amount: '', date: '', note: '', corrects: '', ref: '', tags: '' };
 
 function ClaimsHead() {
   return <th>Claims</th>;
@@ -73,7 +73,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   // re-loaded) has its editor open; once the lock is gone (saved, cancelled, or the sheet's today
   // changed) the editor is closed.
   const fill = (c: Claim) =>
-    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects), ref: c.ref ?? '' });
+    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects), ref: c.ref ?? '',
+      tags: (c.tags ?? []).join(', ') });
   useEffect(() => {
     if (!claims.data || !me) return;
     const held = mine.find((c) => c.lockedBy === me);
@@ -110,7 +111,10 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     onSuccess: async () => {
       setFields(EMPTY);
       setEditingId(undefined);
-      await qc.invalidateQueries({ queryKey: claimsKey(sheet) });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: claimsKey(sheet) }),
+        qc.invalidateQueries({ queryKey: tagsKey(sheet) }),
+      ]);
     },
   });
 
@@ -177,7 +181,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
       if (!CLAIM_AMOUNT.test(amount.trim())) throw new HttpError('amount', 400);
       return putJson<Claim>(`${base}/claims/${c.id}`, {
         amount: amount.trim(), date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects),
-        ref: c.ref ?? '',
+        ref: c.ref ?? '', tags: (c.tags ?? []).join(','),
       });
     },
     onSuccess: async (_c, { c }) => {
@@ -280,6 +284,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <ClaimCells.Slot sheet={sheet} claimId={c.id} date={c.date} dueBy={c.dueBy} />{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
             ref <span data-testid="claim-ref">{c.ref ?? ''}</span>{' '}
+            tags <span data-testid="claim-tags">{(c.tags ?? []).join(', ')}</span>{' '}
             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
@@ -524,6 +529,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
         <input data-testid="claim-form-note" placeholder="Note" value={fields.note} onChange={set('note')} />{' '}
         <input data-testid="claim-form-corrects" placeholder="Corrects no." value={fields.corrects} onChange={set('corrects')} />{' '}
         <input data-testid="claim-form-ref" placeholder="Reference" value={fields.ref} onChange={set('ref')} />{' '}
+        <input data-testid="claim-form-tags" placeholder="Tags, comma separated" value={fields.tags} onChange={set('tags')} />{' '}
         <button type="submit" data-testid="claim-form-submit" disabled={save.isPending}>
           {editing ? 'Save claim' : 'Add claim'}
         </button>

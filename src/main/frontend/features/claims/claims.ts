@@ -57,6 +57,8 @@ export type Claim = {
   remindedOn: string | null;
   /** Its external reference (trimmed), used at most once on the sheet whatever its case; null when none. */
   ref: string | null;
+  /** Its tags: trimmed, lower-cased, repeats dropped, sorted. */
+  tags: string[];
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
@@ -88,6 +90,17 @@ export function useClaims(sheet: string) {
   return useQuery({
     queryKey: claimsKey(sheet),
     queryFn: () => getJson<Claim[]>(`/api/sheets/${encodeURIComponent(sheet)}/claims`),
+  });
+}
+
+/** Under ['sheet', id], so loading the sheet re-reads it from the store. */
+export const tagsKey = (sheet: string) => ['sheet', sheet, 'tags'] as const;
+
+/** Every tag ever used on the sheet, sorted. */
+export function useTags(sheet: string) {
+  return useQuery({
+    queryKey: tagsKey(sheet),
+    queryFn: () => getJson<string[]>(`/api/sheets/${encodeURIComponent(sheet)}/tags`),
   });
 }
 

@@ -35,11 +35,13 @@ public class ClaimService {
     private final WatchNotices notices;
     private final RetiredNumberRepository retired;
     private final HolidayService holidays;
+    private final SheetTagRepository sheetTags;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
                         ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
                         ApplicationEventPublisher events, ClaimLogRepository log, WatchNotices notices,
-                        RetiredNumberRepository retired, HolidayService holidays) {
+                        RetiredNumberRepository retired, HolidayService holidays, SheetTagRepository sheetTags) {
+        this.sheetTags = sheetTags;
         this.holidays = holidays;
         this.retired = retired;
         this.notices = notices;
@@ -73,6 +75,14 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note,
                      String corrects, String ref) {
+        return add(sheetId, user, personId, amount, date, note, corrects, ref, null);
+    }
+
+    /** {@link #add}, with the claim's tags: a comma separated text, each tag trimmed and lower-cased, repeats
+     *  dropped (null or blank: none). */
+    @Transactional
+    public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note,
+                     String corrects, String ref, String tags) {
         sheets.load(sheetId, user);
         LocalDate on = date == null || date.isBlank()
                 ? settings.entryDate(sheetId).orElseGet(() -> sheets.today(sheetId))
@@ -89,9 +99,11 @@ public class ClaimService {
         Claim claim = new Claim(sheetId, personId, amount, on, noteOf(note), dueBy);
         claim.setCorrects(correctsNumber);
         claim.setRef(reference);
+        claim.setTags(tagsOf(tags));
         // added while its period is soft-closed: a late entry
         claim.setLateEntry(periods.softClosedOn(sheetId, dueBy));
         Claim saved = claims.saveAndFlush(claim);
+        remember(sheetId, saved.getTags());
         logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.added(user, person.getName(), saved));
         if (saved.isLateEntry()) events.publishEvent(ClaimChanged.lateEntry(user, person.getName(), saved));
@@ -106,6 +118,13 @@ public class ClaimService {
     @Transactional
     public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note,
                         String corrects, String ref) {
+        return update(sheetId, user, id, amount, date, note, corrects, ref, null);
+    }
+
+    /** {@link #update}, with the claim's tags: a null {@code tags} keeps them; otherwise as on {@link #add}. */
+    @Transactional
+    public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note,
+                        String corrects, String ref, String tags) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         if (claim.getStatus() != ClaimStatus.DRAFT) {
@@ -121,6 +140,7 @@ public class ClaimService {
         requireRefFree(sheetId, reference, claim.getId());
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         claim.setRef(reference);
+        if (tags != null) claim.setTags(tagsOf(tags));
         claim.setAmount(amount);
         claim.setDate(on);
         claim.setNote(noteOf(note));
@@ -128,6 +148,7 @@ public class ClaimService {
         // saving the editor releases its lock
         claim.unlock();
         Claim saved = claims.saveAndFlush(claim);
+        remember(sheetId, saved.getTags());
         events.publishEvent(ClaimChanged.edited(user, personOf(sheetId, saved.getPersonId()).getName(), saved));
         rollup.audit(sheetId, user, before);
         return saved;
@@ -295,6 +316,8 @@ public class ClaimService {
         part.setStatus(ClaimStatus.OPEN);
         part.setOpenedBy(user);
         part.setSplitFrom(kept.getNumber());
+        // a claim split off another carries its tags
+        part.setTags(kept.getTags());
         Claim saved = claims.saveAndFlush(part);
         logStatus(sheetId, user, person, saved);
         events.publishEvent(ClaimChanged.split(user, person.getName(), kept, saved.getNumber()));
@@ -646,6 +669,29 @@ public class ClaimService {
     /** A claim's external reference as kept: trimmed, and none (null) when blank. */
     public static String refOf(String ref) {
         return ref == null || ref.isBlank() ? null : ref.trim();
+    }
+
+    /** A claim's tags as kept: the comma separated text's tags, each trimmed and lower-cased, blanks and repeats
+     *  dropped, sorted. */
+    public static List<String> tagsOf(String tags) {
+        if (tags == null) return List.of();
+        return java.util.Arrays.stream(tags.split(","))
+                .map(t -> t.trim().toLowerCase(java.util.Locale.ROOT))
+                .filter(t -> !t.isEmpty())
+                .distinct().sorted().toList();
+    }
+
+    /** Every tag ever used on the sheet, sorted. */
+    @Transactional(readOnly = true)
+    public List<String> tagsUsed(String sheetId) {
+        return sheetTags.findBySheetIdOrderByTagAsc(sheetId).stream().map(SheetTag::getTag).toList();
+    }
+
+    /** Keep {@code tags} among those used on the sheet. */
+    private void remember(String sheetId, List<String> tags) {
+        for (String t : tags) {
+            if (!sheetTags.existsBySheetIdAndTag(sheetId, t)) sheetTags.saveAndFlush(new SheetTag(sheetId, t));
+        }
     }
 
     /** Refused (409, nothing written) when another claim on the sheet than {@code self} uses {@code ref}, ignoring case. */

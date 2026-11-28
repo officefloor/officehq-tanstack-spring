@@ -12,12 +12,16 @@ public record ClaimChanged(String event, String sheetId, String user, String per
                            String number, String tail)
         implements SheetChange {
 
-    /** A claim added: its line ends with {@code ref=<reference>} when it was given one. */
+    /** A claim added: its line ends with {@code ref=<reference>} when it was given one, then
+     *  {@code tags=<comma separated, sorted>} when it was given any. */
     static ClaimChanged added(String user, String person, Claim c) {
         ClaimChanged change = of("CLAIM_ADDED", user, person, c, c.getNumber());
-        if (c.getRef() == null) return change;
+        java.util.List<String> tail = new java.util.ArrayList<>();
+        if (c.getRef() != null) tail.add("ref=" + c.getRef());
+        if (!c.getTags().isEmpty()) tail.add("tags=" + String.join(",", c.getTags()));
+        if (tail.isEmpty()) return change;
         return new ClaimChanged(change.event(), change.sheetId(), user, person, change.amount(), change.date(),
-                change.number(), "ref=" + c.getRef());
+                change.number(), String.join(" ", tail));
     }
 
     /** A claim added while its period is soft-closed: named like its CLAIM_ADDED line. */

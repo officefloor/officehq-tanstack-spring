@@ -40,7 +40,8 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated,
                             String statedDue, String corrects, String roundDate, String dueBy,
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
-                            String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref) {
+                            String splitFrom, String lockedBy, boolean lateEntry, String remindedOn, String ref,
+                            List<String> tags) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -51,7 +52,8 @@ public class ClaimController {
                     c.getCorrects(), roundDate.toString(), c.getDueBy().toString(), log,
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
                     c.getSplitFrom(), c.lockedByOn(today), c.isLateEntry(),
-                    c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef());
+                    c.getRemindedOn() == null ? null : c.getRemindedOn().toString(), c.getRef(),
+                    c.getTags());
         }
     }
 
@@ -62,7 +64,8 @@ public class ClaimController {
                             @Pattern(regexp = "\\s*(\\d{4}-\\d{2}-\\d{2})?\\s*") String date,
                             @Size(max = 1000) String note,
                             @Size(max = 220) String corrects,
-                            @Size(max = 200) String ref) {
+                            @Size(max = 200) String ref,
+                            @Size(max = 1000) String tags) {
         BigDecimal amountValue() { return new BigDecimal(amount.trim()); }
         String correctsValue() { return corrects == null || corrects.isBlank() ? null : corrects.trim(); }
     }
@@ -144,18 +147,25 @@ public class ClaimController {
                 today)).toList();
     }
 
+    /** Every tag ever used on the sheet, sorted. */
+    @GetMapping("/tags")
+    public List<String> tags(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.tagsUsed(sheet);
+    }
+
     @PostMapping("/people/{personId}/claims")
     public ClaimView add(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long personId,
                          @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note(), body.correctsValue(), body.ref()));
+        return view(service.add(sheet, user, personId, body.amountValue(), body.date(), body.note(), body.correctsValue(), body.ref(), body.tags()));
     }
 
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                             @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        return view(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue(), body.ref()));
+        return view(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue(), body.ref(), body.tags()));
     }
 
     /** Open a claim's editor: lock it for every other user until it is saved or cancelled, or today changes. */

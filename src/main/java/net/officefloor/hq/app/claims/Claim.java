@@ -122,6 +122,10 @@ public class Claim {
     @Column(name = "ext_ref_key", length = 200)
     private String refKey;
 
+    /** The claim's tags: trimmed, lower-cased, repeats dropped, sorted and joined by commas; empty when none. */
+    @Column(name = "tags", nullable = false, length = 1000)
+    private String tags = "";
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -159,6 +163,14 @@ public class Claim {
     public String getSplitFrom() { return splitFrom; }
     public void setSplitFrom(String splitFrom) { this.splitFrom = splitFrom; }
     public String getRef() { return ref; }
+
+    /** The claim's tags, sorted; empty when none. */
+    public java.util.List<String> getTags() {
+        return tags == null || tags.isEmpty() ? java.util.List.of() : java.util.List.of(tags.split(","));
+    }
+
+    /** Give the claim {@code tags} (already normalised and sorted). */
+    public void setTags(java.util.List<String> tags) { this.tags = String.join(",", tags); }
 
     /** Give the claim the external reference {@code ref} (already trimmed; null: none). */
     public void setRef(String ref) {
