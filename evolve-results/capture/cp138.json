@@ -1,0 +1,64 @@
+{
+  "checkpoint": 138,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp138_inline-grade",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Each person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nEach person's row has a grade select and a save button that records the chosen grade from the\nsheet's today exactly as the person form would (PERSON_EDITED and the rollup lines).\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "fc1935af264d6bd46e86afb1be9093ad6e7291f3",
+  "reset_sha": "",
+  "preagent_sha": "b1668bc28290e8ad943faff80dd4b4badded825e",
+  "prev_sha": "b1668bc28290e8ad943faff80dd4b4badded825e",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.553155,
+    "input_tokens": 24,
+    "output_tokens": 5296,
+    "cache_read_tokens": 428535,
+    "cache_creation_tokens": 45179,
+    "num_turns": 13,
+    "duration_ms": 216887,
+    "duration_api_ms": 50325,
+    "model": "claude-opus-5-5",
+    "session_id": "76c37192-06f5-4794-bb3d-d579ee988d72",
+    "stop_reason": "success",
+    "result_text": "Each person's row now has a grade select and a \"Save grade\" button, and `bin/e2e` passes all 4 acceptance tests.\n\n**How it behaves:** saving goes through the same edit path as the person form, with a blank from-date. So:\n- The grade is recorded from the sheet's today.\n- The person's name, terms, contact and tags stay as they are.\n- It writes the same `PERSON_EDITED` line and rollup lines as the form, and raises the person's version.\n- A save from a row loaded before someone else changed that person is refused, just like a stale editor.\n- If a user with the viewer role tries it, it's refused and the row's error message shows.\n\n**Changes:**\n- **Front end:** a new file, `src/main/frontend/features/people/inlineGrade.slot.tsx`, adds the select and button to each row. The select starts at the grade in force today. Any error clears as soon as you pick another grade or take another action on that row.\n- **Server:** a new endpoint `POST /api/sheets/{sheet}/people/{id}/grade` in `PersonController`, which takes the grade, the row's version and who is acting. It calls a new `PersonService.grade(...)`, which hands the person's current details plus the new grade to the existing `edit`.\n- **Stored data:** no change was needed, since grades are already kept with their from-dates.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.553155,
+        "num_turns": 13,
+        "duration_ms": 216887,
+        "duration_api_ms": 50325,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp138.agent.jsonl",
+  "agent_diff_file": "cp138.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}

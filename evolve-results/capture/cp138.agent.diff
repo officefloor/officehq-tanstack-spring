@@ -1,0 +1,135 @@
+diff --git a/src/main/frontend/features/people/inlineGrade.slot.tsx b/src/main/frontend/features/people/inlineGrade.slot.tsx
+new file mode 100644
+index 00000000..24c7307b
+--- /dev/null
++++ b/src/main/frontend/features/people/inlineGrade.slot.tsx
+@@ -0,0 +1,72 @@
++import { useEffect, useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns';
++import { postJson } from '../../api/http';
++import { useRowAction } from '../../query/rowAction';
++import { useCurrentSheet, useCurrentUser } from '../session/session';
++import { useSheetToday } from '../sheet/sheet';
++import { GRADES, gradeOn } from './people';
++import type { Person } from './people';
++
++// Inline grade: a grade select and a save button on each person's row. Saving records the chosen
++// grade from the sheet's today exactly as the person form would (with the version the row loaded),
++// keeping the person's name, terms, contact and tags.
++
++function InlineGradeHead() {
++  return <th>Set grade</th>;
++}
++
++function PersonInlineGrade({ person }: { person: Person }) {
++  const [user] = useCurrentUser();
++  const [sheet] = useCurrentSheet();
++  const today = useSheetToday();
++  const queryClient = useQueryClient();
++  const current = gradeOn(person, today) ?? person.grade;
++  const [grade, setGrade] = useState(current);
++  useEffect(() => setGrade(current), [current]);
++  const save = useMutation({
++    mutationFn: (v: { grade: string; version: number }) =>
++      postJson<Person>(`/api/sheets/${encodeURIComponent(sheet)}/people/${person.id}/grade`, {
++        grade: v.grade,
++        version: v.version,
++        by: user,
++      }),
++    onSuccess: async () => {
++      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++  const run = useRowAction(`person-${person.id}`, save);
++
++  return (
++    <td>
++      <select
++        data-testid="person-inline-grade"
++        value={grade}
++        onChange={(e) => {
++          setGrade(e.target.value);
++          save.reset();
++        }}
++      >
++        {GRADES.map((g) => (
++          <option key={g} value={g}>
++            {g}
++          </option>
++        ))}
++      </select>
++      <button
++        type="button"
++        data-testid="person-inline-grade-save"
++        disabled={save.isPending}
++        onClick={() => run({ grade, version: person.version })}
++      >
++        Save grade
++      </button>
++      {save.isError && <span data-testid="person-error">The grade could not be saved.</span>}
++    </td>
++  );
++}
++
++export const contributions = [
++  PersonColumnHeads.fill({ order: 3, Component: InlineGradeHead }),
++  PersonColumns.fill({ order: 3, Component: PersonInlineGrade }),
++];
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonController.java b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+index 7816898e..a40eca13 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonController.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonController.java
+@@ -186,6 +186,11 @@ public class PersonController {
+         }
+     }
+ 
++    /** The inline grade form: the grade, the version of the person the row loaded, and who acts. */
++    public record InlineGradeForm(@NotNull @Pattern(regexp = "[ABC]") String grade, @NotNull Long version,
++            @NotBlank @Size(max = 100) String by) {
++    }
++
+     /** What a bulk grade did: how many people it changed. */
+     public record BulkGradeResult(int graded) {
+     }
+@@ -263,6 +268,16 @@ public class PersonController {
+                 gradeFrom, body.termsValue(), body.contactValue(), body.tagsValue(), body.by().trim()));
+     }
+ 
++    /**
++     * Give a person a grade from the sheet's today, exactly as saving the person form with that grade
++     * (and a blank from-date) would: the name, terms, contact and tags are kept.
++     */
++    @PostMapping("/{id}/grade")
++    public PersonView grade(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
++            @Valid @RequestBody InlineGradeForm body) {
++        return view(service.grade(sheet.trim(), id, body.version(), body.grade(), body.by().trim()));
++    }
++
+     @PostMapping("/{id}/retire")
+     public PersonView retire(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long id,
+             @Valid @RequestBody RetireForm body) {
+diff --git a/src/main/java/net/officefloor/hq/app/person/PersonService.java b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+index bd0a25e7..14b63770 100644
+--- a/src/main/java/net/officefloor/hq/app/person/PersonService.java
++++ b/src/main/java/net/officefloor/hq/app/person/PersonService.java
+@@ -194,6 +194,19 @@ public class PersonService {
+         return saved;
+     }
+ 
++    /**
++     * Give a person a grade from the sheet's today, exactly as saving the person form with that grade
++     * and a blank from-date would (the version is that its editor loaded): the name, terms, contact and
++     * tags are kept.
++     */
++    @Transactional
++    public Person grade(String sheetId, Long id, long version, String grade, String by) {
++        Person person = people.findByIdAndSheetId(id, sheetId)
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
++        return edit(sheetId, id, version, person.getName(), grade, null, person.getTerms(), person.getContact(),
++                person.getTags(), by);
++    }
++
+     /**
+      * Give a person an alias (already trimmed). Refused (400) when blank; refused (409) when it equals,
+      * without regard to case, any name or alias on the sheet (the person's own included) or on any other
