@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.List;
 import net.officefloor.hq.app.claims.Claim;
+import net.officefloor.hq.app.claims.ClaimFigures;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.claims.ClaimService;
 import net.officefloor.hq.app.people.Person;
@@ -52,7 +53,7 @@ public class StatementService {
     /**
      * Take a statement for the person: record their due-total now — the sum of their counted claims' figures, n/a when
      * their grade has no rate on the sheet's today and none of those claims has a fixed figure — and bind every claim
-     * of theirs that counts to the figure it has now; a claim that does not count is unbound (live again).
+     * of theirs that counts (an OPEN claim of a person on hold does not) to the figure it has now; a claim that does not count is unbound (live again).
      */
     @Transactional
     public Statement take(String sheetId, String user, long personId) {
@@ -62,16 +63,18 @@ public class StatementService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate today = sheets.today(sheetId);
         List<Claim> mine = claims.findBySheetIdAndPersonIdOrderByIdAsc(sheetId, personId);
-        List<Claim> counted = mine.stream().filter(c -> c.getStatus().counts()).toList();
+        List<Claim> counted = mine.stream().filter(c -> ClaimFigures.countsLive(person, c)).toList();
 
         boolean rateToday = rates.inForce(sheetId, person.getGrade(), today).isPresent();
         boolean anyFixed = counted.stream().anyMatch(ClaimService::keepsFigure);
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : mine) {
-            if (c.getStatus().counts()) {
-                BigDecimal figure = claimService.figureOf(sheetId, person, c);
-                if (figure != null) total = total.add(figure);
-                c.bind(true, figure);
+            if (ClaimFigures.countsLive(person, c)) {
+                // the total counts each claim's due now, late charge and all; the claim is bound only to the
+                // figure under it, so its late charge keeps following the sheet's today
+                BigDecimal due = claimService.figureOf(sheetId, person, c);
+                if (due != null) total = total.add(due);
+                c.bind(true, claimService.boundFigureOf(sheetId, person, c));
             } else {
                 c.bind(false, null);
             }

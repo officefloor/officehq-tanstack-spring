@@ -26,6 +26,13 @@ public class Setting {
     /** The terms: the number of days after a claim's date by which it is due; never set: {@link #DEFAULT_TERMS}. */
     public static final String TERMS = "terms";
 
+    /** The late percent (two decimals): charged on an overdue claim's figure for every full 30 days it is overdue;
+     *  never set: {@link #DEFAULT_LATE_PCT}. */
+    public static final String LATE_PCT = "late-pct";
+
+    /** The late percent a sheet starts with. */
+    public static final String DEFAULT_LATE_PCT = "0.00";
+
     /** The terms a sheet starts with, in days. */
     public static final String DEFAULT_TERMS = "14";
 

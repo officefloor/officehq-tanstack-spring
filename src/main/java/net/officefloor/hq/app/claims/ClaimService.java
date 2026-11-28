@@ -112,10 +112,12 @@ public class ClaimService {
             claim.setNumber(sheets.nextClaimNumber(sheetId));
             claim.setOpenedBy(user);
         }
-        claim.setStatus(next);
         Person person = personOf(sheetId, claim.getPersonId());
-        // settling fixes the due at its figure now; later rate or grade changes do not alter it
-        if (next == ClaimStatus.SETTLED) claim.setSettledDue(figureOf(sheetId, person, claim));
+        // settling fixes the due at its figure now, its late charge frozen in (worked out while still OPEN); later
+        // rate, grade, late percent or today changes do not alter it
+        BigDecimal settledDue = next == ClaimStatus.SETTLED ? figureOf(sheetId, person, claim) : null;
+        claim.setStatus(next);
+        if (next == ClaimStatus.SETTLED) claim.setSettledDue(settledDue);
         Claim saved = claims.saveAndFlush(claim);
         events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved));
         rollup.audit(sheetId, user, before);
@@ -126,6 +128,11 @@ public class ClaimService {
      *  statement bound it to; otherwise its live due. Null when that figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
         return figures.figureOf(sheetId, person, claim);
+    }
+
+    /** The figure under a claim's due, which a statement binds: its due without its late charge. */
+    public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
+        return figures.boundFigureOf(sheetId, person, claim);
     }
 
     /** Refused (403) when a clerk would settle a claim whose due is above the sheet's clerk limit. */

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
-/** The sheet's settings (the clerk limit, the floor, the terms) and the role it gives each user name (clerk unless made a steward). */
+/** The sheet's settings (the clerk limit, the floor, the terms, the late percent) and the role it gives each user name (clerk unless made a steward). */
 @RestController
 @RequestMapping("/api/sheets/{sheet}")
 public class SettingController {
@@ -41,6 +41,7 @@ public class SettingController {
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
     private static final String DAYS = "\\d{1,4}";
+    private static final String PERCENT = "\\d{1,5}(\\.\\d{1,2})?";
     private static final String AMOUNT = "\\d{1,10}(\\.\\d{1,2})?";
 
     private final SettingService service;
@@ -56,6 +57,7 @@ public class SettingController {
         values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
         values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
         values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
+        values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
         return new SettingsView(values);
     }
 
@@ -63,7 +65,8 @@ public class SettingController {
     public SettingsView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable String key,
                             @Valid @RequestBody SettingForm body, HttpSession session) {
         String user = CurrentUser.require(session);
-        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)) {
+        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
+                && !Setting.LATE_PCT.equals(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -76,6 +79,12 @@ public class SettingController {
         // the floor always has a value: an amount with up to two decimals
         if (Setting.FLOOR.equals(key) && raw.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the floor is an amount");
+        }
+        // the late percent always has a value: a percent with up to two decimals
+        if (Setting.LATE_PCT.equals(key)) {
+            if (!raw.matches(PERCENT)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the late percent is a percent");
+            service.set(sheet, user, key, new BigDecimal(raw).setScale(2, RoundingMode.UNNECESSARY).toPlainString());
+            return settings(sheet, session);
         }
         String value = null;
         if (!raw.isEmpty()) {

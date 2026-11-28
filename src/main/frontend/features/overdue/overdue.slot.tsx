@@ -4,7 +4,7 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { useClaims } from '../claims/claims';
 import { usePeople } from '../people/people';
 import { format, useRates } from '../rates/rates';
-import { useFloor, useTerms } from '../settings/settings';
+import { useFloor, useLate, useTerms } from '../settings/settings';
 import { useSheetToday } from '../sheet/today';
 import { dueBy, isOverdue, personOverdue } from './overdue';
 
@@ -38,7 +38,8 @@ function PersonOverdue({ sheet, personId }: { sheet: string; personId: number })
   const floor = useFloor(sheet);
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
-  const o = person ? personOverdue(person, claims, rates, floor, terms, today) : { count: 0, total: 0n };
+  const late = useLate(sheet);
+  const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct) : { count: 0, total: 0n };
   return (
     <>
       <td data-testid="person-overdue-count">{o.count}</td>
@@ -55,10 +56,11 @@ function OverdueTotals({ sheet }: { sheet: string }) {
   const floor = useFloor(sheet);
   const terms = useTerms(sheet);
   const today = useSheetToday(sheet);
+  const late = useLate(sheet);
   let count = 0;
   let total = 0n;
   for (const p of people) {
-    const o = personOverdue(p, claims, rates, floor, terms, today);
+    const o = personOverdue(p, claims, rates, floor, terms, today, late.pct);
     count += o.count;
     total += o.total;
   }

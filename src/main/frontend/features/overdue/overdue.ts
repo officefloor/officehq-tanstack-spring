@@ -17,13 +17,14 @@ export function isOverdue(claim: Claim, terms: number, today: string | undefined
 }
 
 /** A person's overdue claims that count (an OPEN claim of a person on hold does not), their number and the sum of
- *  their due figures in hundredths (an n/a due adds nothing). */
+ *  their dues in hundredths, late charges included (an n/a due adds nothing). */
 export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: string, terms: number,
-                              today: string | undefined): { count: number; total: bigint } {
+                              today: string | undefined, latePct: string): { count: number; total: bigint } {
   const held = person.held ? new Set([person.id]) : undefined;
+  const late = { pct: latePct, terms, today };
   const overdue = claims.filter((c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today));
   return {
     count: overdue.length,
-    total: overdue.reduce((s, c) => s + (claimDue(c, person.grade, rates, floor) ?? 0n), 0n),
+    total: overdue.reduce((s, c) => s + (claimDue(c, person.grade, rates, floor, late) ?? 0n), 0n),
   };
 }

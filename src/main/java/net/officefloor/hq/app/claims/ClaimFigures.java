@@ -2,10 +2,14 @@ package net.officefloor.hq.app.claims;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.settings.Setting;
 import net.officefloor.hq.app.settings.SettingRepository;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetRepository;
 import org.springframework.stereotype.Component;
 
 /** The figure a claim shows and totals, worked out from the claim, its person and the sheet's rates. */
@@ -14,10 +18,24 @@ public class ClaimFigures {
 
     private final RateRepository rates;
     private final SettingRepository settings;
+    private final SheetRepository sheets;
 
-    public ClaimFigures(RateRepository rates, SettingRepository settings) {
+    public ClaimFigures(RateRepository rates, SettingRepository settings, SheetRepository sheets) {
         this.rates = rates;
         this.settings = settings;
+        this.sheets = sheets;
+    }
+
+    /** The sheet's late percent: charged on an overdue claim's figure for every full 30 days overdue (0.00 until set). */
+    public BigDecimal latePct(String sheetId) {
+        String v = settings.findById(new Setting.Key(sheetId, Setting.LATE_PCT)).map(Setting::getValue).orElse(null);
+        return new BigDecimal(v == null ? Setting.DEFAULT_LATE_PCT : v);
+    }
+
+    /** The sheet's terms in days: a claim is due by its date plus these. */
+    public int terms(String sheetId) {
+        String v = settings.findById(new Setting.Key(sheetId, Setting.TERMS)).map(Setting::getValue).orElse(null);
+        return Integer.parseInt(v == null ? Setting.DEFAULT_TERMS : v);
     }
 
     /** The sheet's floor: the least live due a claim has (1.00 until set). */
@@ -33,12 +51,34 @@ public class ClaimFigures {
         return !(person.isHeld() && claim.getStatus() == ClaimStatus.OPEN);
     }
 
-    /** The due fixed when the claim was settled; otherwise the figure its person's latest statement bound it to;
-     *  otherwise its live due, raised to the sheet's floor. Null when that figure is n/a. */
+    /** The claim's due: the due fixed when it was settled (its late charge frozen in); otherwise its {@link #boundFigureOf
+     *  figure} plus its {@link #lateCharge late charge}. Null when the figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
+        if (claim.getSettledDue() != null) return claim.getSettledDue();
+        BigDecimal figure = boundFigureOf(sheetId, person, claim);
+        return figure == null ? null : figure.add(lateCharge(sheetId, claim, figure));
+    }
+
+    /** The figure under a claim's due, which a statement binds: the figure its person's latest statement bound it to;
+     *  otherwise its live due, raised to the sheet's floor. Null when that figure is n/a. (A settled claim: its settled due.) */
+    public BigDecimal boundFigureOf(String sheetId, Person person, Claim claim) {
         if (claim.getSettledDue() != null) return claim.getSettledDue();
         if (claim.isStated()) return claim.getStatedDue();
         return dueOn(sheetId, person, claim);
+    }
+
+    /** An OPEN claim's late charge: the sheet's late percent of {@code figure} for every full 30 days its due-by (its date
+     *  plus the terms) is before the sheet's today, rounded half to even; never bound by a statement, it follows the
+     *  sheet's today. Zero when not overdue. */
+    private BigDecimal lateCharge(String sheetId, Claim claim, BigDecimal figure) {
+        BigDecimal zero = BigDecimal.ZERO.setScale(2);
+        if (claim.getStatus() != ClaimStatus.OPEN) return zero;
+        LocalDate today = sheets.findById(sheetId).map(Sheet::getToday).orElseGet(LocalDate::now);
+        LocalDate dueBy = claim.getDate().plusDays(terms(sheetId));
+        long periods = ChronoUnit.DAYS.between(dueBy, today) / 30;
+        if (periods <= 0) return zero;
+        return figure.multiply(latePct(sheetId)).multiply(BigDecimal.valueOf(periods))
+                .movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN);
     }
 
     /** The claim's live due: its amount at the person's grade's rate in force on the claim's date, rounded half to even,

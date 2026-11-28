@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
+import type { Late } from '../rates/rates';
+import { useSheetToday } from '../sheet/today';
 
 /** The sheet's settings by key; a blank setting is null (a blank clerk limit: no limit). */
 export type Settings = { values: Record<string, string | null> };
@@ -7,13 +9,16 @@ export type Settings = { values: Record<string, string | null> };
 /** A role the sheet gives a user name; a name with none is a clerk. */
 export type RoleRow = { user: string; role: string };
 
-export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms'] as const;
+export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms', 'late-pct'] as const;
 
 /** The floor a sheet starts with. */
 export const DEFAULT_FLOOR = '1.00';
 
 /** The terms a sheet starts with: a claim is due by its date plus this many days. */
 export const DEFAULT_TERMS = '14';
+/** The late percent a sheet starts with. */
+export const DEFAULT_LATE_PCT = '0.00';
+
 export const ROLES = ['clerk', 'steward'] as const;
 
 /** Under ['sheet', id], so loading the sheet re-reads them from the store. */
@@ -51,4 +56,13 @@ export const TERMS = /^\d{1,4}$/;
 /** The sheet's terms in days: a claim is due by its date plus these. */
 export function useTerms(sheet: string): number {
   return Number(useSettings(sheet).data?.values['terms'] ?? DEFAULT_TERMS);
+}
+
+/** A late percent the form accepts: a percent with up to two decimals. */
+export const LATE_PCT = /^\d{1,5}(\.\d{1,2})?$/;
+
+/** What an overdue claim's late charge is worked from: the sheet's late percent, terms and today. */
+export function useLate(sheet: string): Late {
+  const pct = useSettings(sheet).data?.values['late-pct'] ?? DEFAULT_LATE_PCT;
+  return { pct, terms: useTerms(sheet), today: useSheetToday(sheet) };
 }

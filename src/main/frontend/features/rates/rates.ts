@@ -71,17 +71,51 @@ export function keepsFigure(claim: { settledDue: string | null; stated: boolean;
   return claim.settledDue !== null || (claim.stated && claim.statedDue !== null);
 }
 
-/** A claim's due figure in hundredths: the one fixed when it was settled; otherwise the one its person's latest
- *  statement bound it to; otherwise live — its amount at its grade's rate in force on the claim's date, raised to
- *  the sheet's floor (a two-decimal value) — or
+/** What a late charge is worked from: the sheet's late percent (two decimals), its terms (days) and its today. */
+export type Late = { pct: string; terms: number; today: string | undefined };
+
+/** Whole days from one date (YYYY-MM-DD) to another, worked in UTC so no time zone shifts it. */
+function daysBetween(from: string, to: string): number {
+  const utc = (d: string) => {
+    const [y, m, day] = d.split('-').map(Number);
+    return Date.UTC(y, m - 1, day);
+  };
+  return Math.round((utc(to) - utc(from)) / 86_400_000);
+}
+
+/** An OPEN claim's late charge in hundredths: the late percent of its figure for every full 30 days its due-by (its
+ *  date plus the terms) is before the sheet's today, rounded half to even. Never bound by a statement: it follows the
+ *  sheet's today; 0 when not overdue. */
+export function lateCharge(claim: { date: string; status?: string }, figure: bigint, late: Late | undefined): bigint {
+  if (late === undefined || late.today === undefined || claim.status !== 'OPEN') return 0n;
+  const overdueDays = daysBetween(claim.date, late.today) - late.terms;
+  const periods = overdueDays > 0 ? Math.floor(overdueDays / 30) : 0;
+  return periods === 0 ? 0n : dueOn(figure * BigInt(periods), late.pct);
+}
+
+/** A claim's due in hundredths: the one fixed when it was settled (its late charge frozen in); otherwise its figure —
+ *  the one its person's latest statement bound it to, otherwise live: its amount at its grade's rate in force on the
+ *  claim's date, raised to the sheet's floor (a two-decimal value) — plus its late charge (when `late` is given); or
  *  undefined when no rate of the grade applies then (or the bound figure was n/a). */
 export function claimDue(
-  claim: { amount: string; date: string; settledDue: string | null; stated: boolean; statedDue: string | null },
+  claim: { amount: string; date: string; status?: string; settledDue: string | null; stated: boolean; statedDue: string | null },
+  grade: Grade | undefined,
+  rates: Rate[] | undefined,
+  floor: string,
+  late?: Late,
+): bigint | undefined {
+  if (claim.settledDue !== null) return hundredths(claim.settledDue);
+  const figure = boundFigure(claim, grade, rates, floor);
+  return figure === undefined ? undefined : figure + lateCharge(claim, figure, late);
+}
+
+/** The figure under a claim's due (which a statement binds): bound by its person's latest statement, else live. */
+function boundFigure(
+  claim: { amount: string; date: string; stated: boolean; statedDue: string | null },
   grade: Grade | undefined,
   rates: Rate[] | undefined,
   floor: string,
 ): bigint | undefined {
-  if (claim.settledDue !== null) return hundredths(claim.settledDue);
   if (claim.stated) return claim.statedDue === null ? undefined : hundredths(claim.statedDue);
   const rate = grade === undefined ? undefined : rateOn(rates, grade, claim.date);
   if (rate === undefined) return undefined;

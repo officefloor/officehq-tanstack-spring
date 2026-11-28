@@ -8,7 +8,7 @@ import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
-import { useFloor } from '../settings/settings';
+import { useFloor, useLate } from '../settings/settings';
 
 type StatusAction = 'open' | 'settle' | 'void';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
@@ -44,6 +44,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const floor = useFloor(sheet);
+  const late = useLate(sheet);
   const grade = people.data?.find((p) => p.id === personId)?.grade;
   const me = useSession().data?.user;
 
@@ -107,7 +108,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     <td>
       <ul data-testid="claims">
         {mine.map((c) => {
-          const due = claimDue(c, grade, rates.data, floor);
+          const due = claimDue(c, grade, rates.data, floor, late);
           return (
           <li key={c.id} data-testid={`claim-row-${c.id}`}>
             <span data-testid="claim-number">{c.number ?? ''}</span>{' '}

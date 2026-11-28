@@ -6,7 +6,7 @@ import { HomePage } from '../../slots/defs/homePage';
 import { counts, useClaims } from '../claims/claims';
 import { heldIds, usePeople } from '../people/people';
 import { claimDue, format, useRates } from '../rates/rates';
-import { useFloor } from '../settings/settings';
+import { useFloor, useLate } from '../settings/settings';
 import { periodsKey, usePeriods, type Period } from './periods';
 
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
@@ -25,6 +25,7 @@ function Periods({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const floor = useFloor(sheet);
+  const late = useLate(sheet);
   const [fields, setFields] = useState<Fields>(EMPTY);
 
   const dueTotal = (p: Period): string => {
@@ -33,7 +34,7 @@ function Periods({ sheet }: { sheet: string }) {
     const held = heldIds(people.data);
     const sum = (claims.data ?? [])
       .filter((c) => counts(c, held) && p.from <= c.date && c.date <= p.to)
-      .reduce((s, c) => s + (claimDue(c, grades.get(c.personId), rates.data, floor) ?? 0n), 0n);
+      .reduce((s, c) => s + (claimDue(c, grades.get(c.personId), rates.data, floor, late) ?? 0n), 0n);
     return format(sum);
   };
 
