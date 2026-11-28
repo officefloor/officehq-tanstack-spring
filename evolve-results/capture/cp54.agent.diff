@@ -1,0 +1,439 @@
+diff --git a/src/main/frontend/features/header/header.slot.tsx b/src/main/frontend/features/header/header.slot.tsx
+index 9fd5aeee..b3686ce8 100644
+--- a/src/main/frontend/features/header/header.slot.tsx
++++ b/src/main/frontend/features/header/header.slot.tsx
+@@ -21,7 +21,7 @@ function Header({ sheet }: { sheet: string }) {
+   const cap = useCap(sheet);
+   const terms = useTerms(sheet);
+   const due = sheetDue(people, claims, rates, today, floor, late, cap);
+-  const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct);
++  const overdue = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate);
+   return (
+     <header data-testid="header">
+       People: <strong data-testid="header-people-count">{people.length}</strong>
+diff --git a/src/main/frontend/features/overdue/overdue.slot.tsx b/src/main/frontend/features/overdue/overdue.slot.tsx
+index 668df999..eccc62a2 100644
+--- a/src/main/frontend/features/overdue/overdue.slot.tsx
++++ b/src/main/frontend/features/overdue/overdue.slot.tsx
+@@ -39,7 +39,7 @@ function PersonOverdue({ sheet, personId }: { sheet: string; personId: number })
+   const terms = useTerms(sheet);
+   const today = useSheetToday(sheet);
+   const late = useLate(sheet);
+-  const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct) : { count: 0, total: 0n };
++  const o = person ? personOverdue(person, claims, rates, floor, terms, today, late.pct, late.policyDate) : { count: 0, total: 0n };
+   return (
+     <>
+       <td data-testid="person-overdue-count">{o.count}</td>
+@@ -57,7 +57,7 @@ function OverdueTotals({ sheet }: { sheet: string }) {
+   const terms = useTerms(sheet);
+   const today = useSheetToday(sheet);
+   const late = useLate(sheet);
+-  const { count, total } = sheetOverdue(people, claims, rates, floor, terms, today, late.pct);
++  const { count, total } = sheetOverdue(people, claims, rates, floor, terms, today, late.pct, late.policyDate);
+   return (
+     <p>
+       Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, overdue total:{' '}
+diff --git a/src/main/frontend/features/overdue/overdue.ts b/src/main/frontend/features/overdue/overdue.ts
+index f48fb355..7f8232e5 100644
+--- a/src/main/frontend/features/overdue/overdue.ts
++++ b/src/main/frontend/features/overdue/overdue.ts
+@@ -18,11 +18,11 @@ export function isOverdue(claim: Claim, terms: number, today: string | undefined
+ }
+ 
+ /** A person's overdue claims that count (an OPEN claim of a person on hold does not), their number and the sum of
+- *  their dues in hundredths, late charges included (an n/a due adds nothing). */
++ *  their dues in hundredths (rounded by the sheet's policy date, as each claim's due is), late charges included (an n/a due adds nothing). */
+ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+-                              today: string | undefined, latePct: OnDate): { count: number; total: bigint } {
++                              today: string | undefined, latePct: OnDate, policyDate?: string): { count: number; total: bigint } {
+   const held = heldOf(person);
+-  const late = { pct: latePct, terms, today };
++  const late = { pct: latePct, terms, today, policyDate };
+   const overdue = claims.filter((c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today));
+   return {
+     count: overdue.length,
+@@ -32,11 +32,11 @@ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | u
+ 
+ /** The sheet's overdue count and overdue-total: everyone's added up. */
+ export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
+-                             today: string | undefined, latePct: OnDate): { count: number; total: bigint } {
++                             today: string | undefined, latePct: OnDate, policyDate?: string): { count: number; total: bigint } {
+   let count = 0;
+   let total = 0n;
+   for (const p of people) {
+-    const o = personOverdue(p, claims, rates, floor, terms, today, latePct);
++    const o = personOverdue(p, claims, rates, floor, terms, today, latePct, policyDate);
+     count += o.count;
+     total += o.total;
+   }
+diff --git a/src/main/frontend/features/people/hold.slot.tsx b/src/main/frontend/features/people/hold.slot.tsx
+index e6a0948b..49add556 100644
+--- a/src/main/frontend/features/people/hold.slot.tsx
++++ b/src/main/frontend/features/people/hold.slot.tsx
+@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
++import { usePersonRowAction } from './rowAction';
+ import { peopleKey, usePeople, type Person } from './people';
+ 
+ function HoldHead() {
+@@ -28,6 +29,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
+       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
+     },
+   });
++  const rowActionTaken = usePersonRowAction(sheet, personId, hold.reset);
+   const holds = person?.holds ?? [];
+ 
+   return (
+@@ -67,6 +69,7 @@ function PersonHold({ sheet, personId }: { sheet: string; personId: number }) {
+         onClick={() =>
+           once(() => {
+             hold.reset();
++            rowActionTaken();
+             return hold.mutateAsync({ from: from.trim(), to: to.trim() });
+           })
+         }
+diff --git a/src/main/frontend/features/people/retire.slot.tsx b/src/main/frontend/features/people/retire.slot.tsx
+index 56ceb247..b9964a80 100644
+--- a/src/main/frontend/features/people/retire.slot.tsx
++++ b/src/main/frontend/features/people/retire.slot.tsx
+@@ -5,6 +5,7 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { HomePage } from '../../slots/defs/homePage';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { asFlag, useSearchParam } from '../../url/useSearchParam';
++import { usePersonRowAction } from './rowAction';
+ import { SHOW_RETIRED_PARAM, peopleKey, usePeople, type Person } from './people';
+ 
+ // The "show retired" toggle: off when the screen is first opened; it lives in the URL, so loading a
+@@ -46,6 +47,7 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
+       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
+     },
+   });
++  const rowActionTaken = usePersonRowAction(sheet, personId, retire.reset);
+   const retiredFrom = person?.retiredFrom ?? null;
+ 
+   return (
+@@ -68,6 +70,7 @@ function PersonRetired({ sheet, personId }: { sheet: string; personId: number })
+         onClick={() =>
+           once(() => {
+             retire.reset();
++            rowActionTaken();
+             return retire.mutateAsync(from.trim());
+           })
+         }
+diff --git a/src/main/frontend/features/people/rowAction.ts b/src/main/frontend/features/people/rowAction.ts
+new file mode 100644
+index 00000000..466141ca
+--- /dev/null
++++ b/src/main/frontend/features/people/rowAction.ts
+@@ -0,0 +1,26 @@
++import { useCallback, useEffect, useId, useRef } from 'react';
++
++// A person's row has several actions (statement, hold, retire) that each show a refusal as the row's error. Taking
++// the next action on the row clears every earlier action's error, so an old refusal never outlives it.
++const EVENT = 'person-row-action';
++
++type Detail = { sheet: string; personId: number; source: string };
++
++/** Registers `reset` (clearing this action's error) and returns `taken()`, called as this action is taken, which
++ *  resets every other action on the same person's row. */
++export function usePersonRowAction(sheet: string, personId: number, reset: () => void) {
++  const source = useId();
++  const resetRef = useRef(reset);
++  resetRef.current = reset;
++  useEffect(() => {
++    const onAction = (e: Event) => {
++      const d = (e as CustomEvent<Detail>).detail;
++      if (d.sheet === sheet && d.personId === personId && d.source !== source) resetRef.current();
++    };
++    window.addEventListener(EVENT, onAction);
++    return () => window.removeEventListener(EVENT, onAction);
++  }, [sheet, personId, source]);
++  return useCallback(() => {
++    window.dispatchEvent(new CustomEvent<Detail>(EVENT, { detail: { sheet, personId, source } }));
++  }, [sheet, personId, source]);
++}
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 83b0810d..84195b95 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -184,7 +184,7 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+   );
+ }
+ 
+-// The roles the sheet gives user names (any name not listed is a clerk), and a form that assigns one.
++// The roles the sheet gives user names (any name not listed is a clerk; a viewer sees everything and changes nothing), and a form that assigns one.
+ function RolesPanel({ sheet }: { sheet: string }) {
+   const qc = useQueryClient();
+   const roles = useRoles(sheet);
+@@ -250,7 +250,7 @@ function RolesPanel({ sheet }: { sheet: string }) {
+           <input
+             data-testid="role-form-role"
+             list="role-options"
+-            placeholder="clerk or steward"
++            placeholder="clerk, steward or viewer"
+             value={role}
+             onChange={(e) => {
+               setRole(e.target.value);
+@@ -268,7 +268,7 @@ function RolesPanel({ sheet }: { sheet: string }) {
+         </button>
+         {save.isError && (
+           <span data-testid="role-form-error" role="alert">
+-            {' '}Enter a user name and a role: clerk or steward.
++            {' '}Enter a user name and a role: clerk, steward or viewer (a viewer sees everything and changes nothing).
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index d6dfe45d..932a1e27 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -42,7 +42,7 @@ export const DEFAULT_TERMS = '14';
+ /** The late percent a sheet starts with. */
+ export const DEFAULT_LATE_PCT = '0.00';
+ 
+-export const ROLES = ['clerk', 'steward'] as const;
++export const ROLES = ['clerk', 'steward', 'viewer'] as const;
+ 
+ /** Under ['sheet', id], so loading the sheet re-reads them from the store. */
+ export const settingsKey = (sheet: string) => ['sheet', sheet, 'settings'] as const;
+diff --git a/src/main/frontend/features/statements/statement.slot.tsx b/src/main/frontend/features/statements/statement.slot.tsx
+index 00377810..091b0b63 100644
+--- a/src/main/frontend/features/statements/statement.slot.tsx
++++ b/src/main/frontend/features/statements/statement.slot.tsx
+@@ -4,6 +4,7 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { claimsKey } from '../claims/claims';
+ import { NA } from '../rates/rates';
++import { usePersonRowAction } from '../people/rowAction';
+ import { statementsKey, useStatements, type Statement } from './statements';
+ 
+ function StatementHead() {
+@@ -28,6 +29,7 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number
+       ]);
+     },
+   });
++  const rowActionTaken = usePersonRowAction(sheet, personId, take.reset);
+ 
+   return (
+     <td>
+@@ -41,6 +43,7 @@ function PersonStatement({ sheet, personId }: { sheet: string; personId: number
+         onClick={() =>
+           once(() => {
+             take.reset();
++            rowActionTaken();
+             return take.mutateAsync();
+           })
+         }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkOpenService.java b/src/main/java/net/officefloor/hq/app/claims/BulkOpenService.java
+index d4b7f3d0..28393b8e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/BulkOpenService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkOpenService.java
+@@ -8,6 +8,7 @@ import java.util.Map;
+ import java.util.Set;
+ import net.officefloor.hq.app.people.Person;
+ import net.officefloor.hq.app.people.PersonRepository;
++import net.officefloor.hq.app.settings.SettingService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -26,15 +27,20 @@ public class BulkOpenService {
+     private final ClaimRepository claims;
+     private final PersonRepository people;
+     private final ClaimService claimService;
++    private final SettingService settings;
+ 
+-    public BulkOpenService(ClaimRepository claims, PersonRepository people, ClaimService claimService) {
++    public BulkOpenService(ClaimRepository claims, PersonRepository people, ClaimService claimService,
++                           SettingService settings) {
+         this.claims = claims;
+         this.people = people;
+         this.claimService = claimService;
++        this.settings = settings;
+     }
+ 
+     public Result open(String sheetId, String user, Collection<Long> ids) {
+         Set<Long> selected = Set.copyOf(ids);
++        // a viewer's bulk action goes through with nothing done: every selected claim refused
++        if (!settings.roleOf(sheetId, user).mayChange()) return new Result(0, selected.size());
+         int opened = 0;
+         for (Claim c : inListOrder(sheetId, selected)) {
+             try {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkSettleService.java b/src/main/java/net/officefloor/hq/app/claims/BulkSettleService.java
+index f9960723..32800a07 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/BulkSettleService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkSettleService.java
+@@ -2,6 +2,7 @@ package net.officefloor.hq.app.claims;
+ 
+ import java.util.Collection;
+ import java.util.Set;
++import net.officefloor.hq.app.settings.SettingService;
+ import org.springframework.stereotype.Service;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+@@ -19,14 +20,18 @@ public class BulkSettleService {
+ 
+     private final BulkOpenService bulkOpen;
+     private final ClaimService claimService;
++    private final SettingService settings;
+ 
+-    public BulkSettleService(BulkOpenService bulkOpen, ClaimService claimService) {
++    public BulkSettleService(BulkOpenService bulkOpen, ClaimService claimService, SettingService settings) {
+         this.bulkOpen = bulkOpen;
+         this.claimService = claimService;
++        this.settings = settings;
+     }
+ 
+     public Result settle(String sheetId, String user, Collection<Long> ids) {
+         Set<Long> selected = Set.copyOf(ids);
++        // a viewer's bulk action goes through with nothing done: every selected claim refused
++        if (!settings.roleOf(sheetId, user).mayChange()) return new Result(0, selected.size());
+         int settled = 0;
+         for (Claim c : bulkOpen.inListOrder(sheetId, selected)) {
+             try {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 17be02ca..982f6821 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -164,8 +164,7 @@ public class ClaimService {
+         Rollup.Snapshot before = rollup.snapshot(sheetId);
+         Person person = personOf(sheetId, claim.getPersonId());
+         claim.setDeferredUntil(until);
+-        // a deferred claim is left unbound by a statement
+-        claim.bind(false, null);
++        // deferring keeps the figure a statement already bound it to; a statement taken while it is deferred leaves it unbound
+         Claim saved = claims.saveAndFlush(claim);
+         events.publishEvent(ClaimChanged.deferred(user, person.getName(), saved));
+         rollup.audit(sheetId, user, before);
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Role.java b/src/main/java/net/officefloor/hq/app/settings/Role.java
+index dce7d3c4..935232b2 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Role.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Role.java
+@@ -3,9 +3,14 @@ package net.officefloor.hq.app.settings;
+ import java.util.Arrays;
+ import java.util.Optional;
+ 
+-/** The role a sheet gives a user name: every name is a clerk unless made a steward. */
++/** The role a sheet gives a user name: every name is a clerk unless made a steward or a viewer (who sees everything and changes nothing). */
+ public enum Role {
+-    CLERK, STEWARD;
++    CLERK, STEWARD, VIEWER;
++
++    /** Whether this role may change anything on a sheet: a viewer may not. */
++    public boolean mayChange() {
++        return this != VIEWER;
++    }
+ 
+     /** As shown and stored: lower case. */
+     public String label() {
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index 7d378204..1550b68f 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -43,7 +43,7 @@ public class SettingController {
+      *  may carry a from-date (YYYY-MM-DD; blank: the sheet's today). */
+     public record SettingForm(@Size(max = 200) String value, @Size(max = 20) String from) {}
+ 
+-    /** A user name and a role: clerk or steward. */
++    /** A user name and a role: clerk, steward or viewer. */
+     public record RoleForm(@NotBlank @Size(max = 200) String user, @NotNull String role) {}
+ 
+     private static final String ID = "[A-Za-z0-9._-]{1,200}";
+@@ -175,7 +175,7 @@ public class SettingController {
+                             HttpSession session) {
+         String user = CurrentUser.require(session);
+         Role role = Role.of(body.role().trim())
+-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "a role is clerk or steward"));
++                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "a role is clerk, steward or viewer"));
+         return RoleView.of(service.setRole(sheet, user, body.user().trim(), role));
+     }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingService.java b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+index 1ed62a72..c9c69f64 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingService.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingService.java
+@@ -92,6 +92,7 @@ public class SettingService {
+     @Transactional(readOnly = true)
+     public boolean may(String sheetId, String user, String action) {
+         Role role = roleOf(sheetId, user);
++        if (!role.mayChange()) return false;
+         java.util.Set<Role> allowed = value(sheetId, Setting.permOf(action)).filter(v -> !v.isBlank())
+                 .map(v -> {
+                     java.util.Set<Role> rs = java.util.EnumSet.noneOf(Role.class);
+diff --git a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+new file mode 100644
+index 00000000..1234875d
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+@@ -0,0 +1,54 @@
++package net.officefloor.hq.app.settings;
++
++import jakarta.servlet.http.HttpServletRequest;
++import jakarta.servlet.http.HttpServletResponse;
++import java.util.Set;
++import java.util.regex.Matcher;
++import java.util.regex.Pattern;
++import net.officefloor.hq.app.session.CurrentUser;
++import org.springframework.context.annotation.Configuration;
++import org.springframework.http.HttpStatus;
++import org.springframework.web.servlet.HandlerInterceptor;
++import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
++import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
++
++/**
++ * A viewer sees every screen and changes nothing: every request that would change a sheet is refused (403, nothing
++ * written) before it reaches its controller. Loading a sheet is reading it; a bulk action goes through to its service,
++ * which reports nothing done and every selected item refused.
++ */
++@Configuration
++public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
++
++    private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
++
++    /** Requests a viewer may still make: reading (loading) a sheet, and the bulk actions (which do nothing for one). */
++    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle");
++
++    private final SettingService settings;
++
++    public ViewerGuard(SettingService settings) {
++        this.settings = settings;
++    }
++
++    @Override
++    public void addInterceptors(InterceptorRegistry registry) {
++        registry.addInterceptor(this).addPathPatterns("/api/sheets/**");
++    }
++
++    @Override
++    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
++        String method = request.getMethod();
++        if ("GET".equals(method) || "HEAD".equals(method) || "OPTIONS".equals(method)) return true;
++        Matcher m = SHEET_PATH.matcher(request.getRequestURI().substring(request.getContextPath().length()));
++        if (!m.matches()) return true;
++        String rest = m.group(2) == null ? "" : m.group(2);
++        if (PASSED.contains(rest)) return true;
++        var session = request.getSession(false);
++        String user = session == null ? null : CurrentUser.of(session);
++        if (user == null) return true; // the controller refuses it: sign in first
++        if (settings.roleOf(m.group(1), user).mayChange()) return true;
++        response.sendError(HttpStatus.FORBIDDEN.value(), "a viewer may change nothing");
++        return false;
++    }
++}
+diff --git a/src/main/resources/db/migration/V33__role_viewer.sql b/src/main/resources/db/migration/V33__role_viewer.sql
+new file mode 100644
+index 00000000..61af663f
+--- /dev/null
++++ b/src/main/resources/db/migration/V33__role_viewer.sql
+@@ -0,0 +1,10 @@
++-- A third role, viewer: sees everything, changes nothing. Recreate the role table with the wider check.
++CREATE TABLE sheet_role_new (
++    sheet_id  VARCHAR(200) NOT NULL REFERENCES sheet (id),
++    user_name VARCHAR(200) NOT NULL,
++    role      VARCHAR(20)  NOT NULL CHECK (role IN ('clerk', 'steward', 'viewer')),
++    PRIMARY KEY (sheet_id, user_name)
++);
++INSERT INTO sheet_role_new (sheet_id, user_name, role) SELECT sheet_id, user_name, role FROM sheet_role;
++DROP TABLE sheet_role;
++ALTER TABLE sheet_role_new RENAME TO sheet_role;
