@@ -1,6 +1,7 @@
 import { counts, isOpen, type Claim } from '../claims/claims';
 import { gradesOf, heldOf, type Person } from '../people/people';
 import { claimDue, type Rate, type OnDate } from '../rates/rates';
+import { trimmedSum } from '../rates/due.slot';
 
 /** A date (YYYY-MM-DD) plus a number of days, as YYYY-MM-DD; worked in UTC so no time zone shifts it. */
 export function addDays(date: string, days: number): string {
@@ -30,15 +31,16 @@ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | u
   };
 }
 
-/** The sheet's overdue count and overdue-total: everyone's added up. */
+/** The sheet's overdue count and overdue-total: everyone's added up, the total trimmed of the single highest and
+ *  lowest person's overdue-total when there are three or more people ({@link trimmedSum}). */
 export function sheetOverdue(people: Person[], claims: Claim[], rates: Rate[] | undefined, floor: OnDate, terms: number,
                              today: string | undefined, latePct: OnDate, policyDate?: string): { count: number; total: bigint } {
   let count = 0;
-  let total = 0n;
+  const totals: bigint[] = [];
   for (const p of people) {
     const o = personOverdue(p, claims, rates, floor, terms, today, latePct, policyDate);
     count += o.count;
-    total += o.total;
+    totals.push(o.total);
   }
-  return { count, total };
+  return { count, total: trimmedSum(totals) };
 }

@@ -42,10 +42,27 @@ export function personExcess(person: Person, claims: Claim[], rates: Rate[] | un
   return sum === undefined ? 0n : sum - (capped(sum, cap) ?? sum);
 }
 
-/** The sheet's due-total in hundredths: everyone's (capped) due-total added up, skipping those that are n/a. */
+/** The sum of a sheet's per-person figures, trimmed: with three or more figures, the single highest and the single
+ *  lowest are left out. */
+export function trimmedSum(figures: bigint[]): bigint {
+  const sum = figures.reduce((s, f) => s + f, 0n);
+  if (figures.length < 3) return sum;
+  let lo = figures[0];
+  let hi = figures[0];
+  for (const f of figures) {
+    if (f < lo) lo = f;
+    if (f > hi) hi = f;
+  }
+  return sum - lo - hi;
+}
+
+/** The sheet's due-total in hundredths: everyone's (capped) due-total added up, skipping those that are n/a, and
+ *  trimmed ({@link trimmedSum}). */
 export function sheetDue(people: Person[], claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                          floor: OnDate, late: Late, cap: string | undefined): bigint {
-  return people.reduce((s, p) => s + (personDue(p, claims, rates, today, floor, late, cap) ?? 0n), 0n);
+  const figures = people.map((p) => personDue(p, claims, rates, today, floor, late, cap))
+    .filter((d): d is bigint => d !== undefined);
+  return trimmedSum(figures);
 }
 
 function DueHead() {
@@ -84,7 +101,8 @@ function PersonExcess({ sheet, personId }: { sheet: string; personId: number }) 
   return <td data-testid="person-excess">{format(excess)}</td>;
 }
 
-// The sheet's due-total: everyone's due-total added up, skipping those that are n/a.
+// The sheet's due-total: everyone's due-total added up, skipping those that are n/a, trimmed of the highest and lowest
+// when three or more people have one.
 function DueTotal({ sheet }: { sheet: string }) {
   const people = usePeople(sheet);
   const claims = useClaims(sheet);

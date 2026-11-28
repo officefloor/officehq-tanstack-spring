@@ -67,8 +67,8 @@ public class Rollup {
         List<Claim> all = claims.findBySheetIdOrderByIdDesc(sheetId);
         Map<Long, Figures> byPerson = new LinkedHashMap<>();
         BigDecimal claimedTotal = zero();
-        BigDecimal dueTotal = zero();
-        BigDecimal overdueTotal = zero();
+        List<BigDecimal> dues = new ArrayList<>();
+        List<BigDecimal> overdues = new ArrayList<>();
         var cap = Setting.capOf(settings.today(sheetId, Setting.CAP));
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = all.stream()
@@ -86,15 +86,15 @@ public class Rollup {
                     if (isOverdue(c, today)) overdue = overdue.add(f);
                 }
             }
-            overdueTotal = overdueTotal.add(overdue);
+            overdues.add(overdue);
             boolean rateToday = rates.inForce(sheetId, p.gradeOn(today), today).isPresent();
             BigDecimal shownDue = Setting.capped(rateToday || anyFigure ? due : null, cap);
             claimedTotal = claimedTotal.add(claimed);
-            if (shownDue != null) dueTotal = dueTotal.add(shownDue);
+            if (shownDue != null) dues.add(shownDue);
             byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue),
                     format(overdue)));
         }
-        return new Snapshot(byPerson, format(claimedTotal), format(dueTotal), format(overdueTotal));
+        return new Snapshot(byPerson, format(claimedTotal), format(trimmedSum(dues)), format(trimmedSum(overdues)));
     }
 
     /** Publish a ROLLUP line for each person whose figures moved since {@code before} (a person added since counting
@@ -122,6 +122,16 @@ public class Rollup {
     /** Whether a counted claim is overdue: OPEN or PENDING, and its due-by is before the sheet's today. */
     private static boolean isOverdue(Claim claim, LocalDate today) {
         return claim.getStatus().isOpen() && claim.getDueBy() != null && claim.getDueBy().isBefore(today);
+    }
+
+    /** The sum of the people's figures, leaving out the single highest and the single lowest when there are three or
+     *  more. */
+    static BigDecimal trimmedSum(List<BigDecimal> figures) {
+        BigDecimal sum = figures.stream().reduce(zero(), BigDecimal::add);
+        if (figures.size() < 3) return sum;
+        BigDecimal lo = figures.stream().min(BigDecimal::compareTo).orElseThrow();
+        BigDecimal hi = figures.stream().max(BigDecimal::compareTo).orElseThrow();
+        return sum.subtract(lo).subtract(hi);
     }
 
     private static BigDecimal zero() {
