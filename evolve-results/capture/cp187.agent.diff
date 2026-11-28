@@ -1,0 +1,440 @@
+diff --git a/src/main/frontend/features/periods/periods.slot.tsx b/src/main/frontend/features/periods/periods.slot.tsx
+index 70abdef5..9d1ec684 100644
+--- a/src/main/frontend/features/periods/periods.slot.tsx
++++ b/src/main/frontend/features/periods/periods.slot.tsx
+@@ -14,6 +14,7 @@ import type { Rate } from '../rates/rates';
+ import { fiscalYearOf, useSheetFloor, useSheetInfo, useSheetLate, useSheetToday } from '../sheet/sheet';
+ import type { Late } from '../sheet/sheet';
+ import { claimPeriodDate, periodsKey, usePeriods } from './periods';
++import { poolsKey } from '../pools/pools';
+ import type { Period } from './periods';
+ import { gradeOn } from '../people/people';
+ import { useFig } from '../locale/locale';
+@@ -139,6 +140,7 @@ function PeriodActions({ period }: { period: Period }) {
+       ),
+     onSettled: async () => {
+       await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
+     },
+   });
+   const run = useSubmitOnce(act);
+@@ -209,6 +211,7 @@ function GeneratePeriods() {
+           ),
+     onSettled: async () => {
+       await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
+     },
+   });
+   const submitGen = useSubmitOnce(gen);
+@@ -315,6 +318,7 @@ function PeriodsPanel() {
+     onSuccess: async () => {
+       setForm(EMPTY);
+       await queryClient.invalidateQueries({ queryKey: periodsKey(sheet) });
++      await queryClient.invalidateQueries({ queryKey: poolsKey(sheet) });
+     },
+   });
+   const submitAdd = useSubmitOnce(add);
+diff --git a/src/main/frontend/features/pools/pools.slot.tsx b/src/main/frontend/features/pools/pools.slot.tsx
+index 51902b92..4d69cbfd 100644
+--- a/src/main/frontend/features/pools/pools.slot.tsx
++++ b/src/main/frontend/features/pools/pools.slot.tsx
+@@ -18,6 +18,8 @@ import { useFig } from '../locale/locale';
+ // cycle, or a chain more than three pools deep); its pot is its cut in the pool above. A membership may
+ // carry a from-date and a to-date (optional, yyyy-mm-dd; a to-date before the from-date is refused); a
+ // member whose dates leave out the sheet's today counts in neither the total share nor the cuts.
++// Each member also shows their cut as it stood at the end of each period whose to-date is on or before the
++// sheet's today (pool-cut-<period>; empty when there was none then).
+ // A crew is also listed as a pool (after the pools), its members the crew's: it has no add-member form
+ // and is not offered as a member of another pool. A pool cannot take a crew's name.
+ 
+@@ -135,6 +137,13 @@ function PoolItem({ pool }: { pool: PoolRow }) {
+             ) : null}{' '}
+             cut{' '}
+             <span data-testid="pool-cut">{fig(m.cut ?? '')}</span>
++            {m.periodCuts.map((h) => (
++              <span key={h.period}>
++                {' '}
++                {h.period}{' '}
++                <span data-testid={`pool-cut-${h.period}`}>{fig(h.cut ?? '')}</span>
++              </span>
++            ))}
+           </li>
+         ))}
+       </ul>
+diff --git a/src/main/frontend/features/pools/pools.ts b/src/main/frontend/features/pools/pools.ts
+index 35c9bcf4..a7938011 100644
+--- a/src/main/frontend/features/pools/pools.ts
++++ b/src/main/frontend/features/pools/pools.ts
+@@ -14,8 +14,11 @@ import { useCurrentSheet } from '../session/session';
+ // members at equal shares of 100.00 (the remainder on the lead), with the sheet's pot; its members follow
+ // the crew's, so none is added to it here.
+ 
++// Each member also has their cut as it stood at the end of each period whose to-date is on or before the
++// sheet's today (periodCuts, earliest first; cut null when there was none then).
++
+ // A member is a person (personId) or another pool (poolId, personId null).
+-export type PoolMemberRow = { personId: number | null; poolId: number | null; name: string; share: string; retired: boolean; cut: string | null; from: string | null; to: string | null };
++export type PoolMemberRow = { personId: number | null; poolId: number | null; name: string; share: string; retired: boolean; cut: string | null; from: string | null; to: string | null; periodCuts: { period: string; cut: string | null }[] };
+ export type PoolRow = { id: number; name: string; crew: boolean; members: PoolMemberRow[]; totalShare: string; balanced: boolean };
+ 
+ export const poolsKey = (sheet: string) => ['sheet', sheet, 'pools'] as const;
+diff --git a/src/main/java/net/officefloor/hq/app/history/HistoryService.java b/src/main/java/net/officefloor/hq/app/history/HistoryService.java
+index 5465881d..2a4dcb65 100644
+--- a/src/main/java/net/officefloor/hq/app/history/HistoryService.java
++++ b/src/main/java/net/officefloor/hq/app/history/HistoryService.java
+@@ -80,6 +80,23 @@ public class HistoryService {
+                 .map(h -> JSON.readValue(h.getState(), State.class));
+     }
+ 
++    /**
++     * The sheet at the end of a date before its today (see {@link #asOf}): its state and every stored
++     * row (see {@link SheetTables}; null for records made before rows were kept); none when today was
++     * never on or before it.
++     */
++    public record Past(State state, String tables) {
++    }
++
++    /** The sheet at the end of a date before its today (see {@link Past}); none when today was never on or before it. */
++    @Transactional(readOnly = true)
++    public Optional<Past> pastAsOf(String sheetId, LocalDate date) {
++        return history.findBySheetIdOrderByIdDesc(sheetId).stream()
++                .filter(h -> !h.getTodayBefore().isAfter(date) && h.getTodayAfter().isAfter(date))
++                .findFirst()
++                .map(h -> new Past(JSON.readValue(h.getState(), State.class), h.getTables()));
++    }
++
+     /**
+      * Every stored row of the sheet at the end of a date before its today (see {@link #asOf}), as JSON
+      * (see {@link SheetTables}): empty when today was never on or before it.
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolController.java b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+index cd37b792..9a852368 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolController.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolController.java
+@@ -22,10 +22,15 @@ public class PoolController {
+ 
+     /**
+      * A member as the screen shows it: the person (or, poolId set and personId null, a pool), their
+-     * share with two decimals, and their cut of the pot (null: none).
++     * share with two decimals, and their cut of the pot (null: none); and their cut as it stood at the
++     * end of each period whose to-date is on or before the sheet's today (earliest first).
+      */
+     public record MemberView(Long personId, Long poolId, String name, String share, boolean retired, String cut,
+-            String from, String to) {
++            String from, String to, List<PeriodCut> periodCuts) {
++    }
++
++    /** A member's cut at the end of a period (null: none then). */
++    public record PeriodCut(String period, String cut) {
+     }
+ 
+     /**
+@@ -34,7 +39,7 @@ public class PoolController {
+      */
+     public record PoolView(Long id, String name, boolean crew, List<MemberView> members, String totalShare,
+             boolean balanced) {
+-        static PoolView of(PoolService.PoolState s) {
++        static PoolView of(PoolService.PoolState s, List<PoolHistoryService.PeriodCuts> history) {
+             return new PoolView(s.id(), s.name(), s.crew() != null,
+                     s.members().stream().map(m -> new MemberView(
+                             m.person() == null ? null : m.person().getId(),
+@@ -43,7 +48,8 @@ public class PoolController {
+                             m.share().toPlainString(), m.retired(),
+                             m.cut() == null ? null : m.cut().toPlainString(),
+                             m.from() == null ? null : m.from().toString(),
+-                            m.to() == null ? null : m.to().toString())).toList(),
++                            m.to() == null ? null : m.to().toString(),
++                            history.stream().map(h -> new PeriodCut(h.period(), h.cut(s, m))).toList())).toList(),
+                     s.total().toPlainString(), s.balanced());
+         }
+     }
+@@ -61,14 +67,19 @@ public class PoolController {
+     }
+ 
+     private final PoolService service;
++    private final PoolHistoryService history;
+ 
+-    public PoolController(PoolService service) {
++    public PoolController(PoolService service, PoolHistoryService history) {
+         this.service = service;
++        this.history = history;
+     }
+ 
+     @GetMapping
+     public List<PoolView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
+-        return service.list(sheet.trim()).stream().map(PoolView::of).toList();
++        String id = sheet.trim();
++        List<PoolService.PoolState> states = service.list(id);
++        List<PoolHistoryService.PeriodCuts> past = history.history(id);
++        return states.stream().map(s -> PoolView.of(s, past)).toList();
+     }
+ 
+     @PostMapping
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolHistoryService.java b/src/main/java/net/officefloor/hq/app/pool/PoolHistoryService.java
+new file mode 100644
+index 00000000..a3fe3733
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolHistoryService.java
+@@ -0,0 +1,164 @@
++package net.officefloor.hq.app.pool;
++
++import com.fasterxml.jackson.annotation.JsonAutoDetect.Visibility;
++import com.fasterxml.jackson.annotation.PropertyAccessor;
++import java.time.LocalDate;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.Optional;
++import net.officefloor.hq.app.crew.Crew;
++import net.officefloor.hq.app.crew.CrewMember;
++import net.officefloor.hq.app.history.AsOfContext;
++import net.officefloor.hq.app.history.HistoryService;
++import net.officefloor.hq.app.period.Period;
++import net.officefloor.hq.app.period.PeriodRepository;
++import net.officefloor.hq.app.sheet.Settings;
++import net.officefloor.hq.app.sheet.Sheet;
++import net.officefloor.hq.app.sheet.SheetRepository;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.PlatformTransactionManager;
++import org.springframework.transaction.TransactionDefinition;
++import org.springframework.transaction.annotation.Transactional;
++import org.springframework.transaction.support.TransactionTemplate;
++import tools.jackson.core.type.TypeReference;
++import tools.jackson.databind.DeserializationFeature;
++import tools.jackson.databind.json.JsonMapper;
++
++/**
++ * Each pool member's cut as it stood at the end of each period whose to-date is on or before the
++ * sheet's today: the pools, their members, the pot and the holds as they were at the end of that day
++ * (see {@link HistoryService#pastAsOf}), with that day as the sheet's today, worked out as
++ * {@link PoolService#list(PoolService.Rows)} works out the pools now. A day the sheet's today has not
++ * yet passed is the sheet as it stands. Nothing is stored or audited.
++ */
++@Service
++public class PoolHistoryService {
++
++    /** A period shown in the cut history: its name, and the cuts then by pool and member (see {@link #key}). */
++    public record PeriodCuts(String period, Map<String, String> cuts) {
++
++        /** A member's cut at the end of the period; null when there was none. */
++        public String cut(PoolService.PoolState pool, PoolService.Member member) {
++            return cuts.get(key(pool, member));
++        }
++    }
++
++    /** Stored rows are read into entities by their fields, as the store holds them. */
++    private static final JsonMapper JSON = JsonMapper.builder()
++            .changeDefaultVisibility(v -> v.withVisibility(PropertyAccessor.ALL, Visibility.NONE)
++                    .withVisibility(PropertyAccessor.FIELD, Visibility.ANY))
++            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
++            .build();
++    private static final TypeReference<Map<String, List<Map<String, String>>>> DUMP = new TypeReference<>() {
++    };
++
++    private final PoolService pools;
++    private final PeriodRepository periods;
++    private final SheetRepository sheets;
++    private final HistoryService history;
++    private final TransactionTemplate committed;
++
++    public PoolHistoryService(PoolService pools, PeriodRepository periods, SheetRepository sheets,
++            HistoryService history, PlatformTransactionManager transactions) {
++        this.pools = pools;
++        this.periods = periods;
++        this.sheets = sheets;
++        this.history = history;
++        this.committed = new TransactionTemplate(transactions);
++        this.committed.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
++        this.committed.setReadOnly(true);
++    }
++
++    /** A member's key within the sheet's pools: the pool (a crew's marked), then the person or member pool. */
++    static String key(PoolService.PoolState pool, PoolService.Member member) {
++        return (pool.crew() != null ? "crew-" : "pool-") + pool.id() + "/"
++                + (member.person() != null ? "person-" + member.person().getId() : "pool-" + member.pool().getId());
++    }
++
++    /**
++     * For every period of the sheet whose to-date is on or before its today (earliest first), each
++     * member's cut at the end of that period.
++     */
++    @Transactional(readOnly = true)
++    public List<PeriodCuts> history(String sheetId) {
++        Optional<Sheet> sheet = sheets.findById(sheetId);
++        if (sheet.isEmpty()) {
++            return List.of();
++        }
++        LocalDate today = sheet.get().getToday();
++        // the sheet's today as stored: an as-of view has its own today in place for this request
++        LocalDate stored = AsOfContext.current().isEmpty() ? today
++                : committed.execute(s -> sheets.findById(sheetId).map(Sheet::getToday).orElse(today));
++        List<PeriodCuts> out = new ArrayList<>();
++        for (Period p : periods.findBySheetIdOrderByFromDateAsc(sheetId)) {
++            LocalDate end = p.getToDate();
++            if (end.isAfter(today)) {
++                continue;
++            }
++            PoolService.Rows rows = !end.isBefore(stored) ? pools.rows(sheetId, end) : past(sheetId, end);
++            Map<String, String> cuts = new HashMap<>();
++            for (PoolService.PoolState s : PoolService.list(rows)) {
++                for (PoolService.Member m : s.members()) {
++                    if (m.cut() != null) {
++                        cuts.put(key(s, m), m.cut().toPlainString());
++                    }
++                }
++            }
++            out.add(new PeriodCuts(p.getName(), cuts));
++        }
++        return out;
++    }
++
++    /** The sheet's rows as they stood at the end of a day before its today (none then: an empty sheet). */
++    private PoolService.Rows past(String sheetId, LocalDate day) {
++        Optional<HistoryService.Past> found = history.pastAsOf(sheetId, day);
++        if (found.isEmpty()) {
++            return new PoolService.Rows(List.of(), List.of(), List.of(), List.of(), List.of(), null, day);
++        }
++        HistoryService.State state = found.get().state();
++        Map<String, List<Map<String, String>>> tables = found.get().tables() == null ? Map.of()
++                : JSON.readValue(found.get().tables(), DUMP);
++        return new PoolService.Rows(state.people(),
++                rows(tables, "pool", Pool.class), rows(tables, "pool_member", PoolMember.class),
++                rows(tables, "crew", Crew.class), rows(tables, "crew_member", CrewMember.class),
++                new Settings(state.settings()).pot(), day);
++    }
++
++    /** A table's stored rows as entities, in the order they were added (by id). */
++    private static <T> List<T> rows(Map<String, List<Map<String, String>>> tables, String table, Class<T> type) {
++        List<Map<String, String>> rows = new ArrayList<>(tables.getOrDefault(table, List.of()));
++        rows.sort(Comparator.comparingLong(r -> Long.parseLong(upper(r).get("ID"))));
++        List<T> out = new ArrayList<>();
++        for (Map<String, String> row : rows) {
++            Map<String, String> fields = new LinkedHashMap<>();
++            row.forEach((column, value) -> fields.put(field(column), value));
++            out.add(JSON.convertValue(fields, type));
++        }
++        return out;
++    }
++
++    private static Map<String, String> upper(Map<String, String> row) {
++        Map<String, String> r = new HashMap<>();
++        row.forEach((k, v) -> r.put(k.toUpperCase(), v));
++        return r;
++    }
++
++    /** A column's field: SHARE_ID to shareId. */
++    private static String field(String column) {
++        StringBuilder b = new StringBuilder();
++        boolean up = false;
++        for (char c : column.toLowerCase().toCharArray()) {
++            if (c == '_') {
++                up = true;
++            } else {
++                b.append(up ? Character.toUpperCase(c) : c);
++                up = false;
++            }
++        }
++        return b.toString();
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/pool/PoolService.java b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+index 30b8fae4..902fd186 100644
+--- a/src/main/java/net/officefloor/hq/app/pool/PoolService.java
++++ b/src/main/java/net/officefloor/hq/app/pool/PoolService.java
+@@ -125,19 +125,40 @@ public class PoolService {
+      */
+     @Transactional(readOnly = true)
+     public List<PoolState> list(String sheetId) {
++        return list(rows(sheetId, sheets.today(sheetId)));
++    }
++
++    /**
++     * Everything the pools are worked out from: the sheet's people (in list order), pools, pool members,
++     * crews and crew members (each in the order added), its pot, and the day standing as its today.
++     */
++    public record Rows(List<Person> people, List<Pool> pools, List<PoolMember> members, List<Crew> crews,
++            List<CrewMember> crewMembers, BigDecimal pot, LocalDate today) {
++    }
++
++    /** The sheet's rows as they stand, with a day standing as its today. */
++    @Transactional(readOnly = true)
++    public Rows rows(String sheetId, LocalDate today) {
++        return new Rows(people.findBySheetIdOrderByPositionAscIdAsc(sheetId), pools.findBySheetIdOrderByIdAsc(sheetId),
++                members.findBySheetIdOrderByIdAsc(sheetId), crews.findBySheetIdOrderByIdAsc(sheetId),
++                crewMembers.findBySheetIdOrderByIdAsc(sheetId), sheets.settings(sheetId).pot(), today);
++    }
++
++    /** The pools as worked out from a sheet's rows (see {@link #list(String)}). */
++    public static List<PoolState> list(Rows rows) {
+         Map<Long, Person> byId = new LinkedHashMap<>();
+-        for (Person p : people.findBySheetIdOrderByPositionAscIdAsc(sheetId)) {
++        for (Person p : rows.people()) {
+             byId.put(p.getId(), p);
+         }
+-        List<Pool> all = pools.findBySheetIdOrderByIdAsc(sheetId);
++        List<Pool> all = rows.pools();
+         Map<Long, Pool> poolsById = new LinkedHashMap<>();
+         for (Pool p : all) {
+             poolsById.put(p.getId(), p);
+         }
+-        LocalDate today = sheets.today(sheetId);
++        LocalDate today = rows.today();
+         Map<Long, List<Member>> byPool = new LinkedHashMap<>();
+         Map<Long, Long> parent = new HashMap<>();
+-        for (PoolMember m : members.findBySheetIdOrderByIdAsc(sheetId)) {
++        for (PoolMember m : rows.members()) {
+             Member member = null;
+             if (m.getMemberPoolId() != null) {
+                 Pool child = poolsById.get(m.getMemberPoolId());
+@@ -155,7 +176,7 @@ public class PoolService {
+                 byPool.computeIfAbsent(m.getPoolId(), k -> new ArrayList<>()).add(member);
+             }
+         }
+-        BigDecimal pot = sheets.settings(sheetId).pot();
++        BigDecimal pot = rows.pot();
+         Map<Long, PoolState> states = new HashMap<>();
+         for (Pool pool : all) {
+             if (!parent.containsKey(pool.getId())) {
+@@ -165,21 +186,21 @@ public class PoolService {
+         // a pool left over is only reachable through a cycle (never stored): it has no pot
+         List<PoolState> out = new ArrayList<>(all.stream().map(pool -> states.computeIfAbsent(pool.getId(),
+                 k -> plain(pool, byPool.getOrDefault(pool.getId(), List.of()), null))).toList());
+-        out.addAll(crewPools(sheetId, byId, pot, today));
++        out.addAll(crewPools(rows, byId, pot, today));
+         return out;
+     }
+ 
+     /** The sheet's crews as pools, in the order the crews were added, each with the sheet's pot. */
+-    private List<PoolState> crewPools(String sheetId, Map<Long, Person> byId, BigDecimal pot, LocalDate today) {
++    private static List<PoolState> crewPools(Rows rows, Map<Long, Person> byId, BigDecimal pot, LocalDate today) {
+         Map<Long, List<Person>> membersOf = new LinkedHashMap<>();
+-        for (CrewMember m : crewMembers.findBySheetIdOrderByIdAsc(sheetId)) {
++        for (CrewMember m : rows.crewMembers()) {
+             Person p = byId.get(m.getPersonId());
+             if (p != null) {
+                 membersOf.computeIfAbsent(m.getCrewId(), k -> new ArrayList<>()).add(p);
+             }
+         }
+         List<PoolState> out = new ArrayList<>();
+-        for (Crew c : crews.findBySheetIdOrderByIdAsc(sheetId)) {
++        for (Crew c : rows.crews()) {
+             List<Person> ps = new ArrayList<>();
+             Person lead = byId.get(c.getLeadId());
+             if (lead != null) {
+diff --git a/src/main/resources/application.properties b/src/main/resources/application.properties
+index 6dae9409..6fd01a22 100644
+--- a/src/main/resources/application.properties
++++ b/src/main/resources/application.properties
+@@ -16,6 +16,10 @@ spring.flyway.enabled=true
+ spring.jpa.hibernate.ddl-auto=none
+ # Close the persistence context at the end of the request, not during view rendering.
+ spring.jpa.open-in-view=false
++# Bind java.time values (LocalDate) to JDBC as they are, not through java.sql.Date: that conversion
++# shifts dates before the Gregorian cutover (the undated settings' from-date, 0001-01-01), so a saved
++# undated setting is no longer found by its from-date and saving it again collides with it.
++spring.jpa.properties.hibernate.type.java_time_use_direct_jdbc=true
+ 
+ # Readiness probe.
+ management.endpoints.web.exposure.include=health

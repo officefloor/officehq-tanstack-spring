@@ -1,0 +1,64 @@
+{
+  "checkpoint": 187,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp187_cut-history",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "For every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nFor every period whose to-date is on or before the sheet's today, each pool member's line shows\nthe member's cut as it stood at the end of that period (the pool, its members, the pot and the\nholds as they were then, with that day as the sheet's today), empty when there was none.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "8ada19fb39b54d2359bfccdcd82d39a8fef60eac",
+  "reset_sha": "",
+  "preagent_sha": "8311e30a69d29d1694d4d740077e7606ac7f0d2c",
+  "prev_sha": "8311e30a69d29d1694d4d740077e7606ac7f0d2c",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 2.5876007999999997,
+    "input_tokens": 102,
+    "output_tokens": 40101,
+    "cache_read_tokens": 4390984,
+    "cache_creation_tokens": 113372,
+    "num_turns": 52,
+    "duration_ms": 1048793,
+    "duration_api_ms": 396768,
+    "model": "claude-opus-5-5",
+    "session_id": "91054272-ddad-45bd-aa05-5109f148cd89",
+    "stop_reason": "success",
+    "result_text": "The change is in and `bin/e2e` passes all 4 tests (\"cut history\" and scenarios 1\u20133), with no errors in the server log.\n\n**What the screen shows now:** each pool member's line has a `pool-cut-<period>` value for every period whose to-date is on or before the sheet's today. Each value is the member's cut as it stood at the end of that period, worked out from the pools, members, pot and holds as they were then, with that day as the sheet's today. It's empty when there was no cut.\n\n**How it works:**\n- **New `pool/PoolHistoryService.java`:** for each such period it reads the sheet's recorded state at the end of the to-date (people with their holds, settings, and the stored pool, pool-member, crew and crew-member rows) from the existing history. It then works out the cuts with the same code that does today's cuts. If today hasn't passed that date yet, it uses the sheet as it stands. It only reads; nothing is stored or audited.\n- **`PoolService`:** I split `list(sheetId)` into \"gather the rows\" and a static `list(Rows)` that does the calculation, so live and past cuts use exactly the same rules.\n- **`HistoryService`:** new `pastAsOf(...)`, which returns the recorded state and stored rows together.\n- **`PoolController`:** each member now carries `periodCuts` (period name and cut, earliest period first).\n- **Front end:** `pools.ts` and `pools.slot.tsx` render the new values. `periods.slot.tsx` now also refreshes the pools when periods change.\n\n**A separate bug I had to fix:** the test saves the pot four times, and the 4th save failed with a duplicate-key error. This happens on any new sheet, with or without my change, and affects every undated setting (I also saw it with `alert-threshold`). The cause is that Hibernate passed `LocalDate` values through `java.sql.Date`, which moves the year-1 date used for undated settings (`0001-01-01`) to a different stored date. After that, a save no longer finds the existing row and tries to insert a second one. I fixed it with one line in `application.properties`: `spring.jpa.properties.hibernate.type.java_time_use_direct_jdbc=true`, so dates are passed to the database unchanged. This applies to every date column. Ordinary dates come out the same either way, and the full test run passes with it.\n\nOne thing I tried and dropped: my first version rebuilt past cuts by temporarily swapping the old rows into the live tables, like the as-of view does. It collided with other users saving at the same moment, so I replaced it with the read-only approach above.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 2.5876007999999997,
+        "num_turns": 52,
+        "duration_ms": 1048793,
+        "duration_api_ms": 396768,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp187.agent.jsonl",
+  "agent_diff_file": "cp187.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
