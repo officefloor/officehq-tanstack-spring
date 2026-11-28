@@ -1,14 +1,17 @@
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+import { heldIds, usePeople } from '../people/people';
 import { total, useClaims } from './claims';
 
-// A person's claimed: the sum of their counted (OPEN or SETTLED) claims' amounts.
+// A person's claimed: the sum of their counted (OPEN or SETTLED) claims' amounts; while held, SETTLED only.
 function ClaimedHead() {
   return <th>Claimed</th>;
 }
 
 function Claimed({ sheet, personId }: { sheet: string; personId: number }) {
   const claims = useClaims(sheet);
-  return <td data-testid="person-claimed">{total((claims.data ?? []).filter((c) => c.personId === personId))}</td>;
+  const people = usePeople(sheet);
+  const mine = (claims.data ?? []).filter((c) => c.personId === personId);
+  return <td data-testid="person-claimed">{total(mine, heldIds(people.data))}</td>;
 }
 
 export const contributions = [

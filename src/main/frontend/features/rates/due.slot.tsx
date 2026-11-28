@@ -5,13 +5,14 @@ import { usePeople, type Person } from '../people/people';
 import { useSheetToday } from '../sheet/today';
 import { NA, claimDue, fixed, format, rateOn, useRates, type Rate } from './rates';
 
-/** A person's due-total in hundredths: the sum of their counted (OPEN and SETTLED) claims' already-rounded due
+/** A person's due-total in hundredths: the sum of their counted (OPEN and SETTLED; SETTLED only while held) claims' already-rounded due
  *  figures — a settled claim's fixed figure, else the figure a statement bound it to, otherwise its live due — 0.00
  *  with nothing that counts. It is undefined (n/a) when their grade has no rate in force on the sheet's today, unless
  *  a counted claim keeps a fixed (settled or stated) figure:
  *  then it is the sum of the figures there are. */
 function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined): bigint | undefined {
-  const mine = claims.filter((c) => c.personId === person.id && counts(c));
+  const held = person.held ? new Set([person.id]) : undefined;
+  const mine = claims.filter((c) => c.personId === person.id && counts(c, held));
   const rateToday = rateOn(rates, person.grade, today);
   if (rateToday === undefined && !mine.some(fixed)) return undefined;
   return mine.reduce((s, c) => s + (claimDue(c, person.grade, rates) ?? 0n), 0n);

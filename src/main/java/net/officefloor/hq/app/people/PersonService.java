@@ -84,6 +84,20 @@ public class PersonService {
         return saved;
     }
 
+    /** Put a person on hold, or take them off hold when held: while held, their OPEN claims count in no live total. */
+    @Transactional
+    public Person toggleHold(String sheetId, String user, long id) {
+        sheets.load(sheetId, user);
+        Person person = people.lockByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        Rollup.Snapshot before = rollup.snapshot(sheetId);
+        person.setHeld(!person.isHeld());
+        Person saved = people.saveAndFlush(person);
+        events.publishEvent(PersonChanged.held(user, saved));
+        rollup.audit(sheetId, user, before);
+        return saved;
+    }
+
     /** The name without surrounding spaces; refused when another person on the sheet has it, ignoring case. */
     private String uniqueName(String sheetId, String name, Long exceptId) {
         String trimmed = name.trim();

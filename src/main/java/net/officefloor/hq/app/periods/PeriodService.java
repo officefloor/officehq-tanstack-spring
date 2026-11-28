@@ -84,7 +84,7 @@ public class PeriodService {
         BigDecimal total = BigDecimal.ZERO.setScale(2);
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
-            if (person == null || !c.getStatus().counts() || !period.contains(c.getDate())) continue;
+            if (person == null || !ClaimFigures.countsLive(person, c) || !period.contains(c.getDate())) continue;
             BigDecimal f = figures.figureOf(sheetId, person, c);
             if (f != null) total = total.add(f);
         }

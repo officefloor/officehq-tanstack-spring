@@ -5,8 +5,13 @@ export const GRADES = ['A', 'B', 'C'] as const;
 export type Grade = (typeof GRADES)[number];
 
 /** `version` rises with every saved change; a save carries the version its editor loaded. `retiredFrom` is the
- *  date the person is retired from (null: not retired); a person with one set counts as retired at once. */
-export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null };
+ *  date the person is retired from (null: not retired); a person with one set counts as retired at once. `held`: the
+ *  person is on hold, so their OPEN claims count in no live total (their SETTLED ones still do). */
+export type Person = { id: number; name: string; grade: Grade; version: number; retiredFrom: string | null; held: boolean };
+
+/** The ids of the people on hold. */
+export const heldIds = (people: Person[] | undefined): Set<number> =>
+  new Set((people ?? []).filter((p) => p.held).map((p) => p.id));
 
 export const isRetired = (p: Person) => p.retiredFrom !== null;
 

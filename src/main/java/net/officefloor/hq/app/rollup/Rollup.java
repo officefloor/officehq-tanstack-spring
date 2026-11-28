@@ -65,7 +65,7 @@ public class Rollup {
         BigDecimal dueTotal = zero();
         for (Person p : people.findBySheetIdOrderByIdAsc(sheetId)) {
             List<Claim> counted = all.stream()
-                    .filter(c -> c.getPersonId().equals(p.getId()) && c.getStatus().counts()).toList();
+                    .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c)).toList();
             BigDecimal claimed = zero();
             BigDecimal due = zero();
             boolean anyFixed = false;

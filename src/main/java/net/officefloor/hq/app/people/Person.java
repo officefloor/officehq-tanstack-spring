@@ -34,6 +34,10 @@ public class Person {
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
 
+    /** Whether the person is on hold: while held, their OPEN claims count in no live total. */
+    @Column(name = "held", nullable = false)
+    private boolean held;
+
     /** Raised by the store on every saved change (optimistic locking). */
     @Version
     @Column(name = "version", nullable = false)
@@ -53,6 +57,7 @@ public class Person {
     public Grade getGrade() { return grade; }
     public long getVersion() { return version; }
     public LocalDate getRetiredFrom() { return retiredFrom; }
+    public boolean isHeld() { return held; }
 
     /** Whether the person is retired: a retirement date is set, whatever the date. */
     public boolean isRetired() { return retiredFrom != null; }
@@ -63,4 +68,5 @@ public class Person {
     public void setName(String name) { this.name = name; }
     public void setGrade(Grade grade) { this.grade = grade; }
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
+    public void setHeld(boolean held) { this.held = held; }
 }

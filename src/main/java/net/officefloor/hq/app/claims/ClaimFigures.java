@@ -16,6 +16,13 @@ public class ClaimFigures {
         this.rates = rates;
     }
 
+    /** Whether the claim counts in the live totals (claimed, due-totals, the sheet's totals, a period's total): an OPEN or
+     *  SETTLED claim, except an OPEN one of a person on hold. */
+    public static boolean countsLive(Person person, Claim claim) {
+        if (!claim.getStatus().counts()) return false;
+        return !(person.isHeld() && claim.getStatus() == ClaimStatus.OPEN);
+    }
+
     /** The due fixed when the claim was settled; otherwise the figure its person's latest statement bound it to;
      *  otherwise its live due. Null when that figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {

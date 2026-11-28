@@ -27,10 +27,10 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/sheets/{sheet}/people")
 public class PersonController {
 
-    public record PersonView(long id, String name, Grade grade, long version, String retiredFrom) {
+    public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held) {
         static PersonView of(Person p) {
             return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(),
-                    p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString());
+                    p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld());
         }
     }
 
@@ -76,6 +76,13 @@ public class PersonController {
                              @Valid @RequestBody RetireForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         return PersonView.of(service.retire(sheet, user, id, body.from()));
+    }
+
+    /** Put the person on hold, or take them off hold when held. */
+    @PostMapping("/{id}/hold")
+    public PersonView hold(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return PersonView.of(service.toggleHold(sheet, user, id));
     }
 
     /** A save that raced another save of the same person: refused as edited by someone else. */

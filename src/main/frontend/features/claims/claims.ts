@@ -25,9 +25,11 @@ export type Claim = {
   statedDue: string | null;
 };
 
-/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
-export function counts(c: Claim): boolean {
-  return c.status === 'OPEN' || c.status === 'SETTLED';
+/** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do — except the OPEN
+ *  claims of a person on hold (`held`: the ids of the people on hold). */
+export function counts(c: Claim, held?: Set<number>): boolean {
+  if (c.status === 'SETTLED') return true;
+  return c.status === 'OPEN' && !(held?.has(c.personId) ?? false);
 }
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */
@@ -45,7 +47,7 @@ export function useClaims(sheet: string) {
 export const AMOUNT = /^\d{1,10}(\.\d{1,2})?$/;
 
 /** The sum of the counted claims' amounts, with two decimals; added in whole cents so no rounding creeps in. */
-export function total(claims: Claim[]): string {
-  const cents = claims.filter(counts).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
+export function total(claims: Claim[], held?: Set<number>): string {
+  const cents = claims.filter((c) => counts(c, held)).reduce((sum, c) => sum + Math.round(Number(c.amount) * 100), 0);
   return (cents / 100).toFixed(2);
 }
