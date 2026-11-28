@@ -456,8 +456,13 @@ public class RollupService {
     /** A statement of a person as the store holds the sheet now, as of its today. */
     @Transactional(readOnly = true)
     public Stated stated(String sheetId, Person p) {
-        return stated(p, claims.findBySheetIdOrderByIdDesc(sheetId),
-                chainRates(sheetId), late(sheetId), cutTotals(sheetId).get(p.getId()));
+        List<Claim> sheetClaims = claims.findBySheetIdOrderByIdDesc(sheetId);
+        List<Rate> sheetRates = chainRates(sheetId);
+        Late late = late(sheetId);
+        Map<Long, List<ClaimShare>> shared = sharesOf(sheetId);
+        List<BigDecimal> parts = heldParts(people.findBySheetIdOrderByPositionAscIdAsc(sheetId), sheetClaims, shared,
+                sheetRates, late, late.today()).getOrDefault(p.getId(), List.of());
+        return stated(p, sheetClaims, sheetRates, late, cutTotals(sheetId).get(p.getId()), shared, parts);
     }
 
     /**
@@ -470,6 +475,16 @@ public class RollupService {
 
     /** As above, the due-total held to the cap less the person's cut total (none: no cut). */
     public static Stated stated(Person p, List<Claim> sheetClaims, List<Rate> sheetRates, Late late, BigDecimal cut) {
+        return stated(p, sheetClaims, sheetRates, late, cut, Map.of(), List.of());
+    }
+
+    /**
+     * As above, with the claims' shares: the due-total takes what the person keeps of each of their own
+     * figures (less the holders' parts) plus the parts they hold of others' shared claims, as the
+     * person's due-total shows it.
+     */
+    private static Stated stated(Person p, List<Claim> sheetClaims, List<Rate> sheetRates, Late late, BigDecimal cut,
+            Map<Long, List<ClaimShare>> shared, List<BigDecimal> parts) {
         LocalDate today = late.today();
         List<Claim> counted = sheetClaims.stream()
                 .filter(c -> c.getPersonId().equals(p.getId()) && counts(p, c, today)).toList();
@@ -490,8 +505,15 @@ public class RollupService {
             anyFixed |= fixed(c) != null || ((!Objects.equals(p.gradeOn(c.getDate()), gradeToday)
                     || !c.getDate().isAfter(today)) && figures.get(i) != null);
         }
-        BigDecimal dueTotal = noRateToday && !anyFixed ? null
-                : shown.stream().filter(Objects::nonNull).reduce(zero(), BigDecimal::add);
+        BigDecimal kept = zero();
+        for (int i = 0; i < counted.size(); i++) {
+            BigDecimal own = ownFigure(shown.get(i), shared.get(counted.get(i).getId()));
+            if (own != null) {
+                kept = kept.add(own);
+            }
+        }
+        BigDecimal dueTotal = noRateToday && !anyFixed && parts.isEmpty() ? null
+                : kept.add(parts.stream().reduce(zero(), BigDecimal::add));
         dueTotal = capped(late.settings().capOn(today), cut, dueTotal);
         return new Stated(counted, figures, dueTotal);
     }

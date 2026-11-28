@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { AppHeader } from '../../slots/defs/appHeader';
-import { postJson, putJson } from '../../api/http';
+import { getJsonUnpreviewed, postJson, putJson } from '../../api/http';
+import { asString, useSearchParam } from '../../url/useSearchParam';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { sheetInfoKey, useSheetInfo } from './sheet';
 import type { SheetInfo } from './sheet';
@@ -19,7 +20,15 @@ function SheetToday() {
 function SheetTodayForm() {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
-  const info = useSheetInfo();
+  const previewed = useSheetInfo();
+  // under a preview date the figures follow it, but the sheet's today shown is its real one
+  const [preview] = useSearchParam('preview', asString);
+  const real = useQuery({
+    queryKey: ['sheet', sheet, 'info', 'real', preview],
+    queryFn: () => getJsonUnpreviewed<SheetInfo>(`/api/sheets/${encodeURIComponent(sheet)}`),
+    enabled: sheet !== '' && preview !== '',
+  });
+  const info = preview !== '' ? real : previewed;
   const [date, setDate] = useState('');
   const queryClient = useQueryClient();
   const save = useMutation({

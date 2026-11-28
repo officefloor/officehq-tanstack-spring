@@ -40,6 +40,28 @@ public class AsOfRunner {
     }
 
     /**
+     * The work's result from the sheet's current rows with its today moved to the preview date, within
+     * a transaction that is always rolled back: nothing a change of today does happens, nothing is
+     * stored or audited. Not an as-of view (no {@link AsOfContext}). None when the sheet does not exist.
+     */
+    public <T> Optional<T> preview(String sheetId, LocalDate date, Supplier<T> work) {
+        if (sheets.findById(sheetId).isEmpty()) {
+            return Optional.empty();
+        }
+        ReentrantLock lock = locks.computeIfAbsent(sheetId, k -> new ReentrantLock());
+        lock.lock();
+        try {
+            return Optional.ofNullable(tx.execute(status -> {
+                status.setRollbackOnly();
+                tables.moveToday(sheetId, date);
+                return work.get();
+            }));
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
      * The work's result from the sheet as it stood at the end of the date; none when the sheet does
      * not exist (the work is not run).
      */
