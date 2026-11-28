@@ -55,8 +55,8 @@ public class PersonController {
     @PutMapping("/{id}")
     public PersonView update(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                              @Valid @RequestBody PersonForm body, HttpSession session) {
-        CurrentUser.require(session);
-        return PersonView.of(service.update(sheet, id, body.name(), body.grade()));
+        String user = CurrentUser.require(session);
+        return PersonView.of(service.update(sheet, user, id, body.name(), body.grade()));
     }
 
     /** A save that raced another to the same name is caught by the store's unique key: refused as in use. */

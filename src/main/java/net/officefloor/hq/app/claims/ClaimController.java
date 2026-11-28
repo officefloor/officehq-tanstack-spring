@@ -61,7 +61,7 @@ public class ClaimController {
     @PutMapping("/claims/{id}")
     public ClaimView update(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                             @Valid @RequestBody ClaimForm body, HttpSession session) {
-        CurrentUser.require(session);
-        return ClaimView.of(service.update(sheet, id, body.amountValue(), body.date(), body.note()));
+        String user = CurrentUser.require(session);
+        return ClaimView.of(service.update(sheet, user, id, body.amountValue(), body.date(), body.note()));
     }
 }

@@ -4,8 +4,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.sheet.SheetService;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +19,14 @@ public class ClaimService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final SheetService sheets;
+    private final ApplicationEventPublisher events;
 
-    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets) {
+    public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
+                        ApplicationEventPublisher events) {
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
+        this.events = events;
     }
 
     /** Every claim on the sheet, newest first. */
@@ -34,21 +39,29 @@ public class ClaimService {
     @Transactional
     public Claim add(String sheetId, String user, long personId, BigDecimal amount, String date, String note) {
         sheets.load(sheetId, user);
-        people.findByIdAndSheetId(personId, sheetId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        return claims.saveAndFlush(new Claim(sheetId, personId, amount, dateOr(sheetId, date), noteOf(note)));
+        Person person = personOf(sheetId, personId);
+        Claim saved = claims.saveAndFlush(new Claim(sheetId, personId, amount, dateOr(sheetId, date), noteOf(note)));
+        events.publishEvent(ClaimChanged.added(user, person.getName(), saved));
+        return saved;
     }
 
     /** Change a claim's amount, date and note; a blank date takes the sheet's today. */
     @Transactional
-    public Claim update(String sheetId, long id, BigDecimal amount, String date, String note) {
+    public Claim update(String sheetId, String user, long id, BigDecimal amount, String date, String note) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
         LocalDate on = dateOr(sheetId, date);
         claim.setAmount(amount);
         claim.setDate(on);
         claim.setNote(noteOf(note));
-        return claims.saveAndFlush(claim);
+        Claim saved = claims.saveAndFlush(claim);
+        events.publishEvent(ClaimChanged.edited(user, personOf(sheetId, saved.getPersonId()).getName(), saved));
+        return saved;
+    }
+
+    private Person personOf(String sheetId, long personId) {
+        return people.findByIdAndSheetId(personId, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
     }
 
     private LocalDate dateOr(String sheetId, String date) {
