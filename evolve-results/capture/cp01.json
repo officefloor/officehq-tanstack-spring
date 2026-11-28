@@ -1,0 +1,64 @@
+{
+  "checkpoint": 1,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp01_signin-and-sheet",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "Anyone using the app first signs in by typing a name; there is no password. The signed-in\nname shows on the screen. A sheet is chosen by typing its id and loading it; the active sheet id\nshows on the screen, and everything else in the app is kept per sheet. A sheet that has never been\nloaded before starts empty. Everything happens on the one screen at /.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nAnyone using the app first signs in by typing a name; there is no password. The signed-in\nname shows on the screen. A sheet is chosen by typing its id and loading it; the active sheet id\nshows on the screen, and everything else in the app is kept per sheet. A sheet that has never been\nloaded before starts empty. Everything happens on the one screen at /.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "f264e27527b234307e36055583b5b4a05cfa0f1d",
+  "reset_sha": "",
+  "preagent_sha": "7ba17b46f6647524715ed7547bc66716decd5081",
+  "prev_sha": "7ba17b46f6647524715ed7547bc66716decd5081",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.5187698,
+    "input_tokens": 24,
+    "output_tokens": 8077,
+    "cache_read_tokens": 374949,
+    "cache_creation_tokens": 35268,
+    "num_turns": 12,
+    "duration_ms": 145958,
+    "duration_api_ms": 69458,
+    "model": "claude-opus-5-5",
+    "session_id": "424e1d37-c250-4dc5-abfc-887876332a3e",
+    "stop_reason": "success",
+    "result_text": "I've added sign-in and sheet loading, and `bin/e2e` passes (1 test).\n\n**What it does now**\n- **Sign-in:** before anyone signs in, the top bar shows a name box. Signing in replaces it with \"Signed in as <name>\" (`current-user`) and a sign-out button. Each browser keeps its own signed-in name in its server session, so two users can work on the same sheet at once. A blank name is refused and shows `signin-error`.\n- **Sheets:** once signed in, you type a sheet id and press load. The active id shows in `sheet-current-id` and is kept in the page address (`?sheet=`). The first time an id is loaded the sheet is created empty. Loading any id, including the one already open, re-reads it from the store. Loading without being signed in is refused.\n\n**Choices you may want to check**\n- I added a database table for sheets (`sheet`, created on first load), which records who created each sheet and when.\n- Sheet ids are limited to letters, digits, `.`, `_` and `-`, up to 200 characters. Anything else is refused and shows `sheet-load-error`.\n- I named that error `sheet-load-error` rather than `sheet-error`, because the test helpers already use `sheet-error` for other sheet actions (setting today, archiving, cloning). Keeping them separate stops a failed load from looking like one of those failing.\n- Nothing is written to the audit file; the test doesn't expect any records for this change.\n\n**Where it lives**\n- Server code: `session/` (sign-in endpoints) and `sheet/` (the sheet record and the load endpoint), under `src/main/java/net/officefloor/hq/app/`, plus the migration `V1__sheet.sql`.\n- Front end: a new top bar above the nav (`slots/defs/appBar.ts`, rendered in `routes/__root.tsx`). The sign-in control is in `features/session/` and the sheet loader in `features/sheet/`.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.5187698,
+        "num_turns": 12,
+        "duration_ms": 145958,
+        "duration_api_ms": 69458,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp01.agent.jsonl",
+  "agent_diff_file": "cp01.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
