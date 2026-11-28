@@ -22,7 +22,7 @@ const EMPTY: Form = { amount: '', start: '', every: '', day: '', end: '', sheet:
 
 // One plan: what it makes, whether it is paused, and buttons that pause and resume it (pausing a
 // paused plan or resuming a running one is refused and shows the plan's error), an entry and a save
-// button that change its amount from now on (a bad amount is refused), and its changes, oldest first.
+// button that change its amount from now on and on its DRAFT claims (a bad amount is refused), and its changes, oldest first.
 function PlanItem({ plan: p }: { plan: PlanRow }) {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
@@ -41,7 +41,8 @@ function PlanItem({ plan: p }: { plan: PlanRow }) {
       postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/plans/${p.id}/amount`, { amount: a.trim(), by: user }),
     onSuccess: async () => {
       setAmount('');
-      await queryClient.invalidateQueries({ queryKey: plansKey(sheet) });
+      // the plan's DRAFT claims take the new amount too: the sheet's claims and totals are re-read
+      await queryClient.invalidateQueries({ queryKey: ['sheet', sheet] });
     },
   });
   const runAmount = useRowAction(`plan-${p.id}`, changeAmount);

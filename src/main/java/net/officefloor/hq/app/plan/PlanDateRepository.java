@@ -8,5 +8,7 @@ public interface PlanDateRepository extends JpaRepository<PlanDate, Long> {
 
     List<PlanDate> findBySheetId(String sheetId);
 
+    List<PlanDate> findByPlanIdOrderByOnDateAsc(Long planId);
+
     boolean existsByPlanIdAndOnDate(Long planId, LocalDate onDate);
 }
