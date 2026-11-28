@@ -108,6 +108,10 @@ public class ClaimService {
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+        // the permission matrix: which roles may open, settle or void a claim
+        if (next == ClaimStatus.OPEN) settings.requireMay(sheetId, user, "open");
+        else if (next == ClaimStatus.SETTLED) settings.requireMay(sheetId, user, "settle");
+        else if (next == ClaimStatus.VOID) settings.requireMay(sheetId, user, "void");
         periods.requireOpen(sheetId, claim.getDate());
         if (next == ClaimStatus.PENDING || !claim.getStatus().canBecome(next)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -216,9 +220,8 @@ public class ClaimService {
     public Claim reassign(String sheetId, String user, long id, long toPersonId) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
-        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward moves a claim");
-        }
+        // the permission matrix: which roles may move a claim (blank: a steward's only)
+        settings.requireMay(sheetId, user, "reassign");
         if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot move");
         }

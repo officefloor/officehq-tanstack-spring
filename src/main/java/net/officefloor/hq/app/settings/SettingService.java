@@ -88,6 +88,29 @@ public class SettingService {
         rollup.audit(sheetId, user, before);
     }
 
+    /** Whether the user's role may take {@code action} on the sheet, by its permission setting (blank: the standing rule). */
+    @Transactional(readOnly = true)
+    public boolean may(String sheetId, String user, String action) {
+        Role role = roleOf(sheetId, user);
+        java.util.Set<Role> allowed = value(sheetId, Setting.permOf(action)).filter(v -> !v.isBlank())
+                .map(v -> {
+                    java.util.Set<Role> rs = java.util.EnumSet.noneOf(Role.class);
+                    for (String part : v.split(",")) Role.of(part.trim()).ifPresent(rs::add);
+                    return rs;
+                })
+                .orElseGet(() -> Setting.standingRoles(action));
+        return allowed.contains(role);
+    }
+
+    /** Refused (403, nothing written) unless the user's role may take {@code action}. */
+    @Transactional(readOnly = true)
+    public void requireMay(String sheetId, String user, String action) {
+        if (!may(sheetId, user, action)) {
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.FORBIDDEN,
+                    "the user's role may not " + action);
+        }
+    }
+
     /** The roles the sheet has assigned, by user name. */
     @Transactional(readOnly = true)
     public List<UserRole> roles(String sheetId) {

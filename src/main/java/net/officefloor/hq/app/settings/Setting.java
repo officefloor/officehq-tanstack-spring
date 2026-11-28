@@ -74,6 +74,26 @@ public class Setting {
                 || isGradeTerms(key);
     }
 
+    /** The actions the permission matrix covers: a {@code perm-<action>} setting lists the roles that may take each. */
+    public static final java.util.List<String> PERM_ACTIONS = java.util.List.of("open", "settle", "void", "reassign", "close", "reopen");
+
+    /** The permission setting of an action: a comma separated list of roles; blank: the standing rule. */
+    public static String permOf(String action) {
+        return "perm-" + action;
+    }
+
+    /** Whether a key is an action's permission setting. */
+    public static boolean isPerm(String key) {
+        return PERM_ACTIONS.stream().anyMatch(a -> permOf(a).equals(key));
+    }
+
+    /** The roles that may take an action when its permission setting is blank: reassign and reopen are a steward's;
+     *  the others a clerk's and a steward's. */
+    public static java.util.Set<Role> standingRoles(String action) {
+        return "reassign".equals(action) || "reopen".equals(action)
+                ? java.util.EnumSet.of(Role.STEWARD) : java.util.EnumSet.of(Role.CLERK, Role.STEWARD);
+    }
+
     /** The late percent a sheet starts with. */
     public static final String DEFAULT_LATE_PCT = "0.00";
 

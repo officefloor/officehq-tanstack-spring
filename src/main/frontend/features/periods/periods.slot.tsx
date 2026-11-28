@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { postJson } from '../../api/http';
+import { HttpError, postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { useClaims } from '../claims/claims';
@@ -113,9 +113,11 @@ function Periods({ sheet }: { sheet: string }) {
                 {act.isError && act.variables?.p.id === p.id && (
                   <span data-testid="period-error" role="alert">
                     {' '}
-                    {act.variables.action === 'close'
+                    {act.error instanceof HttpError && act.error.status === 403
+                      ? `Your role is not allowed to ${act.variables.action} a period.`
+                      : act.variables.action === 'close'
                       ? 'This period is already closed.'
-                      : 'Only a steward can reopen a period, and only a closed one.'}
+                      : 'Only a closed period can be reopened.'}
                   </span>
                 )}
               </td>

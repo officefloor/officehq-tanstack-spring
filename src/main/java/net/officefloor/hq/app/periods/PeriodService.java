@@ -13,7 +13,6 @@ import net.officefloor.hq.app.claims.ClaimLogRepository;
 import net.officefloor.hq.app.claims.ClaimRepository;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
-import net.officefloor.hq.app.settings.Role;
 import net.officefloor.hq.app.settings.SettingService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
@@ -86,6 +85,8 @@ public class PeriodService {
         sheets.lock(sheetId);
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
+        // the permission matrix: which roles may close a period
+        settings.requireMay(sheetId, user, "close");
         if (period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is already closed");
         }
@@ -118,9 +119,8 @@ public class PeriodService {
         sheets.lock(sheetId);
         Period period = periods.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such period"));
-        if (settings.roleOf(sheetId, user) != Role.STEWARD) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "only a steward can reopen a period");
-        }
+        // the permission matrix: which roles may reopen a period (blank: a steward's only)
+        settings.requireMay(sheetId, user, "reopen");
         if (!period.isClosed()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "the period is not closed");
         }

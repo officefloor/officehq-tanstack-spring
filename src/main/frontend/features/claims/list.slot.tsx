@@ -258,14 +258,18 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                   ? `This claim is deferred until ${c.deferredUntil}; it cannot be settled before then.`
                   : act.variables.action === 'reassign'
                   ? act.error instanceof HttpError && act.error.status === 403
-                    ? 'Only a steward can move a claim to another person.'
+                    ? 'Your role is not allowed to move a claim to another person.'
                     : act.error instanceof HttpError && act.error.status === 400
                       ? 'Choose the person to move this claim to.'
                       : <>A {c.status} claim, or one dated inside a closed period or after the chosen person&apos;s retirement, cannot be moved.</>
                   : act.variables.action === 'resettle' && act.error instanceof HttpError && act.error.status === 403
                   ? 'Only a steward can re-settle a claim.'
                   : act.error instanceof HttpError && act.error.status === 403
-                  ? c.openedBy === me
+                  ? (act.variables.action === 'open' || act.variables.action === 'void')
+                    ? `Your role is not allowed to ${act.variables.action} a claim.`
+                    : act.variables.action === 'settle' && c.openedBy !== me
+                    ? 'Your role is not allowed to settle a claim.'
+                    : c.openedBy === me
                     ? `You opened this claim, so someone else must ${act.variables.action === 'approve' ? 'approve' : 'settle'} it.`
                     : 'Only a steward can approve or reject a pending claim.'
                   : act.error instanceof HttpError && act.error.status === 400

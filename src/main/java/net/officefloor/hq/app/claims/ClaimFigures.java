@@ -106,7 +106,8 @@ public class ClaimFigures {
         if (status == null || !status.counts()) return false;
         if (claim.deferredOn(today)) return false;
         if (claim.isStated() && status != ClaimStatus.PENDING) return true;
-        return !(status.isOpen() && person.heldOn(claim.getDate()));
+        // a hold sets aside only a claim that is still open
+        return !(status.isOpen() && claim.getStatus().isOpen() && person.heldOn(claim.getDate()));
     }
 
     /** The claim's due: the due fixed when it was settled (its late charge frozen in); otherwise its {@link #boundFigureOf

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { getJson } from '../../api/http';
-import { counts, type Claim, type ClaimStatus, type Held } from '../claims/claims';
+import { counts, isOpen, type Claim, type ClaimStatus, type Held } from '../claims/claims';
 import { gradesOf, heldOf, type Person } from '../people/people';
 import { claimDue, format, hundredths, type Late, type Rate, type OnDate } from '../rates/rates';
 
@@ -52,7 +52,8 @@ export function statusAt(c: Claim, end: string): ClaimStatus | undefined {
  *  the period's last day ({@link statusAt}); not at all when it was added after. */
 export function countsInPeriod(c: Claim, p: Period, held: Held): boolean {
   const status = statusAt(c, p.to);
-  return status !== undefined && counts({ ...c, status }, held);
+  // a hold sets aside only a claim that is still open
+  return status !== undefined && counts({ ...c, status }, isOpen(c) ? held : undefined);
 }
 
 /** A person's due-total for a period, in hundredths: once closed, the figure fixed for them then (0 for a person

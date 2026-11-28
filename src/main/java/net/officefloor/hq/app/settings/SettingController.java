@@ -72,6 +72,9 @@ public class SettingController {
         values.put(Setting.LATE_PCT, service.value(sheet, Setting.LATE_PCT).orElse(Setting.DEFAULT_LATE_PCT));
         values.put(Setting.POLICY_DATE, service.value(sheet, Setting.POLICY_DATE).orElse(null));
         values.put(Setting.PERIOD_NUMBERING_FROM, service.value(sheet, Setting.PERIOD_NUMBERING_FROM).orElse(null));
+        for (String action : Setting.PERM_ACTIONS) {
+            values.put(Setting.permOf(action), service.value(sheet, Setting.permOf(action)).orElse(null));
+        }
         Map<String, List<DatedView>> dated = new TreeMap<>();
         for (DatedSetting d : service.history(sheet)) {
             dated.computeIfAbsent(d.getKey(), k -> new java.util.ArrayList<>())
@@ -86,7 +89,7 @@ public class SettingController {
         String user = CurrentUser.require(session);
         if (!Setting.CLERK_LIMIT.equals(key) && !Setting.CAP.equals(key) && !Setting.PROOF_THRESHOLD.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)
                 && !Setting.LATE_PCT.equals(key) && !Setting.POLICY_DATE.equals(key)
-                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.isGradeTerms(key)) {
+                && !Setting.PERIOD_NUMBERING_FROM.equals(key) && !Setting.isGradeTerms(key) && !Setting.isPerm(key)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
         }
         String raw = body.value() == null ? "" : body.value().trim();
@@ -125,6 +128,21 @@ public class SettingController {
                 }
             }
             service.set(sheet, user, key, date, from);
+            return settings(sheet, session);
+        }
+        // an action's permission is a comma separated list of roles (clerk, steward), or blank (the standing rule)
+        if (Setting.isPerm(key)) {
+            java.util.LinkedHashSet<String> roles = new java.util.LinkedHashSet<>();
+            if (!raw.isEmpty()) {
+                for (String part : raw.split(",", -1)) {
+                    String label = part.trim();
+                    if (Role.of(label).isEmpty()) {
+                        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a permission lists roles: clerk, steward");
+                    }
+                    roles.add(label);
+                }
+            }
+            service.set(sheet, user, key, roles.isEmpty() ? null : String.join(",", roles), from);
             return settings(sheet, session);
         }
         // the floor always has a value: an amount with up to two decimals

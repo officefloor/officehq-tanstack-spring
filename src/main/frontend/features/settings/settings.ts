@@ -26,7 +26,13 @@ export function valueOn(settings: Settings | undefined, key: string, date: strin
 /** A role the sheet gives a user name; a name with none is a clerk. */
 export type RoleRow = { user: string; role: string };
 
-export const SETTING_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from'] as const;
+/** The permission matrix: for each action, the roles that may take it (blank: the standing rule). */
+export const PERM_KEYS = ['perm-open', 'perm-settle', 'perm-void', 'perm-reassign', 'perm-close', 'perm-reopen'] as const;
+
+export const SETTING_KEYS = ['clerk-limit', 'cap', 'proof-threshold', 'floor', 'terms', 'terms-A', 'terms-B', 'terms-C', 'late-pct', 'policy-date', 'period-numbering-from', ...PERM_KEYS] as const;
+
+/** A permission the form accepts: blank (the standing rule) or a comma separated list of roles. */
+export const PERM = /^(\s*(clerk|steward)\s*(,\s*(clerk|steward)\s*)*)?$/;
 
 /** The floor a sheet starts with. */
 export const DEFAULT_FLOOR = '1.00';

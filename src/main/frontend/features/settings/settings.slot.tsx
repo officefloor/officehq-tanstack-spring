@@ -14,6 +14,7 @@ import {
   LIMIT,
   CAP,
   PROOF_THRESHOLD,
+  PERM,
   DATED_KEYS,
   ROLES,
   SETTING_KEYS,
@@ -29,13 +30,13 @@ import {
 
 type Key = (typeof SETTING_KEYS)[number];
 type Fields = Record<Key, string>;
-const EMPTY: Fields = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '' };
+const EMPTY: Fields = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '', 'policy-date': '', 'period-numbering-from': '', 'perm-open': '', 'perm-settle': '', 'perm-void': '', 'perm-reassign': '', 'perm-close': '', 'perm-reopen': '' };
 type DatedKey = (typeof DATED_KEYS)[number];
 const isDated = (k: Key): k is DatedKey => (DATED_KEYS as readonly string[]).includes(k);
 /** A from-date the form accepts: blank (the sheet's today) or a date YYYY-MM-DD. */
 const FROM = /^(\d{4}-\d{2}-\d{2})?$/;
 const NO_FROM: Record<DatedKey, string> = { 'clerk-limit': '', cap: '', 'proof-threshold': '', floor: '', terms: '', 'terms-A': '', 'terms-B': '', 'terms-C': '', 'late-pct': '' };
-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM };
+const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, cap: CAP, 'proof-threshold': PROOF_THRESHOLD, floor: FLOOR, terms: TERMS, 'terms-A': GRADE_TERMS, 'terms-B': GRADE_TERMS, 'terms-C': GRADE_TERMS, 'late-pct': LATE_PCT, 'policy-date': POLICY_DATE, 'period-numbering-from': PERIOD_NUMBERING_FROM, 'perm-open': PERM, 'perm-settle': PERM, 'perm-void': PERM, 'perm-reassign': PERM, 'perm-close': PERM, 'perm-reopen': PERM };
 const DEFAULTS: Record<Key, string | null> = {
   'clerk-limit': null,
   cap: null,
@@ -48,6 +49,12 @@ const DEFAULTS: Record<Key, string | null> = {
   'late-pct': DEFAULT_LATE_PCT,
   'policy-date': null,
   'period-numbering-from': null,
+  'perm-open': null,
+  'perm-settle': null,
+  'perm-void': null,
+  'perm-reassign': null,
+  'perm-close': null,
+  'perm-reopen': null,
 };
 
 // The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit), the cap (the most a
@@ -155,12 +162,21 @@ function SettingsPanel({ sheet }: { sheet: string }) {
         {field('late-pct', 'Late percent', '0.00')}
         {field('policy-date', 'Policy date', 'YYYY-MM-DD (blank: today)')}
         {field('period-numbering-from', 'Period numbering from', 'YYYY-MM-DD (blank: off)')}
+        <fieldset>
+          <legend>Permissions (roles, comma separated; blank: open, settle, void and close by clerk and steward, reassign and reopen by steward)</legend>
+          {field('perm-open', 'Open', 'clerk,steward')}
+          {field('perm-settle', 'Settle', 'clerk,steward')}
+          {field('perm-void', 'Void', 'clerk,steward')}
+          {field('perm-reassign', 'Reassign', 'steward')}
+          {field('perm-close', 'Close period', 'clerk,steward')}
+          {field('perm-reopen', 'Reopen period', 'steward')}
+        </fieldset>
         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
           Save settings
         </button>
         {save.isError && (
           <span data-testid="settings-error" role="alert">
-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), and any from-date as YYYY-MM-DD (blank: today).
+            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a cap with up to two decimals (blank: no cap), a proof threshold with up to two decimals (blank: none), a floor with up to two decimals, terms as a whole number of days, a grade's terms as a whole number of days (blank: the sheet's terms), a late percent with up to two decimals, a policy date as YYYY-MM-DD (blank: today), a period-numbering-from date as YYYY-MM-DD (blank: off), each permission as roles (clerk, steward) separated by commas (blank: the standing rule), and any from-date as YYYY-MM-DD (blank: today).
           </span>
         )}
       </form>
