@@ -5,7 +5,7 @@ import { PersonColumnHeads, PersonColumns } from '../../slots/defs/personColumns
 import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { peopleKey, usePeople } from '../people/people';
+import { peopleKey, shownName, usePeople } from '../people/people';
 import type { Person } from '../people/people';
 import { useClaims } from '../claims/claims';
 import { equalShares, sumKnown, weightedSum } from '../rates/rates';
@@ -70,11 +70,12 @@ function PersonPatrons({ person }: { person: Person }) {
   const named = (person.patronIds ?? [])
     .map((id) => everyone.find((p) => p.id === id))
     .filter((p): p is Person => p !== undefined);
+  const today = useSheetToday();
   const shares = equalShares(named.length);
   const patrons: Patron[] = named.map((p, i) => ({ person: p, share: shares[i] }));
   const shown = [...patrons]
     .sort((a, b) => (a.person.name < b.person.name ? -1 : a.person.name > b.person.name ? 1 : 0))
-    .map((p) => `${p.person.name} ${p.share}`);
+    .map((p) => `${shownName(p.person, today)} ${p.share}`);
 
   const add = useMutation({
     mutationFn: (patronId: string) =>

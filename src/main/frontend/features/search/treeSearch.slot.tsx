@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { getJsonLive } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { nameKey } from '../people/people';
+import { nameKey, shownName } from '../people/people';
 import type { Person } from '../people/people';
 import type { Claim } from '../claims/claims';
 import { ratesOn } from '../rates/rates';
@@ -38,7 +38,7 @@ async function linesOf(id: string, text: string): Promise<Line[]> {
   const byGrade = ratesOn(rates, info.today);
   return people
     .filter((p) => matches(p, text))
-    .map((p) => ({ key: `${id}/${p.id}`, text: `${id} ${p.name} ${personDueTotal(p, claims, rates, byGrade, info.floor, late)}` }));
+    .map((p) => ({ key: `${id}/${p.id}`, text: `${id} ${shownName(p, info.today)} ${personDueTotal(p, claims, rates, byGrade, info.floor, late)}` }));
 }
 
 function TreeSearch() {

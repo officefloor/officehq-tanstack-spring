@@ -72,6 +72,13 @@ export function gradeOn(person: Pick<Person, 'grade' | 'grades'>, date: string):
   return best?.grade;
 }
 
+/** A person's name as the screen shows it: "<name> (<grade in force on the date>)". Exports, audit
+ *  lines, the import and paste boxes and the selects of names use the plain name instead. */
+export function shownName(person: Pick<Person, 'name' | 'grade' | 'grades'>, date: string): string {
+  const grade = gradeOn(person, date);
+  return grade ? `${person.name} (${grade})` : person.name;
+}
+
 export const GRADES = ['A', 'B', 'C'] as const;
 
 export const peopleKey = (sheet: string) => ['sheet', sheet, 'people'] as const;

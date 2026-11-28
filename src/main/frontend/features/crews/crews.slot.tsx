@@ -5,7 +5,8 @@ import { useSubmitOnce } from '../../query/submitOnce';
 import { HomeMain } from '../../slots/defs/homeMain';
 import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { usePeople } from '../people/people';
+import { shownName, usePeople } from '../people/people';
+import { useSheetToday } from '../sheet/sheet';
 import { crewsKey, useCrews } from './crews';
 import { poolsKey } from '../pools/pools';
 import type { CrewRow } from './crews';
@@ -106,6 +107,9 @@ function CrewItem({ crew }: { crew: CrewRow }) {
   const queryClient = useQueryClient();
   const people = usePeople();
   const [member, setMember] = useState('');
+  const today = useSheetToday();
+  const leadPerson = (people.data ?? []).find((p) => p.id === crew.leadId);
+  const leadShown = leadPerson ? shownName(leadPerson, today) : crew.lead;
 
   const add = useMutation({
     mutationFn: (m: string) =>
@@ -131,7 +135,7 @@ function CrewItem({ crew }: { crew: CrewRow }) {
 
   return (
     <li data-testid={`crew-row-${crew.name}`}>
-      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{crew.lead}</span>, due-total{' '}
+      <strong data-testid="crew-name">{crew.name}</strong> — lead <span data-testid="crew-lead">{leadShown}</span>, due-total{' '}
       <span data-testid="crew-due-total">{fig(crew.dueTotal)}</span>
       <ul>
         {crew.members.map((m) => (

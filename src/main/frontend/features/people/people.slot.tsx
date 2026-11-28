@@ -6,7 +6,7 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { HttpError, getJson, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES, SORT_KEYS, gradeOn, nameKey, peopleKey, usePeople, useShowRetired, useSortBy } from './people';
+import { GRADES, SORT_KEYS, gradeOn, nameKey, shownName, peopleKey, usePeople, useShowRetired, useSortBy } from './people';
 import type { SortKey } from './people';
 import { personDueTotal } from '../rates/rates.slot';
 import { useRateByGrade, useRates } from '../rates/rates';
@@ -292,7 +292,7 @@ function PeoplePanel() {
           // person's row element, so it belongs to that person)
           <tbody key={p.id} data-testid={`person-row-${p.id}`}>
             <tr>
-              <td data-testid="person-name">{p.name}</td>
+              <td data-testid="person-name">{shownName(p, today)}</td>
               <td data-testid="person-grade">{gradeOn(p, today)}</td>
               {!hiddenColumns.has('terms') && <td data-testid="person-terms">{termsText(p)}</td>}
               {!hiddenColumns.has('contact') && <td data-testid="person-contact">{p.contact ?? ''}</td>}
