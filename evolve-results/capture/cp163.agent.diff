@@ -1,0 +1,44 @@
+diff --git a/src/main/frontend/features/statements/statements.slot.tsx b/src/main/frontend/features/statements/statements.slot.tsx
+index 466c260b..b1f95da9 100644
+--- a/src/main/frontend/features/statements/statements.slot.tsx
++++ b/src/main/frontend/features/statements/statements.slot.tsx
+@@ -17,6 +17,7 @@ import { useFig } from '../locale/locale';
+ // statement's due-total and its date. A steward can cancel the last statement: the claims it bound
+ // are live again and the row shows the statement before it. A merge or a transfer carries the
+ // other person's statements to the receiving person, before their own (their last stays theirs).
++// The row also lists every standing statement, one line each, oldest first by date: <date> <due-total>.
+ 
+ function StatementHeads() {
+   return (
+@@ -24,6 +25,7 @@ function StatementHeads() {
+       <th>Statements</th>
+       <th>Stated total</th>
+       <th>Stated on</th>
++      <th>Statement lines</th>
+       <th />
+     </>
+   );
+@@ -68,11 +70,23 @@ function PersonStatements({ person }: { person: Person }) {
+ 
+   const mine = (statements.data ?? []).filter((s) => s.personId === person.id);
+   const last = mine.length > 0 ? mine[mine.length - 1] : undefined;
++  // one line per standing statement, oldest first by its date; a tie keeps the order they stand in
++  const lines = mine
++    .map((s, i) => ({ s, i }))
++    .sort((a, b) => (a.s.date < b.s.date ? -1 : a.s.date > b.s.date ? 1 : a.i - b.i))
++    .map(({ s }) => s);
+   return (
+     <>
+       <Col k="statement-count"><td data-testid="person-statement-count">{statements.isSuccess ? mine.length : ''}</td></Col>
+       <Col k="stated-total"><td data-testid="person-stated-total">{fig(last?.dueTotal ?? '')}</td></Col>
+       <Col k="statement-date"><td data-testid="person-statement-date">{last?.date ?? ''}</td></Col>
++      <td data-testid="person-statement-lines">
++        {lines.map((s) => (
++          <div key={s.id} data-testid="person-statement-line-line">
++            {s.date} {fig(s.dueTotal)}
++          </div>
++        ))}
++      </td>
+       <td>
+         <input
+           data-testid="person-statement-asof"
