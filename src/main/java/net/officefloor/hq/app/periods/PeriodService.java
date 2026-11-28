@@ -71,7 +71,7 @@ public class PeriodService {
         return saved;
     }
 
-    /** Close a period, fixing its due-total now: the figures of the counted claims dated inside it (an n/a figure adding
+    /** Close a period, fixing each person's due-total for it now, and its own (their sum): the figures of the counted claims dated inside it (an n/a figure adding
      *  nothing). Refused (409, nothing written) when it is already closed. */
     @Transactional
     public Period close(String sheetId, String user, long id) {
@@ -85,14 +85,16 @@ public class PeriodService {
         }
         Map<Long, Person> byId = people.findBySheetIdOrderByIdAsc(sheetId).stream()
                 .collect(Collectors.toMap(Person::getId, Function.identity()));
-        BigDecimal total = BigDecimal.ZERO.setScale(2);
+        Map<Long, BigDecimal> totals = new java.util.LinkedHashMap<>();
+        for (Person person : byId.values()) totals.put(person.getId(), BigDecimal.ZERO.setScale(2));
         for (Claim c : claims.findBySheetIdOrderByIdDesc(sheetId)) {
             Person person = byId.get(c.getPersonId());
             if (person == null || !ClaimFigures.countsLive(person, c) || !period.contains(c.getDate())) continue;
             BigDecimal f = figures.figureOf(sheetId, person, c);
-            if (f != null) total = total.add(f);
+            if (f != null) totals.merge(person.getId(), f, BigDecimal::add);
         }
-        period.close(total.setScale(2));
+        totals.replaceAll((k, v) -> v.setScale(2));
+        period.close(totals);
         Period saved = periods.saveAndFlush(period);
         events.publishEvent(PeriodChanged.closed(user, saved));
         return saved;

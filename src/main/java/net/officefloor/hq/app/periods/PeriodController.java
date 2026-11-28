@@ -9,6 +9,8 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import net.officefloor.hq.app.session.CurrentUser;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -27,11 +29,15 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/sheets/{sheet}/periods")
 public class PeriodController {
 
-    /** A period as the screen shows it, its dates as YYYY-MM-DD; when closed, its due-total fixed then. */
-    public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal) {
+    /** A period as the screen shows it, its dates as YYYY-MM-DD; when closed, its due-total and each person's (by
+     *  person id) fixed then. */
+    public record PeriodView(long id, String name, String from, String to, boolean closed, String closedTotal,
+                             Map<Long, String> closedFigures) {
         static PeriodView of(Period p) {
+            Map<Long, String> figures = new TreeMap<>();
+            p.getClosedFigures().forEach((person, f) -> figures.put(person, f.setScale(2).toPlainString()));
             return new PeriodView(p.getId(), p.getName(), p.getFrom().toString(), p.getTo().toString(), p.isClosed(),
-                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString());
+                    p.getClosedTotal() == null ? null : p.getClosedTotal().setScale(2).toPlainString(), figures);
         }
     }
 

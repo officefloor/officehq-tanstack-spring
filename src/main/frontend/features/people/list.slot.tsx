@@ -17,7 +17,7 @@ function PeopleList({ sheet }: { sheet: string }) {
         <tr>
           <th>Name</th>
           <th>Grade</th>
-          <PeopleHead.Slot />
+          <PeopleHead.Slot sheet={sheet} />
           <th />
         </tr>
       </thead>

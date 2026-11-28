@@ -1,6 +1,11 @@
 package net.officefloor.hq.app.periods;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -8,6 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.Map;
 
 /** A period of a sheet: a name unique on the sheet, and a from and to date, both inclusive. */
 @Entity
@@ -37,6 +44,13 @@ public class Period {
     @Column(name = "closed_total", precision = 14, scale = 2)
     private BigDecimal closedTotal;
 
+    /** Each person's due-total for the period, fixed when it was closed (by person id); empty while it is open. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "period_person_total", joinColumns = @JoinColumn(name = "period_id"))
+    @MapKeyColumn(name = "person_id")
+    @Column(name = "total", precision = 14, scale = 2)
+    private Map<Long, BigDecimal> closedFigures = new HashMap<>();
+
     protected Period() {}
 
     public Period(String sheetId, String name, LocalDate from, LocalDate to) {
@@ -53,17 +67,21 @@ public class Period {
     public LocalDate getTo() { return to; }
     public boolean isClosed() { return closed; }
     public BigDecimal getClosedTotal() { return closedTotal; }
+    public Map<Long, BigDecimal> getClosedFigures() { return closedFigures; }
 
-    /** Close the period, fixing its due-total at {@code total}. */
-    public void close(BigDecimal total) {
+    /** Close the period, fixing each person's due-total for it (by person id) and its own, their sum. */
+    public void close(Map<Long, BigDecimal> figures) {
         this.closed = true;
-        this.closedTotal = total;
+        this.closedFigures.clear();
+        this.closedFigures.putAll(figures);
+        this.closedTotal = figures.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add).setScale(2);
     }
 
     /** Reopen the period: its due-total is live again. */
     public void reopen() {
         this.closed = false;
         this.closedTotal = null;
+        this.closedFigures.clear();
     }
 
     /** Whether {@code date} falls in this period, from and to inclusive. */
