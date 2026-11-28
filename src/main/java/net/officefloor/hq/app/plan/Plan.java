@@ -46,6 +46,10 @@ public class Plan {
     @Column(name = "end_date", nullable = false)
     private LocalDate endDate;
 
+    /** A descendant sheet the plan's claims are made on, for the person of the same name; none: its own sheet. */
+    @Column(name = "target_sheet_id")
+    private String targetSheetId;
+
     protected Plan() {
     }
 
@@ -58,6 +62,17 @@ public class Plan {
         this.everyDays = everyDays;
         this.dayOfMonth = dayOfMonth;
         this.endDate = endDate;
+    }
+
+    public Plan(String sheetId, Long personId, BigDecimal amount, LocalDate startDate, Integer everyDays,
+            Integer dayOfMonth, LocalDate endDate, String targetSheetId) {
+        this(sheetId, personId, amount, startDate, everyDays, dayOfMonth, endDate);
+        this.targetSheetId = targetSheetId;
+    }
+
+    /** The descendant sheet the plan's claims are made on; none: its own sheet. */
+    public String getTargetSheetId() {
+        return targetSheetId;
     }
 
     public Long getId() {

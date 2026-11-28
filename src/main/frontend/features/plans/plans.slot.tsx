@@ -13,11 +13,12 @@ import type { PlanRow } from './plans';
 
 // Plans: under a person's row, their plans (each with how many claims it has made so far) and a form
 // that adds one — an amount, a start (blank: the sheet's today), every N days or a day of the month
-// (monthly; one of the two) and an end. A generate
+// (monthly; one of the two), an end and optionally a descendant sheet (its claims are then made for the
+// person of the same name on that sheet; a sheet that is not a descendant is refused). A generate
 // button on the screen makes (skipping plan dates a pause covers) the plans' due DRAFT claims and shows how many were made.
 
-type Form = { amount: string; start: string; every: string; day: string; end: string };
-const EMPTY: Form = { amount: '', start: '', every: '', day: '', end: '' };
+type Form = { amount: string; start: string; every: string; day: string; end: string; sheet: string };
+const EMPTY: Form = { amount: '', start: '', every: '', day: '', end: '', sheet: '' };
 
 // One plan: what it makes, whether it is paused, and buttons that pause and resume it (pausing a
 // paused plan or resuming a running one is refused and shows the plan's error), an entry and a save
@@ -46,7 +47,8 @@ function PlanItem({ plan: p }: { plan: PlanRow }) {
   const runAmount = useRowAction(`plan-${p.id}`, changeAmount);
   return (
     <li data-testid={`plan-row-${p.id}`}>
-      Plan {p.amount} from {p.start} {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end};
+      Plan {p.amount} from {p.start} {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end}
+      {p.sheet ? ` on sheet ${p.sheet}` : ''};
       made{' '}
       <span data-testid="plan-generated">{p.generated}</span>; next{' '}
       <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>; paused{' '}
@@ -97,6 +99,7 @@ function PersonPlans({ person }: { person: Person }) {
         every: f.every.trim(),
         day: f.day.trim(),
         end: f.end.trim(),
+        sheet: f.sheet.trim(),
         by: user,
       }),
     onSuccess: async () => {
@@ -124,11 +127,12 @@ function PersonPlans({ person }: { person: Person }) {
       <input data-testid="plan-form-every" placeholder="every N days" value={form.every} onChange={change('every')} />
       <input data-testid="plan-form-day" placeholder="or day of month 1-31" value={form.day} onChange={change('day')} />
       <input data-testid="plan-form-end" placeholder="end yyyy-mm-dd" value={form.end} onChange={change('end')} />
+      <input data-testid="plan-form-sheet" placeholder="descendant sheet (optional)" value={form.sheet} onChange={change('sheet')} />
       <button type="button" data-testid="plan-form-submit" disabled={add.isPending} onClick={() => run(form)}>
         Add plan
       </button>
       {add.isError && (
-        <span data-testid="plan-error"> The plan could not be added (check the amount, interval or day of the month, and dates).</span>
+        <span data-testid="plan-error"> The plan could not be added (check the amount, interval or day of the month, dates and sheet).</span>
       )}
     </div>
   );

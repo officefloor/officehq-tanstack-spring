@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 import java.util.Map;
 import net.officefloor.hq.app.Audit;
@@ -13,6 +15,8 @@ import net.officefloor.hq.app.claim.ClaimService;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
 import net.officefloor.hq.app.role.RoleService;
+import net.officefloor.hq.app.sheet.Sheet;
+import net.officefloor.hq.app.sheet.SheetRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -29,6 +33,9 @@ import org.springframework.web.server.ResponseStatusException;
  * Each claim is made in its own transaction, so a date the form refuses changes nothing and is tried
  * again next time. A plan date on or after the day a plan was paused and before the day it was
  * resumed is skipped for good: nothing is made for it and it is left out of the plan's next dates.
+ * A plan naming one of the sheet's descendants makes its claims on that sheet instead, for the person
+ * of the same name there (nothing when there is none), by that sheet's rules and in its audit; the
+ * plan's dates and count are still kept on the plan's own sheet.
  */
 @Service
 public class PlanService {
@@ -45,13 +52,15 @@ public class PlanService {
     private final PersonRepository people;
     private final ClaimService claims;
     private final SheetService sheets;
+    private final SheetRepository sheetStore;
     private final RoleService roles;
     private final Audit audit;
     private final TransactionTemplate transactions;
 
     public PlanService(PlanRepository plans, PlanDateRepository dates, PlanPauseRepository pauses,
             PlanChangeRepository changes, PersonRepository people, ClaimService claims,
-            SheetService sheets, RoleService roles, Audit audit, PlatformTransactionManager transactionManager) {
+            SheetService sheets, SheetRepository sheetStore, RoleService roles, Audit audit,
+            PlatformTransactionManager transactionManager) {
         this.plans = plans;
         this.dates = dates;
         this.pauses = pauses;
@@ -59,6 +68,7 @@ public class PlanService {
         this.people = people;
         this.claims = claims;
         this.sheets = sheets;
+        this.sheetStore = sheetStore;
         this.roles = roles;
         this.audit = audit;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -165,11 +175,18 @@ public class PlanService {
     /**
      * Add a plan to a person. A missing start takes the sheet's today; an end before the start, a
      * negative amount, an interval below 1, a day of the month outside 1 to 31, or not exactly one of
-     * interval and day is refused (409).
+     * interval and day, or a named sheet that is not one of the sheet's descendants is refused (409).
      */
     @Transactional
     public Plan add(String sheetId, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
             LocalDate end, String by) {
+        return add(sheetId, personId, amount, start, every, day, end, null, by);
+    }
+
+    /** Add a plan, as above, whose claims are made on a descendant sheet (none: its own sheet). */
+    @Transactional
+    public Plan add(String sheetId, Long personId, BigDecimal amount, LocalDate start, Integer every, Integer day,
+            LocalDate end, String target, String by) {
         Person person = people.findByIdAndSheetId(personId, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         LocalDate from = start != null ? start : sheets.today(sheetId);
@@ -188,11 +205,32 @@ public class PlanService {
         if (end.isBefore(from)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan cannot end before it starts");
         }
-        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount, from, every, day, end));
-        audit.change("PLAN_ADDED", sheetId, by, "name", person.getName(),
+        if (target != null && !isDescendant(target, sheetId)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "a plan's sheet must be one of this sheet's descendants");
+        }
+        Plan saved = plans.saveAndFlush(new Plan(sheetId, personId, amount, from, every, day, end, target));
+        List<Object> fields = new ArrayList<>(List.of("name", person.getName(),
                 "amount", amount.setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                "start", from, every != null ? "every" : "day", every != null ? every : day, "end", end);
+                "start", from, every != null ? "every" : "day", every != null ? every : day, "end", end));
+        if (target != null) {
+            fields.add("sheet");
+            fields.add(target);
+        }
+        audit.change("PLAN_ADDED", sheetId, by, fields.toArray());
         return saved;
+    }
+
+    /** Whether {@code sheetId} lies down {@code ancestorId}'s children: {@code ancestorId} is up its parent chain. */
+    private boolean isDescendant(String sheetId, String ancestorId) {
+        Set<String> seen = new HashSet<>();
+        String up = sheetStore.findById(sheetId).map(Sheet::getParent).orElse(null);
+        while (up != null && seen.add(up)) {
+            if (up.equals(ancestorId)) {
+                return true;
+            }
+            up = sheetStore.findById(up).map(Sheet::getParent).orElse(null);
+        }
+        return false;
     }
 
     /** Make the plans' due claims: how many were made (none for a viewer or an archived sheet). */
@@ -205,6 +243,19 @@ public class PlanService {
         Map<Long, List<PlanPause>> paused = pausesBySheet(sheetId);
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
             List<PlanPause> mine = paused.getOrDefault(plan.getId(), List.of());
+            String target = sheetId;
+            Long personId = plan.getPersonId();
+            if (plan.getTargetSheetId() != null) {
+                target = plan.getTargetSheetId();
+                String name = people.findByIdAndSheetId(plan.getPersonId(), sheetId).map(Person::getName).orElse(null);
+                personId = name == null || sheets.isArchived(target) ? null
+                        : people.findBySheetIdAndNameIgnoreCase(target, name).map(Person::getId).orElse(null);
+                if (personId == null) {
+                    continue;
+                }
+            }
+            String claimSheet = target;
+            Long claimPerson = personId;
             LocalDate last = plan.getEndDate().isBefore(today) ? plan.getEndDate() : today;
             for (LocalDate on : plan.datesUpTo(last)) {
                 if (skipped(mine, on) || dates.existsByPlanIdAndOnDate(plan.getId(), on)) {
@@ -213,7 +264,7 @@ public class PlanService {
                 LocalDate day = on;
                 try {
                     transactions.executeWithoutResult(tx -> {
-                        Claim claim = claims.add(sheetId, plan.getPersonId(), plan.getAmount(), day, "", by);
+                        Claim claim = claims.add(claimSheet, claimPerson, plan.getAmount(), day, "", by);
                         dates.saveAndFlush(new PlanDate(sheetId, plan.getId(), day, claim.getId()));
                     });
                     made++;

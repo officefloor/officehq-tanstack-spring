@@ -29,14 +29,15 @@ public class PlanController {
 
     /** A plan as the screen shows it, with how many claims it has made so far and its next plan dates. */
     public record PlanView(Long id, Long personId, String amount, String start, Integer every, Integer day,
-            String end, long generated, List<String> nextDates, boolean paused, List<ChangeView> changes) {
+            String end, long generated, List<String> nextDates, boolean paused, List<ChangeView> changes,
+            String sheet) {
         static PlanView of(Plan p, long generated, List<LocalDate> nextDates, boolean paused,
                 List<PlanChange> changes) {
             return new PlanView(p.getId(), p.getPersonId(),
                     p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated,
                     nextDates.stream().map(LocalDate::toString).toList(), paused,
-                    changes.stream().map(ChangeView::of).toList());
+                    changes.stream().map(ChangeView::of).toList(), p.getTargetSheetId());
         }
     }
 
@@ -65,10 +66,15 @@ public class PlanController {
             @Pattern(regexp = "\\s*(\\d{1,6})?\\s*") String every,
             @Pattern(regexp = "\\s*(\\d{1,6})?\\s*") String day,
             @NotBlank @Size(max = 20) String end,
+            @Size(max = 100) String sheet,
             @NotBlank @Size(max = 100) String by) {
 
         BigDecimal amountValue() {
             return new BigDecimal(amount.trim()).setScale(2, RoundingMode.UNNECESSARY);
+        }
+
+        String sheetValue() {
+            return sheet == null || sheet.isBlank() ? null : sheet.trim();
         }
 
         Integer everyValue() {
@@ -127,7 +133,7 @@ public class PlanController {
     public PlanView add(@PathVariable @NotBlank @Size(max = 100) String sheet, @PathVariable Long personId,
             @Valid @RequestBody PlanForm body) {
         Plan p = service.add(sheet.trim(), personId, body.amountValue(), body.startValue(), body.everyValue(),
-                body.dayValue(), body.endValue(), body.by().trim());
+                body.dayValue(), body.endValue(), body.sheetValue(), body.by().trim());
         return PlanView.of(p, 0, List.of(), false, List.of());
     }
 
