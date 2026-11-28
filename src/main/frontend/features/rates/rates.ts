@@ -8,9 +8,10 @@ import type { Late } from '../sheet/sheet';
 /**
  * A grade's rate, applying from its from-date (null: from the beginning of time) through its to-date
  * (null: with no end). Its level is 0 (or absent) for the sheet's own rate, else how many sheets up the
- * parent chain it is inherited from (1 to 3).
+ * parent chain it is inherited from (1 to 3). Its version is how many versions it has; it shows the
+ * newest, the one in force.
  */
-export type Rate = { grade: string; pct: string; from: string | null; to: string | null; level?: number };
+export type Rate = { grade: string; pct: string; from: string | null; to: string | null; level?: number; version?: number };
 
 /** How many sheets up the parent chain a grade's rate is looked for. */
 const PARENT_LEVELS = 3;

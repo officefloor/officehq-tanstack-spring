@@ -39,6 +39,10 @@ public class Rate {
     @Column(name = "to_date")
     private LocalDate toDate;
 
+    /** How many versions the rate has: this, its newest, and those it replaced (1 when set once). */
+    @Column(name = "version", nullable = false)
+    private int version = 1;
+
     /**
      * How far up the sheet's parent chain this rate comes from: 0 its own sheet's, 1 the parent's, 2 the
      * parent's parent, 3 the one above that. Never stored.
@@ -54,6 +58,7 @@ public class Rate {
         Rate copy = new Rate(sheetId, grade, pct, fromDate);
         copy.id = id;
         copy.toDate = toDate;
+        copy.version = version;
         copy.level = level;
         return copy;
     }
@@ -71,6 +76,14 @@ public class Rate {
 
     public LocalDate getFromDate() {
         return fromDate;
+    }
+
+    public int getVersion() {
+        return version;
+    }
+
+    public void setVersion(int version) {
+        this.version = version;
     }
 
     public LocalDate getToDate() {

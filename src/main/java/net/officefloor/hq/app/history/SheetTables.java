@@ -51,6 +51,7 @@ public class SheetTables {
             new Table("sheet_tag", BY_SHEET),
             new Table("person", BY_SHEET),
             new Table("period", BY_SHEET),
+            new Table("rate_version", BY_SHEET),
             new Table("rate", BY_SHEET),
             new Table("sheet_setting", BY_SHEET),
             new Table("claim_sequence", BY_SHEET),

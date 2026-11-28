@@ -24,11 +24,14 @@ public class RateService {
             Comparator.nullsFirst(Comparator.naturalOrder()));
 
     private final RateRepository rates;
+    private final RateVersionRepository versions;
     private final SheetService sheets;
     private final Audit audit;
     private final RollupService rollup;
 
-    public RateService(RateRepository rates, SheetService sheets, Audit audit, RollupService rollup) {
+    public RateService(RateRepository rates, RateVersionRepository versions, SheetService sheets, Audit audit,
+            RollupService rollup) {
+        this.versions = versions;
         this.rollup = rollup;
         this.rates = rates;
         this.sheets = sheets;
@@ -69,7 +72,11 @@ public class RateService {
                 .orElse(null);
     }
 
-    /** Set a grade's rate from a from-date (none: from the beginning of time), replacing any rate it had there. */
+    /**
+     * Set a grade's rate from a from-date (none: from the beginning of time). When it already has one
+     * there, the value it replaces is kept as an older version and the new one, its newest version, is
+     * the rate in force.
+     */
     @Transactional
     public Rate set(String sheetId, String grade, BigDecimal pct, LocalDate from, LocalDate to, String by) {
         if (to != null && from != null && to.isBefore(from)) {
@@ -83,12 +90,15 @@ public class RateService {
         if (rate == null) {
             rate = new Rate(sheetId, grade, pct, from);
         } else {
+            versions.save(RateVersion.of(rate));
             rate.setPct(pct);
+            rate.setVersion(rate.getVersion() + 1);
         }
         rate.setToDate(to);
         Rate saved;
         try {
             saved = rates.saveAndFlush(rate);
+            versions.flush();
         } catch (DataIntegrityViolationException e) {
             // another user set this grade's rate for this from-date at the same moment
             throw new ResponseStatusException(HttpStatus.CONFLICT, "rate changed meanwhile; try again");
