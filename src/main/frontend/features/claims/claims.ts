@@ -54,11 +54,12 @@ function covers(h: Hold, date: string): boolean {
 /**
  * Only OPEN (and PENDING) and SETTLED claims count toward claimed, due-total and every total — except that a
  * retired person's OPEN claims (in `held`, see {@link heldIds}) count in none of them, unless bound by a
- * statement. A hold (a person's or a claim's own) takes no claim out of any total. An OPEN claim deferred
- * (until a date after the sheet's today) counts in none of them.
+ * statement. A hold (a person's or a claim's own) takes no claim out of any total. A claim deferred
+ * (until a date after the sheet's today, and bound by no statement) counts in none of them.
  */
 export function counts(c: Claim, held: Held = NONE_HELD): boolean {
-  if (c.status === 'SETTLED') return true;
+  // a claim settled while a statement bound it keeps its deferral, which takes effect once unbound
+  if (c.status === 'SETTLED') return !c.deferred;
   if (!isOpen(c.status)) return false;
   if (c.deferred) return false;
   const bound = c.stated;
