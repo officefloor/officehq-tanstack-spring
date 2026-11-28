@@ -98,6 +98,14 @@ public class Claim {
     @Column(name = "split_from")
     private String splitFrom;
 
+    /** Who holds the claim's edit lock (its editor is open for them); null when unlocked. */
+    @Column(name = "locked_by", length = 200)
+    private String lockedBy;
+
+    /** The sheet's today when the lock was taken: the lock holds only while today is still that date. */
+    @Column(name = "locked_on")
+    private LocalDate lockedOn;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note, LocalDate dueBy) {
@@ -178,5 +186,22 @@ public class Claim {
     public void bind(boolean stated, BigDecimal due) {
         this.stated = stated;
         this.statedDue = stated ? due : null;
+    }
+
+    /** Who holds the edit lock on {@code today}: null when unlocked, or locked on another today. */
+    public String lockedByOn(LocalDate today) {
+        return lockedBy != null && today.equals(lockedOn) ? lockedBy : null;
+    }
+
+    /** Lock the claim for {@code user}'s editor on {@code today}. */
+    public void lock(String user, LocalDate today) {
+        this.lockedBy = user;
+        this.lockedOn = today;
+    }
+
+    /** Release the edit lock. */
+    public void unlock() {
+        this.lockedBy = null;
+        this.lockedOn = null;
     }
 }

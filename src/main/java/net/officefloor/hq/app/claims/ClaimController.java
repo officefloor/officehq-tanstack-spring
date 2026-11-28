@@ -40,7 +40,7 @@ public class ClaimController {
                             String number, String settledDue, String openedBy, boolean stated,
                             String statedDue, String corrects, String roundDate, String dueBy,
                             List<String> log, boolean deferred, String deferredUntil, int proofs,
-                            String splitFrom) {
+                            String splitFrom, String lockedBy) {
         static ClaimView of(Claim c, LocalDate roundDate, List<String> log, LocalDate today) {
             boolean deferred = c.deferredOn(today);
             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
@@ -50,7 +50,7 @@ public class ClaimController {
                     c.getStatedDue() == null ? null : c.getStatedDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     c.getCorrects(), roundDate.toString(), c.getDueBy().toString(), log,
                     deferred, c.getDeferredUntil() == null ? null : c.getDeferredUntil().toString(), c.getProofs(),
-                    c.getSplitFrom());
+                    c.getSplitFrom(), c.lockedByOn(today));
         }
     }
 
@@ -153,6 +153,18 @@ public class ClaimController {
                             @Valid @RequestBody ClaimForm body, HttpSession session) {
         String user = CurrentUser.require(session);
         return view(service.update(sheet, user, id, body.amountValue(), body.date(), body.note(), body.correctsValue()));
+    }
+
+    /** Open a claim's editor: lock it for every other user until it is saved or cancelled, or today changes. */
+    @PostMapping("/claims/{id}/lock")
+    public ClaimView lock(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.lock(sheet, CurrentUser.require(session), id));
+    }
+
+    /** Cancel a claim's editor: release the user's lock on it. */
+    @PostMapping("/claims/{id}/unlock")
+    public ClaimView unlock(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+        return view(service.unlock(sheet, CurrentUser.require(session), id));
     }
 
     /** Open a DRAFT claim. */

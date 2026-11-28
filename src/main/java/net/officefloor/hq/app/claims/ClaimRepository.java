@@ -29,4 +29,9 @@ public interface ClaimRepository extends JpaRepository<Claim, Long> {
     /** The last place given out in one of the sheet's period-numbering sequences; null when none yet. */
     @Query("select max(c.numberInSeq) from Claim c where c.sheetId = :sheetId and c.numberSeq = :seq")
     Integer lastInSequence(@Param("sheetId") String sheetId, @Param("seq") String seq);
+
+    /** Release every edit lock on the sheet that was not taken on {@code today}. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("update Claim c set c.lockedBy = null, c.lockedOn = null where c.sheetId = :sheetId and c.lockedBy is not null and (c.lockedOn is null or c.lockedOn <> :today)")
+    int releaseLocksNotOn(@Param("sheetId") String sheetId, @Param("today") java.time.LocalDate today);
 }

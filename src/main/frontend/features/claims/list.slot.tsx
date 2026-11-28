@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { HttpError, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
@@ -8,7 +8,8 @@ import { CLAIM_AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { gradesOf, usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
-import { useFloor, useLate } from '../settings/settings';
+import { useFloor, useLate, useRoles } from '../settings/settings';
+import { periodOf, usePeriods } from '../periods/periods';
 
 type StatusAction = 'open' | 'settle' | 'void' | 'approve' | 'reject' | 'reassign' | 'resettle' | 'defer' | 'proof' | 'split' | 'redate';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
@@ -41,9 +42,11 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const editing = mine.find((c) => c.id === editingId);
-  // Only a DRAFT can be edited: pressing Edit on any other claim is refused with that claim's
-  // error, until the next action on it. (An OPEN claim is changed by voiding it and adding anew.)
-  const [editRefusedId, setEditRefusedId] = useState<number | undefined>(undefined);
+  // Only a DRAFT, not dated inside a closed period, can be edited, and only by a user who may change
+  // the sheet, while no one else has its editor open (its lock): pressing Edit on any other claim is
+  // refused with that claim's error, until the next action on it. (An OPEN claim is changed by voiding
+  // it and adding anew.)
+  const [editRefused, setEditRefused] = useState<{ id: number; message: string } | undefined>(undefined);
   // The reason typed for rejecting each PENDING claim, by claim id.
   const [reasons, setReasons] = useState<Record<number, string>>({});
   // The person chosen to move each claim to, by claim id (a person's id, '' while none is chosen).
@@ -62,13 +65,44 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const late = useLate(sheet);
   const grade = gradesOf(people.data?.find((p) => p.id === personId));
   const me = useSession().data?.user;
+  const roles = useRoles(sheet);
+  const periods = usePeriods(sheet);
+  const viewer = (roles.data ?? []).some((r) => r.user === me && r.role.toLowerCase() === 'viewer');
+
+  // The editor follows the store's lock: a claim locked by this user (say, after the sheet is
+  // re-loaded) has its editor open; once the lock is gone (saved, cancelled, or the sheet's today
+  // changed) the editor is closed.
+  const fill = (c: Claim) =>
+    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
+  useEffect(() => {
+    if (!claims.data || !me) return;
+    const held = mine.find((c) => c.lockedBy === me);
+    if (editingId === undefined) {
+      if (held) {
+        setEditingId(held.id);
+        fill(held);
+      }
+    } else {
+      const cur = mine.find((c) => c.id === editingId);
+      const taking = lock.isPending && lock.variables === editingId;
+      if (!cur || (cur.lockedBy !== me && !taking)) {
+        setEditingId(undefined);
+        setFields(EMPTY);
+      }
+    }
+    // only when the store's claims change
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claims.data, me]);
+  const putClaim = (c: Claim) =>
+    qc.setQueryData<Claim[]>(claimsKey(sheet), (all) => all?.map((x) => (x.id === c.id ? c : x)));
 
   const submitOnce = useSubmitOnce();
   const actOnce = useSubmitOnce();
   const base = `/api/sheets/${encodeURIComponent(sheet)}`;
   const save = useMutation({
-    mutationFn: (body: Fields) => {
-      if (!CLAIM_AMOUNT.test(body.amount.trim())) return Promise.reject(new Error('amount'));
+    mutationFn: async (body: Fields) => {
+      if (!CLAIM_AMOUNT.test(body.amount.trim())) throw new Error('amount');
+      if (editing) await locking.current;
       return editing
         ? putJson<Claim>(`${base}/claims/${editing.id}`, body)
         : postJson<Claim>(`${base}/people/${personId}/claims`, body);
@@ -103,7 +137,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const changeStatus = (id: number, action: StatusAction) => {
     actOnce(() => {
       act.reset();
-      if (editRefusedId === id) setEditRefusedId(undefined);
+      if (editRefused?.id === id) setEditRefused(undefined);
       return act.mutateAsync({
         id,
         action,
@@ -116,6 +150,30 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
     });
   };
 
+  // Taking a claim's lock — the editor opens at once, and closes again with the claim's error when
+  // the store refuses the lock — and giving it up (cancel). A save waits for the lock first.
+  const locking = useRef<Promise<unknown>>(Promise.resolve());
+  const lock = useMutation({
+    mutationFn: (id: number) => postJson<Claim>(`${base}/claims/${id}/lock`, {}),
+    onSuccess: (c) => putClaim(c),
+    onError: (e, id) => {
+      setEditingId((cur) => (cur === id ? undefined : cur));
+      setFields(EMPTY);
+      setEditRefused({
+        id,
+        message: e instanceof HttpError && e.status === 403
+          ? 'Your role is not allowed to change anything on this sheet, so it cannot edit a claim.'
+          : e instanceof HttpError && e.status === 423
+            ? 'Someone else has this claim open for editing; try again once they save or cancel.'
+            : 'Only a DRAFT claim, not dated inside a closed period, can be edited.',
+      });
+    },
+  });
+  const unlock = useMutation({
+    mutationFn: (id: number) => postJson<Claim>(`${base}/claims/${id}/unlock`, {}),
+    onSuccess: (c) => putClaim(c),
+  });
+
   const set = (key: keyof Fields) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setFields((f) => ({ ...f, [key]: e.target.value }));
     save.reset();
@@ -123,17 +181,36 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const open = (c: Claim) => {
     save.reset();
     if (act.variables?.id === c.id) act.reset();
+    const refuse = (message: string) => setEditRefused({ id: c.id, message });
     if (c.status !== 'DRAFT') {
-      setEditRefusedId(c.id);
-      if (editingId !== undefined) close();
+      refuse(`Only a DRAFT claim can be edited; void this ${c.status} claim and add a new one instead.`);
       return;
     }
-    setEditRefusedId(undefined);
+    if (viewer) {
+      refuse('Your role is not allowed to change anything on this sheet, so it cannot edit a claim.');
+      return;
+    }
+    if (periodOf(periods.data, c.date)?.closed) {
+      refuse('This claim is dated inside a closed period, so it cannot be edited.');
+      return;
+    }
+    if (c.lockedBy && c.lockedBy !== me) {
+      refuse(`${c.lockedBy} has this claim open for editing; try again once they save or cancel.`);
+      return;
+    }
+    setEditRefused(undefined);
+    const was = editingId;
     setEditingId(c.id);
-    setFields({ amount: c.amount, date: c.date, note: c.note, corrects: c.corrects === null ? '' : String(c.corrects) });
+    fill(c);
+    if (was === c.id) return;
+    if (was !== undefined) unlock.mutate(was);
+    const taken = lock.mutateAsync(c.id);
+    taken.catch(() => undefined);
+    locking.current = taken;
   };
   const close = () => {
     save.reset();
+    if (editingId !== undefined) unlock.mutate(editingId);
     setEditingId(undefined);
     setFields(EMPTY);
   };
@@ -285,9 +362,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
                 <li key={i} data-testid="claim-log-line">{line}</li>
               ))}
             </ol>
-            {editRefusedId === c.id ? (
+            {editRefused?.id === c.id ? (
               <span data-testid="claim-error" role="alert">
-                {' '}Only a DRAFT claim can be edited; void this {c.status} claim and add a new one instead.
+                {' '}{editRefused.message}
               </span>
             ) : act.isError && act.variables?.id === c.id && (
               <span data-testid="claim-error" role="alert">

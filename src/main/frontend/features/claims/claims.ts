@@ -49,6 +49,8 @@ export type Claim = {
   proofs: number;
   /** A claim split off another: the number of the claim it was split from; else null. */
   splitFrom: string | null;
+  /** Who has the claim's editor open on the sheet's today, locking it for everyone else; null when unlocked. */
+  lockedBy: string | null;
 };
 
 /** A hold on a person, from `from` (null: from the beginning of time) to `to` (null: open-ended), both inclusive. */
