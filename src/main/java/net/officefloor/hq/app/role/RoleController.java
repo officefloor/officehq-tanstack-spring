@@ -50,6 +50,16 @@ public class RoleController {
         return service.list(sheet.trim()).stream().map(RoleView::of).toList();
     }
 
+    /**
+     * The role a user acts in on the sheet's today (a steward by a delegation in force too); under an
+     * as-of date, the role they had then.
+     */
+    @GetMapping("/of/{user}")
+    public RoleView of(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @PathVariable @NotBlank @Size(max = 100) String user) {
+        return new RoleView(user.trim(), service.roleOf(sheet.trim(), user.trim()).code());
+    }
+
     @PutMapping
     public RoleView set(@PathVariable @NotBlank @Size(max = 100) String sheet, @Valid @RequestBody RoleForm body) {
         return RoleView.of(service.set(sheet.trim(), body.user().trim(), body.roleValue(), body.by().trim()));
