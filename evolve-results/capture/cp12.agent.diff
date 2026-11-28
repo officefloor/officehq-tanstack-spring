@@ -1,0 +1,158 @@
+diff --git a/src/main/frontend/features/claims/list.slot.tsx b/src/main/frontend/features/claims/list.slot.tsx
+index 6e82aa65..170c315d 100644
+--- a/src/main/frontend/features/claims/list.slot.tsx
++++ b/src/main/frontend/features/claims/list.slot.tsx
+@@ -4,7 +4,7 @@ import { postJson, putJson } from '../../api/http';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
+ import { usePeople } from '../people/people';
+-import { NA, dueOn, format, hundredths, rateOn, useRates } from '../rates/rates';
++import { NA, claimDue, format, useRates } from '../rates/rates';
+ 
+ type StatusAction = 'open' | 'settle' | 'void';
+ const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
+@@ -87,14 +87,14 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+     <td>
+       <ul data-testid="claims">
+         {mine.map((c) => {
+-          const rate = grade === undefined ? undefined : rateOn(rates.data, grade, c.date);
++          const due = claimDue(c, grade, rates.data);
+           return (
+           <li key={c.id} data-testid={`claim-row-${c.id}`}>
+             <span data-testid="claim-number">{c.number ?? ''}</span>{' '}
+             <span data-testid="claim-amount">{c.amount}</span>{' '}
+             <span data-testid="claim-date">{c.date}</span>{' '}
+             <span data-testid="claim-note">{c.note}</span>{' '}
+-            <span data-testid="claim-due">{c.settledDue ?? (rate === undefined ? NA : format(dueOn(hundredths(c.amount), rate)))}</span>{' '}
++            <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
+             <span data-testid="claim-status">{c.status}</span>{' '}
+             {STATUS_ACTIONS.map(({ action, label }) => (
+               <button
+diff --git a/src/main/frontend/features/rates/due.slot.tsx b/src/main/frontend/features/rates/due.slot.tsx
+index 9749b19e..1d22848f 100644
+--- a/src/main/frontend/features/rates/due.slot.tsx
++++ b/src/main/frontend/features/rates/due.slot.tsx
+@@ -3,28 +3,31 @@ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { counts, useClaims, type Claim } from '../claims/claims';
+ import { usePeople, type Person } from '../people/people';
+ import { useSheetToday } from '../sheet/today';
+-import { NA, dueOn, format, hundredths, rateByGrade, useRates } from './rates';
++import { NA, claimDue, format, rateOn, useRates, type Rate } from './rates';
+ 
+-/** A person's due-total in hundredths — their claimed (OPEN and SETTLED claims) times their grade's rate in force on the sheet's
+- *  today, rounded — or undefined when no rate of their grade is in force then. It stays live: a settled claim's fixed due is shown on the claim only. */
+-function personDue(person: Person, claims: Claim[], rates: Map<string, string>): bigint | undefined {
+-  const rate = rates.get(person.grade);
+-  if (rate === undefined) return undefined;
+-  const claimed = claims.filter((c) => c.personId === person.id && counts(c)).reduce((s, c) => s + hundredths(c.amount), 0n);
+-  return dueOn(claimed, rate);
++/** A person's due-total in hundredths: the sum of their counted (OPEN and SETTLED) claims' already-rounded due
++ *  figures — a settled claim's fixed figure, otherwise its live due — 0.00 with nothing that counts. It is undefined
++ *  (n/a) when their grade has no rate in force on the sheet's today, unless a settled claim keeps a fixed figure:
++ *  then it is the sum of the figures there are. */
++function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined): bigint | undefined {
++  const mine = claims.filter((c) => c.personId === person.id && counts(c));
++  const rateToday = rateOn(rates, person.grade, today);
++  if (rateToday === undefined && !mine.some((c) => c.settledDue !== null)) return undefined;
++  return mine.reduce((s, c) => s + (claimDue(c, person.grade, rates) ?? 0n), 0n);
+ }
+ 
+ function DueHead() {
+   return <th>Due</th>;
+ }
+ 
+-// A person's due-total: n/a when no rate of their grade is in force on the sheet's today.
++// A person's due-total: the sum of their claims' due figures; n/a when their grade has no rate on the sheet's today and no settled figure.
+ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
+   const people = usePeople(sheet);
+   const claims = useClaims(sheet);
+   const rates = useRates(sheet);
+   const person = people.data?.find((p) => p.id === personId);
+-  const due = person && personDue(person, claims.data ?? [], rateByGrade(rates.data, useSheetToday(sheet)));
++  const today = useSheetToday(sheet);
++  const due = person && personDue(person, claims.data ?? [], rates.data, today);
+   return <td data-testid="person-due-total">{due === undefined ? NA : format(due)}</td>;
+ }
+ 
+@@ -32,8 +35,9 @@ function PersonDue({ sheet, personId }: { sheet: string; personId: number }) {
+ function DueTotal({ sheet }: { sheet: string }) {
+   const people = usePeople(sheet);
+   const claims = useClaims(sheet);
+-  const rates = rateByGrade(useRates(sheet).data, useSheetToday(sheet));
+-  const total = (people.data ?? []).reduce((s, p) => s + (personDue(p, claims.data ?? [], rates) ?? 0n), 0n);
++  const rates = useRates(sheet).data;
++  const today = useSheetToday(sheet);
++  const total = (people.data ?? []).reduce((s, p) => s + (personDue(p, claims.data ?? [], rates, today) ?? 0n), 0n);
+   return (
+     <p>
+       Due total: <strong data-testid="rollup-due-total">{format(total)}</strong>
+diff --git a/src/main/frontend/features/rates/rates.ts b/src/main/frontend/features/rates/rates.ts
+index 19acd3b1..9eaa2a4e 100644
+--- a/src/main/frontend/features/rates/rates.ts
++++ b/src/main/frontend/features/rates/rates.ts
+@@ -29,16 +29,6 @@ export function rateOn(rates: Rate[] | undefined, grade: Grade, date: string | u
+   return best?.rate;
+ }
+ 
+-/** The rate in force on a date for each grade that has one then. */
+-export function rateByGrade(rates: Rate[] | undefined, date: string | undefined): Map<Grade, string> {
+-  const out = new Map<Grade, string>();
+-  for (const r of rates ?? []) {
+-    const rate = rateOn(rates, r.grade, date);
+-    if (rate !== undefined) out.set(r.grade, rate);
+-  }
+-  return out;
+-}
+-
+ /** A percent the form accepts: 0.00 or more, up to two decimals. */
+ export const PERCENT = /^\d{1,5}(\.\d{1,2})?$/;
+ 
+@@ -59,12 +49,26 @@ export function format(h: bigint): string {
+ 
+ /**
+  * The due on an amount (in hundredths) at a rate: amount times rate divided by 100, rounded half
+- * up (away from zero) to two decimals; in hundredths. Exact: worked in whole integers.
++ * to even (banker's rounding) to two decimals; in hundredths. Exact: worked in whole integers.
+  */
+ export function dueOn(amount: bigint, rate: string): bigint {
+   const product = amount * hundredths(rate); // in 1/10000 of a hundredth
+   const neg = product < 0n;
+   const abs = neg ? -product : product;
+-  const rounded = (abs + 5000n) / 10000n;
+-  return neg ? -rounded : rounded;
++  let q = abs / 10000n;
++  const r = abs % 10000n;
++  if (r > 5000n || (r === 5000n && q % 2n === 1n)) q += 1n;
++  return neg ? -q : q;
++}
++
++/** A claim's due figure in hundredths: the one fixed when it was settled; otherwise live — its amount
++ *  at its grade's rate in force on the claim's date — or undefined when no rate of the grade applies then. */
++export function claimDue(
++  claim: { amount: string; date: string; settledDue: string | null },
++  grade: Grade | undefined,
++  rates: Rate[] | undefined,
++): bigint | undefined {
++  if (claim.settledDue !== null) return hundredths(claim.settledDue);
++  const rate = grade === undefined ? undefined : rateOn(rates, grade, claim.date);
++  return rate === undefined ? undefined : dueOn(hundredths(claim.amount), rate);
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 1a1eda58..6845e543 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -85,12 +85,12 @@ public class ClaimService {
+         return saved;
+     }
+ 
+-    /** The claim's due: its amount at the person's grade's rate in force on the claim's date, rounded half up; null when
++    /** The claim's due: its amount at the person's grade's rate in force on the claim's date, rounded half to even; null when
+      *  no rate of the grade applies on that date. */
+     private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
+         BigDecimal amount = claim.getAmount();
+         return rates.inForce(sheetId, person.getGrade(), claim.getDate())
+-                .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
++                .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
+                 .orElse(null);
+     }
+ 
