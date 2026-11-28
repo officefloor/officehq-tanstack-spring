@@ -6,7 +6,12 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { HttpError, getJson, postJson, putJson } from '../../api/http';
 import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
-import { GRADES, gradeOn, peopleKey, usePeople, useShowRetired } from './people';
+import { GRADES, SORT_KEYS, gradeOn, nameKey, peopleKey, usePeople, useShowRetired, useSortBy } from './people';
+import type { SortKey } from './people';
+import { personDueTotal } from '../rates/rates.slot';
+import { useRateByGrade, useRates } from '../rates/rates';
+import { useClaims } from '../claims/claims';
+import { useSheetFloor, useSheetLate } from '../sheet/sheet';
 import { useSheetToday } from '../sheet/sheet';
 import { tagsKey } from '../claims/claims';
 import type { Person } from './people';
@@ -17,6 +22,7 @@ import type { Person } from './people';
 function People() {
   const [sheet] = useCurrentSheet();
   const [showRetired, setShowRetired] = useShowRetired();
+  const [sortBy, setSortBy] = useSortBy();
   // a fresh form (nothing typed, no editor open, no old error) for each sheet loaded; the
   // show-retired box belongs to the screen, so loading a sheet leaves it as it is
   return (
@@ -29,6 +35,16 @@ function People() {
           onChange={(e) => setShowRetired(e.target.checked)}
         />{' '}
         Show retired
+      </label>{' '}
+      <label>
+        Sort by{' '}
+        <select data-testid="sort-by" value={sortBy} onChange={(e) => setSortBy(e.target.value as SortKey)}>
+          {SORT_KEYS.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
       </label>
       <PeoplePanel key={sheet} />
     </>
@@ -48,12 +64,45 @@ const termsText = (p: Person) => (p.terms === null || p.terms === undefined ? ''
 /** The person's tags as shown: sorted, comma and space separated; blank for none. */
 const tagsText = (p: Person) => (p.tags ? p.tags.split(',').join(', ') : '');
 
+/**
+ * The people as this user's screen orders them: in list order (added), or by name (as names are
+ * compared), grade today or due-total (n/a last); equal keys keep list order. Only the screen's
+ * order changes — positions and everything worked in list order are untouched.
+ */
+function useSorted(people: Person[], today: string | undefined): Person[] {
+  const [sortBy] = useSortBy();
+  const claims = useClaims();
+  const rates = useRates();
+  const byGrade = useRateByGrade();
+  const floor = useSheetFloor();
+  const late = useSheetLate();
+  if (sortBy === 'added') return people;
+  let key: (p: Person) => string | number | null;
+  if (sortBy === 'name') key = (p) => nameKey(p.name);
+  else if (sortBy === 'grade') key = (p) => (today ? gradeOn(p, today) ?? null : p.grade);
+  else {
+    if (!claims.isSuccess || !rates.isSuccess || !floor || !late) return people;
+    key = (p) => {
+      const due = personDueTotal(p, claims.data, rates.data, byGrade, floor, late);
+      const n = Number(due);
+      return due === '' || !Number.isFinite(n) ? null : n;
+    };
+  }
+  const keyed = people.map((p, i) => ({ p, i, k: key(p) }));
+  keyed.sort((a, b) => {
+    if (a.k === null || b.k === null) return a.k === b.k ? a.i - b.i : a.k === null ? 1 : -1;
+    return a.k < b.k ? -1 : a.k > b.k ? 1 : a.i - b.i;
+  });
+  return keyed.map((x) => x.p);
+}
+
 function PeoplePanel() {
   const [user] = useCurrentUser();
   const [sheet] = useCurrentSheet();
   const people = usePeople();
   const today = useSheetToday();
   const [showRetired] = useShowRetired();
+  const shown = useSorted((people.data ?? []).filter((p) => showRetired || !p.retired), today);
   const queryClient = useQueryClient();
   const [form, setForm] = useState<Form>(EMPTY);
   // the person whose editor is open, and the version of them it loaded
@@ -203,7 +252,7 @@ function PeoplePanel() {
             <th />
           </tr>
         </thead>
-        {(people.data ?? []).filter((p) => showRetired || !p.retired).map((p) => (
+        {shown.map((p) => (
           // one body per person: their row, and under it what features show for them (inside the
           // person's row element, so it belongs to that person)
           <tbody key={p.id} data-testid={`person-row-${p.id}`}>

@@ -94,3 +94,28 @@ export function useShowRetired(): [boolean, (on: boolean) => void] {
   };
   return [on, set];
 }
+
+/** How the people list is ordered on this user's screen: only what is shown, never the positions. */
+export const SORT_KEYS = ['added', 'name', 'grade', 'due-total'] as const;
+export type SortKey = (typeof SORT_KEYS)[number];
+
+let sortBy: SortKey = 'added';
+const sortListeners = new Set<() => void>();
+
+export function useSortBy(): [SortKey, (key: SortKey) => void] {
+  const key = useSyncExternalStore(
+    (l) => {
+      sortListeners.add(l);
+      return () => sortListeners.delete(l);
+    },
+    () => sortBy,
+  );
+  const set = (next: SortKey) => {
+    sortBy = next;
+    sortListeners.forEach((l) => l());
+  };
+  return [key, set];
+}
+
+/** A name as names are compared: without regard to case. */
+export const nameKey = (name: string) => name.toLowerCase();
