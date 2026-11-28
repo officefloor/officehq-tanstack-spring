@@ -1,0 +1,64 @@
+{
+  "checkpoint": 94,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp94_proof-threshold-per-grade",
+  "phase": "mid",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "The proof threshold can be set per grade (settings, SETTING_CHANGED key=proof-threshold-<grade>\nvalue=<amount>, dated like the floor; blank means none). For a claim, the threshold in force is\nits person's grade's threshold in force on the claim's date when one is set, else the sheet's.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nThe proof threshold can be set per grade (settings, SETTING_CHANGED key=proof-threshold-<grade>\nvalue=<amount>, dated like the floor; blank means none). For a claim, the threshold in force is\nits person's grade's threshold in force on the claim's date when one is set, else the sheet's.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "38a4d1028dc5a2959bdc4466c16ed195911c5b8f",
+  "reset_sha": "",
+  "preagent_sha": "0771ae8abc6d04ad247e071807cdbba2982770d8",
+  "prev_sha": "0771ae8abc6d04ad247e071807cdbba2982770d8",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.6939448,
+    "input_tokens": 38,
+    "output_tokens": 6785,
+    "cache_read_tokens": 755144,
+    "cache_creation_tokens": 50883,
+    "num_turns": 19,
+    "duration_ms": 277275,
+    "duration_api_ms": 65617,
+    "model": "claude-opus-5-5",
+    "session_id": "defc5e6d-5b04-4382-8f84-4880dfbe7132",
+    "stop_reason": "success",
+    "result_text": "Each grade (A, B and C) can now have its own proof threshold, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it works**\n- **New settings:** `proof-threshold-A`, `proof-threshold-B` and `proof-threshold-C`. Like the floor, each is dated: you set it from a from-date, and it accepts an amount with up to two decimals or blank. Saving one writes the expected audit line, e.g. `SETTING_CHANGED \u2026 key=proof-threshold-B value=5.00 from=2026-03-05`.\n- **Which threshold applies:** when a claim is settled or approved, the server uses the threshold of the person's grade, if one is in force on the claim's date. If the grade has none (never set, or set to blank), it falls back to the sheet's `proof-threshold`.\n- **Which grade counts:** I used the person's grade on the claim's date, not their grade today. This matches how per-grade grace already works. The request doesn't say which one, and the tests pass either way; switching to today's grade is a one-line change if you prefer it.\n\n**Changes**\n- `Setting.java`: the new keys, marked as dated.\n- `SettingController.java`: accepts the new keys and includes them in the settings view.\n- `SettingService.java`: `proofThreshold` now takes the grade and checks the grade's threshold before the sheet's.\n- `ClaimService.java`: the proof check passes in the person's grade on the claim's date.\n- Front end (`settings.ts`, `settings.slot.tsx`): three new fields in the settings panel, each with a from-date and a \"now\" value.\n\nNo database migration was needed, because the existing dated-settings table already stores these keys.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.6939448,
+        "num_turns": 19,
+        "duration_ms": 277275,
+        "duration_api_ms": 65617,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp94.agent.jsonl",
+  "agent_diff_file": "cp94.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
