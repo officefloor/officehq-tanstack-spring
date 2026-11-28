@@ -7,11 +7,11 @@ import { PersonColumnHeads, PersonColumns, PersonDetail } from '../../slots/defs
 import { postJson, putJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import type { Person } from '../people/people';
-import { claimsKey, heldIds, sumAmounts, tagsOf, useClaims } from './claims';
+import { claimsKey, heldIds, isReviewLate, sumAmounts, tagsOf, useClaims } from './claims';
 import type { Claim } from './claims';
 import { claimDue, useRates } from '../rates/rates';
 import { claimPeriodDate, periodOf, usePeriods } from '../periods/periods';
-import { graceOn, useSheetFloor, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
+import { graceOn, useSheetFloor, useSheetInfo, useSheetLate, useSheetTerms, useSheetToday } from '../sheet/sheet';
 import { dueBy, isOverdue } from '../overdue/overdue';
 import { gradeOn, usePeople } from '../people/people';
 import { useSelectedClaims } from './selection';
@@ -626,6 +626,7 @@ function PersonClaims({ person }: { person: Person }) {
   const floor = useSheetFloor();
   const terms = useSheetTerms();
   const today = useSheetToday();
+  const reviewSla = useSheetInfo().data?.reviewSla;
   const late = useSheetLate();
   const periods = usePeriods();
   const queryClient = useQueryClient();
@@ -753,6 +754,7 @@ function PersonClaims({ person }: { person: Person }) {
               <td data-testid="claim-due-by">{terms !== undefined ? dueBy(c, terms) : ''}</td>
               <td data-testid="claim-overdue">{terms !== undefined && today ? (isOverdue(c, terms, today, graceOn(late, gradeOn(person, c.date), c.date)) ? 'yes' : 'no') : ''}</td>
               <td data-testid="claim-status">{c.status}</td>
+              <td data-testid="claim-review-late">{isReviewLate(c, reviewSla, today) ? 'yes' : 'no'}</td>
               <td data-testid="claim-batch">{c.settleBatch ?? ''}</td>
               <td data-testid="claim-stated">{c.stated ? 'yes' : 'no'}</td>
               <td data-testid="claim-deferred">{c.deferred ? 'yes' : 'no'}</td>

@@ -57,6 +57,21 @@ export function counts(c: Claim, held: Held = NONE_HELD): boolean {
 }
 
 /**
+ * Whether a claim is review-late: it is REVIEW, the sheet has a review SLA (days), and its review day
+ * (the sheet's today when it last went to REVIEW, from its status log) plus the SLA is before today.
+ */
+export function isReviewLate(c: Claim, sla: number | null | undefined, today: string): boolean {
+  if (c.status !== 'REVIEW' || sla === null || sla === undefined || !today) return false;
+  const history = c.history ?? [];
+  let reviewDay: string | undefined;
+  for (const h of history) if (h.status === 'REVIEW') reviewDay = h.on;
+  if (reviewDay === undefined) return false;
+  const d = new Date(`${reviewDay}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + sla);
+  return d.toISOString().slice(0, 10) < today;
+}
+
+/**
  * The status a claim had at the end of a day (yyyy-mm-dd), as its status log records it: the last
  * status it took on or before that day; undefined when it was added after it. A claim with no log is
  * taken as it is now.

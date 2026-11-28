@@ -1,12 +1,12 @@
 import { HomeMain } from '../../slots/defs/homeMain';
 import { GRADES, gradeOn, usePeople } from '../people/people';
-import { heldIds, isActive, useClaims } from '../claims/claims';
+import { heldIds, isActive, isReviewLate, useClaims } from '../claims/claims';
 import { difference, sumKnown, useRateByGrade, useRates } from '../rates/rates';
 import { personDueTotal, sheetDueTotalClassicOf } from '../rates/rates.slot';
 import { periodDueTotal, periodDueTotalClassic } from '../periods/periods.slot';
 import { usePeriods } from '../periods/periods';
 import { useVoidReasons } from '../voidReasons/voidReasons';
-import { useSheetFloor, useSheetLate, useSheetToday } from '../sheet/sheet';
+import { useSheetFloor, useSheetInfo, useSheetLate, useSheetToday } from '../sheet/sheet';
 import { useFig } from '../locale/locale';
 
 // The sheet's summary, computed from the very figures the lists show so every figure agrees with
@@ -29,6 +29,7 @@ function Summary() {
   const today = useSheetToday();
   const floor = useSheetFloor();
   const late = useSheetLate();
+  const reviewSla = useSheetInfo().data?.reviewSla;
   const ready =
     people.isSuccess && claims.isSuccess && rates.isSuccess && periods.isSuccess && today !== '' && floor !== '' && late !== undefined;
   if (!ready) return <section data-testid="summary" />;
@@ -107,6 +108,12 @@ function Summary() {
           ))}
         </tbody>
       </table>
+      <p>
+        Review-late claims:{' '}
+        <span data-testid="summary-review-late-count">
+          {claims.data.filter((c) => isReviewLate(c, reviewSla, today)).length}
+        </span>
+      </p>
       <table data-testid="summary-void-reasons">
         <thead>
           <tr>
