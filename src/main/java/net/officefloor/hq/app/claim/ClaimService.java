@@ -230,7 +230,7 @@ public class ClaimService {
         }
         periods.requireOpenOn(sheetId, claim.getPeriodDate());
         requireNotAfterRetirement(to, claim.getDate());
-        requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects());
+        requireCorrects(sheetId, to.getId(), claim.getAmount(), claim.getCorrects(), claim.getId());
         Long top = claims.maxListRank(sheetId);
         claim.moveTo(to.getId(), (top == null ? 0 : top) + 1);
         claim.unbind();
@@ -319,7 +319,7 @@ public class ClaimService {
         LocalDate dueBy = dueByFor(sheetId, person, on);
         periods.requireOpenOn(sheetId, dueBy);
         requireNotAfterRetirement(person, on);
-        requireCorrects(sheetId, personId, amount, corrects);
+        requireCorrects(sheetId, personId, amount, corrects, null);
         requireRefUnused(sheetId, ref, null);
         Claim claim = new Claim(sheetId, personId, amount, on, note);
         claim.setCorrects(corrects);
@@ -458,7 +458,7 @@ public class ClaimService {
         periods.requireOpenOn(sheetId, claim.getPeriodDate());
         requireNotAfterRetirement(people.findByIdAndSheetId(claim.getPersonId(), sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person")), on);
-        requireCorrects(sheetId, claim.getPersonId(), amount, corrects);
+        requireCorrects(sheetId, claim.getPersonId(), amount, corrects, claim.getId());
         requireRefUnused(sheetId, ref, claim.getId());
         // a claim with lines takes its amount from them: another amount is refused
         BigDecimal fromLines = linesTotal(sheetId, claim.getId());
@@ -1062,7 +1062,7 @@ public class ClaimService {
      * A negative amount (a correction) must name, by number, a SETTLED claim of the same person; a
      * claim that is not a correction names none. Anything else is refused (409).
      */
-    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, String corrects) {
+    private void requireCorrects(String sheetId, Long personId, BigDecimal amount, String corrects, Long self) {
         if (amount.signum() >= 0) {
             if (corrects != null) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "only a negative amount corrects a claim");
@@ -1073,11 +1073,24 @@ public class ClaimService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "a negative amount must name the settled claim it corrects");
         }
-        boolean settled = claims.findBySheetIdAndPersonIdAndNumber(sheetId, personId, corrects)
-                .filter(c -> c.getStatus() == ClaimStatus.SETTLED).isPresent();
-        if (!settled) {
+        Claim target = claims.findBySheetIdAndPersonIdAndNumber(sheetId, personId, corrects)
+                .filter(c -> c.getStatus() == ClaimStatus.SETTLED).orElse(null);
+        if (target == null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "claim " + corrects + " is not a settled claim of this person");
+        }
+        // a correction may not exceed what remains of its target: the target's amount less the
+        // corrections already made against it (VOID and DELETED ones left out)
+        BigDecimal remaining = target.getAmount();
+        for (Claim c : claims.findBySheetIdAndPersonIdOrderByIdDesc(sheetId, personId)) {
+            if (corrects.equals(c.getCorrects()) && !c.getId().equals(self)
+                    && c.getStatus() != ClaimStatus.VOID && c.getStatus() != ClaimStatus.DELETED) {
+                remaining = remaining.add(c.getAmount());
+            }
+        }
+        if (amount.negate().compareTo(remaining) > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the correction exceeds what remains of claim "
+                    + corrects + ", " + remaining.max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP).toPlainString());
         }
     }
 
