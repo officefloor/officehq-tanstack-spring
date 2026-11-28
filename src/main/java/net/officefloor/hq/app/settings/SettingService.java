@@ -55,9 +55,14 @@ public class SettingService {
         return value(sheetId, Setting.CLERK_LIMIT).map(BigDecimal::new);
     }
 
-    /** The proof threshold in force on {@code date}; empty when there is none. */
+    /** The proof threshold in force on {@code date} for a claim of a person of {@code grade}: the grade's own threshold
+     *  in force on that date when one is set, else the sheet's; empty when there is none. */
     @Transactional(readOnly = true)
-    public Optional<BigDecimal> proofThreshold(String sheetId, java.time.LocalDate date) {
+    public Optional<BigDecimal> proofThreshold(String sheetId, net.officefloor.hq.app.people.Grade grade, java.time.LocalDate date) {
+        if (grade != null) {
+            Optional<String> own = dated.on(sheetId, Setting.proofThresholdOf(grade), date).filter(v -> !v.isBlank());
+            if (own.isPresent()) return own.map(BigDecimal::new);
+        }
         return dated.on(sheetId, Setting.PROOF_THRESHOLD, date).map(BigDecimal::new);
     }
 

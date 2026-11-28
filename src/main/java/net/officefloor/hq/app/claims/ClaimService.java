@@ -531,12 +531,15 @@ public class ClaimService {
     }
 
     /** Refused (409, nothing written) when the claim has no proof and its due is above the proof threshold in force on
-     *  its date (a due of n/a is within any threshold; no threshold: none needed). */
+     *  its date — its person's grade's (the grade in force on that date) when one is set, else the sheet's (a due of n/a
+     *  is within any threshold; no threshold: none needed). */
     private void requireProof(String sheetId, Claim claim) {
         if (claim.getProofs() > 0) return;
-        BigDecimal threshold = settings.proofThreshold(sheetId, claim.getDate()).orElse(null);
+        Person person = personOf(sheetId, claim.getPersonId());
+        BigDecimal threshold = settings.proofThreshold(sheetId, person == null ? null : person.gradeOn(claim.getDate()),
+                claim.getDate()).orElse(null);
         if (threshold == null) return;
-        BigDecimal due = figureOf(sheetId, personOf(sheetId, claim.getPersonId()), claim);
+        BigDecimal due = figureOf(sheetId, person, claim);
         if (due != null && due.compareTo(threshold) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a claim above the proof threshold needs a proof");
         }

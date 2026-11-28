@@ -38,6 +38,18 @@ public class Setting {
      *  while it has no proof; blank: none. */
     public static final String PROOF_THRESHOLD = "proof-threshold";
 
+    /** A grade's own proof threshold ({@code proof-threshold-<grade>}), an amount: for a claim whose person's grade in
+     *  force on its date has one in force on that date, it is the proof threshold in force in place of the sheet's;
+     *  blank: none (the sheet's). Dated. */
+    public static String proofThresholdOf(net.officefloor.hq.app.people.Grade grade) {
+        return PROOF_THRESHOLD + "-" + grade.name();
+    }
+
+    /** Whether a key is a grade's own proof threshold. */
+    public static boolean isGradeProofThreshold(String key) {
+        return java.util.Arrays.stream(net.officefloor.hq.app.people.Grade.values()).anyMatch(g -> proofThresholdOf(g).equals(key));
+    }
+
     /** The note threshold: a claim whose due is above the threshold in force on its date cannot be opened while its
      *  note is empty; blank: none. */
     public static final String NOTE_THRESHOLD = "note-threshold";
@@ -95,7 +107,7 @@ public class Setting {
      *  period numbering from and the entry date are not dated. */
     public static boolean isDated(String key) {
         return CLERK_LIMIT.equals(key) || CAP.equals(key) || PROOF_THRESHOLD.equals(key) || NOTE_THRESHOLD.equals(key) || FLOOR.equals(key) || TERMS.equals(key) || LATE_PCT.equals(key)
-                || isGradeTerms(key) || isGradeGrace(key);
+                || isGradeTerms(key) || isGradeGrace(key) || isGradeProofThreshold(key);
     }
 
     /** The actions the permission matrix covers: a {@code perm-<action>} setting lists the roles that may take each. */
