@@ -369,6 +369,18 @@ export function usePersonDueTotal(person: Person | undefined): string {
   return personDueTotal(person, claims.data, rates.data, byGrade, floor, late);
 }
 
+/** Some people's due-totals as their rows show them, added up (n/a adds nothing; 0.00 for no one); '' while loading. */
+export function usePeopleDueTotal(people: Person[] | undefined): string {
+  const claims = useClaims();
+  const rates = useRates();
+  const byGrade = useRateByGrade();
+  const today = useSheetToday();
+  const floor = useSheetFloor();
+  const late = useSheetLate();
+  if (!people || !claims.isSuccess || !rates.isSuccess || !today || !floor || !late) return '';
+  return sumKnown(people.map((p) => personDueTotal(p, claims.data, rates.data, byGrade, floor, late)));
+}
+
 /** A sheet's due-total (see `useSheetDueTotal`) from its people, claims, rates and settings as read. */
 export function sheetDueTotalOf(people: Person[], claims: Claim[], rates: Rate[], byGrade: Map<string, string>, floor: string, late: Late): string {
   return trimmedSum(people.map((p) => personDueTotal(p, claims, rates, byGrade, floor, late)));

@@ -12,7 +12,7 @@ import type { Person } from '../people/people';
 const watchesKey = (sheet: string, user: string) => ['sheet', sheet, 'watches', user] as const;
 
 /** The ids of the people the signed-in user watches on the active sheet. Kept under ['sheet', id]. */
-function useWatches() {
+export function useWatches() {
   const [sheet] = useCurrentSheet();
   const [user] = useCurrentUser();
   return useQuery({
