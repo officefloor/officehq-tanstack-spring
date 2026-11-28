@@ -85,6 +85,25 @@ public class AuditViewService {
     }
 
     /**
+     * The sheet's activity: for every user (by=) and every event in the sheet's audit lines, one line
+     * "<user> <EVENT> <count>", sorted by user then event.
+     */
+    public List<String> activity(String sheetId) {
+        java.util.TreeMap<String, java.util.TreeMap<String, Integer>> counts = new java.util.TreeMap<>();
+        for (String line : sheetLines(sheetId, "")) {
+            String event = line.split(" ", 2)[0];
+            String by = fields(line).get("by");
+            if (event.isEmpty() || by == null || by.isEmpty()) {
+                continue;
+            }
+            counts.computeIfAbsent(by, k -> new java.util.TreeMap<>()).merge(event, 1, Integer::sum);
+        }
+        List<String> out = new ArrayList<>();
+        counts.forEach((user, events) -> events.forEach((event, n) -> out.add(user + " " + event + " " + n)));
+        return out;
+    }
+
+    /**
      * A claim's timeline: the sheet's lines about it, newest first, as the file holds them. A claim
      * with a number has the lines carrying number=<its number>; one with none has the lines naming
      * its person, amount and date together that carry no number (those are about a numbered claim).
