@@ -897,7 +897,7 @@ public class ClaimService {
 
     /**
      * A steward approves a PENDING claim: it becomes SETTLED, its due fixed as it is at this moment
-     * (live, with its late charge frozen in). Refused (409) for a claim that is not PENDING, for a
+     * (its bound figure, else live, with its late charge frozen in). Refused (409) for a claim that is not PENDING, for a
      * user who is not a steward, and for the user who opened the claim.
      */
     @Transactional

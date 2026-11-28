@@ -310,9 +310,9 @@ public class Claim {
         return stated;
     }
 
-    /** Bound by the last statement now: stated, and not PENDING (a PENDING claim shows its live figure). */
+    /** Bound by the last statement now: stated (a PENDING claim too, like any claim that counts). */
     public boolean isBound() {
-        return stated && status != ClaimStatus.PENDING;
+        return stated;
     }
 
     public BigDecimal getStatedDue() {

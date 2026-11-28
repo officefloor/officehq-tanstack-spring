@@ -249,9 +249,9 @@ export function fixedDue(claim: DueClaim): string | null {
   return claim.settledDue ?? (isBound(claim) ? (claim.statedDue ?? null) : null);
 }
 
-/** Whether a claim is bound by its statement: stated, and not PENDING (a PENDING claim is live). */
+/** Whether a claim is bound by its statement: stated (a PENDING claim too, like any claim that counts). */
 export function isBound(claim: DueClaim): boolean {
-  return !!claim.stated && claim.status !== 'PENDING';
+  return !!claim.stated;
 }
 
 /** Whole days from one date (yyyy-mm-dd) to another. */

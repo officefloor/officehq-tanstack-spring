@@ -52,7 +52,7 @@ export function counts(c: Claim, held: Held = NONE_HELD): boolean {
   if (c.status === 'SETTLED') return true;
   if (!isOpen(c.status)) return false;
   if (c.deferred) return false;
-  const bound = c.stated && c.status !== 'PENDING';
+  const bound = c.stated;
   return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
 }
 
@@ -97,7 +97,7 @@ export function countsAsOf(c: Claim, day: string, held: Held = NONE_HELD): boole
   if (c.deferred) return false;
   // a hold leaves out, as the live rules say, only a claim that is still open now
   if (!isOpen(c.status)) return true;
-  const bound = c.stated && c.status !== 'PENDING';
+  const bound = c.stated;
   return bound || !(held.get(c.personId) ?? []).some((h) => covers(h, c.date));
 }
 
