@@ -138,6 +138,19 @@ public class PersonController {
                 body.gradeFrom(), body.terms()));
     }
 
+    /** A bulk grade: the selected people, the grade, and the date it applies from (blank: the sheet's today). */
+    public record BulkGradeForm(@NotNull List<Long> ids, @NotNull Grade grade, @Size(max = 20) String from) {}
+
+    /** How many people were given the grade. */
+    public record BulkGradeResult(int changed) {}
+
+    @PostMapping("/bulk-grade")
+    public BulkGradeResult bulkGrade(@PathVariable @Pattern(regexp = ID) String sheet,
+                                     @Valid @RequestBody BulkGradeForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new BulkGradeResult(service.bulkGrade(sheet, user, body.ids(), body.grade(), body.from()));
+    }
+
     @PostMapping("/{id}/retire")
     public PersonView retire(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id,
                              @Valid @RequestBody RetireForm body, HttpSession session) {

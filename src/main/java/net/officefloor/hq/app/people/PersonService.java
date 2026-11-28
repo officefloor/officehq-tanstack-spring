@@ -132,6 +132,24 @@ public class PersonService {
         return saved;
     }
 
+    /** Give the selected people {@code grade} from {@code from} (blank: the sheet's today), each in list order exactly
+     *  as saving them through the person form would (their name and terms kept), in one transaction: a refusal for any
+     *  one writes nothing. How many were changed. */
+    @Transactional
+    public int bulkGrade(String sheetId, String user, java.util.Collection<Long> ids, Grade grade, String from) {
+        if (from != null && !from.isBlank()) parseDate(from);
+        java.util.Set<Long> selected = java.util.Set.copyOf(ids);
+        List<Person> chosen = list(sheetId).stream().filter(p -> selected.contains(p.getId())).toList();
+        if (chosen.size() != selected.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person");
+        }
+        for (Person p : chosen) {
+            update(sheetId, user, p.getId(), p.getVersion(), p.getName(), grade, from,
+                    p.getTerms() == null ? null : String.valueOf(p.getTerms()));
+        }
+        return chosen.size();
+    }
+
     /** Retire a person from a date (blank: the sheet's today). They count as retired at once, whatever the date;
      *  from the day the date is reached their OPEN and PENDING claims count in no live total. */
     @Transactional
