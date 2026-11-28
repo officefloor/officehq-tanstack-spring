@@ -1,0 +1,232 @@
+diff --git a/src/main/frontend/features/claims/bulkReassign.slot.tsx b/src/main/frontend/features/claims/bulkReassign.slot.tsx
+new file mode 100644
+index 00000000..3fc244c9
+--- /dev/null
++++ b/src/main/frontend/features/claims/bulkReassign.slot.tsx
+@@ -0,0 +1,73 @@
++import { useState } from 'react';
++import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { postJson } from '../../api/http';
++import { useSubmitOnce } from '../../api/useSubmitOnce';
++import { HomePage } from '../../slots/defs/homePage';
++import { usePeople } from '../people/people';
++import { clearSelection, useSelection } from './bulkOpen.slot';
++
++type Result = { reassigned: number; refused: number };
++
++// Moves every selected claim to the chosen person by the rules of moving one, in list order (people in
++// list order, a person's claims newest first), as the signed-in user; each that cannot be moved is
++// left as it is. Shows how many were moved and how many refused; the counts are cleared while a new
++// press runs.
++function BulkReassign({ sheet }: { sheet: string }) {
++  const qc = useQueryClient();
++  const ids = useSelection(sheet);
++  const people = usePeople(sheet);
++  const [to, setTo] = useState('');
++  const once = useSubmitOnce();
++  const run = useMutation({
++    mutationFn: (v: { ids: number[]; personId: number | null }) =>
++      postJson<Result>(`/api/sheets/${encodeURIComponent(sheet)}/claims/bulk-reassign`, v),
++    onSuccess: async () => {
++      clearSelection(sheet);
++      await qc.invalidateQueries({ queryKey: ['sheet', sheet] });
++    },
++  });
++
++  return (
++    <p>
++      <select
++        data-testid="bulk-reassign-to"
++        value={to}
++        onChange={(e) => {
++          setTo(e.target.value);
++          if (!run.isPending) run.reset();
++        }}
++      >
++        <option value="">Move to…</option>
++        {(people.data ?? []).map((p) => (
++          <option key={p.id} value={String(p.id)}>{p.name}</option>
++        ))}
++      </select>{' '}
++      <button
++        type="button"
++        data-testid="bulk-reassign"
++        disabled={run.isPending}
++        onClick={() =>
++          once(() => {
++            run.reset();
++            return run.mutateAsync({ ids: [...ids], personId: to ? Number(to) : null });
++          })
++        }
++      >
++        Move selected claims ({ids.size})
++      </button>
++      {run.isSuccess && (
++        <>
++          {' '}Moved: <strong data-testid="bulk-reassigned">{run.data.reassigned}</strong>
++          {' '}Refused: <strong data-testid="bulk-reassign-refused">{run.data.refused}</strong>
++        </>
++      )}
++      {run.isError && (
++        <span data-testid="bulk-reassign-error" role="alert">
++          {' '}The selected claims could not be moved; choose a person and try again.
++        </span>
++      )}
++    </p>
++  );
++}
++
++export const contribution = HomePage.fill({ order: 17.2, Component: BulkReassign });
+diff --git a/src/main/java/net/officefloor/hq/app/claims/BulkReassignService.java b/src/main/java/net/officefloor/hq/app/claims/BulkReassignService.java
+new file mode 100644
+index 00000000..cdbb08d7
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/claims/BulkReassignService.java
+@@ -0,0 +1,52 @@
++package net.officefloor.hq.app.claims;
++
++import java.util.Collection;
++import java.util.Set;
++import net.officefloor.hq.app.settings.SettingService;
++import net.officefloor.hq.app.sheet.SheetArchiveService;
++import org.springframework.stereotype.Service;
++import org.springframework.web.server.ResponseStatusException;
++
++/**
++ * Moves the selected claims to one person together. Each is moved in its own transaction, in list order — the people
++ * in the order the list shows them, a person's claims newest first — by exactly the rules of moving one claim (who may,
++ * which statuses, closed periods, retirement), each writing its CLAIM_REASSIGNED and rollup lines. A claim that cannot
++ * be moved is left as it is and counted as refused, and its refusal writes nothing.
++ */
++@Service
++public class BulkReassignService {
++
++    /** How many of the selected claims were moved, and how many were refused. */
++    public record Result(int reassigned, int refused) {}
++
++    private final BulkOpenService bulkOpen;
++    private final ClaimService claimService;
++    private final SettingService settings;
++    private final SheetArchiveService archives;
++
++    public BulkReassignService(BulkOpenService bulkOpen, ClaimService claimService, SettingService settings,
++                               SheetArchiveService archives) {
++        this.bulkOpen = bulkOpen;
++        this.claimService = claimService;
++        this.settings = settings;
++        this.archives = archives;
++    }
++
++    public Result reassign(String sheetId, String user, Collection<Long> ids, long toPersonId) {
++        Set<Long> selected = Set.copyOf(ids);
++        // a viewer's bulk action goes through with nothing done: every selected claim refused
++        if (!settings.roleOf(sheetId, user).mayChange()) return new Result(0, selected.size());
++        // on an archived sheet likewise
++        if (archives.isArchived(sheetId)) return new Result(0, selected.size());
++        int moved = 0;
++        for (Claim c : bulkOpen.inListOrder(sheetId, selected)) {
++            try {
++                claimService.reassign(sheetId, user, c.getId(), toPersonId, true);
++                moved++;
++            } catch (ResponseStatusException refused) {
++                // left as it is
++            }
++        }
++        return new Result(moved, selected.size() - moved);
++    }
++}
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index 18bba867..8815eacb 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -85,17 +85,19 @@ public class ClaimController {
+     private final QuickAddService quickAdd;
+     private final BulkOpenService bulkOpen;
+     private final BulkSettleService bulkSettle;
++    private final BulkReassignService bulkReassign;
+     private final PasteClaimsService paste;
+ 
+     private final ClaimFigures figures;
+     private final SheetService sheets;
+ 
+     public ClaimController(ClaimService service, QuickAddService quickAdd, BulkOpenService bulkOpen,
+-                           BulkSettleService bulkSettle, ClaimFigures figures, PasteClaimsService paste,
++                           BulkSettleService bulkSettle, BulkReassignService bulkReassign, ClaimFigures figures, PasteClaimsService paste,
+                            SheetService sheets) {
+         this.sheets = sheets;
+         this.paste = paste;
+         this.bulkSettle = bulkSettle;
++        this.bulkReassign = bulkReassign;
+         this.service = service;
+         this.bulkOpen = bulkOpen;
+         this.quickAdd = quickAdd;
+@@ -202,6 +204,16 @@ public class ClaimController {
+         return bulkSettle.settle(sheet, CurrentUser.require(session), body.ids());
+     }
+ 
++    public record BulkReassignForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @NotNull Long personId) {}
++
++    /** Move the selected claims to one person together, in list order, each by the rules of moving one claim; each
++     *  that cannot be moved is left as it is. */
++    @PostMapping("/claims/bulk-reassign")
++    public BulkReassignService.Result bulkReassign(@PathVariable @Pattern(regexp = ID) String sheet,
++                                                   @Valid @RequestBody BulkReassignForm body, HttpSession session) {
++        return bulkReassign.reassign(sheet, CurrentUser.require(session), body.ids(), body.personId());
++    }
++
+     /** Settle an OPEN claim (PENDING instead when a clerk settles it above the clerk limit). */
+     @PostMapping("/claims/{id}/settle")
+     public ClaimView settle(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index ffc78357..74519c1d 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -394,6 +394,13 @@ public class ClaimService {
+      *  inside a closed period, or dated after the new person's retirement. */
+     @Transactional
+     public Claim reassign(String sheetId, String user, long id, long toPersonId) {
++        return reassign(sheetId, user, id, toPersonId, false);
++    }
++
++    /** Moves a claim as {@link #reassign(String, String, long, long)} does; when {@code sameAllowed} (moving selected
++     *  claims together) a claim already that person's is moved to them again, listed as their newest claim. */
++    @Transactional
++    public Claim reassign(String sheetId, String user, long id, long toPersonId, boolean sameAllowed) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such claim"));
+         // the permission matrix: which roles may move a claim (blank: a steward's only)
+@@ -401,7 +408,7 @@ public class ClaimService {
+         if (claim.getStatus() != ClaimStatus.DRAFT && !claim.getStatus().isOpen()) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "a " + claim.getStatus() + " claim cannot move");
+         }
+-        if (claim.getPersonId() == toPersonId) {
++        if (!sameAllowed && claim.getPersonId() == toPersonId) {
+             throw new ResponseStatusException(HttpStatus.CONFLICT, "the claim is already that person's");
+         }
+         periods.requireOpen(sheetId, claim.getDueBy());
+diff --git a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+index 05e0eb81..7face42d 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
++++ b/src/main/java/net/officefloor/hq/app/settings/ViewerGuard.java
+@@ -23,7 +23,7 @@ public class ViewerGuard implements WebMvcConfigurer, HandlerInterceptor {
+     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
+ 
+     /** Requests a viewer may still make: reading (loading) a sheet, and the bulk actions (which do nothing for one). */
+-    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/people/bulk-grade");
++    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign", "/people/bulk-grade");
+ 
+     private final SettingService settings;
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/sheet/ArchiveGuard.java b/src/main/java/net/officefloor/hq/app/sheet/ArchiveGuard.java
+index 7b3b3dbf..222ffd5d 100644
+--- a/src/main/java/net/officefloor/hq/app/sheet/ArchiveGuard.java
++++ b/src/main/java/net/officefloor/hq/app/sheet/ArchiveGuard.java
+@@ -22,7 +22,7 @@ public class ArchiveGuard implements WebMvcConfigurer, HandlerInterceptor {
+     private static final Pattern SHEET_PATH = Pattern.compile("^/api/sheets/([^/]+)(/.*)?$");
+ 
+     /** Requests still made on an archived sheet: loading it, and the bulk actions (which do nothing on it). */
+-    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle");
++    private static final Set<String> PASSED = Set.of("/load", "/claims/bulk-open", "/claims/bulk-settle", "/claims/bulk-reassign");
+ 
+     private final SheetArchiveService archives;
+ 
