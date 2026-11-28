@@ -134,6 +134,28 @@ public class ClaimBulkService {
         return new Result(done, selected.size() - done);
     }
 
+    /**
+     * Void each selected claim by exactly the rules of voiding one claim (with the reason chosen from
+     * the sheet's list; blank: none), in list order (as listed when the action starts); each that
+     * cannot be voided is left as it is.
+     */
+    public Result voidAll(String sheetId, Collection<Long> ids, String reason, String by) {
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
+            return new Result(0, selected.size());
+        }
+        int done = 0;
+        for (Claim c : inListOrder(sheetId, selected)) {
+            try {
+                service.changeStatus(sheetId, c.getId(), ClaimStatus.VOID, by, reason);
+                done++;
+            } catch (ResponseStatusException refused) {
+                // left as it is
+            }
+        }
+        return new Result(done, selected.size() - done);
+    }
+
     private Map<Long, Integer> personOrder(String sheetId) {
         Map<Long, Integer> personOrder = new HashMap<>();
         List<Person> all = people.findBySheetIdOrderByPositionAscIdAsc(sheetId);

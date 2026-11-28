@@ -222,6 +222,15 @@ public class ClaimController {
     public record BulkRedateResult(int redated, int refused) {
     }
 
+    /** The claims selected to void together, the reason chosen from the sheet's list (blank: none), and who voids them. */
+    public record BulkVoidForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 200) String reason,
+            @NotBlank @Size(max = 100) String by) {
+    }
+
+    /** What a bulk void did: how many it voided and how many it refused. */
+    public record BulkVoidResult(int voided, int refused) {
+    }
+
     private final ClaimService service;
     private final ClaimBulkService bulk;
 
@@ -264,6 +273,15 @@ public class ClaimController {
             @Valid @RequestBody BulkRedateForm body) {
         ClaimBulkService.Result r = bulk.redate(sheet.trim(), body.ids(), body.dateValue(), body.by().trim());
         return new BulkRedateResult(r.done(), r.refused());
+    }
+
+    /** Void the selected claims together, in list order; each that cannot be voided is refused. */
+    @ViewerGoesThrough
+    @PostMapping("/claims/bulk-void")
+    public BulkVoidResult bulkVoid(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody BulkVoidForm body) {
+        ClaimBulkService.Result r = bulk.voidAll(sheet.trim(), body.ids(), body.reason(), body.by().trim());
+        return new BulkVoidResult(r.done(), r.refused());
     }
 
     /** Every claim on the sheet, newest first. */
