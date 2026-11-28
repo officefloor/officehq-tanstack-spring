@@ -1,0 +1,177 @@
+diff --git a/src/main/frontend/features/claims/claims.ts b/src/main/frontend/features/claims/claims.ts
+index aeed9116..96f9d4e1 100644
+--- a/src/main/frontend/features/claims/claims.ts
++++ b/src/main/frontend/features/claims/claims.ts
+@@ -7,7 +7,8 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
+ /**
+  * A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, its status,
+  * its number on the sheet — given when opened, null while DRAFT and once VOID — and the due fixed
+- * when it was settled (null when not settled, or settled while its grade had no rate: then it stays live).
++ * when it was settled (null when not settled, or settled while its grade had no rate: then it stays live),
++ * and who opened it (null while never opened) — that user may not settle it.
+  */
+ export type Claim = {
+   id: number;
+@@ -18,6 +19,7 @@ export type Claim = {
+   status: ClaimStatus;
+   number: number | null;
+   settledDue: string | null;
++  openedBy: string | null;
+ };
+ 
+ /** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
+diff --git a/src/main/frontend/features/claims/list.slot.tsx b/src/main/frontend/features/claims/list.slot.tsx
+index 170c315d..d7a144d7 100644
+--- a/src/main/frontend/features/claims/list.slot.tsx
++++ b/src/main/frontend/features/claims/list.slot.tsx
+@@ -1,6 +1,6 @@
+ import { useState } from 'react';
+ import { useMutation, useQueryClient } from '@tanstack/react-query';
+-import { postJson, putJson } from '../../api/http';
++import { HttpError, postJson, putJson } from '../../api/http';
+ import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
+ import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
+ import { usePeople } from '../people/people';
+@@ -96,6 +96,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+             <span data-testid="claim-note">{c.note}</span>{' '}
+             <span data-testid="claim-due">{due === undefined ? NA : format(due)}</span>{' '}
+             <span data-testid="claim-status">{c.status}</span>{' '}
++            <span data-testid="claim-opened-by">{c.openedBy ?? ''}</span>{' '}
+             {STATUS_ACTIONS.map(({ action, label }) => (
+               <button
+                 key={action}
+@@ -117,7 +118,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number })
+             )}
+             {act.isError && act.variables?.id === c.id && (
+               <span data-testid="claim-error" role="alert">
+-                {' '}A {c.status} claim cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.
++                {' '}{act.error instanceof HttpError && act.error.status === 403
++                  ? 'You opened this claim, so someone else must settle it.'
++                  : <>A {c.status} claim cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.</>}
+               </span>
+             )}
+           </li>
+diff --git a/src/main/frontend/features/sheet/sheet.slot.tsx b/src/main/frontend/features/sheet/sheet.slot.tsx
+index db52d5ad..7ef8e05e 100644
+--- a/src/main/frontend/features/sheet/sheet.slot.tsx
++++ b/src/main/frontend/features/sheet/sheet.slot.tsx
+@@ -1,5 +1,5 @@
+ import { useState } from 'react';
+-import { useMutation, useQueryClient } from '@tanstack/react-query';
++import { useIsFetching, useMutation, useQueryClient } from '@tanstack/react-query';
+ import { postJson } from '../../api/http';
+ import { AppBar } from '../../slots/defs/appBar';
+ import { asString, useSearchParam } from '../../url/useSearchParam';
+@@ -19,6 +19,10 @@ function SheetPicker() {
+   const session = useSession();
+   const [current, setCurrent] = useSearchParam('sheet', asString);
+   const [id, setId] = useState('');
++  // The current id shows once the sheet's data has been read, so the screen is not acted on half-loaded:
++  // some query keyed under the sheet exists, and none of them is still fetching.
++  const fetching = useIsFetching({ queryKey: ['sheet', current] });
++  const read = current !== '' && fetching === 0 && qc.getQueryCache().findAll({ queryKey: ['sheet', current] }).length > 0;
+   const load = useMutation({
+     mutationFn: (sheet: string) =>
+       postJson<SheetView>(`/api/sheets/${encodeURIComponent(sheet)}/load`, {}),
+@@ -53,7 +57,7 @@ function SheetPicker() {
+       <button type="submit" data-testid="sheet-load" disabled={load.isPending}>
+         Load sheet
+       </button>{' '}
+-      Sheet: <strong data-testid="sheet-current-id">{current}</strong>
++      Sheet: <strong data-testid="sheet-current-id">{read ? current : ''}</strong>
+       {load.isError && (
+         <span data-testid="sheet-load-error" role="alert">
+           Enter a sheet id (letters, digits, '.', '_' or '-').
+diff --git a/src/main/java/net/officefloor/hq/app/claims/Claim.java b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+index d1c80fbd..195f570e 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/Claim.java
++++ b/src/main/java/net/officefloor/hq/app/claims/Claim.java
+@@ -47,6 +47,10 @@ public class Claim {
+     @Column(name = "settled_due", precision = 14, scale = 2)
+     private BigDecimal settledDue;
+ 
++    /** The signed-in name that opened the claim; null while it has never been opened. */
++    @Column(name = "opened_by", length = 200)
++    private String openedBy;
++
+     protected Claim() {}
+ 
+     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
+@@ -66,6 +70,7 @@ public class Claim {
+     public ClaimStatus getStatus() { return status; }
+     public Integer getNumber() { return number; }
+     public BigDecimal getSettledDue() { return settledDue; }
++    public String getOpenedBy() { return openedBy; }
+ 
+     public void setAmount(BigDecimal amount) { this.amount = amount; }
+     public void setDate(LocalDate date) { this.date = date; }
+@@ -73,4 +78,5 @@ public class Claim {
+     public void setStatus(ClaimStatus status) { this.status = status; }
+     public void setNumber(Integer number) { this.number = number; }
+     public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
++    public void setOpenedBy(String openedBy) { this.openedBy = openedBy; }
+ }
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+index accd58a6..c054054b 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimController.java
+@@ -23,13 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
+ public class ClaimController {
+ 
+     /** A claim as the screen shows it: the amount with two decimals, the date as YYYY-MM-DD, its status, its number (null when none),
+-     *  and the due fixed when it was settled (null when not settled, or settled while its grade had no rate). */
++     *  the due fixed when it was settled (null when not settled, or settled while its grade had no rate), and who opened it
++     *  (null when never opened). */
+     public record ClaimView(long id, long personId, String amount, String date, String note, ClaimStatus status,
+-                            Integer number, String settledDue) {
++                            Integer number, String settledDue, String openedBy) {
+         static ClaimView of(Claim c) {
+             return new ClaimView(c.getId(), c.getPersonId(), c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
+                     c.getDate().toString(), c.getNote(), c.getStatus(), c.getNumber(),
+-                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString());
++                    c.getSettledDue() == null ? null : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
++                    c.getOpenedBy());
+         }
+     }
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+index 6845e543..36ac970d 100644
+--- a/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
++++ b/src/main/java/net/officefloor/hq/app/claims/ClaimService.java
+@@ -63,7 +63,8 @@ public class ClaimService {
+         return saved;
+     }
+ 
+-    /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it. */
++    /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it, and
++     *  (403, nothing written) when the user settling it is the one who opened it. */
+     @Transactional
+     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
+         Claim claim = claims.findByIdAndSheetId(id, sheetId)
+@@ -72,9 +73,16 @@ public class ClaimService {
+             throw new ResponseStatusException(HttpStatus.CONFLICT,
+                     "a " + claim.getStatus() + " claim cannot become " + next);
+         }
++        // four eyes: whoever opened a claim cannot also settle it
++        if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
++            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
++        }
+         // the audit line carries the number the claim had, even when voiding clears it
+         Integer number = claim.getNumber();
+-        if (next == ClaimStatus.OPEN) number = sheets.nextClaimNumber(sheetId);
++        if (next == ClaimStatus.OPEN) {
++            number = sheets.nextClaimNumber(sheetId);
++            claim.setOpenedBy(user);
++        }
+         claim.setNumber(next == ClaimStatus.VOID ? null : number);
+         claim.setStatus(next);
+         Person person = personOf(sheetId, claim.getPersonId());
+diff --git a/src/main/resources/db/migration/V11__claim_opened_by.sql b/src/main/resources/db/migration/V11__claim_opened_by.sql
+new file mode 100644
+index 00000000..22adec99
+--- /dev/null
++++ b/src/main/resources/db/migration/V11__claim_opened_by.sql
+@@ -0,0 +1,3 @@
++-- Who opened the claim: the signed-in name that moved it from DRAFT to OPEN. NULL while DRAFT
++-- (and for a claim voided before it was ever opened). That user may not settle the claim.
++ALTER TABLE claim ADD COLUMN opened_by VARCHAR(200);
