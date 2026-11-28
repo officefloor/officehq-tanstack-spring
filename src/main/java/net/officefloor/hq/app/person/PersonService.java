@@ -1,5 +1,7 @@
 package net.officefloor.hq.app.person;
 
+import net.officefloor.hq.app.claim.SheetTag;
+import net.officefloor.hq.app.claim.SheetTagRepository;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,10 +27,12 @@ public class PersonService {
     private final Audit audit;
     private final RollupService rollup;
     private final PersonPatronRepository patrons;
+    private final SheetTagRepository sheetTags;
 
     public PersonService(PersonRepository people, SheetService sheets, Audit audit, RollupService rollup,
-            PersonPatronRepository patrons) {
+            PersonPatronRepository patrons, SheetTagRepository sheetTags) {
         this.patrons = patrons;
+        this.sheetTags = sheetTags;
         this.rollup = rollup;
         this.people = people;
         this.sheets = sheets;
@@ -91,6 +95,16 @@ public class PersonService {
     /** Add a person to the sheet. */
     @Transactional
     public Person add(String sheetId, String name, String grade, Integer terms, String contact, String by) {
+        return add(sheetId, name, grade, terms, contact, null, by);
+    }
+
+    /**
+     * Add a person to the sheet, with tags (lower-case, sorted, comma separated; none: no tags); each
+     * tag is kept as used on the sheet.
+     */
+    @Transactional
+    public Person add(String sheetId, String name, String grade, Integer terms, String contact, String personTags,
+            String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         sheets.load(sheetId);
         if (people.existsBySheetIdAndNameIgnoreCase(sheetId, name) || people.aliasInUse(sheetId, name, null)
@@ -103,8 +117,10 @@ public class PersonService {
         Person person = new Person(sheetId, name, grade);
         person.setTerms(terms);
         person.setContact(contact);
+        person.setTags(personTags);
         person.setPosition(people.nextPosition(sheetId));
         Person saved = save(person);
+        useTags(sheetId, personTags);
         List<Object> fields = new ArrayList<>(List.of("name", name, "grade", grade));
         if (terms != null) {
             fields.addAll(List.of("terms", terms));
@@ -127,6 +143,15 @@ public class PersonService {
     @Transactional
     public Person edit(String sheetId, Long id, long version, String name, String grade, LocalDate gradeFrom,
             Integer terms, String contact, String by) {
+        Person person = people.findByIdAndSheetId(id, sheetId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
+        return edit(sheetId, id, version, name, grade, gradeFrom, terms, contact, person.getTags(), by);
+    }
+
+    /** Edit a person, as above, setting their tags (lower-case, sorted, comma separated; none: cleared). */
+    @Transactional
+    public Person edit(String sheetId, Long id, long version, String name, String grade, LocalDate gradeFrom,
+            Integer terms, String contact, String personTags, String by) {
         RollupService.Snapshot before = rollup.snapshot(sheetId);
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
@@ -154,7 +179,9 @@ public class PersonService {
         boolean contactChanged = !java.util.Objects.equals(contact, person.getContact());
         person.setTerms(terms);
         person.setContact(contact);
+        person.setTags(personTags);
         Person saved = save(person);
+        useTags(sheetId, personTags);
         List<Object> fields = new ArrayList<>(List.of("name", name, "grade", saved.gradeOn(today)));
         if (termsChanged) {
             fields.addAll(List.of("terms", terms == null ? "" : terms));
@@ -326,6 +353,18 @@ public class PersonService {
     private static ResponseStatusException staleVersion() {
         return new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
                 "someone else saved this person since it was loaded");
+    }
+
+    /** Keep each of a person's tags (comma separated; none: no tags) as used on the sheet. */
+    public void useTags(String sheetId, String personTags) {
+        if (personTags == null) {
+            return;
+        }
+        for (String tag : personTags.split(",")) {
+            if (!sheetTags.existsBySheetIdAndTag(sheetId, tag)) {
+                sheetTags.saveAndFlush(new SheetTag(sheetId, tag));
+            }
+        }
     }
 
     private static ResponseStatusException contactInUse() {

@@ -161,6 +161,7 @@ public class PersonTransferService {
             Person newcomer = from.copyTo(to);
             newcomer.setPosition(people.nextPosition(to));
             arrived = people.saveAndFlush(newcomer);
+            claimService.useTags(to, arrived.getTags());
         } else {
             arrived = into;
         }

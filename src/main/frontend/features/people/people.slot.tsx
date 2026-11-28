@@ -8,6 +8,7 @@ import { useSubmitOnce } from '../../query/submitOnce';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { GRADES, gradeOn, peopleKey, usePeople, useShowRetired } from './people';
 import { useSheetToday } from '../sheet/sheet';
+import { tagsKey } from '../claims/claims';
 import type { Person } from './people';
 
 // The people on the sheet: one form that adds a person, or — once a person's editor is opened —
@@ -37,11 +38,15 @@ function People() {
 // the grade's from-date: blank takes the sheet's today (an add's grade applies from the beginning of time)
 // terms: the person's own terms (days), blank for none
 // contact: the person's contact, blank for none
-type Form = { name: string; grade: string; gradeFrom: string; terms: string; contact: string };
-const EMPTY: Form = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '' };
+// tags: comma separated (trimmed, lower-cased, repeats dropped by the server), blank for none
+type Form = { name: string; grade: string; gradeFrom: string; terms: string; contact: string; tags: string };
+const EMPTY: Form = { name: '', grade: 'A', gradeFrom: '', terms: '', contact: '', tags: '' };
 
 /** The person's own terms as shown and edited: blank for none. */
 const termsText = (p: Person) => (p.terms === null || p.terms === undefined ? '' : String(p.terms));
+
+/** The person's tags as shown: sorted, comma and space separated; blank for none. */
+const tagsText = (p: Person) => (p.tags ? p.tags.split(',').join(', ') : '');
 
 function PeoplePanel() {
   const [user] = useCurrentUser();
@@ -57,7 +62,7 @@ function PeoplePanel() {
   const save = useMutation({
     mutationFn: async (v: { editing: { id: number; version: number } | null } & Form) => {
       const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
-      const body = { name: v.name.trim(), grade: v.grade, terms: v.terms.trim(), contact: v.contact.trim(), by: user };
+      const body = { name: v.name.trim(), grade: v.grade, terms: v.terms.trim(), contact: v.contact.trim(), tags: v.tags, by: user };
       if (v.editing === null) return postJson<Person>(base, body);
       try {
         return await putJson<Person>(`${base}/${v.editing.id}`, {
@@ -74,7 +79,7 @@ function PeoplePanel() {
           const current = now.find((p) => p.id === v.editing!.id);
           if (current) {
             setEditing({ id: current.id, version: current.version });
-            setForm({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current), contact: current.contact ?? '' });
+            setForm({ name: current.name, grade: current.grade, gradeFrom: '', terms: termsText(current), contact: current.contact ?? '', tags: tagsText(current) });
           }
         }
         throw e;
@@ -91,7 +96,10 @@ function PeoplePanel() {
     onSuccess: async () => {
       setForm(EMPTY);
       setEditing(null);
-      await queryClient.invalidateQueries({ queryKey: peopleKey(sheet) });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: peopleKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: tagsKey(sheet) }),
+      ]);
     },
   });
   const submitSave = useSubmitOnce(save);
@@ -111,7 +119,7 @@ function PeoplePanel() {
   const openEditor = (p: Person) => {
     save.reset();
     setEditing({ id: p.id, version: p.version });
-    setForm({ name: p.name, grade: gradeOn(p, today) ?? p.grade, gradeFrom: '', terms: termsText(p), contact: p.contact ?? '' });
+    setForm({ name: p.name, grade: gradeOn(p, today) ?? p.grade, gradeFrom: '', terms: termsText(p), contact: p.contact ?? '', tags: tagsText(p) });
   };
 
   const cancel = () => {
@@ -159,6 +167,12 @@ function PeoplePanel() {
           value={form.contact}
           onChange={(e) => change({ contact: e.target.value })}
         />
+        <input
+          data-testid="person-form-tags"
+          placeholder="Tags (comma separated)"
+          value={form.tags}
+          onChange={(e) => change({ tags: e.target.value })}
+        />
         <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
           {editing === null ? 'Add person' : 'Save'}
         </button>
@@ -184,6 +198,7 @@ function PeoplePanel() {
             <th>Grade</th>
             <th>Terms</th>
             <th>Contact</th>
+            <th>Tags</th>
             <PersonColumnHeads.Slot />
             <th />
           </tr>
@@ -197,6 +212,7 @@ function PeoplePanel() {
               <td data-testid="person-grade">{gradeOn(p, today)}</td>
               <td data-testid="person-terms">{termsText(p)}</td>
               <td data-testid="person-contact">{p.contact ?? ''}</td>
+              <td data-testid="person-tags">{tagsText(p)}</td>
               <PersonColumns.Slot person={p} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => openEditor(p)}>

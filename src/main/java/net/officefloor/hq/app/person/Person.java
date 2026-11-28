@@ -50,6 +50,10 @@ public class Person {
     @Column(name = "contact")
     private String contact;
 
+    /** The person's tags: lower-case, sorted, comma separated (none: no tags). */
+    @Column(name = "tags", length = 1000)
+    private String tags;
+
     /** The date the person is retired from; set means retired, whatever the date. */
     @Column(name = "retired_from")
     private LocalDate retiredFrom;
@@ -158,6 +162,14 @@ public class Person {
         this.terms = terms;
     }
 
+    public String getTags() {
+        return tags;
+    }
+
+    public void setTags(String tags) {
+        this.tags = tags;
+    }
+
     public String getContact() {
         return contact;
     }
@@ -241,6 +253,7 @@ public class Person {
         }
         p.terms = terms;
         p.contact = contact;
+        p.tags = tags;
         for (PersonAlias a : aliases) {
             p.aliases.add(new PersonAlias(a.getAlias()));
         }

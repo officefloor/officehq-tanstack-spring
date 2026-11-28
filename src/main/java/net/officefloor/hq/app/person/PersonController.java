@@ -47,7 +47,7 @@ public class PersonController {
     public record PersonView(Long id, String name, String grade, long version, boolean retired,
             LocalDate retiredFrom, boolean retiredNow, boolean held, List<HoldView> holds, List<Long> patronIds,
             List<GradeView> grades, Integer terms, String contact, List<String> aliases, boolean clashing,
-            String origin, List<RetirementView> pastRetirements) {
+            String origin, List<RetirementView> pastRetirements, String tags) {
         static PersonView of(Person p, List<Long> patronIds, LocalDate today, boolean clashing) {
             return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(), p.isRetired(),
                     p.getRetiredFrom(), p.retiredOn(today), p.isHeld(),
@@ -55,7 +55,7 @@ public class PersonController {
                     p.getGrades().stream().map(g -> new GradeView(g.getGrade(), g.getFromDate())).toList(),
                     p.getTerms(), p.getContact(), p.getAliases(), clashing, p.getOriginSheet(),
                     p.getPastRetirements().stream().map(r -> new RetirementView(r.getFromDate(), r.getToDate()))
-                            .toList());
+                            .toList(), p.getTags());
         }
     }
 
@@ -76,6 +76,7 @@ public class PersonController {
             @Size(max = 20) String gradeFrom,
             @Size(max = 20) String terms,
             @Size(max = 200) String contact,
+            @Size(max = 1000) String tags,
             @NotBlank @Size(max = 100) String by,
             Long version) {
 
@@ -92,6 +93,19 @@ public class PersonController {
         /** The contact, trimmed and lower-cased; null when blank (none). */
         String contactValue() {
             return contact == null || contact.isBlank() ? null : contact.trim().toLowerCase(java.util.Locale.ROOT);
+        }
+
+        /** The tags: each trimmed and lower-cased, blanks and repeats dropped, sorted, comma separated; none: null. */
+        String tagsValue() {
+            if (tags == null) {
+                return null;
+            }
+            List<String> each = java.util.Arrays.stream(tags.split(",")).map(t -> t.trim().toLowerCase(java.util.Locale.ROOT))
+                    .filter(t -> !t.isEmpty()).distinct().sorted().toList();
+            if (each.stream().anyMatch(t -> t.length() > 200)) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "a tag is at most 200 characters");
+            }
+            return each.isEmpty() ? null : String.join(",", each);
         }
 
         LocalDate gradeFromValue() {
@@ -235,7 +249,7 @@ public class PersonController {
     public PersonView add(@PathVariable @NotBlank @Size(max = 100) String sheet,
             @Valid @RequestBody PersonForm body) {
         return view(service.add(sheet.trim(), body.name().trim(), body.grade(), body.termsValue(),
-                body.contactValue(), body.by().trim()));
+                body.contactValue(), body.tagsValue(), body.by().trim()));
     }
 
     @PutMapping("/{id}")
@@ -246,7 +260,7 @@ public class PersonController {
         }
         LocalDate gradeFrom = body.gradeFromValue();
         return view(service.edit(sheet.trim(), id, body.version(), body.name().trim(), body.grade(),
-                gradeFrom, body.termsValue(), body.contactValue(), body.by().trim()));
+                gradeFrom, body.termsValue(), body.contactValue(), body.tagsValue(), body.by().trim()));
     }
 
     @PostMapping("/{id}/retire")

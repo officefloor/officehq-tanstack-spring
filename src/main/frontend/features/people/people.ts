@@ -29,6 +29,8 @@ export type Person = {
   terms: number | null;
   /** The person's contact (trimmed, lower-cased); null: none. */
   contact: string | null;
+  /** The person's tags: lower-case, sorted, comma separated; null: none. */
+  tags: string | null;
   /** The person's aliases (other names they go by), sorted as names are compared. */
   aliases: string[];
   /** Whether the person's name or an alias is used on another sheet of the sheet's tree. */

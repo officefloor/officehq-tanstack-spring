@@ -6,7 +6,10 @@ import { useSheetFloor, useSheetLate } from '../sheet/sheet';
 
 // The sheet's due-total per tag, for every tag ever used on the sheet: the due figures (as each
 // claim's row shows it) of the claims that count which carry the tag, added up (an n/a adds
-// nothing; 0.00 with none). A claim with several tags counts toward each of them.
+// nothing; 0.00 with none). A claim with several tags counts toward each of them. A claim carries a
+// tag when it or its person does, and counts toward that tag once.
+
+const personTags = (p: { tags: string | null }) => (p.tags ? p.tags.split(',') : []);
 
 function TagTotals() {
   const tags = useSheetTags();
@@ -29,7 +32,7 @@ function TagTotals() {
           {tags.data.map((tag) => {
             const due = sumKnown(
               counted
-                .filter((c) => tagsOf(c).includes(tag))
+                .filter((c) => tagsOf(c).includes(tag) || personTags(byId.get(c.personId)!).includes(tag))
                 .map((c) => claimDue(c, gradeOn(byId.get(c.personId)!, c.date), rates.data, floor, late)),
             );
             return (
