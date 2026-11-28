@@ -6,10 +6,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import net.officefloor.hq.app.session.CurrentUser;
+import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -30,13 +32,21 @@ import org.springframework.web.server.ResponseStatusException;
 public class PersonController {
 
     /** {@code patronIds}: the people this person has named as patrons, in the order named. */
+    /** {@code grade}: the grade in force on the sheet's today; {@code grades}: every grade recorded, each from its
+     *  date (null: from the beginning of time). */
     public record PersonView(long id, String name, Grade grade, long version, String retiredFrom, boolean held,
-                             List<Long> patronIds) {
-        static PersonView of(Person p, List<Long> patronIds) {
-            return new PersonView(p.getId(), p.getName(), p.getGrade(), p.getVersion(),
-                    p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld(), patronIds);
+                             List<Long> patronIds, List<GradeView> grades) {
+        /** {@code today}: the sheet's today, on which the grade shown is in force. */
+        static PersonView of(Person p, LocalDate today, List<Long> patronIds) {
+            return new PersonView(p.getId(), p.getName(), p.gradeOn(today), p.getVersion(),
+                    p.getRetiredFrom() == null ? null : p.getRetiredFrom().toString(), p.isHeld(), patronIds,
+                    p.getGrades().stream().map(g -> new GradeView(
+                            g.getFromDate() == null ? null : g.getFromDate().toString(), g.getGrade())).toList());
         }
     }
+
+    /** A grade recorded for a person, in force from {@code from} (null: from the beginning of time). */
+    public record GradeView(String from, Grade grade) {}
 
     /** A patron to name: another person on the sheet, by id. */
     public record PatronForm(@NotNull Long patronId) {}
@@ -44,15 +54,19 @@ public class PersonController {
     /** A retirement: from this date, blank for the sheet's today. */
     public record RetireForm(@Size(max = 20) String from) {}
 
-    /** An add or a save; a save carries the version of the person its editor loaded. */
-    public record PersonForm(@NotBlank @Size(max = 200) String name, @NotNull Grade grade, Long version) {}
+    /** An add or a save; a save carries the version of the person its editor loaded, and records the grade from
+     *  {@code gradeFrom} (blank: the sheet's today). An add's grade applies from the beginning of time. */
+    public record PersonForm(@NotBlank @Size(max = 200) String name, @NotNull Grade grade, Long version,
+                             @Size(max = 20) String gradeFrom) {}
 
     private static final String ID = "[A-Za-z0-9._-]{1,200}";
 
     private final PersonService service;
+    private final SheetService sheets;
 
-    public PersonController(PersonService service) {
+    public PersonController(PersonService service, SheetService sheets) {
         this.service = service;
+        this.sheets = sheets;
     }
 
     @GetMapping
@@ -60,7 +74,9 @@ public class PersonController {
         CurrentUser.require(session);
         Map<Long, List<Long>> patrons = service.patrons(sheet).stream().collect(Collectors.groupingBy(
                 PersonPatron::getPersonId, Collectors.mapping(PersonPatron::getPatronId, Collectors.toList())));
-        return service.list(sheet).stream().map(p -> PersonView.of(p, patrons.getOrDefault(p.getId(), List.of()))).toList();
+        LocalDate today = sheets.today(sheet);
+        return service.list(sheet).stream()
+                .map(p -> PersonView.of(p, today, patrons.getOrDefault(p.getId(), List.of()))).toList();
     }
 
     /** Name another person on the sheet as this person's patron. */
@@ -73,7 +89,7 @@ public class PersonController {
 
     /** The person as listed, with their patrons. */
     private PersonView view(String sheet, Person p) {
-        return PersonView.of(p, service.patrons(sheet).stream()
+        return PersonView.of(p, sheets.today(sheet), service.patrons(sheet).stream()
                 .filter(pp -> pp.getPersonId().equals(p.getId())).map(PersonPatron::getPatronId).toList());
     }
 
@@ -91,7 +107,8 @@ public class PersonController {
         if (body.version() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "version required");
         }
-        return view(sheet, service.update(sheet, user, id, body.version(), body.name(), body.grade()));
+        return view(sheet, service.update(sheet, user, id, body.version(), body.name(), body.grade(),
+                body.gradeFrom()));
     }
 
     @PostMapping("/{id}/retire")

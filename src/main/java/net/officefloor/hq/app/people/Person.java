@@ -2,14 +2,19 @@ package net.officefloor.hq.app.people;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.Version;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 
 /** A person on a sheet. */
 @Entity
@@ -26,9 +31,10 @@ public class Person {
     @Column(name = "name", nullable = false)
     private String name;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "grade", nullable = false)
-    private Grade grade;
+    /** The grades recorded for the person, each from its date; the first applies from the beginning of time. */
+    @OneToMany(cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
+    @JoinColumn(name = "person_id", nullable = false)
+    private List<PersonGrade> grades = new ArrayList<>();
 
     /** The date the person is retired from; null while not retired. */
     @Column(name = "retired_from")
@@ -48,13 +54,25 @@ public class Person {
     public Person(String sheetId, String name, Grade grade) {
         this.sheetId = sheetId;
         this.name = name;
-        this.grade = grade;
+        this.grades.add(new PersonGrade(null, grade));
     }
 
     public Long getId() { return id; }
     public String getSheetId() { return sheetId; }
     public String getName() { return name; }
-    public Grade getGrade() { return grade; }
+    /** The grades recorded for the person. */
+    public List<PersonGrade> getGrades() { return List.copyOf(grades); }
+
+    /** The grade in force on {@code date}: the recorded grade with the latest from-date on or before it. */
+    public Grade gradeOn(LocalDate date) {
+        return grades.stream()
+                .filter(g -> g.getFromDate() == null || !g.getFromDate().isAfter(date))
+                .max(Comparator.comparing(PersonGrade::getFromDate, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .map(PersonGrade::getGrade)
+                .orElseGet(() -> grades.stream()
+                        .min(Comparator.comparing(PersonGrade::getFromDate, Comparator.nullsFirst(Comparator.naturalOrder())))
+                        .map(PersonGrade::getGrade).orElseThrow());
+    }
     public long getVersion() { return version; }
     public LocalDate getRetiredFrom() { return retiredFrom; }
     public boolean isHeld() { return held; }
@@ -66,7 +84,16 @@ public class Person {
     public boolean retiredBefore(LocalDate date) { return retiredFrom != null && date.isAfter(retiredFrom); }
 
     public void setName(String name) { this.name = name; }
-    public void setGrade(Grade grade) { this.grade = grade; }
+    /** Record the grade from {@code from}, replacing any grade already recorded from that same date. */
+    public void gradeFrom(LocalDate from, Grade grade) {
+        for (PersonGrade g : grades) {
+            if (java.util.Objects.equals(g.getFromDate(), from)) {
+                g.setGrade(grade);
+                return;
+            }
+        }
+        grades.add(new PersonGrade(from, grade));
+    }
     public void setRetiredFrom(LocalDate retiredFrom) { this.retiredFrom = retiredFrom; }
     public void setHeld(boolean held) { this.held = held; }
 }

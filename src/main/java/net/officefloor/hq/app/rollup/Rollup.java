@@ -68,15 +68,17 @@ public class Rollup {
                     .filter(c -> c.getPersonId().equals(p.getId()) && ClaimFigures.countsLive(p, c)).toList();
             BigDecimal claimed = zero();
             BigDecimal due = zero();
-            boolean anyFixed = false;
+            boolean anyFigure = false;
             for (Claim c : counted) {
                 claimed = claimed.add(c.getAmount());
                 BigDecimal f = figures.figureOf(sheetId, p, c);
-                if (f != null) due = due.add(f);
-                anyFixed |= c.getSettledDue() != null || (c.isStated() && c.getStatedDue() != null);
+                if (f != null) {
+                    due = due.add(f);
+                    anyFigure = true;
+                }
             }
-            boolean rateToday = rates.inForce(sheetId, p.getGrade(), today).isPresent();
-            BigDecimal shownDue = rateToday || anyFixed ? due : null;
+            boolean rateToday = rates.inForce(sheetId, p.gradeOn(today), today).isPresent();
+            BigDecimal shownDue = rateToday || anyFigure ? due : null;
             claimedTotal = claimedTotal.add(claimed);
             if (shownDue != null) dueTotal = dueTotal.add(shownDue);
             byPerson.put(p.getId(), new Figures(p.getName(), format(claimed), shownDue == null ? NA : format(shownDue)));

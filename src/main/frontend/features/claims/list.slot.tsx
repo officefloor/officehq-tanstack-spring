@@ -5,7 +5,7 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { ClaimCells } from '../../slots/defs/claimRow';
 import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
-import { usePeople } from '../people/people';
+import { gradesOf, usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
 import { useSession } from '../session/session';
 import { useFloor, useLate } from '../settings/settings';
@@ -45,7 +45,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const rates = useRates(sheet);
   const floor = useFloor(sheet);
   const late = useLate(sheet);
-  const grade = people.data?.find((p) => p.id === personId)?.grade;
+  const grade = gradesOf(people.data?.find((p) => p.id === personId));
   const me = useSession().data?.user;
 
   const submitOnce = useSubmitOnce();

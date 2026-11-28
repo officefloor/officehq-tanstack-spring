@@ -85,7 +85,7 @@ public class ClaimFigures {
      *  and at least the sheet's floor; null when no rate of the grade applies on that date. */
     private BigDecimal dueOn(String sheetId, Person person, Claim claim) {
         BigDecimal amount = claim.getAmount();
-        return rates.inForce(sheetId, person.getGrade(), claim.getDate())
+        return rates.inForce(sheetId, person.gradeOn(claim.getDate()), claim.getDate())
                 .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_EVEN))
                 .map(due -> due.max(floor(sheetId)))
                 .orElse(null);

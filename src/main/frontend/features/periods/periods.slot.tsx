@@ -4,7 +4,7 @@ import { postJson } from '../../api/http';
 import { useSubmitOnce } from '../../api/useSubmitOnce';
 import { HomePage } from '../../slots/defs/homePage';
 import { counts, useClaims } from '../claims/claims';
-import { heldIds, usePeople } from '../people/people';
+import { gradesOf, heldIds, usePeople } from '../people/people';
 import { claimDue, format, useRates } from '../rates/rates';
 import { useFloor, useLate } from '../settings/settings';
 import { periodsKey, usePeriods, type Period } from './periods';
@@ -30,7 +30,7 @@ function Periods({ sheet }: { sheet: string }) {
 
   const dueTotal = (p: Period): string => {
     if (p.closed && p.closedTotal !== null) return p.closedTotal;
-    const grades = new Map((people.data ?? []).map((x) => [x.id, x.grade]));
+    const grades = new Map((people.data ?? []).map((x) => [x.id, gradesOf(x)]));
     const held = heldIds(people.data);
     const sum = (claims.data ?? [])
       .filter((c) => counts(c, held) && p.from <= c.date && c.date <= p.to)

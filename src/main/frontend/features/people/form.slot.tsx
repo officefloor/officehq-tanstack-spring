@@ -16,6 +16,8 @@ function PersonForm({ sheet }: { sheet: string }) {
   const [editing, setEditing] = useSearchParam(EDITING_PARAM, asString);
   const [name, setName] = useState('');
   const [grade, setGrade] = useState<Grade>('A');
+  // the date a saved grade applies from; blank: the sheet's today
+  const [gradeFrom, setGradeFrom] = useState('');
   const [version, setVersion] = useState<number | undefined>(undefined);
 
   const editingPerson = editing === '' ? undefined : people.data?.find((p) => String(p.id) === editing);
@@ -23,6 +25,7 @@ function PersonForm({ sheet }: { sheet: string }) {
     if (editingPerson) {
       setName(editingPerson.name);
       setGrade(editingPerson.grade);
+      setGradeFrom('');
       setVersion(editingPerson.version);
     }
     // fill once per opened person, not on every re-read of the list
@@ -32,7 +35,7 @@ function PersonForm({ sheet }: { sheet: string }) {
   const base = `/api/sheets/${encodeURIComponent(sheet)}/people`;
   const submitOnce = useSubmitOnce();
   const save = useMutation({
-    mutationFn: (body: { name: string; grade: Grade; version?: number }) => {
+    mutationFn: (body: { name: string; grade: Grade; version?: number; gradeFrom?: string }) => {
       if (body.name.trim() === '') return Promise.reject(new Error('name required'));
       return editingPerson
         ? putJson<Person>(`${base}/${editingPerson.id}`, body)
@@ -52,6 +55,7 @@ function PersonForm({ sheet }: { sheet: string }) {
     onSuccess: async () => {
       setName('');
       setGrade('A');
+      setGradeFrom('');
       setVersion(undefined);
       setEditing(undefined);
       await qc.invalidateQueries({ queryKey: peopleKey(sheet) });
@@ -73,7 +77,7 @@ function PersonForm({ sheet }: { sheet: string }) {
         e.preventDefault();
         submitOnce(() => {
           save.reset();
-          return save.mutateAsync(editingPerson ? { name, grade, version } : { name, grade });
+          return save.mutateAsync(editingPerson ? { name, grade, version, gradeFrom } : { name, grade });
         });
       }}
     >
@@ -105,6 +109,18 @@ function PersonForm({ sheet }: { sheet: string }) {
             </option>
           ))}
         </select>
+      </label>{' '}
+      <label>
+        Grade from{' '}
+        <input
+          data-testid="person-form-grade-from"
+          type="date"
+          value={gradeFrom}
+          onChange={(e) => {
+            setGradeFrom(e.target.value);
+            save.reset();
+          }}
+        />
       </label>{' '}
       <button type="submit" data-testid="person-form-submit" disabled={save.isPending}>
         {editingPerson ? 'Save' : 'Add'}

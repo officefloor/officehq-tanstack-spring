@@ -1,23 +1,24 @@
 import { HomePage } from '../../slots/defs/homePage';
 import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
 import { counts, useClaims, type Claim } from '../claims/claims';
-import { usePeople, type Person } from '../people/people';
+import { gradesOf, usePeople, type Person } from '../people/people';
 import { useSheetToday } from '../sheet/today';
 import { useFloor, useLate } from '../settings/settings';
-import { NA, claimDue, type Late, format, keepsFigure, rateOn, useRates, type Rate } from './rates';
+import { NA, claimDue, type Late, format, rateOn, useRates, type Rate } from './rates';
 
 /** A person's due-total in hundredths: the sum of their counted (OPEN and SETTLED; SETTLED only while held) claims' already-rounded due
  *  figures — a settled claim's fixed figure, else the figure a statement bound it to, otherwise its live due — 0.00
- *  with nothing that counts. It is undefined (n/a) when their grade has no rate in force on the sheet's today, unless
- *  a counted claim keeps a fixed (settled or stated) figure:
+ *  with nothing that counts. It is undefined (n/a) when the grade in force on the sheet's today has no rate then, unless
+ *  a counted claim has a figure (a fixed one, or a live one at a grade dated before):
  *  then it is the sum of the figures there are. */
 export function personDue(person: Person, claims: Claim[], rates: Rate[] | undefined, today: string | undefined,
                    floor: string, late: Late): bigint | undefined {
   const held = person.held ? new Set([person.id]) : undefined;
   const mine = claims.filter((c) => c.personId === person.id && counts(c, held));
   const rateToday = rateOn(rates, person.grade, today);
-  if (rateToday === undefined && !mine.some(keepsFigure)) return undefined;
-  return mine.reduce((s, c) => s + (claimDue(c, person.grade, rates, floor, late) ?? 0n), 0n);
+  const dues = mine.map((c) => claimDue(c, gradesOf(person), rates, floor, late));
+  if (rateToday === undefined && dues.every((d) => d === undefined)) return undefined;
+  return dues.reduce<bigint>((s, d) => s + (d ?? 0n), 0n);
 }
 
 function DueHead() {

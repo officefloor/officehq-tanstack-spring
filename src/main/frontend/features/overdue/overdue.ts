@@ -1,5 +1,5 @@
 import { counts, type Claim } from '../claims/claims';
-import type { Person } from '../people/people';
+import { gradesOf, type Person } from '../people/people';
 import { claimDue, type Rate } from '../rates/rates';
 
 /** A date (YYYY-MM-DD) plus a number of days, as YYYY-MM-DD; worked in UTC so no time zone shifts it. */
@@ -25,6 +25,6 @@ export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | u
   const overdue = claims.filter((c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today));
   return {
     count: overdue.length,
-    total: overdue.reduce((s, c) => s + (claimDue(c, person.grade, rates, floor, late) ?? 0n), 0n),
+    total: overdue.reduce((s, c) => s + (claimDue(c, gradesOf(person), rates, floor, late) ?? 0n), 0n),
   };
 }

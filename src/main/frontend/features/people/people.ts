@@ -11,12 +11,32 @@ export type Grade = (typeof GRADES)[number];
 export type Person = {
   id: number;
   name: string;
+  /** The grade in force on the sheet's today. */
   grade: Grade;
+  /** Every grade recorded for the person, each in force from its from-date (YYYY-MM-DD; null: from the beginning of
+   *  time) until the next one. */
+  grades: { from: string | null; grade: Grade }[];
   version: number;
   retiredFrom: string | null;
   held: boolean;
   patronIds: number[];
 };
+
+/** The person's grade in force on a date (YYYY-MM-DD): the recorded grade with the latest from-date on or before it. */
+export function gradeOn(person: Pick<Person, 'grade' | 'grades'>, date: string): Grade {
+  let best: { from: string | null; grade: Grade } | undefined;
+  for (const g of person.grades ?? []) {
+    if (g.from !== null && g.from > date) continue;
+    if (best === undefined || (best.from ?? '') < (g.from ?? '')) best = g;
+  }
+  return best?.grade ?? person.grade;
+}
+
+/** A person's grade by date, as a claim's due finds it. */
+export const gradesOf = (person: Pick<Person, 'grade' | 'grades'> | undefined): GradeOn | undefined =>
+  person === undefined ? undefined : (date) => gradeOn(person, date);
+
+export type GradeOn = (date: string) => Grade;
 
 /** The ids of the people on hold. */
 export const heldIds = (people: Person[] | undefined): Set<number> =>

@@ -68,25 +68,31 @@ public class PersonService {
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = uniqueName(sheetId, name, null);
         Person saved = people.saveAndFlush(new Person(sheetId, trimmed, grade));
-        events.publishEvent(PersonChanged.added(user, saved));
+        events.publishEvent(PersonChanged.added(user, saved, grade));
         rollup.audit(sheetId, user, before);
         return saved;
     }
 
-    /** Change a person's name and grade; refused when the person has been saved since the editor
-     *  loaded {@code version}. */
+    /** Change a person's name and record their grade from {@code from} (blank: the sheet's today), keeping the grades
+     *  already recorded; a grade left as the row showed it (the one in force on the sheet's today) with a blank
+     *  from-date records nothing. Refused when the person has been saved since the editor loaded {@code version}. */
     @Transactional
-    public Person update(String sheetId, String user, long id, long version, String name, Grade grade) {
+    public Person update(String sheetId, String user, long id, long version, String name, Grade grade, String from) {
         Person person = people.findByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         if (person.getVersion() != version) {
             throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED, "edited by someone else");
         }
+        LocalDate today = sheets.today(sheetId);
+        boolean fromBlank = from == null || from.isBlank();
+        LocalDate on = fromBlank ? today : parseDate(from);
         person.setName(uniqueName(sheetId, name, id));
-        person.setGrade(grade);
+        if (!(fromBlank && person.gradeOn(today) == grade)) {
+            person.gradeFrom(on, grade);
+        }
         Person saved = people.saveAndFlush(person);
-        events.publishEvent(PersonChanged.edited(user, saved));
+        events.publishEvent(PersonChanged.edited(user, saved, saved.gradeOn(today)));
         rollup.audit(sheetId, user, before);
         return saved;
     }
@@ -97,16 +103,7 @@ public class PersonService {
         sheets.load(sheetId, user);
         Person person = people.lockByIdAndSheetId(id, sheetId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such person"));
-        LocalDate on;
-        if (from == null || from.isBlank()) {
-            on = sheets.today(sheetId);
-        } else {
-            try {
-                on = LocalDate.parse(from.trim());
-            } catch (DateTimeParseException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
-            }
-        }
+        LocalDate on = from == null || from.isBlank() ? sheets.today(sheetId) : parseDate(from);
         person.setRetiredFrom(on);
         Person saved = people.saveAndFlush(person);
         events.publishEvent(PersonChanged.retired(user, saved));
@@ -125,6 +122,14 @@ public class PersonService {
         events.publishEvent(PersonChanged.held(user, saved));
         rollup.audit(sheetId, user, before);
         return saved;
+    }
+
+    private static LocalDate parseDate(String text) {
+        try {
+            return LocalDate.parse(text.trim());
+        } catch (DateTimeParseException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not a date");
+        }
     }
 
     /** The name without surrounding spaces; refused when another person on the sheet has it, ignoring case. */
