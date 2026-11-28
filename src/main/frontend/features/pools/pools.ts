@@ -10,10 +10,13 @@ import { useCurrentSheet } from '../session/session';
 // another pool: its pot is its cut in the pool above; a pool that is a member of none has the sheet's pot.
 // A membership may run from a from-date to a to-date (null: unbounded); a member whose dates leave out the
 // sheet's today is left out entirely: not in the total share, nor the balance, and no cut (null).
+// A crew is also a pool (crew true, its id the crew's), listed after the sheet's own pools: its lead and
+// members at equal shares of 100.00 (the remainder on the lead), with the sheet's pot; its members follow
+// the crew's, so none is added to it here.
 
 // A member is a person (personId) or another pool (poolId, personId null).
 export type PoolMemberRow = { personId: number | null; poolId: number | null; name: string; share: string; retired: boolean; cut: string | null; from: string | null; to: string | null };
-export type PoolRow = { id: number; name: string; members: PoolMemberRow[]; totalShare: string; balanced: boolean };
+export type PoolRow = { id: number; name: string; crew: boolean; members: PoolMemberRow[]; totalShare: string; balanced: boolean };
 
 export const poolsKey = (sheet: string) => ['sheet', sheet, 'pools'] as const;
 

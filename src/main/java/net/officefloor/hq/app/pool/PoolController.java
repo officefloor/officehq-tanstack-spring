@@ -28,10 +28,14 @@ public class PoolController {
             String from, String to) {
     }
 
-    /** A pool as the screen shows it: its members, total share (two decimals) and whether balanced. */
-    public record PoolView(Long id, String name, List<MemberView> members, String totalShare, boolean balanced) {
+    /**
+     * A pool as the screen shows it: its members, total share (two decimals) and whether balanced;
+     * {@code crew} is true for a crew shown as a pool (its id then the crew's).
+     */
+    public record PoolView(Long id, String name, boolean crew, List<MemberView> members, String totalShare,
+            boolean balanced) {
         static PoolView of(PoolService.PoolState s) {
-            return new PoolView(s.pool().getId(), s.pool().getName(),
+            return new PoolView(s.id(), s.name(), s.crew() != null,
                     s.members().stream().map(m -> new MemberView(
                             m.person() == null ? null : m.person().getId(),
                             m.pool() == null ? null : m.pool().getId(),

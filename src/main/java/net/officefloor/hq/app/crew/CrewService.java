@@ -8,6 +8,7 @@ import java.util.Map;
 import net.officefloor.hq.app.Audit;
 import net.officefloor.hq.app.person.Person;
 import net.officefloor.hq.app.person.PersonRepository;
+import net.officefloor.hq.app.pool.PoolRepository;
 import net.officefloor.hq.app.rollup.RollupService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.http.HttpStatus;
@@ -18,7 +19,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * The sheet's crews. A crew has a unique name and a lead, a person of the sheet, and members: other
  * people of the sheet, each at most once. A crew's due-total is its lead's and its members' due-totals
- * (as the sheet shows them) added up, an n/a due-total skipped.
+ * (as the sheet shows them) added up, an n/a due-total skipped. A crew is also shown as a pool (see
+ * the pool service), so a crew's name is never a pool's.
  */
 @Service
 public class CrewService {
@@ -29,14 +31,16 @@ public class CrewService {
 
     private final CrewRepository crews;
     private final CrewMemberRepository members;
+    private final PoolRepository pools;
     private final PersonRepository people;
     private final SheetService sheets;
     private final RollupService rollup;
     private final Audit audit;
 
-    public CrewService(CrewRepository crews, CrewMemberRepository members, PersonRepository people,
-            SheetService sheets, RollupService rollup, Audit audit) {
+    public CrewService(CrewRepository crews, CrewMemberRepository members, PoolRepository pools,
+            PersonRepository people, SheetService sheets, RollupService rollup, Audit audit) {
         this.crews = crews;
+        this.pools = pools;
         this.members = members;
         this.people = people;
         this.sheets = sheets;
@@ -78,7 +82,10 @@ public class CrewService {
         return out;
     }
 
-    /** Add a crew (name trimmed) led by a person of the sheet; a blank name, one already used, or no lead is refused (409). */
+    /**
+     * Add a crew (name trimmed) led by a person of the sheet; a blank name, one already a crew or a pool
+     * on the sheet, or no lead is refused (409).
+     */
     @Transactional
     public Crew add(String sheetId, String name, Long leadId, String by) {
         String n = name == null ? "" : name.trim();
@@ -88,6 +95,9 @@ public class CrewService {
         sheets.load(sheetId);
         if (crews.existsBySheetIdAndName(sheetId, n)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, n + " is already a crew");
+        }
+        if (pools.existsBySheetIdAndName(sheetId, n)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, n + " is already a pool");
         }
         Person lead = leadId == null ? null : people.findByIdAndSheetId(leadId, sheetId).orElse(null);
         if (lead == null) {

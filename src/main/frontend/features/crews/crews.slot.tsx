@@ -7,12 +7,14 @@ import { postJson } from '../../api/http';
 import { useCurrentSheet, useCurrentUser } from '../session/session';
 import { usePeople } from '../people/people';
 import { crewsKey, useCrews } from './crews';
+import { poolsKey } from '../pools/pools';
 import type { CrewRow } from './crews';
 import { useFig } from '../locale/locale';
 
 // Crews: a named crew (unique, trimmed, not blank) with a lead chosen from the people. Members are
 // added from the crew's row; the lead, or a person already in the crew, is refused. Each crew shows
-// its lead and its due-total: the lead's and the members' due-totals added up, n/a skipped.
+// its lead and its due-total: the lead's and the members' due-totals added up, n/a skipped. A crew is
+// also listed among the pools (see pools), so its name cannot be a pool's.
 
 function Crews() {
   const [sheet] = useCurrentSheet();
@@ -39,7 +41,11 @@ function CrewsPanel() {
     onSuccess: async () => {
       setName('');
       setLead('');
-      await queryClient.invalidateQueries({ queryKey: crewsKey(sheet) });
+      // a crew is also a pool: the pools change with it
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: crewsKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheet) }),
+      ]);
     },
   });
   const submitAdd = useSubmitOnce(add);
@@ -82,7 +88,7 @@ function CrewsPanel() {
         <button type="submit" data-testid="crew-form-submit" disabled={add.isPending}>
           Add crew
         </button>
-        {add.isError && <span data-testid="crew-form-error">Enter a crew name that is not blank and not already used, and choose a lead.</span>}
+        {add.isError && <span data-testid="crew-form-error">Enter a crew name that is not blank and not already used by a crew or a pool, and choose a lead.</span>}
       </form>
       <ul data-testid="crew-rows">
         {(crews.data ?? []).map((c) => (
@@ -109,7 +115,11 @@ function CrewItem({ crew }: { crew: CrewRow }) {
       }),
     onSuccess: async () => {
       setMember('');
-      await queryClient.invalidateQueries({ queryKey: crewsKey(sheet) });
+      // a crew is also a pool: the pools change with it
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: crewsKey(sheet) }),
+        queryClient.invalidateQueries({ queryKey: poolsKey(sheet) }),
+      ]);
     },
   });
   const submitAdd = useSubmitOnce(add);

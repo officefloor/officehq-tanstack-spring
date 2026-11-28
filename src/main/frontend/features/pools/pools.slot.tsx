@@ -18,6 +18,8 @@ import { useFig } from '../locale/locale';
 // cycle, or a chain more than three pools deep); its pot is its cut in the pool above. A membership may
 // carry a from-date and a to-date (optional, yyyy-mm-dd; a to-date before the from-date is refused); a
 // member whose dates leave out the sheet's today counts in neither the total share nor the cuts.
+// A crew is also listed as a pool (after the pools), its members the crew's: it has no add-member form
+// and is not offered as a member of another pool. A pool cannot take a crew's name.
 
 function Pools() {
   const [sheet] = useCurrentSheet();
@@ -64,11 +66,11 @@ function PoolsPanel() {
         <button type="submit" data-testid="pool-form-submit" disabled={add.isPending}>
           Add pool
         </button>
-        {add.isError && <span data-testid="pool-form-error">Enter a pool name that is not blank and not already used.</span>}
+        {add.isError && <span data-testid="pool-form-error">Enter a pool name that is not blank and not already used by a pool or a crew.</span>}
       </form>
       <ul data-testid="pool-rows">
         {(pools.data ?? []).map((p) => (
-          <PoolItem key={p.id} pool={p} />
+          <PoolItem key={p.crew ? `crew-${p.id}` : p.id} pool={p} />
         ))}
       </ul>
     </section>
@@ -136,6 +138,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
           </li>
         ))}
       </ul>
+      {pool.crew ? null : (
       <form onSubmit={submit}>
         <select
           data-testid="pool-member-select"
@@ -151,7 +154,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
               {p.name}
             </option>
           ))}
-          {(pools.data ?? []).map((p) => (
+          {(pools.data ?? []).filter((p) => !p.crew).map((p) => (
             <option key={`pool-${p.id}`} value={`pool:${p.id}`}>
               {`pool:${p.name}`}
             </option>
@@ -189,6 +192,7 @@ function PoolItem({ pool }: { pool: PoolRow }) {
         </button>
         {add.isError && <span data-testid="pool-error">Choose a person not already in the pool, or a pool not already in one, that does not contain this pool and keeps chains at most three pools deep, and a share over 0.00 and at most 100.00, with dates as yyyy-mm-dd and a to-date not before the from-date.</span>}
       </form>
+      )}
     </li>
   );
 }
