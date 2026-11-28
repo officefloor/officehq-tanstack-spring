@@ -1,11 +1,13 @@
 package net.officefloor.hq.app.claims;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
+import net.officefloor.hq.app.rates.RateRepository;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -19,13 +21,15 @@ public class ClaimService {
     private final ClaimRepository claims;
     private final PersonRepository people;
     private final SheetService sheets;
+    private final RateRepository rates;
     private final ApplicationEventPublisher events;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
-                        ApplicationEventPublisher events) {
+                        RateRepository rates, ApplicationEventPublisher events) {
         this.claims = claims;
         this.people = people;
         this.sheets = sheets;
+        this.rates = rates;
         this.events = events;
     }
 
@@ -73,9 +77,19 @@ public class ClaimService {
         if (next == ClaimStatus.OPEN) number = sheets.nextClaimNumber(sheetId);
         claim.setNumber(next == ClaimStatus.VOID ? null : number);
         claim.setStatus(next);
+        Person person = personOf(sheetId, claim.getPersonId());
+        // settling fixes the due at its figure now; later rate or grade changes do not alter it
+        if (next == ClaimStatus.SETTLED) claim.setSettledDue(dueNow(sheetId, person, claim.getAmount()));
         Claim saved = claims.saveAndFlush(claim);
-        events.publishEvent(ClaimChanged.statusChanged(user, personOf(sheetId, saved.getPersonId()).getName(), saved, number));
+        events.publishEvent(ClaimChanged.statusChanged(user, person.getName(), saved, number));
         return saved;
+    }
+
+    /** The due on {@code amount} at the person's grade's rate now, rounded half up; null when the grade has no rate. */
+    private BigDecimal dueNow(String sheetId, Person person, BigDecimal amount) {
+        return rates.findBySheetIdAndGrade(sheetId, person.getGrade())
+                .map(r -> amount.multiply(r.getRate()).movePointLeft(2).setScale(2, RoundingMode.HALF_UP))
+                .orElse(null);
     }
 
     private Person personOf(String sheetId, long personId) {

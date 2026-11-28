@@ -43,6 +43,10 @@ public class Claim {
     @Column(name = "claim_number")
     private Integer number;
 
+    /** The due fixed when the claim was settled; null while not settled, or when settled without a rate. */
+    @Column(name = "settled_due", precision = 14, scale = 2)
+    private BigDecimal settledDue;
+
     protected Claim() {}
 
     public Claim(String sheetId, Long personId, BigDecimal amount, LocalDate date, String note) {
@@ -61,10 +65,12 @@ public class Claim {
     public String getNote() { return note; }
     public ClaimStatus getStatus() { return status; }
     public Integer getNumber() { return number; }
+    public BigDecimal getSettledDue() { return settledDue; }
 
     public void setAmount(BigDecimal amount) { this.amount = amount; }
     public void setDate(LocalDate date) { this.date = date; }
     public void setNote(String note) { this.note = note; }
     public void setStatus(ClaimStatus status) { this.status = status; }
     public void setNumber(Integer number) { this.number = number; }
+    public void setSettledDue(BigDecimal settledDue) { this.settledDue = settledDue; }
 }

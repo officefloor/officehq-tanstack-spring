@@ -5,10 +5,11 @@ import net.officefloor.hq.app.audit.SheetChange;
 
 /**
  * A claim added to, edited on, or changing status on a sheet: the person's name, the amount as shown
- * (two decimals), the date, and — when the claim has one — its number.
+ * (two decimals), the date, and — when the claim has one — its number; a settled claim also carries the
+ * due it was settled at.
  */
 public record ClaimChanged(String event, String sheetId, String user, String person, String amount, String date,
-                           Integer number)
+                           Integer number, String due)
         implements SheetChange {
 
     static ClaimChanged added(String user, String person, Claim c) {
@@ -30,17 +31,22 @@ public record ClaimChanged(String event, String sheetId, String user, String per
             case VOID -> "CLAIM_VOIDED";
             case DRAFT -> throw new IllegalArgumentException("a claim never returns to DRAFT");
         };
-        return of(event, user, person, c, number);
+        ClaimChanged change = of(event, user, person, c, number);
+        if (c.getStatus() != ClaimStatus.SETTLED) return change;
+        // a settled claim's line ends with the due it was settled at; n/a when its grade had no rate
+        String due = c.getSettledDue() == null ? "n/a" : c.getSettledDue().setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        return new ClaimChanged(change.event(), change.sheetId(), user, person, change.amount(), change.date(), number, due);
     }
 
     private static ClaimChanged of(String event, String user, String person, Claim c, Integer number) {
         return new ClaimChanged(event, c.getSheetId(), user, person,
-                c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate().toString(), number);
+                c.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(), c.getDate().toString(), number, null);
     }
 
     @Override
     public String fields() {
         return "person=" + person + " amount=" + amount + " date=" + date
-                + (number == null ? "" : " number=" + number);
+                + (number == null ? "" : " number=" + number)
+                + (due == null ? "" : " due=" + due);
     }
 }

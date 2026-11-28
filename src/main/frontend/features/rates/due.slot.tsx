@@ -4,8 +4,8 @@ import { counts, useClaims, type Claim } from '../claims/claims';
 import { usePeople, type Person } from '../people/people';
 import { NA, dueOn, format, hundredths, rateByGrade, useRates } from './rates';
 
-/** A person's due-total in hundredths — their claimed (OPEN and SETTLED claims) times their grade's rate, rounded — or
- *  undefined when their grade has no rate. */
+/** A person's due-total in hundredths — their claimed (OPEN and SETTLED claims) times their grade's rate now, rounded — or
+ *  undefined when their grade has no rate. It stays live: a settled claim's fixed due is shown on the claim only. */
 function personDue(person: Person, claims: Claim[], rates: Map<string, string>): bigint | undefined {
   const rate = rates.get(person.grade);
   if (rate === undefined) return undefined;

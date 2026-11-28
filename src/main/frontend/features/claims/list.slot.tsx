@@ -32,7 +32,8 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const [editingId, setEditingId] = useState<number | undefined>(undefined);
   const [fields, setFields] = useState<Fields>(EMPTY);
   const editing = mine.find((c) => c.id === editingId);
-  // A claim's due: its amount times its person's grade's rate; n/a when the grade has no rate.
+  // A claim's due: fixed when settled; otherwise its amount times its person's grade's rate, n/a
+  // when the grade has no rate.
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const grade = people.data?.find((p) => p.id === personId)?.grade;
@@ -92,7 +93,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             <span data-testid="claim-amount">{c.amount}</span>{' '}
             <span data-testid="claim-date">{c.date}</span>{' '}
             <span data-testid="claim-note">{c.note}</span>{' '}
-            <span data-testid="claim-due">{rate === undefined ? NA : format(dueOn(hundredths(c.amount), rate))}</span>{' '}
+            <span data-testid="claim-due">{c.settledDue ?? (rate === undefined ? NA : format(dueOn(hundredths(c.amount), rate)))}</span>{' '}
             <span data-testid="claim-status">{c.status}</span>{' '}
             {STATUS_ACTIONS.map(({ action, label }) => (
               <button

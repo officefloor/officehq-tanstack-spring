@@ -6,7 +6,8 @@ export type ClaimStatus = 'DRAFT' | 'OPEN' | 'SETTLED' | 'VOID';
 
 /**
  * A claim as the store holds it: the amount with two decimals, the date as YYYY-MM-DD, its status,
- * and its number on the sheet — given when opened, null while DRAFT and once VOID.
+ * its number on the sheet — given when opened, null while DRAFT and once VOID — and the due fixed
+ * when it was settled (null when not settled, or settled while its grade had no rate: then it stays live).
  */
 export type Claim = {
   id: number;
@@ -16,6 +17,7 @@ export type Claim = {
   note: string;
   status: ClaimStatus;
   number: number | null;
+  settledDue: string | null;
 };
 
 /** Whether a claim counts toward claimed, due-total and every total: only OPEN and SETTLED do. */
