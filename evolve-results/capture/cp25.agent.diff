@@ -1,0 +1,269 @@
+diff --git a/src/main/frontend/features/overdue/overdue.slot.tsx b/src/main/frontend/features/overdue/overdue.slot.tsx
+new file mode 100644
+index 00000000..5e649f3f
+--- /dev/null
++++ b/src/main/frontend/features/overdue/overdue.slot.tsx
+@@ -0,0 +1,78 @@
++import { ClaimCells } from '../../slots/defs/claimRow';
++import { HomePage } from '../../slots/defs/homePage';
++import { PeopleHead, PersonCells } from '../../slots/defs/personRow';
++import { useClaims } from '../claims/claims';
++import { usePeople } from '../people/people';
++import { format, useRates } from '../rates/rates';
++import { useFloor, useTerms } from '../settings/settings';
++import { useSheetToday } from '../sheet/today';
++import { dueBy, isOverdue, personOverdue } from './overdue';
++
++// A claim's due-by (its date plus the sheet's terms) and whether it is overdue (OPEN, and due-by before the sheet's today).
++function ClaimOverdue({ sheet, claimId, date }: { sheet: string; claimId: number; date: string }) {
++  const terms = useTerms(sheet);
++  const today = useSheetToday(sheet);
++  const claim = useClaims(sheet).data?.find((c) => c.id === claimId);
++  return (
++    <>
++      due by <span data-testid="claim-due-by">{dueBy({ date }, terms)}</span>{' '}
++      overdue <span data-testid="claim-overdue">{claim && isOverdue(claim, terms, today) ? 'yes' : 'no'}</span>
++    </>
++  );
++}
++
++function OverdueHead() {
++  return (
++    <>
++      <th>Overdue</th>
++      <th>Overdue total</th>
++    </>
++  );
++}
++
++// A person's overdue count and overdue-total: their overdue claims that count, and the sum of those claims' dues.
++function PersonOverdue({ sheet, personId }: { sheet: string; personId: number }) {
++  const person = usePeople(sheet).data?.find((p) => p.id === personId);
++  const claims = useClaims(sheet).data ?? [];
++  const rates = useRates(sheet).data;
++  const floor = useFloor(sheet);
++  const terms = useTerms(sheet);
++  const today = useSheetToday(sheet);
++  const o = person ? personOverdue(person, claims, rates, floor, terms, today) : { count: 0, total: 0n };
++  return (
++    <>
++      <td data-testid="person-overdue-count">{o.count}</td>
++      <td data-testid="person-overdue-total">{format(o.total)}</td>
++    </>
++  );
++}
++
++// The sheet's overdue count and overdue-total: everyone's added up.
++function OverdueTotals({ sheet }: { sheet: string }) {
++  const people = usePeople(sheet).data ?? [];
++  const claims = useClaims(sheet).data ?? [];
++  const rates = useRates(sheet).data;
++  const floor = useFloor(sheet);
++  const terms = useTerms(sheet);
++  const today = useSheetToday(sheet);
++  let count = 0;
++  let total = 0n;
++  for (const p of people) {
++    const o = personOverdue(p, claims, rates, floor, terms, today);
++    count += o.count;
++    total += o.total;
++  }
++  return (
++    <p>
++      Overdue: <strong data-testid="rollup-overdue-count">{count}</strong>, overdue total:{' '}
++      <strong data-testid="rollup-overdue-total">{format(total)}</strong>
++    </p>
++  );
++}
++
++export const contributions = [
++  ClaimCells.fill({ order: 20, Component: ClaimOverdue }),
++  PeopleHead.fill({ order: 17, Component: OverdueHead }),
++  PersonCells.fill({ order: 17, Component: PersonOverdue }),
++  HomePage.fill({ order: 32, Component: OverdueTotals }),
++];
+diff --git a/src/main/frontend/features/overdue/overdue.ts b/src/main/frontend/features/overdue/overdue.ts
+new file mode 100644
+index 00000000..c1d34687
+--- /dev/null
++++ b/src/main/frontend/features/overdue/overdue.ts
+@@ -0,0 +1,29 @@
++import { counts, type Claim } from '../claims/claims';
++import type { Person } from '../people/people';
++import { claimDue, type Rate } from '../rates/rates';
++
++/** A date (YYYY-MM-DD) plus a number of days, as YYYY-MM-DD; worked in UTC so no time zone shifts it. */
++export function addDays(date: string, days: number): string {
++  const [y, m, d] = date.split('-').map(Number);
++  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
++}
++
++/** A claim's due-by: its date plus the sheet's terms (days). */
++export const dueBy = (claim: { date: string }, terms: number): string => addDays(claim.date, terms);
++
++/** Whether a claim is overdue: OPEN, and its due-by is before the sheet's today. */
++export function isOverdue(claim: Claim, terms: number, today: string | undefined): boolean {
++  return today !== undefined && claim.status === 'OPEN' && dueBy(claim, terms) < today;
++}
++
++/** A person's overdue claims that count (an OPEN claim of a person on hold does not), their number and the sum of
++ *  their due figures in hundredths (an n/a due adds nothing). */
++export function personOverdue(person: Person, claims: Claim[], rates: Rate[] | undefined, floor: string, terms: number,
++                              today: string | undefined): { count: number; total: bigint } {
++  const held = person.held ? new Set([person.id]) : undefined;
++  const overdue = claims.filter((c) => c.personId === person.id && counts(c, held) && isOverdue(c, terms, today));
++  return {
++    count: overdue.length,
++    total: overdue.reduce((s, c) => s + (claimDue(c, person.grade, rates, floor) ?? 0n), 0n),
++  };
++}
+diff --git a/src/main/frontend/features/settings/settings.slot.tsx b/src/main/frontend/features/settings/settings.slot.tsx
+index 6f7f413e..5c55720b 100644
+--- a/src/main/frontend/features/settings/settings.slot.tsx
++++ b/src/main/frontend/features/settings/settings.slot.tsx
+@@ -5,10 +5,12 @@ import { useSubmitOnce } from '../../api/useSubmitOnce';
+ import { HomePage } from '../../slots/defs/homePage';
+ import {
+   DEFAULT_FLOOR,
++  DEFAULT_TERMS,
+   FLOOR,
+   LIMIT,
+   ROLES,
+   SETTING_KEYS,
++  TERMS,
+   rolesKey,
+   settingsKey,
+   useRoles,
+@@ -19,17 +21,18 @@ import {
+ 
+ type Key = (typeof SETTING_KEYS)[number];
+ type Fields = Record<Key, string>;
+-const EMPTY: Fields = { 'clerk-limit': '', floor: '' };
+-const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, floor: FLOOR };
++const EMPTY: Fields = { 'clerk-limit': '', floor: '', terms: '' };
++const VALID: Record<Key, RegExp> = { 'clerk-limit': LIMIT, floor: FLOOR, terms: TERMS };
++const DEFAULTS: Record<Key, string | null> = { 'clerk-limit': null, floor: DEFAULT_FLOOR, terms: DEFAULT_TERMS };
+ 
+ // The sheet's settings: the clerk limit (the largest due a clerk may settle; blank: no limit) and the floor (the
+-// least live due a claim has). Save saves the settings whose field was visited, each recorded even when unchanged.
++// least live due a claim has) and the terms (the days after its date by which a claim is due). Save saves the settings whose field was visited, each recorded even when unchanged.
+ function SettingsPanel({ sheet }: { sheet: string }) {
+   const qc = useQueryClient();
+   const settings = useSettings(sheet);
+   const [fields, setFields] = useState<Fields>(EMPTY);
+   const [touched, setTouched] = useState<Set<Key>>(new Set());
+-  const current = (k: Key) => settings.data?.values[k] ?? (k === 'floor' ? DEFAULT_FLOOR : null);
++  const current = (k: Key) => settings.data?.values[k] ?? DEFAULTS[k];
+ 
+   const touch = (k: Key) => setTouched((t) => (t.has(k) ? t : new Set(t).add(k)));
+ 
+@@ -89,12 +92,13 @@ function SettingsPanel({ sheet }: { sheet: string }) {
+       >
+         {field('clerk-limit', 'Clerk limit', '0.00 (blank: no limit)')}
+         {field('floor', 'Floor', '0.00')}
++        {field('terms', 'Terms (days)', '14')}
+         <button type="submit" data-testid="settings-save" disabled={save.isPending}>
+           Save settings
+         </button>
+         {save.isError && (
+           <span data-testid="settings-error" role="alert">
+-            {' '}Enter a clerk limit with up to two decimals (blank: no limit), and a floor with up to two decimals.
++            {' '}Enter a clerk limit with up to two decimals (blank: no limit), a floor with up to two decimals, and terms as a whole number of days.
+           </span>
+         )}
+       </form>
+diff --git a/src/main/frontend/features/settings/settings.ts b/src/main/frontend/features/settings/settings.ts
+index 1e30c4ec..ba0583f1 100644
+--- a/src/main/frontend/features/settings/settings.ts
++++ b/src/main/frontend/features/settings/settings.ts
+@@ -7,10 +7,13 @@ export type Settings = { values: Record<string, string | null> };
+ /** A role the sheet gives a user name; a name with none is a clerk. */
+ export type RoleRow = { user: string; role: string };
+ 
+-export const SETTING_KEYS = ['clerk-limit', 'floor'] as const;
++export const SETTING_KEYS = ['clerk-limit', 'floor', 'terms'] as const;
+ 
+ /** The floor a sheet starts with. */
+ export const DEFAULT_FLOOR = '1.00';
++
++/** The terms a sheet starts with: a claim is due by its date plus this many days. */
++export const DEFAULT_TERMS = '14';
+ export const ROLES = ['clerk', 'steward'] as const;
+ 
+ /** Under ['sheet', id], so loading the sheet re-reads them from the store. */
+@@ -41,3 +44,11 @@ export const FLOOR = /^\d{1,10}(\.\d{1,2})?$/;
+ export function useFloor(sheet: string): string {
+   return useSettings(sheet).data?.values['floor'] ?? DEFAULT_FLOOR;
+ }
++
++/** Terms the form accepts: a whole number of days. */
++export const TERMS = /^\d{1,4}$/;
++
++/** The sheet's terms in days: a claim is due by its date plus these. */
++export function useTerms(sheet: string): number {
++  return Number(useSettings(sheet).data?.values['terms'] ?? DEFAULT_TERMS);
++}
+diff --git a/src/main/java/net/officefloor/hq/app/settings/Setting.java b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+index 6f70ba3d..2855553a 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/Setting.java
++++ b/src/main/java/net/officefloor/hq/app/settings/Setting.java
+@@ -23,6 +23,12 @@ public class Setting {
+     /** The floor: the least live due (two decimals) a claim has; never set: {@link #DEFAULT_FLOOR}. */
+     public static final String FLOOR = "floor";
+ 
++    /** The terms: the number of days after a claim's date by which it is due; never set: {@link #DEFAULT_TERMS}. */
++    public static final String TERMS = "terms";
++
++    /** The terms a sheet starts with, in days. */
++    public static final String DEFAULT_TERMS = "14";
++
+     /** The floor a sheet starts with. */
+     public static final String DEFAULT_FLOOR = "1.00";
+ 
+diff --git a/src/main/java/net/officefloor/hq/app/settings/SettingController.java b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+index 3ad163d6..661a7d50 100644
+--- a/src/main/java/net/officefloor/hq/app/settings/SettingController.java
++++ b/src/main/java/net/officefloor/hq/app/settings/SettingController.java
+@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ import org.springframework.web.server.ResponseStatusException;
+ 
+-/** The sheet's settings (the clerk limit, the floor) and the role it gives each user name (clerk unless made a steward). */
++/** The sheet's settings (the clerk limit, the floor, the terms) and the role it gives each user name (clerk unless made a steward). */
+ @RestController
+ @RequestMapping("/api/sheets/{sheet}")
+ public class SettingController {
+@@ -40,6 +40,7 @@ public class SettingController {
+     public record RoleForm(@NotBlank @Size(max = 200) String user, @NotNull String role) {}
+ 
+     private static final String ID = "[A-Za-z0-9._-]{1,200}";
++    private static final String DAYS = "\\d{1,4}";
+     private static final String AMOUNT = "\\d{1,10}(\\.\\d{1,2})?";
+ 
+     private final SettingService service;
+@@ -54,6 +55,7 @@ public class SettingController {
+         Map<String, String> values = new TreeMap<>();
+         values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
+         values.put(Setting.FLOOR, service.value(sheet, Setting.FLOOR).orElse(Setting.DEFAULT_FLOOR));
++        values.put(Setting.TERMS, service.value(sheet, Setting.TERMS).orElse(Setting.DEFAULT_TERMS));
+         return new SettingsView(values);
+     }
+ 
+@@ -61,10 +63,16 @@ public class SettingController {
+     public SettingsView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable String key,
+                             @Valid @RequestBody SettingForm body, HttpSession session) {
+         String user = CurrentUser.require(session);
+-        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key)) {
++        if (!Setting.CLERK_LIMIT.equals(key) && !Setting.FLOOR.equals(key) && !Setting.TERMS.equals(key)) {
+             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
+         }
+         String raw = body.value() == null ? "" : body.value().trim();
++        // the terms are always a whole number of days
++        if (Setting.TERMS.equals(key)) {
++            if (!raw.matches(DAYS)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the terms are a number of days");
++            service.set(sheet, user, key, String.valueOf(Integer.parseInt(raw)));
++            return settings(sheet, session);
++        }
+         // the floor always has a value: an amount with up to two decimals
+         if (Setting.FLOOR.equals(key) && raw.isEmpty()) {
+             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "the floor is an amount");
