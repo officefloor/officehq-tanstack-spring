@@ -14,7 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * Merge a grade into another: every person whose grade in force on the sheet's today is the merged
  * grade is given the other from the sheet's today, in list order, each exactly as saving the person
- * form would (its own PERSON_EDITED and rollup lines, in its own transaction); then the rollup lines
+ * form would (its own PERSON_EDITED and rollup lines, in its own transaction), and then every grade
+ * record of theirs on the merged grade, whatever its from-date, becomes the other; then the rollup lines
  * of the merge as a whole.
  */
 @Service
@@ -66,6 +67,8 @@ public class GradeMergeService {
             }
             try {
                 service.grade(sheetId, p.getId(), p.getVersion(), into, by);
+                // retroactive: every grade record of theirs on the merged grade becomes the other
+                service.regrade(sheetId, p.getId(), from, into);
                 changed++;
             } catch (ResponseStatusException refused) {
                 // left as it is

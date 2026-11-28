@@ -282,6 +282,19 @@ public class PersonService {
     }
 
     /**
+     * Retroactively give a person {@code into} in place of every grade record of {@code from} they
+     * have (a grade merge); writes no audit of its own.
+     */
+    @Transactional
+    public void regrade(String sheetId, Long id, String from, String into) {
+        people.findByIdAndSheetId(id, sheetId).ifPresent(person -> {
+            if (person.regrade(from, into)) {
+                save(person);
+            }
+        });
+    }
+
+    /**
      * Give a person an alias (already trimmed). Refused (400) when blank; refused (409) when it equals,
      * without regard to case, any name or alias on the sheet (the person's own included) or on any other
      * sheet of its tree (its ancestors and descendants).

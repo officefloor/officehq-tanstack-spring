@@ -174,6 +174,21 @@ public class Person {
         grades.add(new PersonGrade(grade, from));
     }
 
+    /**
+     * Rewrite every grade record of {@code from} to {@code into}, whatever its from-date; returns
+     * whether any changed.
+     */
+    public boolean regrade(String from, String into) {
+        boolean changed = false;
+        for (PersonGrade g : grades) {
+            if (from.equals(g.getGrade())) {
+                g.setGrade(into);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
     private static final Comparator<PersonGrade> BY_FROM = Comparator.comparing(PersonGrade::getFromDate,
             Comparator.nullsFirst(Comparator.naturalOrder()));
 
