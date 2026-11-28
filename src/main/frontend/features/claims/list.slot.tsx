@@ -7,6 +7,7 @@ import { ClaimCells } from '../../slots/defs/claimRow';
 import { AMOUNT, claimsKey, useClaims, type Claim } from './claims';
 import { usePeople } from '../people/people';
 import { NA, claimDue, format, useRates } from '../rates/rates';
+import { useSession } from '../session/session';
 
 type StatusAction = 'open' | 'settle' | 'void';
 const STATUS_ACTIONS: { action: StatusAction; label: string }[] = [
@@ -42,6 +43,7 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
   const people = usePeople(sheet);
   const rates = useRates(sheet);
   const grade = people.data?.find((p) => p.id === personId)?.grade;
+  const me = useSession().data?.user;
 
   const submitOnce = useSubmitOnce();
   const actOnce = useSubmitOnce();
@@ -141,7 +143,9 @@ function PersonClaims({ sheet, personId }: { sheet: string; personId: number }) 
             ) : act.isError && act.variables?.id === c.id && (
               <span data-testid="claim-error" role="alert">
                 {' '}{act.error instanceof HttpError && act.error.status === 403
-                  ? 'You opened this claim, so someone else must settle it.'
+                  ? c.openedBy === me
+                    ? 'You opened this claim, so someone else must settle it.'
+                    : 'Its due is above the clerk limit, so only a steward can settle it.'
                   : <>A {c.status} claim, or one dated inside a closed period, cannot be {act.variables.action === 'open' ? 'opened' : act.variables.action === 'settle' ? 'settled' : 'voided'}.</>}
               </span>
             )}

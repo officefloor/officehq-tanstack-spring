@@ -1,0 +1,88 @@
+package net.officefloor.hq.app.settings;
+
+import jakarta.servlet.http.HttpSession;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import net.officefloor.hq.app.session.CurrentUser;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
+
+/** The sheet's settings (the clerk limit) and the role it gives each user name (clerk unless made a steward). */
+@RestController
+@RequestMapping("/api/sheets/{sheet}")
+public class SettingController {
+
+    /** The settings as the screen shows them, by key; a blank setting is null. */
+    public record SettingsView(Map<String, String> values) {}
+
+    public record RoleView(String user, String role) {
+        static RoleView of(UserRole r) { return new RoleView(r.getUserName(), r.getRole().label()); }
+    }
+
+    /** A setting's value: blank (null) or, for the clerk limit, an amount with up to two decimals. */
+    public record SettingForm(@Size(max = 200) String value) {}
+
+    /** A user name and a role: clerk or steward. */
+    public record RoleForm(@NotBlank @Size(max = 200) String user, @NotNull String role) {}
+
+    private static final String ID = "[A-Za-z0-9._-]{1,200}";
+    private static final String AMOUNT = "\\d{1,10}(\\.\\d{1,2})?";
+
+    private final SettingService service;
+
+    public SettingController(SettingService service) {
+        this.service = service;
+    }
+
+    @GetMapping("/settings")
+    public SettingsView settings(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        Map<String, String> values = new TreeMap<>();
+        values.put(Setting.CLERK_LIMIT, service.value(sheet, Setting.CLERK_LIMIT).orElse(null));
+        return new SettingsView(values);
+    }
+
+    @PutMapping("/settings/{key}")
+    public SettingsView set(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable String key,
+                            @Valid @RequestBody SettingForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        if (!Setting.CLERK_LIMIT.equals(key)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "no such setting");
+        String raw = body.value() == null ? "" : body.value().trim();
+        String value = null;
+        if (!raw.isEmpty()) {
+            if (!raw.matches(AMOUNT)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "not an amount");
+            value = new BigDecimal(raw).setScale(2, RoundingMode.UNNECESSARY).toPlainString();
+        }
+        service.set(sheet, user, key, value);
+        return settings(sheet, session);
+    }
+
+    @GetMapping("/roles")
+    public List<RoleView> roles(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
+        CurrentUser.require(session);
+        return service.roles(sheet).stream().map(RoleView::of).toList();
+    }
+
+    @PutMapping("/roles")
+    public RoleView setRole(@PathVariable @Pattern(regexp = ID) String sheet, @Valid @RequestBody RoleForm body,
+                            HttpSession session) {
+        String user = CurrentUser.require(session);
+        Role role = Role.of(body.role().trim())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "a role is clerk or steward"));
+        return RoleView.of(service.setRole(sheet, user, body.user().trim(), role));
+    }
+}

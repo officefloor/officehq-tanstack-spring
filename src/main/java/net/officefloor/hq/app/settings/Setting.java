@@ -1,0 +1,47 @@
+package net.officefloor.hq.app.settings;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.IdClass;
+import jakarta.persistence.Table;
+import java.io.Serializable;
+
+/** One of a sheet's settings: its value as shown (null: blank). */
+@Entity
+@Table(name = "sheet_setting")
+@IdClass(Setting.Key.class)
+public class Setting {
+
+    public record Key(String sheetId, String key) implements Serializable {
+        public Key() { this(null, null); }
+    }
+
+    /** The clerk limit: the largest due (two decimals) a clerk may settle; blank: no limit. */
+    public static final String CLERK_LIMIT = "clerk-limit";
+
+    @Id
+    @Column(name = "sheet_id")
+    private String sheetId;
+
+    @Id
+    @Column(name = "setting_key")
+    private String key;
+
+    @Column(name = "setting_value")
+    private String value;
+
+    protected Setting() {}
+
+    public Setting(String sheetId, String key, String value) {
+        this.sheetId = sheetId;
+        this.key = key;
+        this.value = value;
+    }
+
+    public String getSheetId() { return sheetId; }
+    public String getKey() { return key; }
+    public String getValue() { return value; }
+
+    public void setValue(String value) { this.value = value; }
+}

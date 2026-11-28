@@ -8,6 +8,8 @@ import net.officefloor.hq.app.people.Person;
 import net.officefloor.hq.app.people.PersonRepository;
 import net.officefloor.hq.app.periods.PeriodService;
 import net.officefloor.hq.app.rollup.Rollup;
+import net.officefloor.hq.app.settings.Role;
+import net.officefloor.hq.app.settings.SettingService;
 import net.officefloor.hq.app.sheet.SheetService;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
@@ -24,10 +26,13 @@ public class ClaimService {
     private final ClaimFigures figures;
     private final Rollup rollup;
     private final PeriodService periods;
+    private final SettingService settings;
     private final ApplicationEventPublisher events;
 
     public ClaimService(ClaimRepository claims, PersonRepository people, SheetService sheets,
-                        ClaimFigures figures, Rollup rollup, PeriodService periods, ApplicationEventPublisher events) {
+                        ClaimFigures figures, Rollup rollup, PeriodService periods, SettingService settings,
+                        ApplicationEventPublisher events) {
+        this.settings = settings;
         this.periods = periods;
         this.claims = claims;
         this.people = people;
@@ -85,7 +90,8 @@ public class ClaimService {
 
     /** Move a claim to {@code next}; refused (409, nothing written) when its status does not allow it, and
      *  (403, nothing written) when the user settling it is the one who opened it, and (409) when it is dated inside a
-     *  closed period. */
+     *  closed period, and (403, nothing written) when a clerk settles a claim whose due is above the sheet's clerk
+     *  limit (a due of n/a is within any limit; a steward settles anything). */
     @Transactional
     public Claim changeStatus(String sheetId, String user, long id, ClaimStatus next) {
         Claim claim = claims.findByIdAndSheetId(id, sheetId)
@@ -99,6 +105,7 @@ public class ClaimService {
         if (next == ClaimStatus.SETTLED && user.equals(claim.getOpenedBy())) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the user who opened a claim cannot settle it");
         }
+        if (next == ClaimStatus.SETTLED) requireWithinLimit(sheetId, user, claim);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         // a claim keeps its number once opened, voided too; a number is never given out again
         if (next == ClaimStatus.OPEN) {
@@ -119,6 +126,17 @@ public class ClaimService {
      *  statement bound it to; otherwise its live due. Null when that figure is n/a. */
     public BigDecimal figureOf(String sheetId, Person person, Claim claim) {
         return figures.figureOf(sheetId, person, claim);
+    }
+
+    /** Refused (403) when a clerk would settle a claim whose due is above the sheet's clerk limit. */
+    private void requireWithinLimit(String sheetId, String user, Claim claim) {
+        if (settings.roleOf(sheetId, user) == Role.STEWARD) return;
+        BigDecimal limit = settings.clerkLimit(sheetId).orElse(null);
+        if (limit == null) return;
+        BigDecimal due = figureOf(sheetId, personOf(sheetId, claim.getPersonId()), claim);
+        if (due != null && due.compareTo(limit) > 0) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "the claim's due is above the clerk limit");
+        }
     }
 
     /** Whether a claim's figure is fixed — by settling or by a statement — rather than live. */
