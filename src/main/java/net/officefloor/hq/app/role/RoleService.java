@@ -50,8 +50,8 @@ public class RoleService {
 
     /**
      * Whether a user may take an action of the permission matrix (open, settle, void, reassign, close,
-     * reopen): their role is among those the sheet's matrix gives it, or, with none given, the standing
-     * rule — open, settle, void and close by clerk and steward; reassign and reopen by steward. A
+     * reopen, today): their role is among those the sheet's matrix gives it, or, with none given, the standing
+     * rule — open, settle, void and close and changing the sheet's today by clerk and steward; reassign and reopen by steward. A
      * restricted user acts as a clerk.
      */
     @Transactional(readOnly = true)

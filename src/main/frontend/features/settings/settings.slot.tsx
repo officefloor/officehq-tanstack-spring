@@ -42,7 +42,7 @@ import { useFig } from '../locale/locale';
 // The review threshold (two decimals; blank: none) is dated too, in force on a claim's date: a claim whose due is
 // above it goes to REVIEW when opened (no number yet, counted in no total) until a steward reviews it (then OPEN).
 
-// The permission matrix: for each of open, settle, void, reassign, close and reopen, the roles that may do it
+// The permission matrix: for each of open, settle, void, reassign, close, reopen and today (changing the sheet's today), the roles that may do it
 // (a comma separated list of roles: clerk, steward; not dated). Blank keeps the standing rule: open, settle,
 // void and close by clerk and steward; reassign and reopen by steward.
 
@@ -88,7 +88,7 @@ import { useFig } from '../locale/locale';
 // loaded, not this sheet, and not one that has this sheet as an ancestor.
 
 const GRADES = ['A', 'B', 'C'] as const;
-const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen'] as const;
+const PERM_ACTIONS = ['open', 'settle', 'void', 'reassign', 'close', 'reopen', 'today'] as const;
 type PermKey = `perm-${(typeof PERM_ACTIONS)[number]}`;
 const PERM_KEYS = PERM_ACTIONS.map((a) => `perm-${a}` as PermKey);
 type Key = PermKey | 'clerk-limit' | 'clerk-limit-A' | 'clerk-limit-B' | 'clerk-limit-C' | 'floor' | 'terms' | 'terms-A' | 'terms-B' | 'terms-C' | 'grace-A' | 'grace-B' | 'grace-C' | 'late-pct' | 'policy-date' | 'period-numbering-from' | 'cap' | 'proof-threshold' | 'proof-threshold-A' | 'proof-threshold-B' | 'proof-threshold-C' | 'note-threshold' | 'review-threshold' | 'grace-days' | 'escalate-after' | 'review-sla' | 'pending-sla' | 'max-open' | 'entry-date' | 'pot' | 'alert-threshold' | 'proof-kinds' | 'parent' | 'fiscal-start-month' | 'rounding' | 'default-grade' | 'score-mid' | 'score-high' | 'score-log';

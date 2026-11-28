@@ -62,7 +62,7 @@ public final class Settings {
     public static final String HALF_EVEN = "half-even";
 
     /** The actions of the permission matrix: each its own undated setting, perm-<action>. */
-    public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen");
+    public static final List<String> PERM_ACTIONS = List.of("open", "settle", "void", "reassign", "close", "reopen", "today");
     public static final String PERM_PREFIX = "perm-";
 
     /** The from-date an undated setting is recorded at: in force on every date. */

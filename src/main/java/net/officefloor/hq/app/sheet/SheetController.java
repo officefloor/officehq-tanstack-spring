@@ -367,6 +367,7 @@ public class SheetController {
     @PutMapping("/{id}/today")
     public SheetView setToday(@PathVariable @NotBlank @Size(max = 100) String id,
             @Valid @RequestBody SetToday body) {
+        roles.require(id.trim(), body.by().trim(), "today", HttpStatus.FORBIDDEN, "your role may not change the sheet's today");
         return view(service.setToday(id.trim(), body.today(), body.by().trim()));
     }
 
@@ -502,7 +503,7 @@ public class SheetController {
     }
 
     /** Give an action of the permission matrix to a comma separated list of roles (blank: its standing rule). */
-    @PutMapping("/{id}/settings/perm-{action:open|settle|void|reassign|close|reopen}")
+    @PutMapping("/{id}/settings/perm-{action:open|settle|void|reassign|close|reopen|today}")
     public SheetView setPerm(@PathVariable @NotBlank @Size(max = 100) String id,
             @PathVariable String action, @Valid @RequestBody PermForm body) {
         return view(service.setUndated(id.trim(), Settings.PERM_PREFIX + action, body.rolesValue(), body.by().trim()));
