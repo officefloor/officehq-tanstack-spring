@@ -1,0 +1,64 @@
+{
+  "checkpoint": 27,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp27_patrons-and-backing",
+  "phase": "early",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A person may name other people on the sheet as their patrons, one at a time from their row (not\nthemselves, and not the same person twice; a refusal shows an error on the row; PATRON_ADDED\nname=<name> patron=<patron name>). Show each person's patrons (names, comma and space separated,\nsorted) and their backing: their patrons' due-totals added up, skipping n/a, 0.00 with no\npatrons.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA person may name other people on the sheet as their patrons, one at a time from their row (not\nthemselves, and not the same person twice; a refusal shows an error on the row; PATRON_ADDED\nname=<name> patron=<patron name>). Show each person's patrons (names, comma and space separated,\nsorted) and their backing: their patrons' due-totals added up, skipping n/a, 0.00 with no\npatrons.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "4b3c7df891e49bc49599e5dcb90e89336b779d44",
+  "reset_sha": "",
+  "preagent_sha": "3f376ee235e76d4e5097f438c1a621bb97fe8824",
+  "prev_sha": "3f376ee235e76d4e5097f438c1a621bb97fe8824",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7401236000000001,
+    "input_tokens": 32,
+    "output_tokens": 8996,
+    "cache_read_tokens": 636338,
+    "cache_creation_tokens": 54101,
+    "num_turns": 17,
+    "duration_ms": 196400,
+    "duration_api_ms": 84116,
+    "model": "claude-opus-5-5",
+    "session_id": "85c84b8e-9d74-4d1d-8545-40631d7ee323",
+    "stop_reason": "success",
+    "result_text": "Patrons and backing are in, and `bin/e2e` passes all 4 tests in the spec.\n\n**How it works**\n- **Adding a patron:** each person's row has a dropdown of the other people on the sheet and an \"Add patron\" button. The server turns down naming the person themselves, and naming someone who is already a patron. A refusal shows `person-patron-error` on the row and writes nothing. The error clears when the dropdown is changed or the button is pressed again.\n- **Audit:** a successful add writes `PATRON_ADDED sheet=<id> by=<user> name=<name> patron=<patron name>`. It doesn't write any ROLLUP or TOTALS lines, because adding a patron doesn't change anyone's figures.\n- **Display:** `person-patrons` shows the patron names sorted and joined with \", \". `person-backing` adds up the patrons' due-totals, skips any that are n/a, and shows 0.00 when there are no patrons. It uses the same calculation as the Due column, so backing always agrees with what the patrons' rows show. For example, putting a patron on hold lowers the backing.\n\n**What changed**\n- **Stored data:** a new migration, `V19__person_patron.sql`, adds a `person_patron` table. The database itself also enforces the two rules: each patron at most once per person, and nobody as their own patron.\n- **Server:** a new `PersonPatron` entity and repository, `PersonService.addPatron`, and a new endpoint `POST /api/sheets/{sheet}/people/{id}/patrons`. The people list now includes each person's `patronIds`.\n- **Front end:** a new `features/people/patrons.slot.tsx` adds the column. To reuse the due-total calculation, I made `personDue` an export of `features/rates/due.slot.tsx`.\n\n**Choices worth reviewing**\n- I kept patrons in their own table rather than on the person record. That way adding a patron doesn't change the person's version, so it won't refuse an edit someone else already has open on that person.\n- The dropdown leaves the person themselves out. That makes the \"not themselves\" rule hard to reach from the screen; the server still refuses it if it's attempted. Existing patrons do stay in the list, and picking one again gets the error.\n- The request didn't cover retired or held people, so any other person can be named as a patron.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7401236000000001,
+        "num_turns": 17,
+        "duration_ms": 196400,
+        "duration_api_ms": 84116,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp27.agent.jsonl",
+  "agent_diff_file": "cp27.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
