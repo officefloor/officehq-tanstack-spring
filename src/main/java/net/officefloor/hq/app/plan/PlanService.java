@@ -32,7 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class PlanService {
 
     /** A plan with how many claims it has made so far. */
-    public record PlanWithCount(Plan plan, long generated) {
+    public record PlanWithCount(Plan plan, long generated, List<LocalDate> nextDates) {
     }
 
     private final PlanRepository plans;
@@ -56,15 +56,16 @@ public class PlanService {
         this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    /** The sheet's plans in the order they were added, each with how many claims it has made. */
+    /** The sheet's plans in the order they were added, each with how many claims it has made and its next five plan dates after the sheet's today. */
     @Transactional(readOnly = true)
     public List<PlanWithCount> list(String sheetId) {
         Map<Long, Long> counts = new HashMap<>();
         for (PlanDate d : dates.findBySheetId(sheetId)) {
             counts.merge(d.getPlanId(), 1L, Long::sum);
         }
+        LocalDate today = sheets.today(sheetId);
         return plans.findBySheetIdOrderByIdAsc(sheetId).stream()
-                .map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L))).toList();
+                .map(p -> new PlanWithCount(p, counts.getOrDefault(p.getId(), 0L), p.datesAfter(today, 5))).toList();
     }
 
     /**

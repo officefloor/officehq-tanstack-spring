@@ -26,13 +26,14 @@ import org.springframework.web.server.ResponseStatusException;
 @Validated
 public class PlanController {
 
-    /** A plan as the screen shows it, with how many claims it has made so far. */
+    /** A plan as the screen shows it, with how many claims it has made so far and its next plan dates. */
     public record PlanView(Long id, Long personId, String amount, String start, Integer every, Integer day,
-            String end, long generated) {
-        static PlanView of(Plan p, long generated) {
+            String end, long generated, List<String> nextDates) {
+        static PlanView of(Plan p, long generated, List<LocalDate> nextDates) {
             return new PlanView(p.getId(), p.getPersonId(),
                     p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
-                    p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated);
+                    p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated,
+                    nextDates.stream().map(LocalDate::toString).toList());
         }
     }
 
@@ -94,7 +95,7 @@ public class PlanController {
 
     @GetMapping("/plans")
     public List<PlanView> list(@PathVariable @NotBlank @Size(max = 100) String sheet) {
-        return service.list(sheet.trim()).stream().map(p -> PlanView.of(p.plan(), p.generated())).toList();
+        return service.list(sheet.trim()).stream().map(p -> PlanView.of(p.plan(), p.generated(), p.nextDates())).toList();
     }
 
     @PostMapping("/people/{personId}/plans")
@@ -102,7 +103,7 @@ public class PlanController {
             @Valid @RequestBody PlanForm body) {
         Plan p = service.add(sheet.trim(), personId, body.amountValue(), body.startValue(), body.everyValue(),
                 body.dayValue(), body.endValue(), body.by().trim());
-        return PlanView.of(p, 0);
+        return PlanView.of(p, 0, List.of());
     }
 
     @PostMapping("/plans/generate")

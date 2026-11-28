@@ -4,7 +4,7 @@ import { useCurrentSheet } from '../session/session';
 
 // People's plans: an amount claimed on every plan date (the start, then every N days; or monthly on a
 // day of the month) up to the end,
-// each with how many claims it has made so far. Kept under ['sheet', id].
+// each with how many claims it has made so far and its next five plan dates after the sheet's today. Kept under ['sheet', id].
 
 export type PlanRow = {
   id: number;
@@ -15,6 +15,7 @@ export type PlanRow = {
   day: number | null;
   end: string;
   generated: number;
+  nextDates: string[];
 };
 
 export const plansKey = (sheet: string) => ['sheet', sheet, 'plans'] as const;

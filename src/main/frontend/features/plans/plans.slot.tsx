@@ -55,7 +55,8 @@ function PersonPlans({ person }: { person: Person }) {
             <li key={p.id} data-testid={`plan-row-${p.id}`}>
               Plan {p.amount} from {p.start} {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end};
               made{' '}
-              <span data-testid="plan-generated">{p.generated}</span>
+              <span data-testid="plan-generated">{p.generated}</span>; next{' '}
+              <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
             </li>
           ))}
         </ul>
