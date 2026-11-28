@@ -208,6 +208,19 @@ public class ClaimController {
     public record BulkReassignResult(int reassigned, int refused) {
     }
 
+    /** The claims selected to re-date together, their new date (yyyy-mm-dd), and who re-dates them. */
+    public record BulkRedateForm(@NotNull @Size(max = 10000) List<@NotNull Long> ids, @Size(max = 20) String date,
+            @NotBlank @Size(max = 100) String by) {
+
+        LocalDate dateValue() {
+            return new RedateForm(date, by).dateValue();
+        }
+    }
+
+    /** What a bulk re-date did: how many it re-dated and how many it refused. */
+    public record BulkRedateResult(int redated, int refused) {
+    }
+
     private final ClaimService service;
     private final ClaimBulkService bulk;
 
@@ -241,6 +254,15 @@ public class ClaimController {
             @Valid @RequestBody BulkReassignForm body) {
         ClaimBulkService.Result r = bulk.reassign(sheet.trim(), body.ids(), body.personId(), body.by().trim());
         return new BulkReassignResult(r.done(), r.refused());
+    }
+
+    /** Re-date the selected claims together, in list order; each that cannot be re-dated is refused. */
+    @ViewerGoesThrough
+    @PostMapping("/claims/bulk-redate")
+    public BulkRedateResult bulkRedate(@PathVariable @NotBlank @Size(max = 100) String sheet,
+            @Valid @RequestBody BulkRedateForm body) {
+        ClaimBulkService.Result r = bulk.redate(sheet.trim(), body.ids(), body.dateValue(), body.by().trim());
+        return new BulkRedateResult(r.done(), r.refused());
     }
 
     /** Every claim on the sheet, newest first. */

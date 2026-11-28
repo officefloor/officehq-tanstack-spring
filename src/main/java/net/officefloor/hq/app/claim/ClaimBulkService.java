@@ -1,5 +1,6 @@
 package net.officefloor.hq.app.claim;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -104,6 +105,27 @@ public class ClaimBulkService {
         for (Claim c : inListOrder(sheetId, selected)) {
             try {
                 service.reassign(sheetId, c.getId(), toPersonId, by, true);
+                done++;
+            } catch (ResponseStatusException refused) {
+                // left as it is
+            }
+        }
+        return new Result(done, selected.size() - done);
+    }
+
+    /**
+     * Re-date each selected claim by exactly the rules of re-dating one claim, in list order (as listed
+     * when the action starts); each that cannot be re-dated is left as it is.
+     */
+    public Result redate(String sheetId, Collection<Long> ids, LocalDate date, String by) {
+        Set<Long> selected = new LinkedHashSet<>(ids);
+        if (roles.isViewer(sheetId, by) || sheets.isArchived(sheetId)) {
+            return new Result(0, selected.size());
+        }
+        int done = 0;
+        for (Claim c : inListOrder(sheetId, selected)) {
+            try {
+                service.redate(sheetId, c.getId(), date, by);
                 done++;
             } catch (ResponseStatusException refused) {
                 // left as it is
