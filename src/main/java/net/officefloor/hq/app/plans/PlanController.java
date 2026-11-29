@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -28,11 +29,11 @@ public class PlanController {
     /** A plan as the screen shows it: the amount with two decimals, dates as YYYY-MM-DD, and how many claims it has
      *  made so far and its next dates after the sheet's today. */
     public record PlanView(long id, long personId, String amount, String start, Integer every, Integer day, String end,
-                           int generated, List<String> nextDates) {
-        static PlanView of(Plan p, int generated, List<LocalDate> nextDates) {
+                           int generated, List<String> nextDates, boolean paused) {
+        static PlanView of(Plan p, int generated, List<LocalDate> nextDates, boolean paused) {
             return new PlanView(p.getId(), p.getPersonId(), p.getAmount().setScale(2, RoundingMode.UNNECESSARY).toPlainString(),
                     p.getStartDate().toString(), p.getEveryDays(), p.getDayOfMonth(), p.getEndDate().toString(), generated,
-                    nextDates.stream().map(LocalDate::toString).toList());
+                    nextDates.stream().map(LocalDate::toString).toList(), paused);
         }
     }
 
@@ -59,7 +60,7 @@ public class PlanController {
     @GetMapping("/plans")
     public List<PlanView> list(@PathVariable @Pattern(regexp = ID) String sheet, HttpSession session) {
         CurrentUser.require(session);
-        return service.list(sheet).stream().map(l -> PlanView.of(l.plan(), l.generated(), l.nextDates())).toList();
+        return service.list(sheet).stream().map(l -> PlanView.of(l.plan(), l.generated(), l.nextDates(), l.paused())).toList();
     }
 
     @PostMapping("/people/{personId}/plans")
@@ -69,7 +70,21 @@ public class PlanController {
         LocalDate start = body.start() == null || body.start().isBlank() ? null : date(body.start());
         Plan p = service.add(sheet, user, personId, new BigDecimal(body.amount().trim()), start,
                 number(body.every()), number(body.day()), date(body.end()));
-        return PlanView.of(p, 0, service.nextDates(sheet, p));
+        return PlanView.of(p, 0, service.nextDates(sheet, p), false);
+    }
+
+    /** Pause a plan from the sheet's today; refused (409) when it is already paused. */
+    @PostMapping("/plans/{planId}/pause")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void pause(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long planId, HttpSession session) {
+        service.pause(sheet, CurrentUser.require(session), planId);
+    }
+
+    /** Resume a paused plan from the sheet's today; refused (409) when it is not paused. */
+    @PostMapping("/plans/{planId}/resume")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resume(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long planId, HttpSession session) {
+        service.resume(sheet, CurrentUser.require(session), planId);
     }
 
     @PostMapping("/plans/generate")

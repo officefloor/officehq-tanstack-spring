@@ -93,6 +93,24 @@ public class Plan {
         return out;
     }
 
+    /** The first {@code count} plan dates after {@code after} and on or before the end that {@code skipped} does not
+     *  leave out, in date order; none on or after {@code stopFrom} (null: no such day), the day an open pause began. */
+    public List<LocalDate> datesAfter(LocalDate after, int count, java.util.function.Predicate<LocalDate> skipped,
+                                      LocalDate stopFrom) {
+        List<LocalDate> out = new ArrayList<>();
+        LocalDate cursor = after;
+        while (out.size() < count) {
+            List<LocalDate> batch = datesAfter(cursor, Math.max(count, 16));
+            if (batch.isEmpty()) break;
+            for (LocalDate d : batch) {
+                if (stopFrom != null && !d.isBefore(stopFrom)) return out;
+                if (!skipped.test(d) && out.size() < count) out.add(d);
+            }
+            cursor = batch.get(batch.size() - 1);
+        }
+        return out;
+    }
+
     public Long getId() { return id; }
     public String getSheetId() { return sheetId; }
     public long getPersonId() { return personId; }

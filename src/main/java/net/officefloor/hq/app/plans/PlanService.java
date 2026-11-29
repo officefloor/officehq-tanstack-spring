@@ -27,6 +27,7 @@ public class PlanService {
 
     private final PlanRepository plans;
     private final PlanClaimRepository made;
+    private final PlanPauseRepository pauses;
     private final PersonRepository people;
     private final ClaimService claims;
     private final SheetService sheets;
@@ -34,12 +35,13 @@ public class PlanService {
     private final SettingService settings;
     private final TransactionTemplate eachClaim;
 
-    public PlanService(PlanRepository plans, PlanClaimRepository made, PersonRepository people, ClaimService claims,
+    public PlanService(PlanRepository plans, PlanClaimRepository made, PlanPauseRepository pauses, PersonRepository people, ClaimService claims,
                        SheetService sheets, ApplicationEventPublisher events, PlatformTransactionManager tx,
                        SettingService settings) {
         this.settings = settings;
         this.plans = plans;
         this.made = made;
+        this.pauses = pauses;
         this.people = people;
         this.claims = claims;
         this.sheets = sheets;
@@ -49,7 +51,7 @@ public class PlanService {
     }
 
     /** A plan as listed: the plan, how many claims it has made so far, and its next dates after the sheet's today. */
-    public record Listed(Plan plan, int generated, List<LocalDate> nextDates) {}
+    public record Listed(Plan plan, int generated, List<LocalDate> nextDates, boolean paused) {}
 
     /** How many next dates a listed plan shows. */
     static final int NEXT_DATES = 5;
@@ -62,15 +64,66 @@ public class PlanService {
         for (PlanClaim c : made.findByPlanIdIn(all.stream().map(Plan::getId).toList())) {
             counts.merge(c.getPlanId(), 1, Integer::sum);
         }
+        Map<Long, List<PlanPause>> paused = new HashMap<>();
+        for (PlanPause pp : pauses.findByPlanIdIn(all.stream().map(Plan::getId).toList())) {
+            paused.computeIfAbsent(pp.getPlanId(), k -> new java.util.ArrayList<>()).add(pp);
+        }
         LocalDate today = sheets.today(sheetId);
-        return all.stream().map(p -> new Listed(p, counts.getOrDefault(p.getId(), 0),
-                p.datesAfter(today, NEXT_DATES))).toList();
+        return all.stream().map(p -> {
+            List<PlanPause> its = paused.getOrDefault(p.getId(), List.of());
+            return new Listed(p, counts.getOrDefault(p.getId(), 0), nextDates(p, its, today),
+                    its.stream().anyMatch(PlanPause::isOpen));
+        }).toList();
     }
 
-    /** A plan's next dates: the first few plan dates after the sheet's today and on or before its end. */
+    /** A plan's next dates: the first few plan dates after the sheet's today and on or before its end, those its
+     *  pauses skip left out (none while it is paused and not resumed). */
     @Transactional(readOnly = true)
     public List<LocalDate> nextDates(String sheetId, Plan plan) {
-        return plan.datesAfter(sheets.today(sheetId), NEXT_DATES);
+        return nextDates(plan, pauses.findByPlanId(plan.getId()), sheets.today(sheetId));
+    }
+
+    private static List<LocalDate> nextDates(Plan plan, List<PlanPause> its, LocalDate today) {
+        LocalDate stopFrom = its.stream().filter(PlanPause::isOpen).map(PlanPause::getPausedOn).findFirst().orElse(null);
+        return plan.datesAfter(today, NEXT_DATES, d -> skipped(its, d), stopFrom);
+    }
+
+    private static boolean skipped(List<PlanPause> its, LocalDate d) {
+        return its.stream().anyMatch(pp -> pp.skips(d));
+    }
+
+    /** Pause a plan from the sheet's today: refused (409, nothing written) when it is already paused; 404 when the
+     *  plan is not on the sheet. */
+    @Transactional
+    public void pause(String sheetId, String user, long planId) {
+        sheets.load(sheetId, user);
+        Plan plan = find(sheetId, planId);
+        if (pauses.findFirstByPlanIdAndResumedOnIsNull(planId).isPresent())
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "the plan is already paused");
+        pauses.saveAndFlush(new PlanPause(planId, sheets.today(sheetId)));
+        events.publishEvent(PlanChanged.paused(user, personName(sheetId, plan), plan));
+    }
+
+    /** Resume a paused plan from the sheet's today: refused (409, nothing written) when it is not paused; 404 when the
+     *  plan is not on the sheet. */
+    @Transactional
+    public void resume(String sheetId, String user, long planId) {
+        sheets.load(sheetId, user);
+        Plan plan = find(sheetId, planId);
+        PlanPause open = pauses.findFirstByPlanIdAndResumedOnIsNull(planId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "the plan is not paused"));
+        open.resume(sheets.today(sheetId));
+        pauses.saveAndFlush(open);
+        events.publishEvent(PlanChanged.resumed(user, personName(sheetId, plan), plan));
+    }
+
+    private Plan find(String sheetId, long planId) {
+        return plans.findById(planId).filter(p -> p.getSheetId().equals(sheetId))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "no such plan"));
+    }
+
+    private String personName(String sheetId, Plan plan) {
+        return people.findByIdAndSheetId(plan.getPersonId(), sheetId).map(Person::getName).orElse("");
     }
 
     /** Add a plan to a person on the sheet, either every N days or monthly on a day of the month; a blank start takes
@@ -96,7 +149,7 @@ public class PlanService {
     }
 
     /** For every plan on the sheet, in the order they were added, a DRAFT claim of the plan's amount, dated that day
-     *  with an empty note, for every plan date up to its end and the sheet's today that has none yet. Each claim is
+     *  with an empty note, for every plan date up to its end and the sheet's today that has none yet and that no pause of the plan skips. Each claim is
      *  added by the claim form's rules in its own transaction: a date the form refuses is skipped (nothing written)
      *  and tried again next time. How many were made. */
     public int generate(String sheetId, String user) {
@@ -105,7 +158,9 @@ public class PlanService {
         LocalDate today = sheets.today(sheetId);
         int count = 0;
         for (Plan plan : plans.findBySheetIdOrderByIdAsc(sheetId)) {
+            List<PlanPause> its = pauses.findByPlanId(plan.getId());
             for (LocalDate on : plan.datesUpTo(today)) {
+                if (skipped(its, on)) continue;
                 if (made.existsByPlanIdAndOnDate(plan.getId(), on)) continue;
                 if (makeOne(sheetId, user, plan, on)) count++;
             }

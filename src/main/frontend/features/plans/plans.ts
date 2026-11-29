@@ -3,7 +3,8 @@ import { getJson } from '../../api/http';
 
 /** A person's plan: an amount with two decimals, a start date, every N days or (monthly) a day of the month — the
  *  other null — and an end date, with how many claims it has made so far and its next dates: the first five plan
- *  dates after the sheet's today and on or before the end. */
+ *  dates after the sheet's today and on or before the end, those a pause skips left out (a plan date on or after the
+ *  day it was paused and before the day it was resumed). */
 export type Plan = {
   id: number;
   personId: number;
@@ -14,6 +15,8 @@ export type Plan = {
   end: string;
   generated: number;
   nextDates: string[];
+  /** Paused and not yet resumed. */
+  paused: boolean;
 };
 
 /** Under ['sheet', id], so loading the sheet re-reads it from the store. */

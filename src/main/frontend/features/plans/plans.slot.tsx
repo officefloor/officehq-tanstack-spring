@@ -20,7 +20,6 @@ type PlanBody = { amount: string; start: string; every: string; day: string; end
 // month (1 to 31; a day beyond a month's length falls on its last day) — the other left blank — and an end date not
 // before the start.
 function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
-  const fig = useFigures();
   const qc = useQueryClient();
   const plans = usePlans(sheet);
   const mine = (plans.data ?? []).filter((p) => p.personId === personId);
@@ -53,12 +52,7 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
       {mine.length > 0 && (
         <ul>
           {mine.map((p) => (
-            <li key={p.id} data-testid={`plan-row-${p.id}`}>
-              <span data-testid="plan-amount-shown">{fig(p.amount)}</span> from {p.start}{' '}
-              {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end}
-              {' '}— made <span data-testid="plan-generated">{p.generated}</span>
-              {' '}— next: <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
-            </li>
+            <PlanLine key={p.id} sheet={sheet} plan={p} />
           ))}
         </ul>
       )}
@@ -94,6 +88,50 @@ function PersonPlans({ sheet, personId }: { sheet: string; personId: number }) {
         )}
       </form>
     </td>
+  );
+}
+
+// One plan: its amount, dates, how many claims it has made, its next dates, whether it is paused, and the buttons that
+// pause it (from the sheet's today) and resume it. Pausing a paused plan or resuming a running one is refused.
+function PlanLine({ sheet, plan: p }: { sheet: string; plan: Plan }) {
+  const fig = useFigures();
+  const qc = useQueryClient();
+  const once = useSubmitOnce();
+  const act = useMutation({
+    mutationFn: (what: 'pause' | 'resume') =>
+      postJson<void>(`/api/sheets/${encodeURIComponent(sheet)}/plans/${p.id}/${what}`, {}),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: plansKey(sheet) });
+    },
+  });
+  const rowActionTaken = usePersonRowAction(sheet, p.personId, act.reset);
+  const press = (what: 'pause' | 'resume') =>
+    once(() => {
+      act.reset();
+      rowActionTaken();
+      return act.mutateAsync(what);
+    });
+
+  return (
+    <li data-testid={`plan-row-${p.id}`}>
+      <span data-testid="plan-amount-shown">{fig(p.amount)}</span> from {p.start}{' '}
+      {p.day != null ? `monthly on day ${p.day}` : `every ${p.every} days`} to {p.end}
+      {' '}— made <span data-testid="plan-generated">{p.generated}</span>
+      {' '}— next: <span data-testid="plan-next-dates">{p.nextDates.join(', ')}</span>
+      {' '}— paused: <span data-testid="plan-paused">{p.paused ? 'yes' : 'no'}</span>{' '}
+      <button type="button" data-testid="plan-pause" disabled={act.isPending} onClick={() => press('pause')}>
+        Pause
+      </button>{' '}
+      <button type="button" data-testid="plan-resume" disabled={act.isPending} onClick={() => press('resume')}>
+        Resume
+      </button>
+      {act.isError && (
+        <span data-testid="plan-error" role="alert">
+          {' '}
+          {act.variables === 'pause' ? 'The plan is already paused.' : 'The plan is not paused.'}
+        </span>
+      )}
+    </li>
   );
 }
 
