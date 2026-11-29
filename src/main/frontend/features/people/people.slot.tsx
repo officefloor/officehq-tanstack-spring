@@ -1,3 +1,4 @@
+import { PersonRow } from '../../slots/defs/personRow';
 import { SheetBody } from '../../slots/defs/sheetBody';
 import { useEditingPerson, usePeople } from './people';
 import { PersonForm } from './PersonForm';
@@ -19,6 +20,7 @@ function People({ sheet }: { sheet: string }) {
             <tr key={p.id} data-testid={`person-row-${p.id}`}>
               <td data-testid="person-name" style={{ whiteSpace: 'pre' }}>{p.name}</td>
               <td data-testid="person-grade">{p.grade}</td>
+              <PersonRow.Slot sheet={sheet} personId={p.id} />
               <td>
                 <button type="button" data-testid={`person-edit-${p.id}`} onClick={() => setEditing(String(p.id))}>
                   Edit

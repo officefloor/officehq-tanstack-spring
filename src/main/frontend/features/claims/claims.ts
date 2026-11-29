@@ -1,0 +1,47 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getJson, postJson, putJson } from '../../api/http';
+import { useCurrentUser } from '../session/session';
+
+/** A claim: its amount with two decimals ("10.00"), its date (YYYY-MM-DD) and its note. */
+export type Claim = { id: number; personId: number; amount: string; date: string; note: string };
+export type ClaimFields = { amount: string; date: string; note: string };
+
+/** An amount as entered: a number 0.00 or more, with up to two decimals. */
+export const AMOUNT = /^\d+(\.\d{1,2})?$/;
+/** A date as entered: YYYY-MM-DD, or blank for the sheet's today. */
+export const DATE = /^(\d{4}-\d{2}-\d{2})?$/;
+
+const sheetPath = (sheet: string) => `/api/sheets/${encodeURIComponent(sheet)}`;
+
+/** The sheet's claims, newest first. */
+export function useClaims(sheet: string) {
+  return useQuery({
+    queryKey: ['claims', sheet],
+    queryFn: () => getJson<Claim[]>(`${sheetPath(sheet)}/claims`),
+  });
+}
+
+/** Add a claim for a person (no id) or save an existing claim's editor. */
+export function useSaveClaim(sheet: string, personId: number) {
+  const [user] = useCurrentUser();
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...f }: ClaimFields & { id?: number }) =>
+      id === undefined
+        ? postJson<Claim>(`${sheetPath(sheet)}/people/${personId}/claims`, { user, ...f })
+        : putJson<Claim>(`${sheetPath(sheet)}/claims/${id}`, { user, ...f }),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['claims', sheet] }),
+  });
+}
+
+/** An amount of two decimals ("13.50") as whole cents, so sums are exact. */
+function cents(amount: string): number {
+  const [whole, frac = ''] = amount.split('.');
+  return Number(whole) * 100 + Number((frac + '00').slice(0, 2));
+}
+
+/** The sum of the claims' amounts, with two decimals. */
+export function claimed(claims: Claim[]): string {
+  const total = claims.reduce((sum, c) => sum + cents(c.amount), 0);
+  return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
+}
