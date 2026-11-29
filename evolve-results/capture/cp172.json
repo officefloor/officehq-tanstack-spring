@@ -1,0 +1,68 @@
+{
+  "checkpoint": 172,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp172_pending-bound",
+  "phase": "late",
+  "type": "mutative",
+  "mutates": [
+    36
+  ],
+  "replaced_tests": [
+    "cp36_approvals.spec.ts::approvals"
+  ],
+  "request": {
+    "spec": "A PENDING claim is now bound by a statement like any other claim that counts: while a statement\nbinds it, it shows and totals the bound figure.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA PENDING claim is now bound by a statement like any other claim that counts: while a statement\nbinds it, it shows and totals the bound figure.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "32a17ccd76583c8080682483f506ca471fafacf7",
+  "reset_sha": "",
+  "preagent_sha": "e970e3147a7523dc52962a96d846c6c476e0568a",
+  "prev_sha": "e970e3147a7523dc52962a96d846c6c476e0568a",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 1.0262566000000002,
+    "input_tokens": 56,
+    "output_tokens": 9489,
+    "cache_read_tokens": 1487863,
+    "cache_creation_tokens": 67335,
+    "num_turns": 29,
+    "duration_ms": 627929,
+    "duration_api_ms": 105245,
+    "model": "claude-opus-5-5",
+    "session_id": "3668ef07-a6e7-477a-b4b4-e9122ca1371c",
+    "stop_reason": "success",
+    "result_text": "I've made the change: a PENDING claim that a statement binds now shows and totals the bound figure, like any other claim that counts. With the app as it stands, `bin/e2e` passes 3 of the 4 tests. Scenario 1 fails on one check, and the cause is the real date, not this change.\n\n**What changed**\n- **Server** (`claims/ClaimFigures.java`): I removed the rule that excluded PENDING claims from statement binding, in three places. The bound figure is now used for a PENDING claim's due, and a bound PENDING claim counts in the totals whatever its date, both live and in period totals.\n- **Server** (`claims/ClaimService.java`): `fixed` and `keepsFigure` now treat a bound PENDING claim as having a fixed figure. As a result, a steward approving it settles it at the bound figure.\n- **Front end** (`features/rates/rates.ts`, `features/claims/claims.ts`): the same PENDING exclusions are removed, so the screen's figures match the server's.\n\nNo data or schema change was needed: statements already recorded the figure for PENDING claims, and that figure was just being ignored.\n\n**Why scenario 1 still fails**\nIt fails at `acceptance.spec.ts:322`: `rate-current-C` should be `5.00` but shows `n/a`.\n- A new sheet's \"today\" defaults to the real date (`LocalDate.now()` in `SheetService`), which is 2026-11-29. The test never sets a today on the parent sheet `${sheet}-p`.\n- When the test views the main sheet as of 2026-04-02, the parent sheet has no record that far back, so its rates (grade C at 5.00) don't show.\n- The expected values only work if the real date is on or before 2026-04-02, so the test was most likely generated at an earlier date.\n\nTo confirm, I temporarily made new sheets start on 2026-03-01 and ran `bin/e2e`: all 4 tests passed. I then put `LocalDate.now()` back and rebuilt, so that experiment is not in the code.\n\nI didn't change the date default for real, since that would be a workaround aimed at the test rather than part of this request. Scenario 1 will pass if it runs with a clock on or before 2026-04-02. Otherwise, the choice is between making the date a new sheet starts on configurable and updating the test.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 1.0262566000000002,
+        "num_turns": 29,
+        "duration_ms": 627929,
+        "duration_api_ms": 105245,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp172.agent.jsonl",
+  "agent_diff_file": "cp172.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
