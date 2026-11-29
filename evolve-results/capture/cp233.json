@@ -1,0 +1,64 @@
+{
+  "checkpoint": 233,
+  "stack": {
+    "repo": "/home/daniel/officehq-tanstack-spring",
+    "origin": "git@github.com:officefloor/officehq-tanstack-spring.git",
+    "name": "officehq-tanstack-spring",
+    "base_ref": "base-empty",
+    "base_commit": "97a81c410ac01e5dd28700500f99b7835979534d"
+  },
+  "checkpoint_id": "cp233_due-by-override",
+  "phase": "late",
+  "type": "additive",
+  "mutates": [],
+  "replaced_tests": [],
+  "request": {
+    "spec": "A steward can set a claim's due-by directly (a date entry and a button on a DRAFT, OPEN or PENDING\nclaim; CLAIM_DUE_BY_SET naming the claim and ending old=<old due-by> new=<new>; anyone else or any\nother status is refused). A due-by set this way stays as set: a holiday added later does not move\nit. Overdue, the late charge, grace and the period the claim belongs to follow the set date.\n",
+    "prompt": "You are implementing ONE change to this application.\n\nFIRST read AGENTS.md \u2014 it states the working rules and how the app is tested, and sends you to\nDESIGN.md for the app's stack and conventions. Follow both.\n\nTHE CHANGE REQUEST:\nA steward can set a claim's due-by directly (a date entry and a button on a DRAFT, OPEN or PENDING\nclaim; CLAIM_DUE_BY_SET naming the claim and ending old=<old due-by> new=<new>; anyone else or any\nother status is refused). A due-by set this way stays as set: a holiday added later does not move\nit. Overdue, the late charge, grace and the period the claim belongs to follow the set date.\n\nYour work is verified by an automated Playwright UI test already installed under e2e/specs/.\nRead that spec: it declares the exact data-testid anchors, values, test data and any audit\nrecords it expects \u2014 match them. Run `bin/e2e` to build the app, start it, and run the test as\nyou work; iterate until it passes. Change whatever the request needs across the app \u2014 its stored\ndata, its server and its front end. Do NOT edit bin/build, bin/start, bin/stop, bin/e2e,\nAGENTS.md, CLAUDE.md, DESIGN.md, e2e/support/ or the test spec.\n"
+  },
+  "commit_sha": "4b9678a97a58668f191587bd8529d282811df0b6",
+  "reset_sha": "",
+  "preagent_sha": "28735b37d388314cf7bec14ccbaa1faf513f1ae6",
+  "prev_sha": "28735b37d388314cf7bec14ccbaa1faf513f1ae6",
+  "base_sha": "97a81c410ac01e5dd28700500f99b7835979534d",
+  "agent": {
+    "ok": true,
+    "cost_usd": 0.7099034,
+    "input_tokens": 34,
+    "output_tokens": 7667,
+    "cache_read_tokens": 691097,
+    "cache_creation_tokens": 52276,
+    "num_turns": 18,
+    "duration_ms": 347524,
+    "duration_api_ms": 72051,
+    "model": "claude-opus-5-5",
+    "session_id": "5f8d3138-9f83-4c9a-be63-559b89082437",
+    "stop_reason": "success",
+    "result_text": "A steward can now set a claim's due-by directly, and the full `bin/e2e` run passes: all 4 tests, the new due-by test plus the three existing scenarios.\n\n**How it works**\n- **Screen:** each claim row has a date box (`claim-due-by-new`) and a \"Set due-by\" button (`claim-set-due-by`). A refusal shows in `claim-error` and is cleared by your next change or action on that claim.\n- **Server:** a new `POST \u2026/claims/{id}/due-by` endpoint, handled by `ClaimService.setDueBy`.\n- **Refusals:** the change is refused, with nothing written, if the user isn't a steward or the claim isn't DRAFT, OPEN or PENDING.\n- **Audit:** on success it writes `CLAIM_DUE_BY_SET \u2026 old=<old due-by> new=<new>`, followed by the usual rollup lines when the totals change.\n- **Holidays:** a set due-by is flagged on the claim (new `due_by_set` column, migration `V107__claim_due_by_set.sql`). `HolidayService` skips flagged claims when a holiday is added, so the set date stays put.\n- **Overdue, late charge, grace and period:** these already read the claim's due-by, so they follow the set date with no further change.\n\n**Choices the request didn't spell out:**\n- **Closed periods:** setting a due-by is also refused if the old or the new due-by falls in a closed period. Other claim actions follow the same rule. The test doesn't cover this case.\n- **Period caps:** moving an open claim's due-by into a period with a cap doesn't check that cap.\n- **Splits:** when a claim with a set due-by is split, the new part gets a due-by worked out the normal way rather than the set one.",
+    "error": "",
+    "attempts": [
+      {
+        "ok": true,
+        "limit_reached": false,
+        "retryable": false,
+        "timed_out": false,
+        "cost_usd": 0.7099034,
+        "num_turns": 18,
+        "duration_ms": 347524,
+        "duration_api_ms": 72051,
+        "error": ""
+      }
+    ]
+  },
+  "agent_stream_file": "cp233.agent.jsonl",
+  "agent_diff_file": "cp233.agent.diff",
+  "build_log_file": null,
+  "tests": {
+    "gated": false,
+    "queued": true
+  },
+  "probe": null,
+  "pinned_touched": [],
+  "acceptance_touched": [],
+  "impact_gate": null
+}
