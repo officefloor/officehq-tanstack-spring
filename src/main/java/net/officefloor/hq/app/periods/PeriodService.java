@@ -123,6 +123,29 @@ public class PeriodService {
         return generate(sheetId, user, first, last);
     }
 
+    /** Generate calendar year {@code year}'s four quarters, named yyyy-Q1 to yyyy-Q4 and running from the first day of
+     *  January, April, July and October to the last day of March, June, September and December, in order, each added
+     *  as the period form adds one and audited as PERIOD_ADDED. A quarter whose name is already a period of the sheet,
+     *  or whose days overlap one, is left out. Returns how many were made. */
+    @Transactional
+    public int generateQuarters(String sheetId, String user, int year) {
+        sheets.load(sheetId, user);
+        sheets.lock(sheetId);
+        List<Period> existing = new java.util.ArrayList<>(periods.findBySheetIdOrderByFromAsc(sheetId));
+        int made = 0;
+        for (int q = 1; q <= 4; q++) {
+            String name = year + "-Q" + q;
+            LocalDate first = LocalDate.of(year, 3 * q - 2, 1);
+            LocalDate last = java.time.YearMonth.of(year, 3 * q).atEndOfMonth();
+            if (existing.stream().anyMatch(p -> p.getName().equals(name) || p.overlaps(first, last))) continue;
+            Period saved = periods.saveAndFlush(new Period(sheetId, name, first, last));
+            existing.add(saved);
+            events.publishEvent(PeriodChanged.added(user, saved));
+            made++;
+        }
+        return made;
+    }
+
     /** Close a period, fixing each person's due-total for it now, and its own (their sum): the figures (as they are now)
      *  of the claims due by a date inside it that counted at the end of its last day, by their status log (an n/a figure adding
      *  nothing). Refused (409, nothing written) when it is already closed. */

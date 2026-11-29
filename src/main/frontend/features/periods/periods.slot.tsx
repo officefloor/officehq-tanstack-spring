@@ -72,10 +72,17 @@ function Periods({ sheet }: { sheet: string }) {
   // or a year that is not four digits, is refused.
   const [gen, setGen] = useState({ from: '', to: '' });
   const [fyYear, setFyYear] = useState('');
+  const [qYear, setQYear] = useState('');
   const generateOnce = useSubmitOnce();
-  type GenerateRequest = { kind: 'range'; from: string; to: string } | { kind: 'fy'; year: string };
+  type GenerateRequest = { kind: 'range'; from: string; to: string } | { kind: 'fy'; year: string } | { kind: 'quarters'; year: string };
   const generate = useMutation({
     mutationFn: (body: GenerateRequest) => {
+      if (body.kind === 'quarters') {
+        if (!YEAR.test(body.year)) return Promise.reject(new Error('generate'));
+        return postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/generate-quarters`, {
+          year: body.year,
+        });
+      }
       if (body.kind === 'fy') {
         if (!YEAR.test(body.year)) return Promise.reject(new Error('generate'));
         return postJson<{ made: number }>(`/api/sheets/${encodeURIComponent(sheet)}/periods/generate-fy`, {
@@ -272,6 +279,28 @@ function Periods({ sheet }: { sheet: string }) {
           }
         >
           Generate fiscal year
+        </button>{' '}
+        <input
+          data-testid="period-generate-quarters-year"
+          placeholder="Year YYYY"
+          value={qYear}
+          onChange={(e) => {
+            setQYear(e.target.value);
+            generate.reset();
+          }}
+        />{' '}
+        <button
+          type="button"
+          data-testid="period-generate-quarters"
+          disabled={generate.isPending}
+          onClick={() =>
+            generateOnce(() => {
+              generate.reset();
+              return generate.mutateAsync({ kind: 'quarters', year: qYear.trim() });
+            })
+          }
+        >
+          Generate quarters
         </button>
         {generate.isSuccess && (
           <>
@@ -281,7 +310,9 @@ function Periods({ sheet }: { sheet: string }) {
         {generate.isError && (
           <span data-testid="period-generate-error" role="alert">
             {' '}
-            {generate.variables?.kind === 'fy'
+            {generate.variables?.kind === 'quarters'
+              ? 'Enter a year as four digits (YYYY).'
+              : generate.variables?.kind === 'fy'
               ? 'Enter a fiscal year as four digits (YYYY).'
               : 'Enter dates as YYYY-MM-DD with the to-date on or after the from-date.'}
           </span>

@@ -117,6 +117,17 @@ public class PeriodController {
         return new Generated(service.generateFiscalYear(sheet, user, Integer.parseInt(body.year().trim())));
     }
 
+    /** A calendar year to generate the four quarterly periods of, four digits. */
+    public record GenerateQuartersForm(@NotNull @Pattern(regexp = "\\s*\\d{4}\\s*") String year) {}
+
+    /** Generate a calendar year's four quarters (yyyy-Q1 to yyyy-Q4); refused (400) when the year is not a year. */
+    @PostMapping("/generate-quarters")
+    public Generated generateQuarters(@PathVariable @Pattern(regexp = ID) String sheet,
+                                      @Valid @RequestBody GenerateQuartersForm body, HttpSession session) {
+        String user = CurrentUser.require(session);
+        return new Generated(service.generateQuarters(sheet, user, Integer.parseInt(body.year().trim())));
+    }
+
     /** Close a period, fixing its due-total; refused (409) when already closed. */
     @PostMapping("/{id}/close")
     public PeriodView close(@PathVariable @Pattern(regexp = ID) String sheet, @PathVariable long id, HttpSession session) {
