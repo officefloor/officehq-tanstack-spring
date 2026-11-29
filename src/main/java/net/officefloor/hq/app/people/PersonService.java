@@ -34,6 +34,7 @@ public class PersonService {
     private final StatementRepository statements;
     private final PoolMemberRepository poolMembers;
     private final SettingService settings;
+    private final GradeRetiredRepository retiredGrades;
     private final net.officefloor.hq.app.claims.SheetTagRepository sheetTags;
     private final net.officefloor.hq.app.crews.CrewRepository crews;
     private final net.officefloor.hq.app.crews.CrewMemberRepository crewMembers;
@@ -44,7 +45,9 @@ public class PersonService {
                          PoolMemberRepository poolMembers, SettingService settings,
                          net.officefloor.hq.app.claims.SheetTagRepository sheetTags,
                          net.officefloor.hq.app.crews.CrewRepository crews,
-                         net.officefloor.hq.app.crews.CrewMemberRepository crewMembers) {
+                         net.officefloor.hq.app.crews.CrewMemberRepository crewMembers,
+                         GradeRetiredRepository retiredGrades) {
+        this.retiredGrades = retiredGrades;
         this.crews = crews;
         this.crewMembers = crewMembers;
         this.sheetTags = sheetTags;
@@ -197,6 +200,13 @@ public class PersonService {
         return person;
     }
 
+    /** Refused (422, nothing written) when {@code grade} is retired on the sheet. */
+    private void refuseRetired(String sheetId, Grade grade) {
+        if (grade != null && retiredGrades.existsBySheetIdAndGrade(sheetId, grade)) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY, "that grade is retired");
+        }
+    }
+
     /** Add a person to the sheet. */
     @Transactional
     public Person add(String sheetId, String user, String name, Grade grade, String terms, String contact) {
@@ -210,6 +220,7 @@ public class PersonService {
                       String tags) {
         Integer days = termsOf(terms);
         sheets.load(sheetId, user);
+        refuseRetired(sheetId, grade);
         Rollup.Snapshot before = rollup.snapshot(sheetId);
         String trimmed = uniqueName(sheetId, name, null);
         String contactKey = uniqueContact(sheetId, contact, null);
@@ -313,6 +324,8 @@ public class PersonService {
         person.setContact(contactKey);
         if (tags != null) person.setTags(ClaimService.tagsOf(tags));
         if (!(fromBlank && person.gradeOn(today) == grade)) {
+            // a person on a retired grade keeps it; it cannot be chosen
+            refuseRetired(sheetId, grade);
             person.gradeFrom(on, grade);
         }
         Person saved = people.saveAndFlush(person);

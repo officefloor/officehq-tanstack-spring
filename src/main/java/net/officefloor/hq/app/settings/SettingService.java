@@ -22,10 +22,13 @@ public class SettingService {
     private final Rollup rollup;
     private final ApplicationEventPublisher events;
     private final SheetParentRepository parents;
+    private final net.officefloor.hq.app.people.GradeRetiredRepository retiredGrades;
 
     public SettingService(SettingRepository settings, DatedSettingRepository datedRepo, DatedSettings dated,
                           UserRoleRepository roles, DelegationRepository delegations, SheetService sheets, Rollup rollup,
-                          ApplicationEventPublisher events, SheetParentRepository parents) {
+                          ApplicationEventPublisher events, SheetParentRepository parents,
+                          net.officefloor.hq.app.people.GradeRetiredRepository retiredGrades) {
+        this.retiredGrades = retiredGrades;
         this.parents = parents;
         this.delegations = delegations;
         this.datedRepo = datedRepo;
@@ -131,11 +134,15 @@ public class SettingService {
                 .map(v -> List.of(v.split(","))).orElse(List.of());
     }
 
-    /** The sheet's default grade (A unless set). */
+    /** The sheet's default grade (A unless set, or when the grade set is retired). */
     @Transactional(readOnly = true)
     public net.officefloor.hq.app.people.Grade defaultGrade(String sheetId) {
-        return net.officefloor.hq.app.people.Grade.valueOf(value(sheetId, Setting.DEFAULT_GRADE).filter(v -> !v.isBlank())
-                .orElse(Setting.DEFAULT_DEFAULT_GRADE));
+        var grade = net.officefloor.hq.app.people.Grade.valueOf(value(sheetId, Setting.DEFAULT_GRADE)
+                .filter(v -> !v.isBlank()).orElse(Setting.DEFAULT_DEFAULT_GRADE));
+        if (retiredGrades.existsBySheetIdAndGrade(sheetId, grade)) {
+            return net.officefloor.hq.app.people.Grade.valueOf(Setting.DEFAULT_DEFAULT_GRADE);
+        }
+        return grade;
     }
 
     /** The fiscal year start month, 1 to 12 (1 unless set). */
