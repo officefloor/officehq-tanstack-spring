@@ -1,0 +1,180 @@
+diff --git a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+index 5fdbaa64..05a16a8d 100644
+--- a/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
++++ b/src/main/java/net/officefloor/hq/app/periods/PeriodService.java
+@@ -35,12 +35,16 @@ public class PeriodService {
+     private final SettingService settings;
+     private final ClaimLogRepository log;
+     private final net.officefloor.hq.app.people.PersonService personService;
++    private final net.officefloor.hq.app.pools.FrozenCuts frozenCuts;
+ 
+     public PeriodService(PeriodRepository periods, SheetService sheets, ClaimRepository claims, PersonRepository people,
+                          ClaimFigures figures, ApplicationEventPublisher events, SettingService settings,
+                          ClaimLogRepository log, @org.springframework.context.annotation.Lazy
+-                         net.officefloor.hq.app.people.PersonService personService) {
++                         net.officefloor.hq.app.people.PersonService personService,
++                         @org.springframework.context.annotation.Lazy
++                         net.officefloor.hq.app.pools.FrozenCuts frozenCuts) {
+         this.personService = personService;
++        this.frozenCuts = frozenCuts;
+         this.log = log;
+         this.settings = settings;
+         this.periods = periods;
+@@ -211,7 +215,7 @@ public class PeriodService {
+         return made;
+     }
+ 
+-    /** Close a period, fixing each person's due-total for it now, and its own (their sum): the figures (as they are now)
++    /** Close a period, fixing each pool member's cut for it as it stands now, each person's due-total for it now, and its own (their sum): the figures (as they are now)
+      *  of the claims due by a date inside it that counted at the end of its last day, by their status log (an n/a figure adding
+      *  nothing). Refused (409, nothing written) when it is already closed. */
+     @Transactional
+@@ -244,6 +248,7 @@ public class PeriodService {
+         }
+         period.softClose(figuresOf(sheetId, period), carriedOf(sheetId, period));
+         Period saved = periods.saveAndFlush(period);
++        frozenCuts.freeze(sheetId, saved.getId());
+         events.publishEvent(PeriodChanged.softClosed(user, saved));
+         return saved;
+     }
+@@ -276,6 +281,7 @@ public class PeriodService {
+     private Period fix(String sheetId, String user, Period period, boolean auto) {
+         period.close(figuresOf(sheetId, period), carriedOf(sheetId, period));
+         Period saved = periods.saveAndFlush(period);
++        frozenCuts.freeze(sheetId, saved.getId());
+         events.publishEvent(PeriodChanged.closed(user, saved, auto));
+         return saved;
+     }
+@@ -392,6 +398,7 @@ public class PeriodService {
+         }
+         period.reopen();
+         Period saved = periods.saveAndFlush(period);
++        frozenCuts.clear(saved.getId());
+         events.publishEvent(PeriodChanged.reopened(user, saved));
+         return saved;
+     }
+diff --git a/src/main/java/net/officefloor/hq/app/pools/CutHistory.java b/src/main/java/net/officefloor/hq/app/pools/CutHistory.java
+index 97338e90..eecfd2e9 100644
+--- a/src/main/java/net/officefloor/hq/app/pools/CutHistory.java
++++ b/src/main/java/net/officefloor/hq/app/pools/CutHistory.java
+@@ -20,8 +20,9 @@ import org.springframework.transaction.PlatformTransactionManager;
+ import org.springframework.transaction.support.TransactionTemplate;
+ 
+ /**
+- * The sheet's pools with each member's cut history: for every period whose to-date is on or before the sheet's today,
+- * the member's cut as it stood at the end of that period — the pool, its members, the pot and the holds as they were
++ * The sheet's pools with each member's cut history: for every closed or soft-closed period, the member's cut fixed
++ * when it closed (none for a member not in the pool then); for every other period whose to-date is on or before the
++ * sheet's today, the member's cut as it stood at the end of that period — the pool, its members, the pot and the holds as they were
+  * then (see {@link SheetHistory}), with that day as the sheet's today — none when there was none.
+  *
+  * <p>Each past period is worked out inside one transaction that is rolled back: the sheet as it stood then is put in
+@@ -39,10 +40,12 @@ public class CutHistory {
+     private final JdbcTemplate jdbc;
+     private final EntityManager entityManager;
+     private final TransactionTemplate transactions;
++    private final FrozenCuts frozen;
+ 
+     public CutHistory(PoolService pools, PeriodRepository periods, SheetService sheets, SheetHistory history,
+                       AsOfReads asOfReads, JdbcTemplate jdbc, EntityManager entityManager,
+-                      PlatformTransactionManager transactionManager) {
++                      PlatformTransactionManager transactionManager, FrozenCuts frozen) {
++        this.frozen = frozen;
+         this.pools = pools;
+         this.periods = periods;
+         this.sheets = sheets;
+@@ -62,13 +65,15 @@ public class CutHistory {
+             if (now.isEmpty()) return now;
+             LocalDate today = sheets.today(sheetId);
+             List<Period> past = periods.findBySheetIdOrderByFromAsc(sheetId).stream()
+-                    .filter(p -> !p.getTo().isAfter(today)).toList();
++                    .filter(p -> p.isFixed() || !p.getTo().isAfter(today)).toList();
+             if (past.isEmpty()) return now;
+             // pool name -> member key -> period name -> cut
+             Map<String, Map<String, Map<String, String>>> then = new HashMap<>();
+             Map<LocalDate, Map<String, Map<String, String>>> byDay = new HashMap<>();
+             for (Period p : past) {
+-                Map<String, Map<String, String>> cuts = byDay.computeIfAbsent(p.getTo(), day -> cutsAt(sheetId, day));
++                // a closed or soft-closed period: the cuts fixed when it closed
++                Map<String, Map<String, String>> cuts = p.isFixed() ? frozen.of(p.getId())
++                        : byDay.computeIfAbsent(p.getTo(), day -> cutsAt(sheetId, day));
+                 cuts.forEach((pool, members) -> members.forEach((key, cut) -> then
+                         .computeIfAbsent(pool, k -> new HashMap<>())
+                         .computeIfAbsent(key, k -> new LinkedHashMap<>())
+diff --git a/src/main/java/net/officefloor/hq/app/pools/FrozenCuts.java b/src/main/java/net/officefloor/hq/app/pools/FrozenCuts.java
+new file mode 100644
+index 00000000..f02904c4
+--- /dev/null
++++ b/src/main/java/net/officefloor/hq/app/pools/FrozenCuts.java
+@@ -0,0 +1,55 @@
++package net.officefloor.hq.app.pools;
++
++import java.math.BigDecimal;
++import java.util.HashMap;
++import java.util.Map;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Service;
++import org.springframework.transaction.annotation.Propagation;
++import org.springframework.transaction.annotation.Transactional;
++
++/**
++ * Each pool member's cut fixed when a period was closed or soft-closed: the cuts as {@link PoolService#list} gives
++ * them at that moment. Reopening the period clears them, so its cuts are live again.
++ */
++@Service
++public class FrozenCuts {
++
++    private final PoolService pools;
++    private final JdbcTemplate jdbc;
++
++    public FrozenCuts(PoolService pools, JdbcTemplate jdbc) {
++        this.pools = pools;
++        this.jdbc = jdbc;
++    }
++
++    /** Fix every pool member's cut for the period as it stands now (replacing any fixed before). */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public void freeze(String sheetId, long periodId) {
++        clear(periodId);
++        for (PoolService.PoolView pool : pools.list(sheetId)) {
++            for (PoolService.MemberView m : pool.members()) {
++                jdbc.update("merge into period_pool_cut (period_id, pool_name, member_key, cut) "
++                                + "key (period_id, pool_name, member_key) values (?, ?, ?, ?)",
++                        periodId, pool.name(), m.key(), m.cut() == null ? null : new BigDecimal(m.cut()));
++            }
++        }
++    }
++
++    /** Drop the period's fixed cuts: they are live again. */
++    @Transactional(propagation = Propagation.MANDATORY)
++    public void clear(long periodId) {
++        jdbc.update("delete from period_pool_cut where period_id = ?", periodId);
++    }
++
++    /** The period's fixed cuts: pool name -> member key -> cut (null: none then). */
++    public Map<String, Map<String, String>> of(long periodId) {
++        Map<String, Map<String, String>> out = new HashMap<>();
++        jdbc.query("select pool_name, member_key, cut from period_pool_cut where period_id = ?", rs -> {
++            BigDecimal cut = rs.getBigDecimal(3);
++            out.computeIfAbsent(rs.getString(1), k -> new HashMap<>())
++                    .put(rs.getString(2), cut == null ? null : cut.setScale(2).toPlainString());
++        }, periodId);
++        return out;
++    }
++}
+diff --git a/src/main/resources/db/migration/V99__period_pool_cut.sql b/src/main/resources/db/migration/V99__period_pool_cut.sql
+new file mode 100644
+index 00000000..938cf5a6
+--- /dev/null
++++ b/src/main/resources/db/migration/V99__period_pool_cut.sql
+@@ -0,0 +1,10 @@
++-- Closing (or soft-closing) a period fixes each pool member's cut as it stands at that moment: one row per member of
++-- each pool listed then (pool name, member key: the person's id, or pool-<name> for a pool), the cut null when the
++-- member had none. The per-period cut shows these from then on. Reopening deletes the rows.
++CREATE TABLE period_pool_cut (
++    period_id  BIGINT         NOT NULL REFERENCES period (id),
++    pool_name  VARCHAR(200)   NOT NULL,
++    member_key VARCHAR(220)   NOT NULL,
++    cut        NUMERIC(14, 2),
++    PRIMARY KEY (period_id, pool_name, member_key)
++);
