@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useSheet, useSheetParam } from './session';
 import { SheetToday } from './SheetToday';
+import { SheetBody } from '../../slots/defs/sheetBody';
 
 /** Choose a sheet by typing its id and loading it; the active sheet id shows once loaded. */
 export function SheetPicker() {
@@ -31,6 +32,7 @@ export function SheetPicker() {
             Sheet: <strong data-testid="sheet-current-id">{loaded.data.id}</strong>
           </p>
           <SheetToday key={loaded.data.id} view={loaded.data} />
+          <SheetBody.Slot sheet={loaded.data.id} />
         </>
       )}
     </section>
